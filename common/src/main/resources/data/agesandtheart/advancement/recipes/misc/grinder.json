@@ -1,0 +1,44 @@
+{
+  "_comment": "Shown on holding a block of astrite, or the deretheni it grinds.",
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_astrite_block": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "agesandtheart:astrite_block"
+          }
+        ]
+      }
+    },
+    "has_pitchstone": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "agesandtheart:pitchstone"
+          }
+        ]
+      }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipes": "agesandtheart:grinder"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_astrite_block",
+      "has_pitchstone",
+      "has_the_recipe"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "agesandtheart:grinder"
+    ]
+  }
+}

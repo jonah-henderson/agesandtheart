@@ -1,0 +1,44 @@
+{
+  "_comment": "Shown on holding either of the Ages' materials it is built from.",
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_phasmium": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "agesandtheart:phasmium"
+          }
+        ]
+      }
+    },
+    "has_temperstone": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "agesandtheart:temperstone"
+          }
+        ]
+      }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipes": "agesandtheart:pulper"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_phasmium",
+      "has_temperstone",
+      "has_the_recipe"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "agesandtheart:pulper"
+    ]
+  }
+}

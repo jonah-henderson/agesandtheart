@@ -1,17 +1,16 @@
 {
   "_comment": [
-    "Unlocked by holding either rare ingredient, so the recipe is in the book before the first sheet is",
-    "made rather than after -- which is what vanilla's obtain-the-result fallback would give.",
-    "Either, not both: whichever of the two Ages you wrote first should be the one that tells you."
+    "Unlocked by holding pulp or deretheni, so the recipe is in the book before the first sheet is",
+    "made rather than after -- which is what vanilla's obtain-the-result fallback would give."
   ],
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_astrite_shard": {
+    "has_pulp": {
       "trigger": "minecraft:inventory_changed",
       "conditions": {
         "items": [
           {
-            "items": "agesandtheart:astrite_shard"
+            "items": "agesandtheart:pulp"
           }
         ]
       }
@@ -35,7 +34,7 @@
   },
   "requirements": [
     [
-      "has_astrite_shard",
+      "has_pulp",
       "has_pitchstone",
       "has_the_recipe"
     ]
