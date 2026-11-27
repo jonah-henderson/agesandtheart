@@ -260,8 +260,8 @@ data class Danger(
         }
 
         /**
-         * Each phenomenon the Age runs, written or inflicted: as written, by how often and how hard; as inflicted, by how
-         * far the budget bought it. Where both, the worse — it is one storm either way.
+         * Each phenomenon the Age runs, written, inflicted or brought about: as written, by how often and how hard; as
+         * inflicted, by how far the budget bought it. Where more than one, the worst — it is one storm either way.
          */
         private fun phenomenaOf(
             composition: AgeComposition,
@@ -286,8 +286,13 @@ data class Danger(
                 val bought = phenomenon.inflictedBy?.let(spent::reach) ?: NOTHING
                 phenomenon.key to table.phenomenon(phenomenon.key) * bought
             }
-            return (written.keys + inflicted.keys).map { key ->
-                Hazard(Source.PHENOMENON, key, maxOf(written[key] ?: NOTHING, inflicted[key] ?: NOTHING))
+            // What the Age brings about for being a certain way counts as an ordinary claim of it.
+            val emergent = Happenings.emergentIn(composition, seed, spent).associate { phenomenon ->
+                phenomenon.key to table.phenomenon(phenomenon.key)
+            }
+            return (written.keys + inflicted.keys + emergent.keys).map { key ->
+                val worst = maxOf(written[key] ?: NOTHING, inflicted[key] ?: NOTHING, emergent[key] ?: NOTHING)
+                Hazard(Source.PHENOMENON, key, worst)
             }
         }
 

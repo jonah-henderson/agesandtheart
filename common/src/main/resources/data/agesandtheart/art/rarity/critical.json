@@ -30,12 +30,14 @@
     "features",
     "frozen",
     "bright",
-    "meteors",
     "phenomena",
     "frequent",
     "scorching",
     "sea",
     "tempest",
-    "volcanic"
+    "volcanic",
+    "gravity",
+    "high",
+    "planetary_rings"
   ]
 }

@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.age.consequence
 
+import co.voik.agesandtheart.age.AgeComposition
 import co.voik.agesandtheart.age.AgeRecipe
 import co.voik.agesandtheart.age.Manifestation
 import co.voik.agesandtheart.age.Spending
@@ -52,10 +53,15 @@ object StrangeGravity {
         recipe.forcedPull ?: writtenPullOf(recipe) ?: factorFor(spending, recipe.seed)
 
     /** The pull [recipe]'s book wrote, or null where it left gravity alone. */
-    fun writtenPullOf(recipe: AgeRecipe): Double? {
-        val gravity = recipe.composition?.optionsFor(Aspect.GRAVITY, 0) ?: return null
-        return gravity.steer(Gravity.PULL, recipe.seed)?.let(Gravity::factorAt)
-    }
+    fun writtenPullOf(recipe: AgeRecipe): Double? = recipe.composition?.let { writtenPullIn(it, recipe.seed) }
+
+    /** The pull a book wrote [composition] with, or null where it left gravity alone. */
+    fun writtenPullIn(composition: AgeComposition, seed: Long): Double? =
+        composition.optionsFor(Aspect.GRAVITY, 0).steer(Gravity.PULL, seed)?.let(Gravity::factorAt)
+
+    /** How hard an Age written as [composition] pulls: what its book wrote, then what its instability bought. */
+    fun pullIn(composition: AgeComposition, seed: Long, spending: Spending): Double =
+        writtenPullIn(composition, seed) ?: factorFor(spending, seed)
 
     /** The share of vanilla's gravity [level] pulls with, on whichever side it is — vanilla's own outside an Age. */
     @JvmStatic

@@ -1,23 +1,34 @@
 package co.voik.agesandtheart.age.phenomena
 
+import co.voik.agesandtheart.age.AgeComposition
+import co.voik.agesandtheart.age.Spending
 import co.voik.agesandtheart.age.aspect.Phenomenon
+import co.voik.agesandtheart.age.aspect.PlanetaryRingsAspect
+import co.voik.agesandtheart.age.consequence.StrangeGravity
+import co.voik.ephemeris.sky.PlanetaryRings
 import co.voik.agesandtheart.age.aspect.Recurrence
 import co.voik.agesandtheart.age.aspect.Rung
 import co.voik.agesandtheart.content.Lures
 import net.minecraft.core.BlockPos
 import net.minecraft.world.entity.player.Player
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.util.RandomSource
 import net.minecraft.world.level.entity.EntityTypeTest
 import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.phys.Vec3
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * An Age that the sky falls on in showers (design §5.2).
+ * An Age that the sky falls on, in strays and in showers (design §5.2).
+ *
+ * **Strays fall all the time**, one body at a time somewhere in sight, most of them small and a few far larger than
+ * a storm's; **storms come now and then**, as many bodies as their length allows. Each is a [MeteorStorm] entity, a
+ * stray being one of a single body that casts no violet.
  *
  * **The phenomenon is the storm ([MeteorStorm]); this is only the weather that gathers them.** Everything
  * that happens once one is up happens on the entity, which is what lets this stay a couple of rolls a tick
@@ -37,8 +48,9 @@ object Meteors {
      * two at once over the same country would read as weather rather than as an arrival — so the count is
      * what a rung raises first.
      */
-    fun fall(level: ServerLevel, recurrence: Recurrence, dials: MeteorDials) {
+    fun fall(level: ServerLevel, recurrence: Recurrence, dials: MeteorDials, rings: PlanetaryRings?) {
         if (Sampling.watchers(level).isEmpty()) return
+        shedAStray(level, recurrence.often, dials, rings)
         // **Rolled at the quickened rate, and thinned back out again when nothing drew it.** A lure
         // shortens the wait, but asking whether one exists is a scan — so doing it on every tick to
         // decide whether to roll would cost a thousand times what it saves. Rolling at the faster rate
@@ -59,6 +71,57 @@ object Meteors {
         if (!PhenomenaCeiling.mayBegin(level, Phenomenon.METEORS)) return
         // How often is also how long: a frequent shower spends more of the time falling, each storm longer.
         gatherOneNearSomebody(level, somebody, drawn, recurrence.often, dials)
+    }
+
+    /**
+     * Whether an Age's rings come down on it: rings overhead, and a pull heavier than vanilla's, written or
+     * inflicted — a world pulling its own rings down (design §7.1.2). Meteors befall such an Age with no word for
+     * them written.
+     */
+    fun shedByItsRings(composition: AgeComposition, seed: Long, spending: Spending): Boolean {
+        val hasRings = PlanetaryRingsAspect.ringsIn(composition, seed) != null
+        return hasRings && StrangeGravity.pullIn(composition, seed, spending) > VANILLAS_PULL
+    }
+
+    /**
+     * Now and then, one body falling on its own somewhere in sight of somebody: **about once a minute** in an ordinary
+     * meteoric Age, more often the more often its book wrote meteors and the more solid its rings.
+     */
+    private fun shedAStray(level: ServerLevel, often: Double, dials: MeteorDials, rings: PlanetaryRings?) {
+        if (level.random.nextInt(betweenStraysFor(often, rings)) != NOW) return
+        val somebody = Sampling.somebody(level) ?: return
+        val random = level.random
+        val bearing = random.nextDouble() * FULL_TURN
+        val away = roomFor(level) * (STRAY_NEAREST_SHARE + random.nextDouble() * (STRAY_FURTHEST_SHARE - STRAY_NEAREST_SHARE))
+        val spot = BlockPos.containing(somebody.x + cos(bearing) * away, somebody.y, somebody.z + sin(bearing) * away)
+        dropAStray(level, spot, dials, straySize(random, rings))
+    }
+
+    /** **The one place a stray is stood up**, as [raise] is for a storm: one body of [size], aimed at [spot]. */
+    fun dropAStray(level: ServerLevel, spot: BlockPos, dials: MeteorDials, size: Float): MeteorStorm {
+        val where = Vec3(spot.x + HALF, standsAbove(level, spot, STRAY_REACH), spot.z + HALF)
+        return MeteorStorm.gatherAt(
+            level, where, bodies = ONE, falling = ONE, fury = dials.power, reach = STRAY_REACH, pace = dials.pace,
+            colour = dials.colour, cyclePeriod = dials.cyclePeriod, isStray = true, size = size,
+        )
+    }
+
+    /** How long to wait between strays, in ticks of rolling. */
+    private fun betweenStraysFor(often: Double, rings: PlanetaryRings?): Int {
+        val solidity = rings?.let(PlanetaryRingsAspect::solidityOf) ?: ORDINARY_SHARE
+        val ringsShed = SPARSEST_SHEDS + (SOLIDEST_SHEDS - SPARSEST_SHEDS) * solidity
+        val written = (often / Rung.ORDINARY).coerceAtLeast(A_TRICKLE)
+        return (BETWEEN_STRAYS / (written * ringsShed)).roundToInt().coerceAtLeast(ONE)
+    }
+
+    /**
+     * How big a stray is against a storm's body: **mostly small, and now and then far larger**, a long tail drawn
+     * thinner where the rings are a thin ribbon and fatter where they are a broad band.
+     */
+    private fun straySize(random: RandomSource, rings: PlanetaryRings?): Float {
+        val breadth = rings?.let(PlanetaryRingsAspect::breadthOf) ?: ORDINARY_SHARE
+        val skew = THINNEST_RINGS_SKEW + (BROADEST_RINGS_SKEW - THINNEST_RINGS_SKEW) * breadth
+        return (SMALLEST_STRAY + (LARGEST_STRAY - SMALLEST_STRAY) * random.nextDouble().pow(skew)).toFloat()
     }
 
     /**
@@ -106,7 +169,7 @@ object Meteors {
      */
     private fun gatheringIn(level: ServerLevel): Int =
         level.getEntities(EntityTypeTest.forClass(MeteorStorm::class.java)) { storm ->
-            level.isPositionEntityTicking(storm.blockPosition())
+            !storm.isStray && level.isPositionEntityTicking(storm.blockPosition())
         }.size
 
     /**
@@ -346,4 +409,35 @@ object Meteors {
     private const val WITHOUT_A_LURE = 0.75
 
     private const val FULL_TURN = 2.0 * PI
+
+    /** Vanilla's gravity, past which a ringed Age pulls its rings down. */
+    private const val VANILLAS_PULL = 1.0
+
+    /** How long an ordinary meteoric Age waits between strays, in ticks: a minute. */
+    private const val BETWEEN_STRAYS = 1200.0
+
+    /** How many times as often the sparsest and the solidest rings shed one, against ordinary rings. */
+    private const val SPARSEST_SHEDS = 0.4
+    private const val SOLIDEST_SHEDS = 2.0
+
+    /** Where unsaid rings stand on a share, and where an Age with no rings is taken to. */
+    private const val ORDINARY_SHARE = 0.5
+
+    /** A stray's size against a storm's body, at the least and the most. */
+    const val SMALLEST_STRAY = 0.4f
+    const val LARGEST_STRAY = 3.0f
+
+    /**
+     * The power a draw is raised to for a stray's size: higher keeps more of them small. Ordinary rings put half of
+     * them under about two thirds of a storm's body and one in a hundred near the largest.
+     */
+    private const val THINNEST_RINGS_SKEW = 5.0
+    private const val BROADEST_RINGS_SKEW = 2.0
+
+    /** How far out a stray falls, as shares of [roomFor]: somewhere in sight, and never on top of anybody. */
+    private const val STRAY_NEAREST_SHARE = 0.1
+    private const val STRAY_FURTHEST_SHARE = 0.9
+
+    /** How wide a stray's one body may land from where it was aimed. */
+    private const val STRAY_REACH = 3.0
 }

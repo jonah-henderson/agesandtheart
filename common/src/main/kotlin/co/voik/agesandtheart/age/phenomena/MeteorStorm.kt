@@ -111,6 +111,19 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
         set(value) = entityData.set(COLOUR_CYCLE_PERIOD, value ?: HOLDS_STILL)
 
     /**
+     * Whether this is a stray rather than a storm: one body falling on its own, which casts no violet and draws no
+     * lure's column. Watched, because the sky and the cast read it.
+     */
+    var isStray: Boolean
+        get() = entityData.get(STRAY)
+        set(value) = entityData.set(STRAY, value)
+
+    /** How big its bodies are against a storm's, which their light, their rock and their blast all scale by. Watched. */
+    var size: Float
+        get() = entityData.get(SIZE)
+        set(value) = entityData.set(SIZE, value)
+
+    /**
      * When the world was, when this gathered — and so, with the world's clock, how old it is.
      *
      * **The storm's own [tickCount] cannot be that clock, and a stress test is where it shows** (Jonah,
@@ -152,6 +165,8 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
         builder.define(PACED, OWN_PACE)
         builder.define(COLOURED, OWN_COLOUR)
         builder.define(COLOUR_CYCLE_PERIOD, HOLDS_STILL)
+        builder.define(STRAY, false)
+        builder.define(SIZE, A_STORMS_SIZE)
     }
 
     /**
@@ -165,6 +180,7 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
      * A pure function of [age], which both sides read off the synced [gatheredAt], so neither has to be told.
      */
     fun castStrength(): Float {
+        if (isStray) return NONE_OF_IT
         val age = age
         if (age < WELLING_UP) return age.toFloat() / WELLING_UP
         val ends = APPROACHING + falling + LINGERING
@@ -333,7 +349,8 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
         val body = Meteor(AgeContent.METEOR, level)
         val blast = (AT_REST + (AT_FULL_FURY - AT_REST) * fury).coerceAtLeast(AT_REST * GENTLEST_SHARE)
         // A blast's reach grows as the cube root of what it carries, and that as the square of the speed.
-        body.blast = (blast * pace.toDouble().pow(BLAST_PER_PACE)).toFloat()
+        body.blast = (blast * pace.toDouble().pow(BLAST_PER_PACE) * size).toFloat()
+        body.size = size
         body.setPos(from.x, from.y, from.z)
         body.setDeltaMovement(toTheGround.normalize().scale(speed * pace))
         // Aged from the moment it was *due* rather than the moment it was thrown, so one whose moment went
@@ -361,6 +378,8 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
         output.putFloat(PACE_KEY, pace)
         output.putString(COLOUR_KEY, colour ?: OWN_COLOUR)
         output.putInt(CYCLE_KEY, cyclePeriod ?: HOLDS_STILL)
+        output.putBoolean(STRAY_KEY, isStray)
+        output.putFloat(SIZE_KEY, size)
     }
 
     override fun readAdditionalSaveData(input: ValueInput) {
@@ -374,6 +393,8 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
         pace = input.getFloatOr(PACE_KEY, OWN_PACE)
         colour = input.getStringOr(COLOUR_KEY, OWN_COLOUR)
         cyclePeriod = input.getIntOr(CYCLE_KEY, HOLDS_STILL)
+        isStray = input.getBooleanOr(STRAY_KEY, false)
+        size = input.getFloatOr(SIZE_KEY, A_STORMS_SIZE)
     }
 
     companion object {
@@ -391,8 +412,18 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
             SynchedEntityData.defineId(MeteorStorm::class.java, EntityDataSerializers.FLOAT)
         private val COLOURED: EntityDataAccessor<String> =
             SynchedEntityData.defineId(MeteorStorm::class.java, EntityDataSerializers.STRING)
+        private const val STRAY_KEY = "stray"
+        private const val SIZE_KEY = "size"
+
+        /** What a storm's bodies are, against which a stray's are sized. */
+        const val A_STORMS_SIZE = 1.0f
+
         private val COLOUR_CYCLE_PERIOD: EntityDataAccessor<Int> =
             SynchedEntityData.defineId(MeteorStorm::class.java, EntityDataSerializers.INT)
+        private val STRAY: EntityDataAccessor<Boolean> =
+            SynchedEntityData.defineId(MeteorStorm::class.java, EntityDataSerializers.BOOLEAN)
+        private val SIZE: EntityDataAccessor<Float> =
+            SynchedEntityData.defineId(MeteorStorm::class.java, EntityDataSerializers.FLOAT)
 
         /**
          * How long it hangs in the sky before anything falls, in ticks — **thirty seconds** (Jonah).
@@ -573,6 +604,8 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
             pace: Double = OWN_PACE.toDouble(),
             colour: String? = null,
             cyclePeriod: Int? = null,
+            isStray: Boolean = false,
+            size: Float = A_STORMS_SIZE,
         ): MeteorStorm {
             val storm = MeteorStorm(AgeContent.METEOR_STORM, level)
             storm.setPos(where.x, where.y, where.z)
@@ -584,6 +617,8 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
             storm.pace = pace.toFloat()
             storm.colour = colour
             storm.cyclePeriod = cyclePeriod
+            storm.isStray = isStray
+            storm.size = size
             if (slant != null) storm.slant = slant.toFloat()
             level.addFreshEntity(storm)
             return storm

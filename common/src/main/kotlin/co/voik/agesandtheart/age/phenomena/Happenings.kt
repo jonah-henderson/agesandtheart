@@ -12,6 +12,8 @@ import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Claim
 import co.voik.agesandtheart.age.aspect.Phenomena
 import co.voik.agesandtheart.age.aspect.Phenomenon
+import co.voik.agesandtheart.age.aspect.PlanetaryRingsAspect
+import co.voik.ephemeris.sky.PlanetaryRings
 import co.voik.agesandtheart.age.aspect.Sea
 import co.voik.agesandtheart.age.aspect.Recurrence
 import co.voik.agesandtheart.age.aspect.Rung
@@ -52,8 +54,9 @@ object Happenings {
         AgeWeather.steer(level, wanted(composition, befalls, spending))
         Deluge.pours(level, Phenomenon.DELUGE in befalls)
         PhenomenaCeiling.holdTheWeather(level, befalls.keys)
+        val rings = PlanetaryRingsAspect.ringsIn(composition, seed)
         for ((phenomenon, befalling) in befalls) {
-            befall(level, phenomenon, befalling, spending)
+            befall(level, phenomenon, befalling, spending, rings)
         }
         // One wind for the gale and the blizzard both, which is how a blizzard is built on a gale.
         val gale = befalls[Phenomenon.GALE]
@@ -86,7 +89,7 @@ object Happenings {
         happening: List<Claim>,
         spending: Spending,
         seed: Long,
-    ): Map<Phenomenon, Befalling> = befalling(happening, spending, asWrittenIn(composition, seed)).toMutableMap().apply {
+    ): Map<Phenomenon, Befalling> = befalling(happening, spending, asWrittenIn(composition, seed), emergentIn(composition, seed, spending)).toMutableMap().apply {
         // A blizzard somebody asked for by hand happens here whether or not the book wrote one —
         // see [Blizzard.force]. Without this, `/age weather blizzard 3` in an ordinary Age sets a
         // fierceness nothing reads.
@@ -158,14 +161,27 @@ object Happenings {
      * Whether [phenomenon] befalls [level] at all — **written, or inflicted by its instability** — for
      * something that has to answer what the world did rather than the clock, as a bolt landing does.
      */
-    fun befalls(level: ServerLevel, phenomenon: Phenomenon): Boolean =
-        claimFor(level, phenomenon) != null || furyOf(spendingIn(level), phenomenon) > NOTHING_INFLICTED
+    fun befalls(level: ServerLevel, phenomenon: Phenomenon): Boolean {
+        val recipe = Ages.recipeOf(level)
+        val spending = spendingIn(level)
+        val emerges = recipe?.composition?.let { phenomenon in emergentIn(it, recipe.seed, spending) } == true
+        return claimFor(level, phenomenon) != null || furyOf(spending, phenomenon) > NOTHING_INFLICTED || emerges
+    }
 
     /**
-     * Everything that befalls the Age and how hard, from **both** directions (design §7.7).
+     * What befalls the Age for **being a certain way**, with no word for it written: meteors, where its rings are
+     * pulled down on it by a gravity heavier than vanilla's (design §7.1.2). Each comes as an ordinary claim would.
+     */
+    fun emergentIn(composition: AgeComposition, seed: Long, spending: Spending): Set<Phenomenon> = buildSet {
+        if (Meteors.shedByItsRings(composition, seed, spending)) add(Phenomenon.METEORS)
+    }
+
+    /**
+     * Everything that befalls the Age and how hard, from every direction (design §7.7).
      *
-     * A phenomenon is here because a book named it, because the Age's instability inflicted it, or both —
-     * and where both, they **compound** (Jonah, 2026-08-31): `teeming sandfall` written into an Age that is
+     * A phenomenon is here because a book named it, because the Age's instability inflicted it, or because the Age
+     * is the way that brings it about ([emergent]). Written and inflicted
+     * **compound** (Jonah, 2026-08-31): `teeming sandfall` written into an Age that is
      * also coming apart is worse than either alone. The two are told apart without anything recording it,
      * which is what settles [Phenomena]'s open question: what was *written* is a claim in the composition,
      * and what was *inflicted* is derived from the index.
@@ -178,17 +194,19 @@ object Happenings {
         written: List<Claim>,
         spending: Spending,
         asWritten: (Phenomenon, Double) -> Befalling = { _, amount -> Befalling(amount, Recurrence.ORDINARY) },
+        emergent: Set<Phenomenon> = emptySet(),
     ): Map<Phenomenon, Befalling> = buildMap {
         for (claim in written) Phenomenon.named(claim.value)?.let { put(it, asWritten(it, claim.density)) }
         for (phenomenon in Phenomenon.entries) {
-            if (furyOf(spending, phenomenon) <= NOTHING_INFLICTED) continue
+            val isInflicted = furyOf(spending, phenomenon) > NOTHING_INFLICTED
+            if (!isInflicted && phenomenon !in emergent) continue
             putIfAbsent(phenomenon, asWritten(phenomenon, Rung.ORDINARY))
         }
     }
 
-    /** Everything that befalls an Age written as [composition] with [seed], from both directions. */
+    /** Everything that befalls an Age written as [composition] with [seed], from every direction. */
     fun befallingIn(composition: AgeComposition, seed: Long, spending: Spending): Map<Phenomenon, Befalling> =
-        befalling(claimsIn(composition), spending, asWrittenIn(composition, seed))
+        befalling(claimsIn(composition), spending, asWrittenIn(composition, seed), emergentIn(composition, seed, spending))
 
     /** How often, how hard and how fast [composition] wrote each phenomenon, at the rung it came with. */
     private fun asWrittenIn(composition: AgeComposition, seed: Long): (Phenomenon, Double) -> Befalling {
@@ -283,7 +301,7 @@ object Happenings {
      * How often it comes is the book's `frequency` for it; the rung counts it in space, and only a
      * phenomenon that can be counted there ([Phenomenon.countsInSpace]) is written with one.
      */
-    private fun befall(level: ServerLevel, phenomenon: Phenomenon, befalling: Befalling, spending: Spending) {
+    private fun befall(level: ServerLevel, phenomenon: Phenomenon, befalling: Befalling, spending: Spending, rings: PlanetaryRings?) {
         val recurrence = befalling.recurrence
         val written = befalling.strength
         when (phenomenon) {
@@ -300,7 +318,7 @@ object Happenings {
             Phenomenon.SANDFALL -> Sandfall.wander(level, befalling, SandfallDials.of(spending, befalling))
             Phenomenon.TECTONICS -> CaveIns.stir(level, recurrence.often, TectonicsDials.of(spending, written))
             Phenomenon.BLIZZARD -> Blizzard.blow(level, BlizzardDials.of(spending, written))
-            Phenomenon.METEORS -> Meteors.fall(level, recurrence, MeteorDials.of(spending, written, befalling.pace, befalling.colour, befalling.cyclePeriod))
+            Phenomenon.METEORS -> Meteors.fall(level, recurrence, MeteorDials.of(spending, written, befalling.pace, befalling.colour, befalling.cyclePeriod), rings)
             // **The rise is not here**, and that is the one thing to know about this phenomenon's shape:
             // the sea's level is a counted number advanced in `AgeTick.tick`, where these two are the
             // near-player block work that makes it visible. See [Deluge].

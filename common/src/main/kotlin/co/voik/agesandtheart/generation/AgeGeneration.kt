@@ -451,7 +451,7 @@ object AgeGeneration {
                     // (`agesandtheart:lava_tubes`) and reach the world through the ordinary claim path,
                     // which also gets them the Age's own rock in their ore targets — something a layer
                     // built by hand never had.
-                    Craters.layer(composition, seed),
+                    Craters.layer(composition, seed, recipe.generatorVersion),
                     // The paper tree's grove, where its window is met (design §7.1.2).
                     PaperTreeWindow.layer(recipe, skySpec(recipe)),
                     // The scarab colonies an Age that would hold one is found with (design §7.1.2).

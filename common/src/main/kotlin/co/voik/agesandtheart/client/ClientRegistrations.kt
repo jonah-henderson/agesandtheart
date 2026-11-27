@@ -100,7 +100,7 @@ object ClientRegistrations {
                 Meteor.ROCK,
                 burnOf = { meteor -> MeteorLights.of(meteor.colour, meteor.cyclePeriod, meteor.level().gameTime).rock },
                 heatFor = { meteor, bySpeed -> meteor.reentryGlow(bySpeed) },
-                lying = MeteorAfloat::lie,
+                posing = MeteorPoses::pose,
             )
         },
         RendererForEntity(AgeContent.EJECTA) {

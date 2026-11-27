@@ -5,12 +5,13 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * How a caught meteor is drawn lying where it was caught: wobbling and cracked by blows, and where it floats, bobbing
+ * How a meteor is drawn beyond its block: at its own size, wobbling and cracked by blows, and where it floats, bobbing
  * and swaying gently as an item does in water. The bob is drawn only, so the body's own place in the water is still.
  */
-object MeteorAfloat {
+object MeteorPoses {
 
-    fun lie(meteor: Meteor, state: MoltenLumpRenderState, partialTicks: Float) {
+    fun pose(meteor: Meteor, state: MoltenLumpRenderState, partialTicks: Float) {
+        state.sized = meteor.size
         state.wobble = Wobble.of(meteor.shaking, partialTicks)
         state.crackStage = Cracks.stageOf(meteor.brokenShare)
         if (!meteor.isAfloat) return

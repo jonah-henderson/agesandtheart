@@ -73,6 +73,14 @@ object PlanetaryRingsAspect {
         )
     }
 
+    /** How broad [rings] are, from nought for the thinnest ribbon to one for the broadest band. */
+    fun breadthOf(rings: PlanetaryRings): Double =
+        ((rings.outerRadius - rings.innerRadius - THINNEST) / (BROADEST - THINNEST)).toDouble().coerceIn(0.0, 1.0)
+
+    /** How solid [rings] are, from nought for the sparsest to one for a near-solid sheet. */
+    fun solidityOf(rings: PlanetaryRings): Double =
+        ((rings.density - THINNEST_RINGS) / (DENSEST_RINGS - THINNEST_RINGS)).toDouble().coerceIn(0.0, 1.0)
+
     /**
      * How far from the ring plane an Age stands for rings [altitude] high: near it the arch climbs toward the zenith,
      * far from it the arch lies along the horizon. Two straight runs meeting at [ORDINARY_LATITUDE], so ordinary rings

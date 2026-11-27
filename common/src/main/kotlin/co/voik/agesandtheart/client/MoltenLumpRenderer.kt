@@ -29,6 +29,9 @@ class MoltenLumpRenderState : EntityRenderState() {
     /** How hot it still looks, `0..1`. */
     var heat: Float = 0.0f
 
+    /** How much bigger than its renderer's own size it is drawn. */
+    var sized: Float = 1.0f
+
     /** How far it rides up or down where it floats, a blow's wobble, its sway afloat, and its cracks. */
     var bob: Double = 0.0
     var wobble: Wobble = Wobble.STILL
@@ -69,8 +72,8 @@ open class MoltenLumpRenderer<T : Entity>(
     private val isShown: (T) -> Boolean = { true },
     /** How big its bloom is, against the usual for its size. */
     private val bloomStretch: Double = 1.0,
-    /** How it lies where it has come to rest: its bob, wobble, sway and cracks. */
-    private val lying: (T, MoltenLumpRenderState, Float) -> Unit = { _, _, _ -> },
+    /** How it is posed beyond its block: its size, bob, wobble, sway and cracks. */
+    private val posing: (T, MoltenLumpRenderState, Float) -> Unit = { _, _, _ -> },
 ) : EntityRenderer<T, MoltenLumpRenderState>(context) {
 
     override fun shouldRender(entity: T, frustum: Frustum, x: Double, y: Double, z: Double, partialTick: Float): Boolean =
@@ -89,7 +92,7 @@ open class MoltenLumpRenderer<T : Entity>(
         state.travel = Vec3(entity.x - entity.xOld, entity.y - entity.yOld, entity.z - entity.zOld)
         state.burn = burnOf(entity)
         state.heat = heatFor(entity, heatOf(state.travel))
-        lying(entity, state, partialTicks)
+        posing(entity, state, partialTicks)
         val level = entity.level()
         if (level is ClientLevel) {
             state.block.biome = level.getBiome(at)
@@ -111,7 +114,8 @@ open class MoltenLumpRenderer<T : Entity>(
         state.wobble.apply(poseStack)
         // Scaled first, so the centring below happens in the scaled frame — a block model starts at its
         // own corner, and half of it is half of whatever size it has been drawn at.
-        poseStack.scale(scale, scale, scale)
+        val drawnAt = scale * state.sized
+        poseStack.scale(drawnAt, drawnAt, drawnAt)
         poseStack.translate(-HALF_BLOCK, -HALF_BLOCK, -HALF_BLOCK)
         collector.submitMovingBlock(poseStack, state.block, NO_OUTLINE)
         Cracks.submit(poseStack, collector, state.crackStage)
@@ -138,8 +142,9 @@ open class MoltenLumpRenderer<T : Entity>(
         if (heat <= GONE_OUT) return
         val towardCamera = camera.pos.subtract(state.x, state.y, state.z)
         val burning = colour.copy(alpha = colour.alpha * heat)
-        AddedLight.halo(collector, poseStack, towardCamera, burning, scale * BLOOM_ACROSS * bloomStretch)
-        AddedLight.streak(collector, poseStack, state.travel.scale(streakStretch), towardCamera, burning, scale * STREAK_ACROSS)
+        val drawnAt = scale * state.sized
+        AddedLight.halo(collector, poseStack, towardCamera, burning, drawnAt * BLOOM_ACROSS * bloomStretch)
+        AddedLight.streak(collector, poseStack, state.travel.scale(streakStretch), towardCamera, burning, drawnAt * STREAK_ACROSS)
     }
 
     companion object {

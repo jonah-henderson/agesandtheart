@@ -27,9 +27,11 @@ import net.minecraft.tags.ItemTags
 import net.minecraft.tags.TagKey
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.EntityDimensions
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.MoverType
+import net.minecraft.world.entity.Pose
 import net.minecraft.world.entity.item.FallingBlockEntity
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.entity.projectile.ThrowableProjectile
@@ -101,6 +103,19 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         builder.define(COLOUR_CYCLE_PERIOD, MeteorStorm.HOLDS_STILL)
         builder.define(TOUGHNESS, WHOLE)
         SHAKING.define(builder)
+        builder.define(SIZE, MeteorStorm.A_STORMS_SIZE)
+    }
+
+    /** How big it is against a storm's body, which its box, its drawing and what it is worth scale by. Watched. */
+    var size: Float
+        get() = entityData.get(SIZE)
+        set(value) = entityData.set(SIZE, value)
+
+    override fun getDimensions(pose: Pose): EntityDimensions = super.getDimensions(pose).scale(size)
+
+    override fun onSyncedDataUpdated(key: EntityDataAccessor<*>) {
+        if (key == SIZE) refreshDimensions()
+        super.onSyncedDataUpdated(key)
     }
 
     /** A blow's wobble, as a boat's. */
@@ -238,7 +253,9 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
      * dead. This way every degree of fury is worth something.
      */
     private fun worthBreaking(level: ServerLevel): Int {
-        var shards = level.random.nextInt(MOST_SHARDS + ONE_MORE)
+        // A body smaller than a storm's is worth less of the nought to two, and a larger one no more: it pays in blast.
+        val mostOfIt = (MOST_SHARDS * size.coerceAtMost(MeteorStorm.A_STORMS_SIZE)).roundToInt()
+        var shards = level.random.nextInt(mostOfIt + ONE_MORE)
         val fierce = MeteorStorm.fiercenessOf(blast)
         repeat(MOST_BESIDES) { if (level.random.nextDouble() < fierce) shards++ }
         return shards
@@ -605,6 +622,7 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         output.putFloat(TOUGHNESS_KEY, toughness)
         output.putString(COLOUR_KEY, colour ?: MeteorStorm.OWN_COLOUR)
         output.putInt(CYCLE_KEY, cyclePeriod ?: MeteorStorm.HOLDS_STILL)
+        output.putFloat(SIZE_KEY, size)
     }
 
     override fun readAdditionalSaveData(input: net.minecraft.world.level.storage.ValueInput) {
@@ -615,6 +633,7 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         toughness = input.getFloatOr(TOUGHNESS_KEY, WHOLE)
         colour = input.getStringOr(COLOUR_KEY, MeteorStorm.OWN_COLOUR)
         cyclePeriod = input.getIntOr(CYCLE_KEY, MeteorStorm.HOLDS_STILL)
+        size = input.getFloatOr(SIZE_KEY, MeteorStorm.A_STORMS_SIZE)
     }
 
     companion object {
@@ -631,6 +650,9 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         private val TOUGHNESS: EntityDataAccessor<Float> =
             SynchedEntityData.defineId(Meteor::class.java, EntityDataSerializers.FLOAT)
         private val SHAKING = ShakingKeys(Meteor::class.java)
+        private val SIZE: EntityDataAccessor<Float> =
+            SynchedEntityData.defineId(Meteor::class.java, EntityDataSerializers.FLOAT)
+        private const val SIZE_KEY = "size"
 
         /** What a body is drawn as, and what its crumbs are of. */
         val ROCK: Block = Blocks.AMETHYST_BLOCK

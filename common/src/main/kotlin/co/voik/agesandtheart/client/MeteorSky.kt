@@ -9,6 +9,7 @@ import co.voik.ephemeris.client.LevelRendering
 import co.voik.ephemeris.client.SkyMoment
 import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
+import kotlin.math.sqrt
 
 /**
  * A meteor storm coming in, drawn where it can be seen from a long way off (design §5.2).
@@ -78,7 +79,7 @@ object MeteorSky {
             if (until <= NONE_LEFT) continue
             if (until > SEEN_COMING) continue
             val nearness = ONE_WHOLE - until / SEEN_COMING
-            into += lightFor(storm.seenFrom(flight, nearness).subtract(eye), nearness, light)
+            into += lightFor(storm.seenFrom(flight, nearness).subtract(eye), nearness, light, storm.size)
         }
     }
 
@@ -95,7 +96,7 @@ object MeteorSky {
      * blocks out to begin with, where that whole disc is a couple of degrees; they come apart as they
      * close, on nothing but the geometry, and no animation says so.
      */
-    private fun lightFor(awayFromTheEye: Vec3, nearness: Float, light: Rgba): Glow {
+    private fun lightFor(awayFromTheEye: Vec3, nearness: Float, light: Rgba, size: Float): Glow {
         val aim = Quaternionf().rotateTo(
             UP_X,
             UP_Y,
@@ -109,7 +110,8 @@ object MeteorSky {
             distance = FAR_OFF,
             // Squared, so most of the growth is at the end: a light swelling evenly would read as being
             // turned up rather than coming closer.
-            angularSize = LIKE_A_STAR + (ON_ARRIVAL - LIKE_A_STAR) * nearness * nearness,
+            // And as much bigger as the rock is, tempered, so the largest strays read as large without filling the sky.
+            angularSize = (LIKE_A_STAR + (ON_ARRIVAL - LIKE_A_STAR) * nearness * nearness) * sqrt(size),
             tint = light.copy(alpha = light.alpha * (DIMMEST + (ONE_WHOLE - DIMMEST) * nearness)),
         )
     }

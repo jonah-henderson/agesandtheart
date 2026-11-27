@@ -4,6 +4,8 @@ import co.voik.agesandtheart.age.AgeComposition
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Phenomena
 import co.voik.agesandtheart.age.aspect.Phenomenon
+import co.voik.agesandtheart.age.aspect.PlanetaryRingsAspect
+import co.voik.agesandtheart.age.consequence.StrangeGravity
 import co.voik.agesandtheart.age.aspect.Rung
 import co.voik.agesandtheart.worldgen.feature.ImpactCrater
 import net.minecraft.core.Holder
@@ -37,15 +39,27 @@ object Craters {
      * [Deposits] spells out: the sorted feature list is indexed by identity, and an equal-but-new object
      * is a lookup miss in the middle of generation.
      */
-    fun layer(composition: AgeComposition, seed: Long): Decoration.Layer? {
-        val claim = claimIn(composition) ?: return null
+    fun layer(composition: AgeComposition, seed: Long, generatorVersion: Int): Decoration.Layer? {
+        val density = claimIn(composition)?.density ?: ringsComeDownIn(composition, seed, generatorVersion) ?: return null
         if (!pockmarked(seed)) return null
         // Before the ores and everything that grows, so a crater is decorated rather than cutting through
         // decoration — a bowl carved after the trees would leave them standing in the air over it.
         return Decoration.layerOf(
             GenerationStep.Decoration.LOCAL_MODIFICATIONS,
-            listOf(small(claim.density), large(claim.density)),
+            listOf(small(density), large(density)),
         )
+    }
+
+    /**
+     * An ordinary claim's density where the book wrote rings and a heavier pull than vanilla's, which bring meteors
+     * down with no word for them — or null. Only what was written, since the land is laid before anything inflicted
+     * is known, and only from [FIRST_GENERATOR_OF_RINGS_COMING_DOWN], so an Age written before keeps its ground.
+     */
+    private fun ringsComeDownIn(composition: AgeComposition, seed: Long, generatorVersion: Int): Double? {
+        if (generatorVersion < FIRST_GENERATOR_OF_RINGS_COMING_DOWN) return null
+        val hasRings = PlanetaryRingsAspect.ringsIn(composition, seed) != null
+        val isHeavy = (StrangeGravity.writtenPullIn(composition, seed) ?: VANILLAS_PULL) > VANILLAS_PULL
+        return if (hasRings && isHeavy) Rung.ORDINARY else null
     }
 
     /**
@@ -101,6 +115,10 @@ object Craters {
     private fun claimIn(composition: AgeComposition) =
         Phenomena.claimFor(composition.optionsFor(Aspect.PHENOMENA, 0), Phenomenon.METEORS)
 
+
+    /** The first generator whose ringed, heavy Ages wear old craters. */
+    private const val FIRST_GENERATOR_OF_RINGS_COMING_DOWN = 31
+    private const val VANILLAS_PULL = 1.0
 
     /** How many meteoric Ages wear their history. Most, so one that does not is the surprise. */
     private const val OFTEN_ENOUGH = 0.8f

@@ -19,6 +19,7 @@ import co.voik.agesandtheart.age.phenomena.Deluge
 import co.voik.agesandtheart.age.phenomena.Tide
 import co.voik.agesandtheart.generation.Ages
 import com.mojang.brigadier.arguments.DoubleArgumentType
+import com.mojang.brigadier.arguments.FloatArgumentType
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.builder.ArgumentBuilder
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
@@ -146,6 +147,9 @@ internal object PhenomenonInstruments {
 
     /** Raises one as if nothing were drawing it, for telling a lure's doing from a storm's own. */
     private const val IGNORE_LURE_LITERAL = "ignore_lure"
+
+    /** `/age meteors stray [<size>]`'s literal. */
+    private const val STRAY_LITERAL = "stray"
 
     /**
      * How steeply a storm may be asked to come in, in degrees off the horizontal.
@@ -320,12 +324,42 @@ internal object PhenomenonInstruments {
 
         val meteors = Commands.literal("meteors")
         flagged(meteors, runner(given = false, slanted = false))
+        val stray = Commands.literal(STRAY_LITERAL)
+            .executes { runStray(it, size = null) }
+            .then(
+                Commands.argument(SIZE_ARGUMENT, FloatArgumentType.floatArg(Meteors.SMALLEST_STRAY, Meteors.LARGEST_STRAY))
+                    .executes { runStray(it, FloatArgumentType.getFloat(it, SIZE_ARGUMENT)) },
+            )
+        meteors.then(stray)
         return meteors.then(
             Commands.argument(DISTANCE_ARGUMENT, IntegerArgumentType.integer(0, MAX_STORM_DISTANCE)).then(
                 Commands.argument(SECONDS_ARGUMENT, IntegerArgumentType.integer(1, MOST_SANDFALL_SECONDS))
                     .then(asked),
             ),
         )
+    }
+
+    /**
+     * `/age meteors stray [<size>]` — one stray body ahead of you, of [size] against a storm's (a storm's own where
+     * unsaid), turning you to face its light: the one way to look at a large one without waiting for the draw.
+     */
+    private fun runStray(context: CommandContext<CommandSourceStack>, size: Float?): Int {
+        val source = context.source
+        val level = source.level
+        val dials = MeteorDials.of(
+            Happenings.spendingIn(level),
+            pace = Happenings.paceIn(level, Phenomenon.METEORS),
+            colour = Happenings.colourIn(level, Phenomenon.METEORS),
+            cyclePeriod = Happenings.cyclePeriodIn(level, Phenomenon.METEORS),
+        )
+        val ahead = source.position.add(Vec3.directionFromRotation(source.rotation).scale(Meteors.gathersAway(level)))
+        val spot = BlockPos.containing(ahead.x, source.position.y, ahead.z)
+        val stray = Meteors.dropAStray(level, spot, dials, size ?: MeteorStorm.A_STORMS_SIZE)
+        source.player?.lookAt(EntityAnchorArgument.Anchor.EYES, stray.seenFrom(stray.flightOf(FIRST_BODY), JUST_SIGHTED))
+        Report.prose(source).say {
+            "A stray ${"%.2f".format(stray.size)} times a storm's body comes in. It falls in ${MeteorStorm.APPROACHING / TICKS_PER_SECOND}s."
+        }
+        return SUCCESS
     }
 
     /**
