@@ -116,18 +116,18 @@ public abstract class LivingEntityMixin {
     }
 
     /**
-     * Tells the advancements a climber in temperstone climbers is going up. After the move, like the
-     * blades above, for the same reason: only then does the player's known movement say where they went.
+     * Lets a climber take hold of a wall, and notes and charges their climb. After the move, like the blades
+     * above, for the same reason: only then do the player's collisions and known movement say what they did.
      *
-     * @see co.voik.agesandtheart.content.Temperstone#noteClimbing
+     * @see co.voik.agesandtheart.content.Temperstone#afterTheMove
      */
     @Inject(method = "tick", at = @At("TAIL"))
-    private void agesandtheart$notingTheClimb(CallbackInfo callback) {
-        Temperstone.noteClimbing((LivingEntity) (Object) this);
+    private void agesandtheart$afterTheClimb(CallbackInfo callback) {
+        Temperstone.afterTheMove((LivingEntity) (Object) this);
     }
 
     /**
-     * Lets temperstone climbers make any face of the stuff a ladder.
+     * Lets temperstone climbers make a wall a ladder.
      *
      * <p>Climbability is normally the block's own business through {@code BlockTags.CLIMBABLE}, and a tag
      * cannot say "only for the entity wearing these". NeoForge has an entity-aware {@code isLadder} hook
@@ -146,7 +146,7 @@ public abstract class LivingEntityMixin {
     }
 
     /**
-     * Lets a climber hold station on temperstone instead of sliding as a ladder does.
+     * Lets a climber hold station on a wall instead of sliding as a ladder does.
      *
      * <p>{@code handleOnClimbable} is private, and identical on both loaders — NeoForge patches only the
      * scaffolding test beside it. Modifying the returned vector rather than the {@code yd} local keeps this
