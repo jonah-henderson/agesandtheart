@@ -15,7 +15,7 @@ import kotlin.math.hypot
  * two places from two different origins, and both times it read as the sky lying rather than as arithmetic
  * being wrong.
  *
- * The origin is structural and is fixed by both sides asking `MeteorStorm.landingOf`. What is checkable
+ * The origin is structural and is fixed by both sides asking `StormCourse.landingOf`. What is checkable
  * without a world is the contract underneath that, which everything else assumes: an entry offset is a
  * point at exactly [MeteorFlight.entryAngle] above its target, at whatever range it was asked for.
  */

@@ -28,6 +28,7 @@ import co.voik.agesandtheart.age.consequence.Wounds
 import co.voik.agesandtheart.age.phenomena.AgeWeather
 import co.voik.agesandtheart.age.phenomena.Happenings
 import co.voik.agesandtheart.age.phenomena.PhenomenaCeiling
+import co.voik.agesandtheart.age.phenomena.StormSightings
 import co.voik.agesandtheart.page.PageLearning
 import co.voik.agesandtheart.book.BookFinders
 import co.voik.agesandtheart.book.panel.PanelMapViews
@@ -107,6 +108,8 @@ object CommonSetup {
     fun serverTick(server: MinecraftServer) {
         // Whatever an Age does, which is more than whatever befalls it.
         AgeTick.tick(server)
+        // What storms are in each level's sky, told to its players whether or not the storms themselves are tracked.
+        StormSightings.tick(server)
         // And where each spawn compass points, for whoever has arrived somewhere since the last tick.
         LinkInPoint.tick(server)
         // And what a deretheni suit keeps off its wearer, which is the half of that no attribute can reach.
@@ -139,6 +142,7 @@ object CommonSetup {
         PanelWarming.serverStopped()
         LocalMaps.serverStopped()
         PhenomenaCeiling.serverStopped()
+        StormSightings.serverStopped()
         StrangeGravity.serverStopped()
         Ages.serverStopped()
         ChargedCreatures.serverStopped()

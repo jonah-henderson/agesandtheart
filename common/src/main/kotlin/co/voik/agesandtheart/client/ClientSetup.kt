@@ -103,6 +103,7 @@ object ClientSetup {
         Surf.forget()
         StrangeMotes.forget()
         MeteorSplashes.forget()
+        MeteorSky.forget()
         TornSky.forget()
         Impacts.forget()
         StrangeGravity.disconnected()

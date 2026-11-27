@@ -2,11 +2,14 @@ package co.voik.agesandtheart.client
 
 import co.voik.agesandtheart.age.phenomena.MeteorFlight
 import co.voik.agesandtheart.age.phenomena.MeteorStorm
+import co.voik.agesandtheart.age.phenomena.StormCourse
+import co.voik.agesandtheart.age.phenomena.StormSightingsPayload
 import co.voik.ephemeris.Rgba
 import co.voik.ephemeris.client.Blaze3dSkyCanvas
 import co.voik.ephemeris.client.Glow
 import co.voik.ephemeris.client.LevelRendering
 import co.voik.ephemeris.client.SkyMoment
+import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
 import kotlin.math.sqrt
@@ -23,8 +26,9 @@ import kotlin.math.sqrt
  * and lied for the rest. Now the two are one list: [MeteorFlight] answers where and when for body *n*, the
  * server drops it then, and this draws it until then.
  *
- * **Nothing is sent and nothing is remembered.** A storm is an entity, so a client has its position, its
- * identity and its clock; every light is arithmetic over those three.
+ * **Every light is arithmetic over a storm's [StormCourse]**: its position, its identity, its clock and a few numbers.
+ * A storm near enough to be tracked brings its own; the server tells every client in the level the rest once a
+ * second ([StormSightings]), so a storm's lights go on after a player has sailed beyond vanilla's view of it.
  *
  * **Drawn as bare quads of light rather than sprites.** A borrowed sun brings its own yellow into whatever
  * it is tinted and its own soft edge into whatever size it is drawn at, so a point of light came out as a
@@ -43,11 +47,29 @@ object MeteorSky {
         LevelRendering.skyOverlay(::draw)
     }
 
+    /** The storms the server last said were in the sky, and the level it said them of. */
+    private var told: StormSightingsPayload? = null
+
+    fun remember(payload: StormSightingsPayload) {
+        told = payload
+    }
+
+    fun forget() {
+        told = null
+    }
+
     private fun draw(moment: SkyMoment) {
-        val lights = mutableListOf<Glow>()
-        for (entity in moment.level.entitiesForRendering()) {
+        val level = moment.level
+        val courses = mutableMapOf<Long, StormCourse>()
+        told?.takeIf { it.age == level.dimension().identifier() }?.courses?.associateByTo(courses) { it.identity }
+        // A storm tracked here is the same storm, and its own course is the fresher.
+        for (entity in level.entitiesForRendering()) {
             val storm = entity as? MeteorStorm ?: continue
-            gatherWhatIsStillToCome(storm, moment.partOfATickOn, moment.camera.position(), lights)
+            storm.course.let { courses[it.identity] = it }
+        }
+        val lights = mutableListOf<Glow>()
+        for (course in courses.values) {
+            gatherWhatIsStillToCome(level, course, moment.partOfATickOn, moment.camera.position(), lights)
         }
         Blaze3dSkyCanvas.drawGlows(lights)
     }
@@ -61,25 +83,26 @@ object MeteorSky {
      * freed. A long storm is a hundred bodies and every one has to be in the sky for its whole approach or
      * the sky and the ground are telling different stories. `drawGlows` puts the lot in one submission.
      *
-     * **Drawn against the frame's own clock rather than the tick's** ([MeteorStorm.ageWithin]), since a
+     * **Drawn against the frame's own clock rather than the tick's**, since a
      * body covers twenty blocks in the last tick of its approach and a light stepping that far at a time
      * reads as one being redrawn somewhere else.
      */
     private fun gatherWhatIsStillToCome(
-        storm: MeteorStorm,
+        level: ClientLevel,
+        storm: StormCourse,
         partOfATickOn: Float,
         eye: Vec3,
         into: MutableList<Glow>,
     ) {
-        val age = storm.ageWithin(partOfATickOn)
-        val light = MeteorLights.of(storm.colour, storm.cyclePeriod, storm.level().gameTime).sky
+        val age = storm.ageAt(level.gameTime) + partOfATickOn
+        val light = MeteorLights.of(storm.colour, storm.cyclePeriod, level.gameTime).sky
         for (number in 0..<storm.bodies) {
             val flight = storm.flightOf(number)
             val until = flight.fallsAt - age
             if (until <= NONE_LEFT) continue
             if (until > SEEN_COMING) continue
             val nearness = ONE_WHOLE - until / SEEN_COMING
-            into += lightFor(storm.seenFrom(flight, nearness).subtract(eye), nearness, light, storm.size)
+            into += lightFor(storm.seenFrom(level, flight, nearness).subtract(eye), nearness, light, storm.size)
         }
     }
 

@@ -6,14 +6,11 @@ import net.minecraft.network.syncher.EntityDataAccessor
 import net.minecraft.network.syncher.EntityDataSerializers
 import net.minecraft.network.syncher.SynchedEntityData
 import net.minecraft.resources.Identifier
-import net.minecraft.core.BlockPos
-import net.minecraft.core.SectionPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.level.Level
-import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.phys.Vec3
@@ -23,10 +20,11 @@ import kotlin.math.pow
  * One meteor storm: a place, a clock, and the bodies it drops (design §5.2).
  *
  * **The storm is the entity and [Meteors] is only the weather that raises them**, which is the shape
- * `Sandfall` set and the reason there is no packet and no store anywhere in this feature. A storm has the
- * two things no other phenomenon here has — somewhere it is happening and a length of time it lasts — and
- * an entity is both of those already: it has a position, it is ticked, it is tracked to nearby clients by
- * vanilla, and it goes away by being removed. Nothing else has to know it exists.
+ * `Sandfall` set. A storm has the two things no other phenomenon here has — somewhere it is happening and a
+ * length of time it lasts — and an entity is both of those already: it has a position, it is ticked, it is
+ * tracked to nearby clients by vanilla, and it goes away by being removed. **Its sky is the one thing told
+ * apart** ([StormSightings]): vanilla shows a client an entity only within its view distance, and a light in
+ * the sky has to outlast a player sailing out of that.
  *
  * **It runs in two phases and the first one drops nothing.** For [APPROACHING] ticks it is only a thing in
  * the sky getting closer, which is what the client draws its telegraph from; then it falls for as long as
@@ -141,20 +139,7 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
         set(value) = entityData.set(GATHERED_AT, value)
 
     /** How far through its life this is, in ticks. Both sides work it out; neither counts it. */
-    val age: Int
-        get() {
-            val gathered = gatheredAt
-            if (gathered == NEVER) return JUST_GATHERED
-            return (level().gameTime - gathered).toInt().coerceAtLeast(JUST_GATHERED)
-        }
-
-    /**
-     * The same clock [partOfATickOn] into the tick being drawn — what a frame wants and a tick does not.
-     *
-     * A light's place is worked out from this, and at twenty steps a second it closes the last of its
-     * approach in twenty-block strides, which reads as a light being redrawn rather than one moving.
-     */
-    fun ageWithin(partOfATickOn: Float): Float = age + partOfATickOn
+    val age: Int get() = course.ageAt(level().gameTime)
 
     override fun defineSynchedData(builder: SynchedEntityData.Builder) {
         builder.define(BODIES, FEW)
@@ -192,6 +177,8 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
         super.tick()
         val level = level()
         if (level !is ServerLevel) return
+        // Put back on the list after a reload, which the list does not survive.
+        StormSightings.sighted(level, course)
         // Outlives its last body by [LINGERING], which is the violet fading out rather than being switched
         // off — and it will not go while it still owes anything, however long it has been kept waiting.
         if (age > APPROACHING + falling + LINGERING && droppedTo >= bodies) {
@@ -202,99 +189,29 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
     }
 
     /**
-     * What body [number] of this storm does — the one answer a client works out for itself as well.
-     *
-     * **Kept once worked out**, which is a memo of a pure function rather than state: a storm's flights
-     * cannot change while its two numbers hold, and both sides were building every one of them afresh —
-     * the sky once a body a frame, the server twice a body a tick. A long storm is a couple of hundred
-     * bodies, so that was the lights lagging (Jonah, walked).
+     * What its sky is drawn from and its bodies thrown along ([StormCourse]), kept while its numbers hold: a long
+     * storm is a couple of hundred flights, worked out once rather than once a body a frame.
      */
-    fun flightOf(number: Int): MeteorFlight {
-        if (flights.size != bodies || flightsSpanned != falling || flightsSlanted != slant ||
-            flightsReached != reach
-        ) {
-            flightsReached = reach
-            flightsSpanned = falling
-            flightsSlanted = slant
-            val steepness = slant.toDouble()
-            flights = List(bodies) {
-                MeteorFlight.of(
-                    uuid.leastSignificantBits, it, bodies, falling, APPROACHING, steepness, reach.toDouble(),
-                )
-            }
+    val course: StormCourse
+        get() {
+            val now = StormCourse(
+                uuid.leastSignificantBits, x, y, z, gatheredAt, bodies, falling, slant, reach, pace, colour, cyclePeriod,
+                size, isStray,
+            )
+            if (now != kept) kept = now
+            return kept ?: now
         }
-        return flights[number]
-    }
 
-    private var flights: List<MeteorFlight> = emptyList()
-    private var flightsSpanned = NOT_YET
-    private var flightsSlanted = Float.NaN
-    private var flightsReached = Float.NaN
+    private var kept: StormCourse? = null
 
-    /**
-     * Where a body's light hangs, [nearness] of the way from first sighting to its own fall.
-     *
-     * **A real place on the body's own entry line**, closing from [TELEGRAPHED_FROM] to the range it is
-     * actually thrown from — not a direction picked for the sky. That is what hangs the telegraph over the
-     * storm rather than wherever the viewer happens to be facing, what makes the lights swing as the
-     * bodies bear down, and what lets them start as one point and come apart on their own.
-     *
-     * **It closes evenly, and the rock is what matches** ([CLOSING_IN]). The two were briefly reconciled
-     * the other way round, by easing the last of the approach down to the body's speed — which agreed, and
-     * agreed on the slower of the two: a light that had been bearing down on you handed over to something
-     * dawdling. What a watcher has been promised for thirty seconds is the light's own speed, so that is
-     * the one that stands.
-     *
-     * Asked by the sky that draws the light and by the command that turns you to face it, so those two
-     * cannot disagree about where it is.
-     */
-    fun seenFrom(flight: MeteorFlight, nearness: Float): Vec3 {
-        val stillToCome = (ALL_OF_IT - nearness).toDouble()
-        val range = ENTRY_RANGE + (TELEGRAPHED_FROM - ENTRY_RANGE) * pace * stillToCome
-        val (offsetX, offsetY, offsetZ) = flight.entryOffset(range)
-        return landingOf(flight).add(offsetX, offsetY, offsetZ)
-    }
+    /** What body [number] of this storm does — the one answer a client works out for itself as well. */
+    fun flightOf(number: Int): MeteorFlight = course.flightOf(number)
 
-    /**
-     * **Where a body is actually going, ground and all** — the one point the sky's line and the rock's
-     * flight both converge on.
-     *
-     * They converged on two different points and that is the whole of why the two angles drifted apart
-     * (Jonah, 2026-09-09, walked, and the second time this has gone wrong). A storm sits on the ground at
-     * *its own* spot; a body lands somewhere else in the disc, on terrain of its own height. The sky drew
-     * its approach converging on the storm's height and the throw aimed at the body's, so every block of
-     * difference between them tilted the flight against the light it was announced by — a body landing
-     * twenty blocks below the storm centre flew at thirty-six degrees where thirty had been drawn.
-     *
-     * The height is asked of the world rather than carried, on both sides, and where neither can answer
-     * they agree on the plane the storm itself stands on — see [groundUnder].
-     */
-    fun landingOf(flight: MeteorFlight): Vec3 {
-        val landsAt = BlockPos.containing(x + flight.landsAwayX, y, z + flight.landsAwayZ)
-        return Vec3(landsAt.x + HALF, groundUnder(landsAt), landsAt.z + HALF)
-    }
+    /** Where a body's light hangs, [nearness] of the way from first sighting to its own fall — see [StormCourse.seenFrom]. */
+    fun seenFrom(flight: MeteorFlight, nearness: Float): Vec3 = course.seenFrom(level(), flight, nearness)
 
-    /**
-     * The ground a body is aimed at, or **the storm's own plane where that chunk is not loaded**.
-     *
-     * A heightmap answers `minY` for a chunk it does not have — silently, and on either side: a client for
-     * anything it was never sent, a server for anything past its view distance. A storm's disc reaches
-     * nearly three hundred blocks, well past both, so the far side of a shower was aiming at bedrock: the
-     * sky drew lights closing on a point underground, and the ground threw bodies from inside the rock.
-     *
-     * The storm's own height is the answer both sides have, since it is part of the position vanilla
-     * already syncs. A body thrown at it flies over real terrain and is landed by its own collision, or by
-     * `Meteor.overdue` if the world it was crossing stopped ticking under it.
-     */
-    private fun groundUnder(landsAt: BlockPos): Double {
-        val level = level()
-        val loaded = level.hasChunk(
-            SectionPos.blockToSectionCoord(landsAt.x),
-            SectionPos.blockToSectionCoord(landsAt.z),
-        )
-        if (!loaded) return y
-        return level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, landsAt).y.toDouble()
-    }
+    /** Where a body is actually going, ground and all — see [StormCourse.landingOf]. */
+    fun landingOf(flight: MeteorFlight): Vec3 = course.landingOf(level(), flight)
 
     /**
      * The bodies whose moment is this tick.
@@ -485,9 +402,6 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
 
         private const val FEW = 4
 
-        /** No length a storm can have, so the flights are worked out the first time they are asked for. */
-        private const val NOT_YET = -1
-
         /** No angle a storm can come in at, so it reads as "nobody named one" — see [slant]. */
         private const val UNASKED = 0.0f
 
@@ -569,12 +483,11 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
 
         /**
          * **Minus one, because zero is a time.** A storm that gathered on tick zero — a fresh world, or a
-         * level whose clock reads zero — matched the sentinel, so its age stayed [JUST_GATHERED] for ever:
+         * level whose clock reads zero — matched the sentinel, so its age stayed nought for ever:
          * it never aged past its own flight, never dropped a body and never discarded. `Meteor` already
          * used −1 for the same reason.
          */
-        private const val NEVER = -1L
-        private const val JUST_GATHERED = 0
+        const val NEVER = -1L
         private const val NONE_THROWN_YET = 0
 
         /** How many bodies may be thrown in one tick while a storm catches up on what it slept through. */
@@ -621,6 +534,7 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
             storm.size = size
             if (slant != null) storm.slant = slant.toFloat()
             level.addFreshEntity(storm)
+            StormSightings.sighted(level, storm.course)
             return storm
         }
     }
