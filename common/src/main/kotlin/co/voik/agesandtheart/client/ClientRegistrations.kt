@@ -97,9 +97,10 @@ object ClientRegistrations {
             MoltenLumpRenderer<Meteor>(
                 it,
                 MoltenLumpRenderer.METEOR,
-                MoltenLumpRenderer.METEOR_ROCK,
+                Meteor.ROCK,
                 burnOf = { meteor -> MeteorLights.of(meteor.colour, meteor.cyclePeriod, meteor.level().gameTime).rock },
                 heatFor = { meteor, bySpeed -> meteor.reentryGlow(bySpeed) },
+                lying = MeteorAfloat::lie,
             )
         },
         RendererForEntity(AgeContent.EJECTA) {

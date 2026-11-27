@@ -38,6 +38,8 @@ object ClientSetup {
         Tornadoes.heard(minecraft)
         // A deluge's splashes and roar, both of which want re-asking as a player moves under cover.
         Downpours.pour(minecraft)
+        // The spray a meteor throws up coming down in water, which goes on for a few ticks.
+        MeteorSplashes.tick(minecraft)
         // An asteroid's end: what is heard of it, and the ash.
         Impacts.tick(minecraft)
         // A lure is drawn about its cluster rather than by each block, so it rides the tick as well.
@@ -100,6 +102,7 @@ object ClientSetup {
         KnownWords.forgetAll()
         Surf.forget()
         StrangeMotes.forget()
+        MeteorSplashes.forget()
         TornSky.forget()
         Impacts.forget()
         StrangeGravity.disconnected()

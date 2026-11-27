@@ -330,5 +330,14 @@
     "sounds": [
       "agesandtheart:finder_lectern"
     ]
+  },
+  "meteor_splash": {
+    "category": "blocks",
+    "sounds": [
+      {
+        "name": "minecraft:liquid/heavy_splash",
+        "pitch": 0.6
+      }
+    ]
   }
 }

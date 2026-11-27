@@ -9,6 +9,7 @@ import co.voik.agesandtheart.age.phenomena.BlizzardPayload
 import co.voik.agesandtheart.age.phenomena.DelugePayload
 import co.voik.agesandtheart.age.phenomena.FogPayload
 import co.voik.agesandtheart.age.phenomena.GalePayload
+import co.voik.agesandtheart.age.phenomena.MeteorSplashPayload
 import co.voik.agesandtheart.age.word.LearnedWordsPayload
 import co.voik.agesandtheart.age.word.LexiconPayload
 import co.voik.agesandtheart.book.BookFinderListPayload
@@ -53,6 +54,7 @@ object ClientPayloads {
         Receiver(FogPayload.TYPE) { Fogs.remember(it) },
         Receiver(GalePayload.TYPE) { Gales.remember(it) },
         Receiver(MotesPayload.TYPE) { StrangeMotes.remember(it) },
+        Receiver(MeteorSplashPayload.TYPE) { MeteorSplashes.splash(it) },
         Receiver(TearsPayload.TYPE) { TornSky.remember(it) },
         Receiver(CataclysmPayload.TYPE) { Impacts.remember(it) },
         Receiver(GravityPayload.TYPE) { StrangeGravity.remember(it) },

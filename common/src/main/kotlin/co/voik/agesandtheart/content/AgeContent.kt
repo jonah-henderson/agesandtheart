@@ -2479,8 +2479,14 @@ object AgeContent {
     /** A tornado's roar, heard louder the nearer its funnel. */
     val TORNADO_ROAR: SoundEvent = SoundEvent.createVariableRangeEvent(TORNADO_ROAR_ID)
 
+    private val METEOR_SPLASH_ID: Identifier = "meteor_splash".location()
+
+    /** A meteor coming down in water. Vanilla's heavy splash, pitched down, stands in until a bigger one is found. */
+    val METEOR_SPLASH: SoundEvent = SoundEvent.createVariableRangeEvent(METEOR_SPLASH_ID)
+
     val soundEvents: List<Pair<Identifier, SoundEvent>> = listOf(
         TORNADO_ROAR_ID to TORNADO_ROAR,
+        METEOR_SPLASH_ID to METEOR_SPLASH,
         BLIZZARD_SHELTERED_ID to BLIZZARD_SHELTERED,
         BLIZZARD_EXPOSED_ID to BLIZZARD_EXPOSED,
         GALE_SHELTERED_ID to GALE_SHELTERED,

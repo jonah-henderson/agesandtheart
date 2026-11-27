@@ -431,7 +431,7 @@ class AgesAndTheArt(eventBus: IEventBus, modContainer: ModContainer) {
     }
 
     private companion object {
-        const val PAYLOAD_VERSION = "9"
+        const val PAYLOAD_VERSION = "10"
     }
 }
 

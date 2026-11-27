@@ -1,6 +1,8 @@
 package co.voik.agesandtheart.age.phenomena
 
 import co.voik.agesandtheart.content.AgeContent
+import co.voik.agesandtheart.content.Shaking
+import co.voik.agesandtheart.content.ShakingKeys
 import co.voik.agesandtheart.location
 import kotlin.math.sqrt
 import kotlin.math.roundToInt
@@ -8,6 +10,7 @@ import net.minecraft.world.level.block.BaseFireBlock
 import co.voik.agesandtheart.worldgen.feature.ImpactCrater
 import kotlin.math.abs
 import net.minecraft.core.BlockPos
+import net.minecraft.core.particles.BlockParticleOption
 import net.minecraft.core.particles.DustParticleOptions
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.core.registries.Registries
@@ -19,6 +22,7 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.tags.DamageTypeTags
+import net.minecraft.tags.FluidTags
 import net.minecraft.tags.ItemTags
 import net.minecraft.tags.TagKey
 import net.minecraft.world.damagesource.DamageSource
@@ -29,6 +33,7 @@ import net.minecraft.world.entity.MoverType
 import net.minecraft.world.entity.item.FallingBlockEntity
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.entity.projectile.ThrowableProjectile
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
@@ -94,7 +99,18 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         builder.define(SETTLED, false)
         builder.define(COLOURED, MeteorStorm.OWN_COLOUR)
         builder.define(COLOUR_CYCLE_PERIOD, MeteorStorm.HOLDS_STILL)
+        builder.define(TOUGHNESS, WHOLE)
+        SHAKING.define(builder)
     }
+
+    /** A blow's wobble, as a boat's. */
+    val shaking = Shaking(this, SHAKING)
+
+    /** How far it is to coming apart, nought to one, which its cracks are drawn from. */
+    val brokenShare: Float get() = (1.0f - toughness / WHOLE).coerceIn(0.0f, 1.0f)
+
+    /** Whether it lies caught in a fluid, by [liftHere]'s reading of where the fluid is. */
+    val isAfloat: Boolean get() = settled && (surfaceAt(blockPosition()) != null || surfaceAt(blockPosition().below()) != null)
 
     /**
      * Hittable, in flight as well as at rest.
@@ -150,9 +166,19 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
     override fun hurtServer(level: ServerLevel, source: DamageSource, amount: Float): Boolean {
         if (shieldedFrom(source)) return false
         toughness -= biteOf(source, amount)
-        if (toughness > NOTHING_LEFT) return true
+        if (toughness > NOTHING_LEFT) {
+            shaking.shakeFrom(source, amount)
+            crumble(level, CRUMBS_A_BLOW)
+            return true
+        }
         breakOpen(level)
         return true
+    }
+
+    /** Crumbs of the rock it is drawn as, shed from where it is. */
+    private fun crumble(level: ServerLevel, crumbs: Int) {
+        val middle = boundingBox.center
+        level.sendParticles(BlockParticleOption(ParticleTypes.BLOCK, ROCK.defaultBlockState()), middle.x, middle.y, middle.z, crumbs, CRUMBS_SPREAD, CRUMBS_SPREAD, CRUMBS_SPREAD, CRUMBS_SPEED)
     }
 
     /**
@@ -185,13 +211,14 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
      * feet and one shot out of the sky throws its astrite along the way it was going. Tracking them down
      * is the price of the shot.
      */
-    private fun breakOpen(level: ServerLevel) {
+    private fun breakOpen(level: ServerLevel, shards: Int = worthBreaking(level)) {
         val flung = deltaMovement.scale(SHARDS_KEEP)
-        repeat(worthBreaking(level)) {
+        repeat(shards) {
             val shard = ItemEntity(level, x, y, z, ItemStack(AgeContent.ASTRITE_SHARD))
             shard.deltaMovement = flung.add(scatterOf(level), scatterOf(level), scatterOf(level))
             level.addFreshEntity(shard)
         }
+        crumble(level, CRUMBS_BROKEN)
         level.playSound(null, blockPosition(), SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.BLOCKS)
         discard()
     }
@@ -217,8 +244,10 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         return shards
     }
 
-    /** What it has left before it comes apart. Saved, so a half-broken one stays half-broken. */
-    private var toughness: Float = WHOLE
+    /** What it has left before it comes apart. Saved, so a half-broken one stays half-broken, and watched, because its cracks are drawn. */
+    private var toughness: Float
+        get() = entityData.get(TOUGHNESS)
+        set(value) = entityData.set(TOUGHNESS, value)
 
     override fun onHit(hit: HitResult) {
         super.onHit(hit)
@@ -304,6 +333,13 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
      * a second act, and one you have to go and do.
      */
     private fun settle(level: ServerLevel, at: BlockPos) {
+        if (level.getFluidState(at).`is`(FluidTags.WATER)) MeteorSplash.make(level, x, surfaceAbove(level, at), z)
+        // **Past the most a level keeps caught, it comes apart instead, and pays nothing**: a long storm over the sea
+        // would otherwise leave hundreds afloat.
+        if (caughtIn(level) >= MOST_CAUGHT) {
+            breakOpen(level, shards = NO_SHARDS)
+            return
+        }
         settled = true
         // **Its momentum is not taken off it**, which is what buys the rolling and the cooling both: it
         // ploughs into what caught it and is slowed by drag rather than by decree, and the glow is drawn
@@ -315,6 +351,16 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         // read off speed; a thing gripped by honey having stopped instantly is the point of it.
         if (level.getBlockState(at).`is`(GRIPS)) deltaMovement = Vec3.ZERO
         level.playSound(null, at, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS)
+    }
+
+    /** How many are lying caught in [level] now. */
+    private fun caughtIn(level: ServerLevel): Int = level.getEntities(AgeContent.METEOR, Meteor::settled).size
+
+    /** The top of the water [at] is in. */
+    private fun surfaceAbove(level: ServerLevel, at: BlockPos): Double {
+        var top = at
+        while (level.getFluidState(top.above()).`is`(FluidTags.WATER)) top = top.above()
+        return surfaceAt(top) ?: (top.y + 1.0)
     }
 
     /**
@@ -335,15 +381,23 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
 
     /**
      * Pushed off every other caught body it overlaps, so a storm caught in one pond spreads out across it
-     * rather than piling into one place.
+     * rather than piling into one place, and off any boat that runs into it.
      *
      * Vanilla's push between two entities, which only living things and vehicles ever start, and which
      * does nothing for two at the same spot; those are sent opposite ways along a bearing both sides
-     * derive from the pair's ids.
+     * derive from the pair's ids. A boat's own push passes over anything floating higher than its keel, which a
+     * caught body always is, so the body pushes itself off the boat instead.
      */
     private fun shoulderApart() {
-        val touching = level().getEntities(this, boundingBox) { it is Meteor && it.settled }
+        val touching = level().getEntities(this, boundingBox.inflate(BOATS_REACH)) { other ->
+            val isACaughtBodyTouchingIt = other is Meteor && other.settled && other.boundingBox.intersects(boundingBox)
+            isACaughtBodyTouchingIt || other is AbstractBoat
+        }
         for (other in touching) {
+            if (other is AbstractBoat) {
+                push(other)
+                continue
+            }
             // Measured as vanilla's push measures it, along whichever axis they are furthest apart.
             val apart = maxOf(abs(other.x - x), abs(other.z - z))
             if (apart >= ON_TOP_OF_ONE_ANOTHER) push(other) else edgeAwayFrom(other)
@@ -444,6 +498,7 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         // would otherwise quietly resolve away the very thing a player built a pond to keep.
         if (settled) {
             baseTick()
+            shaking.settle()
             shoulderApart()
             bobAbout()
             return
@@ -573,6 +628,25 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         private val COLOUR_CYCLE_PERIOD: EntityDataAccessor<Int> =
             SynchedEntityData.defineId(Meteor::class.java, EntityDataSerializers.INT)
         private const val CYCLE_KEY = "cycle_period"
+        private val TOUGHNESS: EntityDataAccessor<Float> =
+            SynchedEntityData.defineId(Meteor::class.java, EntityDataSerializers.FLOAT)
+        private val SHAKING = ShakingKeys(Meteor::class.java)
+
+        /** What a body is drawn as, and what its crumbs are of. */
+        val ROCK: Block = Blocks.AMETHYST_BLOCK
+
+        /** Crumbs shed by a blow, and by breaking open: about vanilla's for a block hit and a block broken. */
+        private const val CRUMBS_A_BLOW = 8
+        private const val CRUMBS_BROKEN = 40
+        private const val CRUMBS_SPREAD = 0.2
+        private const val CRUMBS_SPEED = 0.05
+
+        /** The most a level keeps lying caught at once; one caught past it comes apart for nothing. */
+        const val MOST_CAUGHT = 64
+        private const val NO_SHARDS = 0
+
+        /** How far past its own box a body feels a boat, so a boat's side meets it before the boat is over it. */
+        private const val BOATS_REACH = 0.2
 
         /** Three blocks of it, whatever it is made of — these are arriving from space. */
         const val CAUGHT_BY = 3

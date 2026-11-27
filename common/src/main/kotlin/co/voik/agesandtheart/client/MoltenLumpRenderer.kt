@@ -28,6 +28,12 @@ class MoltenLumpRenderState : EntityRenderState() {
 
     /** How hot it still looks, `0..1`. */
     var heat: Float = 0.0f
+
+    /** How far it rides up or down where it floats, a blow's wobble, its sway afloat, and its cracks. */
+    var bob: Double = 0.0
+    var wobble: Wobble = Wobble.STILL
+    var sway: Wobble = Wobble.STILL
+    var crackStage: Int = Cracks.NONE
 }
 
 /**
@@ -63,6 +69,8 @@ open class MoltenLumpRenderer<T : Entity>(
     private val isShown: (T) -> Boolean = { true },
     /** How big its bloom is, against the usual for its size. */
     private val bloomStretch: Double = 1.0,
+    /** How it lies where it has come to rest: its bob, wobble, sway and cracks. */
+    private val lying: (T, MoltenLumpRenderState, Float) -> Unit = { _, _, _ -> },
 ) : EntityRenderer<T, MoltenLumpRenderState>(context) {
 
     override fun shouldRender(entity: T, frustum: Frustum, x: Double, y: Double, z: Double, partialTick: Float): Boolean =
@@ -81,6 +89,7 @@ open class MoltenLumpRenderer<T : Entity>(
         state.travel = Vec3(entity.x - entity.xOld, entity.y - entity.yOld, entity.z - entity.zOld)
         state.burn = burnOf(entity)
         state.heat = heatFor(entity, heatOf(state.travel))
+        lying(entity, state, partialTicks)
         val level = entity.level()
         if (level is ClientLevel) {
             state.block.biome = level.getBiome(at)
@@ -96,11 +105,16 @@ open class MoltenLumpRenderer<T : Entity>(
         camera: CameraRenderState,
     ) {
         poseStack.pushPose()
+        // Tipped about its middle, which is the entity's.
+        poseStack.translate(0.0, state.bob, 0.0)
+        state.sway.apply(poseStack)
+        state.wobble.apply(poseStack)
         // Scaled first, so the centring below happens in the scaled frame — a block model starts at its
         // own corner, and half of it is half of whatever size it has been drawn at.
         poseStack.scale(scale, scale, scale)
         poseStack.translate(-HALF_BLOCK, -HALF_BLOCK, -HALF_BLOCK)
         collector.submitMovingBlock(poseStack, state.block, NO_OUTLINE)
+        Cracks.submit(poseStack, collector, state.crackStage)
         poseStack.popPose()
         state.burn?.let { submitBurning(state, poseStack, collector, camera, it) }
         super.submit(state, poseStack, collector, camera)
@@ -160,8 +174,5 @@ open class MoltenLumpRenderer<T : Entity>(
         const val EJECTA_STREAK = 0.5
         const val EJECTA_BLOOM = 0.5
         val EJECTA_BURNS = Rgba(1.0f, 0.55f, 0.2f, 0.9f)
-
-        /** And made of a violet stone rather than magma, since everything else about one is violet. */
-        val METEOR_ROCK: Block = Blocks.AMETHYST_BLOCK
     }
 }

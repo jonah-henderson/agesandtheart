@@ -3,7 +3,6 @@ package co.voik.agesandtheart.content
 import net.minecraft.world.entity.LightningBolt
 import co.voik.ephemeris.sky.LevelWind
 import kotlin.math.abs
-import kotlin.math.atan2
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.particles.BlockParticleOption
@@ -76,10 +75,7 @@ class DriftingOre(type: EntityType<out DriftingOre>, level: Level) : Entity(type
         builder.define(TIER, 0)
         builder.define(SHAPE, 0)
         builder.define(STRUCK, 0.0f)
-        builder.define(SHAKING_FOR, 0)
-        builder.define(SHAKEN_BY, 0.0f)
-        builder.define(SHAKEN_TOWARD, 0.0f)
-        builder.define(SHAKES_FIRST, 1)
+        SHAKING.define(builder)
         builder.define(CHARGED, false)
     }
 
@@ -124,22 +120,8 @@ class DriftingOre(type: EntityType<out DriftingOre>, level: Level) : Entity(type
     /** How far it is to coming apart, nought to one. */
     val brokenShare: Float get() = (struck / holdsTogether(tier)).coerceIn(0.0f, 1.0f)
 
-    /**
-     * A blow's wobble, as a boat's: ticks left of it, how hard it was (a boat's damage, which a boat sheds a point a
-     * tick), the bearing it was struck along in radians, and which way it swings first, flipped each blow.
-     */
-    var shakingFor: Int
-        get() = entityData.get(SHAKING_FOR)
-        private set(value) = entityData.set(SHAKING_FOR, value)
-    var shakenBy: Float
-        get() = entityData.get(SHAKEN_BY)
-        private set(value) = entityData.set(SHAKEN_BY, value)
-    var shakenToward: Float
-        get() = entityData.get(SHAKEN_TOWARD)
-        private set(value) = entityData.set(SHAKEN_TOWARD, value)
-    var shakesFirst: Int
-        get() = entityData.get(SHAKES_FIRST)
-        private set(value) = entityData.set(SHAKES_FIRST, value)
+    /** A blow's wobble, as a boat's. */
+    val shaking = Shaking(this, SHAKING)
 
     /**
      * As big as the rock actually is — **two, four or six across**, rather than the one size an
@@ -173,7 +155,7 @@ class DriftingOre(type: EntityType<out DriftingOre>, level: Level) : Entity(type
     override fun tick() {
         super.tick()
         // On both sides, as a boat's is, so the swing counts down every tick between the server's updates.
-        settleAfterABlow()
+        shaking.settle()
         if (level().isClientSide && isCharged) sparkOff()
         // **The client never simulates one, it only catches up**, and the catching up is vanilla's:
         // `commonTick` steps the interpolation before `tick` runs. Both sides running the physics was the
@@ -400,25 +382,11 @@ class DriftingOre(type: EntityType<out DriftingOre>, level: Level) : Entity(type
         if (isRemoved) return false
         struck += amount
         if (struck < holdsTogether(tier)) {
-            shakeFrom(source, amount)
+            shaking.shakeFrom(source, amount)
             return true
         }
         breakApart(level)
         return true
-    }
-
-    /** Set wobbling by a blow of [amount] from wherever [source] came from, as a boat is. */
-    private fun shakeFrom(source: DamageSource, amount: Float) {
-        val from = source.sourcePosition ?: source.entity?.position()
-        if (from != null) shakenToward = atan2(z - from.z, x - from.x).toFloat()
-        shakesFirst = -shakesFirst
-        shakingFor = SHAKES_FOR
-        shakenBy = (shakenBy + amount * SHAKEN_A_POINT).coerceAtMost(SHAKEN_AT_MOST)
-    }
-
-    private fun settleAfterABlow() {
-        if (shakingFor > 0) shakingFor -= 1
-        if (shakenBy > 0.0f) shakenBy = (shakenBy - 1.0f).coerceAtLeast(0.0f)
     }
 
     private fun breakApart(level: ServerLevel) {
@@ -544,14 +512,7 @@ class DriftingOre(type: EntityType<out DriftingOre>, level: Level) : Entity(type
             SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.INT)
         private val STRUCK: EntityDataAccessor<Float> =
             SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.FLOAT)
-        private val SHAKING_FOR: EntityDataAccessor<Int> =
-            SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.INT)
-        private val SHAKEN_BY: EntityDataAccessor<Float> =
-            SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.FLOAT)
-        private val SHAKEN_TOWARD: EntityDataAccessor<Float> =
-            SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.FLOAT)
-        private val SHAKES_FIRST: EntityDataAccessor<Int> =
-            SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.INT)
+        private val SHAKING = ShakingKeys(DriftingOre::class.java)
         private val CHARGED: EntityDataAccessor<Boolean> =
             SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.BOOLEAN)
 
@@ -561,9 +522,6 @@ class DriftingOre(type: EntityType<out DriftingOre>, level: Level) : Entity(type
         private const val SPARK_LEAPS = 0.08
 
         /** A boat's wobble: ten ticks of it, ten points a point of damage, and no more than a boat takes unbroken. */
-        private const val SHAKES_FOR = 10
-        private const val SHAKEN_A_POINT = 10.0f
-        private const val SHAKEN_AT_MOST = 40.0f
 
         private const val TIER_KEY = "tier"
         private const val SHAPE_KEY = "shape"
