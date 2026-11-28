@@ -28,6 +28,7 @@ import co.voik.agesandtheart.age.consequence.Wounds
 import co.voik.agesandtheart.age.phenomena.AgeWeather
 import co.voik.agesandtheart.age.phenomena.Happenings
 import co.voik.agesandtheart.age.phenomena.PhenomenaCeiling
+import co.voik.agesandtheart.age.phenomena.StormFootprints
 import co.voik.agesandtheart.age.phenomena.StormSightings
 import co.voik.agesandtheart.page.PageLearning
 import co.voik.agesandtheart.book.BookFinders
@@ -110,6 +111,8 @@ object CommonSetup {
         AgeTick.tick(server)
         // What storms are in each level's sky, told to its players whether or not the storms themselves are tracked.
         StormSightings.tick(server)
+        // And the ground each storm found, kept while its craters land so the later ones dig into the earlier.
+        StormFootprints.tick(server)
         // And where each spawn compass points, for whoever has arrived somewhere since the last tick.
         LinkInPoint.tick(server)
         // And what a deretheni suit keeps off its wearer, which is the half of that no attribute can reach.
@@ -143,6 +146,7 @@ object CommonSetup {
         LocalMaps.serverStopped()
         PhenomenaCeiling.serverStopped()
         StormSightings.serverStopped()
+        StormFootprints.serverStopped()
         StrangeGravity.serverStopped()
         Ages.serverStopped()
         ChargedCreatures.serverStopped()

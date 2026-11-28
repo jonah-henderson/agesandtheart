@@ -460,7 +460,7 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         level.explode(this, x, y, z, blast, false, Level.ExplosionInteraction.NONE)
         val middle = blockPosition()
         val reach = (blast * CRATER_PER_BLAST).roundToInt().coerceIn(SMALLEST_CRATER, LARGEST_CRATER)
-        val carving = MeteorCarving(level, blast)
+        val carving = MeteorCarving(level, blast, StormFootprints.of(level, storm))
         ImpactCrater.strike(level, level.random, middle, reach, KEEPS_A_SHARD, carving)
         val floor = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, middle)
         carving.letFall(floor)
@@ -614,6 +614,9 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
     /** How hard this one goes off, set by the storm that threw it. */
     var blast: Float = TWICE_TNT
 
+    /** The identity of the storm that threw it, whose craters its own digs into ([StormFootprints]). */
+    var storm: Long = StormFootprints.NO_STORM
+
     override fun addAdditionalSaveData(output: net.minecraft.world.level.storage.ValueOutput) {
         super.addAdditionalSaveData(output)
         output.putFloat(BLAST_KEY, blast)
@@ -623,6 +626,7 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         output.putString(COLOUR_KEY, colour ?: MeteorStorm.OWN_COLOUR)
         output.putInt(CYCLE_KEY, cyclePeriod ?: MeteorStorm.HOLDS_STILL)
         output.putFloat(SIZE_KEY, size)
+        output.putLong(STORM_KEY, storm)
     }
 
     override fun readAdditionalSaveData(input: net.minecraft.world.level.storage.ValueInput) {
@@ -634,6 +638,7 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         colour = input.getStringOr(COLOUR_KEY, MeteorStorm.OWN_COLOUR)
         cyclePeriod = input.getIntOr(CYCLE_KEY, MeteorStorm.HOLDS_STILL)
         size = input.getFloatOr(SIZE_KEY, MeteorStorm.A_STORMS_SIZE)
+        storm = input.getLongOr(STORM_KEY, StormFootprints.NO_STORM)
     }
 
     companion object {
@@ -653,6 +658,7 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         private val SIZE: EntityDataAccessor<Float> =
             SynchedEntityData.defineId(Meteor::class.java, EntityDataSerializers.FLOAT)
         private const val SIZE_KEY = "size"
+        private const val STORM_KEY = "storm"
 
         /** What a body is drawn as, and what its crumbs are of. */
         val ROCK: Block = Blocks.AMETHYST_BLOCK

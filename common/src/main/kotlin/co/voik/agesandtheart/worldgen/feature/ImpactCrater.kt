@@ -101,6 +101,16 @@ class ImpactCrater(
         val flags: Int
 
         fun set(level: WorldGenLevel, at: BlockPos, state: BlockState)
+
+        /**
+         * Where the ground of the column at [x], [z] stood before anything this carving remembers moved it, given it
+         * stands at [now] — and from here on, it has been moved. A rim is raised from this, so craters struck one on
+         * another never stack their rims; anything that remembers nothing answers [now].
+         */
+        fun groundBefore(x: Int, z: Int, now: Int): Int = now
+
+        /** Whether debris may be laid on this column: only where nothing this carving remembers has moved it. */
+        fun laysEjectaOn(x: Int, z: Int): Boolean = true
     }
 
     /** As land is generated: quietly, and nothing it moves drops. */
@@ -574,6 +584,7 @@ class ImpactCrater(
             // out from under a meadow and left it hanging (Jonah, 2026-09-09, walked: "trees, grass, bushes
             // floating in the air"). Leaves are missed the same way. An impact leaves none of it.
             val standing = topOf(level, x, z)
+            val before = carving.groundBefore(x, z, surface)
             if (offset < UNMOVED) {
                 // The cut is one hole, so it fills to one waterline — a dry column cut below the sea floods as
                 // the drowned one beside it does, and no air pocket is left waiting for something to notice it.
@@ -582,15 +593,21 @@ class ImpactCrater(
                 }
                 return
             }
+            // **Raised from the ground as it first stood, never from a rim or out of a hole.** A rim over another
+            // crater's rim rises no higher than either would alone, and one over another's bowl leaves the bowl,
+            // so a storm's craters dig one another deeper rather than filling one another in.
+            val raisedTo = before + offset
+            val wasDug = surface < before
+            if (wasDug || raisedTo <= surface) return
             // A raised column puts back only what stood over it, so a dry rim never carries water of its own.
             val seaOverTheColumn = seaOver(level, x, z, surface)
             val top = level.getBlockState(BlockPos(x, surface, z))
             val under = level.getBlockState(BlockPos(x, surface - ONE, z))
-            for (y in surface + ONE..<surface + offset) carving.set(level, BlockPos(x, y, z), under)
-            carving.set(level, BlockPos(x, surface + offset, z), top)
+            for (y in surface + ONE..<raisedTo) carving.set(level, BlockPos(x, y, z), under)
+            carving.set(level, BlockPos(x, raisedTo, z), top)
             // And nothing left poking out of what was thrown over it: a trunk taller than the rim is buried
             // to the rim's height and would otherwise stand out of the top of it.
-            for (y in surface + offset + ONE..standing) {
+            for (y in raisedTo + ONE..standing) {
                 carving.set(level, BlockPos(x, y, z), seaOverTheColumn.fillAt(y))
             }
         }
@@ -645,11 +662,13 @@ class ImpactCrater(
                     if (hashedAt(awayX, awayZ, struck.grain) > struck.ejecta * beyond) continue
                     val x = middle.x + awayX
                     val z = middle.z + awayZ
-                    if (submerged(level, x, z)) continue
+                    if (submerged(level, x, z) || !carving.laysEjectaOn(x, z)) continue
+                    val ground = groundAt(level, x, z)
+                    carving.groundBefore(x, z, ground)
                     // **Laid as the column's own surface block, with what was under it buried** — see
                     // [LaidGround]. This took the block *under* the surface and dropped it on top, which is
                     // where the dirt standing on grass came from, and left the grass it covered still grass.
-                    LaidGround.layOn(level, BlockPos(x, groundAt(level, x, z), z), carving.flags)
+                    LaidGround.layOn(level, BlockPos(x, ground, z), carving.flags)
                 }
             }
         }

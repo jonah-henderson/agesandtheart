@@ -13,8 +13,16 @@ import net.minecraft.world.level.block.state.BlockState
 /**
  * How a meteor's crater is cut: what it breaks drops, gathered into stacks as a blast gathers its own, and what a blast
  * of its strength could not break stands where it is.
+ *
+ * **A storm's craters remember the ground the storm found** ([footprint], from [StormFootprints]): a rim is raised only
+ * from it and debris laid only on ground no crater of the storm has moved, so the first bodies make whole craters and
+ * the rest dig them out into one basin, its rims standing round the outside.
  */
-class MeteorCarving(private val level: ServerLevel, blast: Float) : ImpactCrater.Carving {
+class MeteorCarving(
+    private val level: ServerLevel,
+    blast: Float,
+    private val footprint: MutableMap<Long, Int>? = null,
+) : ImpactCrater.Carving {
 
     override val flags: Int = Block.UPDATE_ALL
 
@@ -30,6 +38,12 @@ class MeteorCarving(private val level: ServerLevel, blast: Float) : ImpactCrater
         if (isSomethingToDrop) gather(was, at)
         this.level.setBlock(at, state, flags)
     }
+
+    override fun groundBefore(x: Int, z: Int, now: Int): Int =
+        footprint?.getOrPut(StormFootprints.columnOf(x, z)) { now } ?: now
+
+    override fun laysEjectaOn(x: Int, z: Int): Boolean =
+        footprint == null || StormFootprints.columnOf(x, z) !in footprint
 
     /** Everything it broke, let fall at [at]. */
     fun letFall(at: BlockPos) {
