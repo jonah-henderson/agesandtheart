@@ -14,8 +14,9 @@ import net.minecraft.util.LightCoordsUtil
  * **The brightness is vanilla's and only the colour is ours.** Where the light reaching a corner is a coloured
  * source's own ([ColouredLightField]), the corner takes the source's colour in full, at any distance, and the
  * light engine dims it as it dims a jack o'lantern's. Where something else lights it more brightly, a torch
- * beside the crystal, it takes the colour only as far as the source's own light is a share of what is shown
- * there, so the colour fades to plain light exactly where the source's light ends.
+ * beside the crystal or the sky over it, it takes the colour only as far as the source's own light is a share of
+ * what is shown there, so the colour fades to plain light exactly where the source's light ends. The sky is counted
+ * at its full, the mesh being built once for day and night alike.
  *
  * **Per corner rather than per quad**, which costs nothing extra: a quad carries four colours and four
  * light coords, so a face nearer the source at one end comes out graded across it.
@@ -41,8 +42,8 @@ object TintedLightPainter {
 
     private fun paintCorners(pos: BlockPos, quad: LitQuad) {
         for (corner in 0..<CORNERS) {
-            val litByAnything = LightCoordsUtil.smoothBlock(quad.lightAt(corner))
-            if (litByAnything <= UNLIT) continue
+            val litByBlocks = LightCoordsUtil.smoothBlock(quad.lightAt(corner))
+            if (litByBlocks <= UNLIT) continue
             val coloured = ColouredLightField.cornerOf(
                 Math.round(pos.x + quad.cornerX(corner)),
                 Math.round(pos.y + quad.cornerY(corner)),
@@ -50,8 +51,9 @@ object TintedLightPainter {
                 quad.facing,
             ) ?: continue
             val hue = hueOf(coloured) ?: continue
-            val share = shareOfTheLight(coloured.brightest, litByAnything)
-            if (litByAnything > brightestSeen) noteTheBrightest(litByAnything, share)
+            val litBySky = LightCoordsUtil.smoothSky(quad.lightAt(corner))
+            val share = shareOfTheLight(coloured.brightest, maxOf(litByBlocks, litBySky))
+            if (litByBlocks > brightestSeen) noteTheBrightest(litByBlocks, share)
             val before = quad.colourAt(corner)
             val tinted = ARGB.multiply(before, softened(hue, share))
             quad.tint(corner, asBrightAs(before, tinted))
@@ -60,8 +62,8 @@ object TintedLightPainter {
 
     /**
      * How much of the light shown at a corner is the coloured sources' own: their brightest light there against
-     * all of it, each as bright as the lightmap draws it. The whole of it where they are the brightest light,
-     * and falling to nothing as their light gives out under a brighter one.
+     * all of it, block or sky ([litByAnything], the brighter), each as bright as the lightmap draws it. The whole of
+     * it where they are the brightest light, and falling to nothing as their light gives out under a brighter one.
      */
     private fun shareOfTheLight(colouredLevel: Int, litByAnything: Int): Float {
         val shown = ColouredLightField.brightnessOf(litByAnything / LIGHT_UNITS_PER_LEVEL)
