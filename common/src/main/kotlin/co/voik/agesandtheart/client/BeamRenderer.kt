@@ -2,6 +2,8 @@ package co.voik.agesandtheart.client
 
 import co.voik.agesandtheart.optics.BeamSegment
 import co.voik.agesandtheart.optics.ShinesABeam
+import co.voik.agesandtheart.optics.TakesBeams
+import net.minecraft.core.BlockPos
 import co.voik.ephemeris.Rgba
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
@@ -23,9 +25,13 @@ import kotlin.random.Random
 
 open class BeamRenderState : BlockEntityRenderState() {
     var segments: List<BeamSegment> = emptyList()
+    var diffuseCones: List<DiffuseCone> = emptyList()
     var animationTime: Float = 0f
     var gameTime: Long = 0L
 }
+
+/** A run of diffuse light as a cone: from [from] to [to], from block corner it is drawn at, its radii and how it fades. */
+class DiffuseCone(val from: Vec3, val to: Vec3, val radiusFrom: Double, val radiusTo: Double, val lightAtTheEnd: Float, val tint: Int)
 
 /**
  * A beam, segment by segment, as light added over what is behind it ([AgeRenderTypes.lightThroughFog]).
@@ -34,7 +40,8 @@ open class BeamRenderState : BlockEntityRenderState() {
  * camera, so it is soft-edged and the same from every side; it shimmers a little, glows flat on a face it leaves or
  * meets, and flares wherever it turns. Armed by arc crystal it flickers harder, wavers along its length and now and then
  * throws an arc off its side; burning, it wavers more in a wider, whiter glow and arcs often. A collector's diffuse light
- * is a wide, faint shaft with no core, since it is not focused: ribbons turned to face the camera.
+ * is a faint cone, as a slide carousel's throw is: spreading and fading where it reaches nothing that takes it, drawn in
+ * onto what does, and a straight shaft where it is turned on its way.
  */
 object BeamDrawing {
     private const val MIDDLE = 0.5
@@ -54,10 +61,13 @@ object BeamDrawing {
     private const val SHIMMER_DEPTH = 0.15f
     private const val SHIMMER_TURNS = 3.0
 
-    private const val DIFFUSE_HALF_WIDTH = 0.42
-    private const val DIFFUSE_INNER_HALF_WIDTH = 0.2
-    private const val DIFFUSE_ALPHA = 0.32f
-    private const val DIFFUSE_INNER_ALPHA = 0.3f
+    /** Diffuse light: how wide it leaves the dish, how much it spreads a block, what it is drawn in to, and how far it reaches. */
+    private const val DIFFUSE_LEAVES_AT = 0.35
+    private const val DIFFUSE_SPREADS = 0.08
+    private const val DIFFUSE_DRAWN_IN_TO = 0.18
+    private const val DIFFUSE_REACH = 16.0
+    private const val DIFFUSE_BRIGHTNESS = 1.5f
+    private const val DIFFUSE_KEPT_AT_A_TAKER = 0.8f
 
     /** Below this the camera is looking straight along a segment, which then has no width to turn toward it. */
     private const val END_ON = 1.0e-6
@@ -67,6 +77,32 @@ object BeamDrawing {
         val gameTime = level?.gameTime ?: 0L
         state.animationTime = Math.floorMod(gameTime, ANIMATION_CYCLE).toFloat() + partialTicks
         state.gameTime = gameTime
+        state.diffuseCones = level?.let { diffuseConesOf(state.segments, it, state.blockPos) }.orEmpty()
+    }
+
+    /**
+     * Each diffuse run as a cone. A run that another carries on from is a straight shaft; the last spreads and fades where
+     * what it ends against takes no light, and is drawn in onto what does.
+     */
+    private fun diffuseConesOf(segments: List<BeamSegment>, level: Level, drawnAt: BlockPos): List<DiffuseCone> {
+        val origin = Vec3.atLowerCornerOf(drawnAt)
+        val diffuse = segments.filter { it.diffuse }
+        val starts = diffuse.map { endsOf(it, origin).first }
+        return diffuse.map { segment ->
+            val (start, end) = endsOf(segment, origin)
+            val isCarriedOn = starts.any { it.distanceToSqr(end) < END_ON }
+            val beyond = BlockPos.containing(origin.add(end).add(Vec3.atLowerCornerOf(segment.direction.unitVec3i).scale(MIDDLE)))
+            val endsAtATaker = level.getBlockEntity(beyond) is TakesBeams
+            when {
+                isCarriedOn -> DiffuseCone(start, end, DIFFUSE_LEAVES_AT, DIFFUSE_LEAVES_AT, 1f, segment.colour)
+                endsAtATaker -> DiffuseCone(start, end, DIFFUSE_LEAVES_AT, DIFFUSE_DRAWN_IN_TO, DIFFUSE_KEPT_AT_A_TAKER, segment.colour)
+                else -> {
+                    val spread = DIFFUSE_LEAVES_AT + segment.length * DIFFUSE_SPREADS
+                    val fading = (1.0 - segment.length / DIFFUSE_REACH).coerceAtLeast(0.0).toFloat()
+                    DiffuseCone(start, end, DIFFUSE_LEAVES_AT, spread, fading, segment.colour)
+                }
+            }
+        }
     }
 
     fun submit(state: BeamRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, cameraPosition: Vec3) {
@@ -77,11 +113,7 @@ object BeamDrawing {
             for (segment in state.segments) {
                 val (start, end) = endsOf(segment, origin)
                 val colour = Rgba.of(segment.colour)
-                if (segment.diffuse) {
-                    val side = sideFacing(start, end, cameraFromOrigin) ?: continue
-                    ribbon(pose.pose(), buffer, start, end, side.scale(DIFFUSE_HALF_WIDTH), colour, DIFFUSE_ALPHA)
-                    ribbon(pose.pose(), buffer, start, end, side.scale(DIFFUSE_INNER_HALF_WIDTH), colour, DIFFUSE_INNER_ALPHA)
-                } else {
+                if (!segment.diffuse) {
                     val temper = Temper.of(segment)
                     val shimmer = shimmerAt(state.animationTime, temper, state.gameTime)
                     val wavering = segmentSeed(segment)
@@ -89,6 +121,12 @@ object BeamDrawing {
                     arcs(pose.pose(), buffer, start, end, colour, temper, wavering, state.gameTime, cameraFromOrigin)
                 }
             }
+        }
+        for (cone in state.diffuseCones) {
+            LightCones.submit(
+                poseStack, collector, cone.from, cone.to, cone.radiusFrom, cone.radiusTo, cone.tint,
+                DIFFUSE_BRIGHTNESS, cone.lightAtTheEnd,
+            )
         }
         for (segment in state.segments.filterNot { it.diffuse }) {
             val (start, end) = endsOf(segment, origin)
