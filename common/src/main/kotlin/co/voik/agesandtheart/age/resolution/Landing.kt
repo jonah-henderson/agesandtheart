@@ -28,6 +28,8 @@ data class Landing(
     /** Whether it is widened to every place: `cats everywhere`. */
     val everywhere: Boolean = false,
     val polarity: Polarity = Polarity.ASSERTED,
+    /** Whether `age` handed it to its part, rather than its being said of that part: what is said of a part outranks it. */
+    val fromTheWholeAge: Boolean = false,
 ) {
     /** Its page and where it landed, which is what a readout says a word of. */
     val at: LandingAt get() = LandingAt(page, place)

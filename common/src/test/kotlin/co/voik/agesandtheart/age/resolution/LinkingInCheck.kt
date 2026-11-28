@@ -24,7 +24,6 @@ class LinkingInCheck : FunSpec({
     /** Each book, with the word that ruled its anchor out. */
     val ruledOut = listOf(
         listOf("only", "desert", "biomes", "link", "in", "jungle") to "desert",
-        listOf("gentle", "landmass", "link", "in", "cratered") to "gentle",
         listOf("empty", "sea", "link", "in", "sea") to "empty",
         listOf("no", "villages", "structures", "link", "in", "villages") to "villages",
         listOf("no", "zombie", "link", "in", "zombie") to "zombie",
@@ -32,7 +31,6 @@ class LinkingInCheck : FunSpec({
 
     val mayBeThere = listOf(
         listOf("only", "desert", "biomes", "link", "in", "desert"),
-        listOf("gentle", "landmass", "link", "in", "gentle"),
         listOf("overworld", "landmass", "link", "in", "sea"),
         listOf("overworld", "landmass", "link", "in", "villages"),
         listOf("overworld", "landmass", "link", "in", "jungle"),

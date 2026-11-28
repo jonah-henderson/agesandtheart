@@ -143,11 +143,13 @@ internal class Resolving(
 }
 
 /**
- * Firmest first: choosing and settling before barring before leaning, then the likelier, then the higher bar — and where
- * all of that ties, [draw], never the order the pages were laid in.
+ * Firmest first: what is said of a part before what the whole Age handed it, then choosing and settling before barring
+ * before leaning, then the likelier, then the higher bar — and where all of that ties, [draw], never the order the pages
+ * were laid in (`the-world-model.md` §5).
  */
 internal fun firmestFirst(aspect: Aspect, draw: Long): Comparator<Landing> =
-    compareByDescending<Landing> { it.firmness }
+    compareBy<Landing> { it.fromTheWholeAge }
+        .thenByDescending { it.firmness }
         .thenByDescending { it.chance }
         .thenByDescending { it.highestBar }
         .thenBy { landing ->

@@ -328,7 +328,7 @@ private class Drawing(
     private fun landingsHandedOut(placement: Placement): List<Landing> {
         val part = placement.part ?: return emptyList()
         return landingsOf(placement.effects, part, Members.All).map { (place, effects) ->
-            Landing(effects, place, written[placement.from], placement.from, placement.at, placement.chance, joined = placement.joined)
+            Landing(effects, place, written[placement.from], placement.from, placement.at, placement.chance, joined = placement.joined, fromTheWholeAge = true)
         }
     }
 

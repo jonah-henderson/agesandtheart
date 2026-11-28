@@ -13,7 +13,8 @@ import co.voik.agesandtheart.age.aspect.Setting
  * Two landings that could not both be what they said where they met (`the-world-model.md` §8), the firmer holding, and
  * what over. Found among what could land before anything is drawn, so the same book clashes the same at every seed; the
  * weaker comes to nothing there, and is drawn elsewhere where its page then placed nothing — but where the weaker only
- * yields ([isAYield]), it does not apply there and nothing is charged.
+ * yields ([isAYield]): a suggestion to a certainty, a material asked by tag to a block named, or what the whole Age
+ * handed a part to what is said of the part itself (§5's scope), it does not apply there and nothing is charged.
  */
 data class Clash(val firmer: Landing, val weaker: Landing, val aspect: Aspect, val over: List<String>, val isAYield: Boolean) {
 
@@ -46,7 +47,8 @@ fun clashesAmong(world: WorldFacts, possible: List<Landing>, draw: Long): List<C
                 if (one.word == other.word || !meet(one, other, mintingClauses)) continue
                 val over = clashBetween(world, aspect, one, other) ?: clashBetween(world, aspect, other, one) ?: continue
                 fun yieldsTo(weaker: Landing, firmer: Landing) =
-                    isASuggestionMeetingACertainty(weaker, firmer) || givesWayToANamedBlock(weaker, firmer, sayings)
+                    isASuggestionMeetingACertainty(weaker, firmer) || givesWayToANamedBlock(weaker, firmer, sayings) ||
+                        givesWayToWhatIsSaidOfThePart(weaker, firmer)
                 val (firmer, weaker) = when {
                     yieldsTo(one, other) -> other to one
                     yieldsTo(other, one) -> one to other
@@ -67,6 +69,9 @@ private const val CERTAIN = 1.0
 
 /** A mood's green grass beside `orange grass`: a suggestion yields to a certainty (Jonah). */
 private fun isASuggestionMeetingACertainty(weaker: Landing, firmer: Landing) = weaker.chance < CERTAIN && firmer.chance >= CERTAIN
+
+/** `molten age flooded structures`: what the whole Age handed a part yields to what is said of that part. */
+private fun givesWayToWhatIsSaidOfThePart(weaker: Landing, firmer: Landing) = weaker.fromTheWholeAge && !firmer.fromTheWholeAge
 
 /**
  * Whether [asker] asks only for a material by tag where [namer] names a block, and its page says something more of the
