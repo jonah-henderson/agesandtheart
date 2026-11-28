@@ -252,7 +252,7 @@ object AgeConfig {
                 "save resources.",
             )
             .translation(translationOf("ages_kept_running"))
-            .defineInRange("agesKeptRunning", DEFAULT_AGES_KEPT_RUNNING, 0, Int.MAX_VALUE)
+            .defineInRange("agesKeptRunning", DEFAULT_AGES_KEPT_RUNNING, FEWEST_AGES_KEPT_RUNNING, MOST_AGES_KEPT_RUNNING)
         builder.pop()
         builder.comment("Easter eggs").translation(translationOf(EASTER_EGGS)).push(EASTER_EGGS)
         coconutHoofbeats = builder
@@ -283,6 +283,8 @@ object AgeConfig {
 
     private const val RESTING = "resting"
     private const val DEFAULT_AGES_KEPT_RUNNING = 50
+    private const val FEWEST_AGES_KEPT_RUNNING = 1
+    private const val MOST_AGES_KEPT_RUNNING = 100
 
     private const val EASTER_EGGS = "easter_eggs"
 }
