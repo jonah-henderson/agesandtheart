@@ -105,6 +105,7 @@ class BeamMergerBlock(properties: Properties, val plane: OpticPlane) : BaseEntit
     override fun <T : BlockEntity> getTicker(level: Level, state: BlockState, type: BlockEntityType<T>): BlockEntityTicker<T>? =
         if (level.isClientSide) createTickerHelper(type, Optics.MERGER_ENTITY) { tickedIn, _, _, merger ->
             ArmedBeams.sparkAlong(tickedIn, merger.path, tickedIn.random)
+            OpticPorts.fizzleAt(tickedIn, merger.path, tickedIn.random)
             LaserHums.tick(merger)
         }
         else createTickerHelper(type, Optics.MERGER_ENTITY) { tickedIn, _, _, merger -> merger.tick(tickedIn as ServerLevel) }
@@ -132,11 +133,9 @@ class BeamMergerBlockEntity(pos: BlockPos, state: BlockState) :
 
     override val faces: Mirror get() = blockState.getValue(HalfSilvered.FACES)
 
-    /** A beam travelling toward its straight face, through the face opposite or in at its turned face. */
+    /** A beam coming in at either of the faces it takes light by ([OpticPorts]). */
     override fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long) {
-        val isComingStraight = travelling == faces.first
-        val isComingInTurned = travelling == faces.second.opposite
-        if (isComingStraight || isComingInTurned) coming.take(source, travelling, light, diffuse, until)
+        if (!OpticPorts.refuses(blockState, travelling)) coming.take(source, travelling, light, diffuse, until)
     }
 
     fun tick(level: ServerLevel) {

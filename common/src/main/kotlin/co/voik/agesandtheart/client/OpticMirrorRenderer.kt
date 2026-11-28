@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.client
 
+import co.voik.agesandtheart.optics.OpticPorts
 import co.voik.agesandtheart.optics.HoldsAMirror
 import co.voik.agesandtheart.optics.MirrorTurning
 import co.voik.agesandtheart.optics.OpticPiece
@@ -24,12 +25,13 @@ class OpticMirrorRenderState : BeamRenderState() {
     val lens = BlockModelRenderState()
     var mirrorTurn: Quaternionf = Quaternionf()
     var lensTurn: Quaternionf? = null
+    var ports: List<OpticPorts.Port> = emptyList()
 }
 
 /**
  * A reflector, splitter or merger's mirror plane, standing at 45 degrees between its two faces above the stand the
  * block's own model is, and easing round when they change ([MirrorTurning]); on a splitter or merger, the lens on its
- * straight face; and a merger's beam.
+ * straight face, and arrows at the faces it takes light in and sends it out by ([PortArrows]); and a merger's beam.
  */
 class OpticMirrorRenderer<T>(context: BlockEntityRendererProvider.Context) :
     BlockEntityRenderer<T, OpticMirrorRenderState> where T : BlockEntity, T : HoldsAMirror {
@@ -53,12 +55,14 @@ class OpticMirrorRenderer<T>(context: BlockEntityRendererProvider.Context) :
         val faces = holder.faces
         state.mirrorTurn = holder.turning.orientationNow(faces, System.nanoTime())
         state.lensTurn = if (holder.isHalfSilvered) MirrorTurning.lensOrientationOf(faces.first) else null
+        state.ports = OpticPorts.of(blockState)
     }
 
     override fun submit(state: OpticMirrorRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         BeamDrawing.submit(state, poseStack, collector, camera.pos)
         submitTurned(state.mirror, state.mirrorTurn, state, poseStack, collector)
         state.lensTurn?.let { submitTurned(state.lens, it, state, poseStack, collector) }
+        PortArrows.submit(poseStack, collector, state.ports)
     }
 
     private fun submitTurned(

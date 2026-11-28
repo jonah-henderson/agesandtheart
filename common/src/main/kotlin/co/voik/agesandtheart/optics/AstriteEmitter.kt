@@ -53,6 +53,7 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
     override fun <T : BlockEntity> getTicker(level: Level, state: BlockState, type: BlockEntityType<T>): BlockEntityTicker<T>? =
         if (level.isClientSide) createTickerHelper(type, Optics.EMITTER_ENTITY) { tickedIn, _, _, emitter ->
             ArmedBeams.sparkAlong(tickedIn, emitter.path, tickedIn.random)
+            OpticPorts.fizzleAt(tickedIn, emitter.path, tickedIn.random)
             LaserHums.tick(emitter)
         }
         else createTickerHelper(type, Optics.EMITTER_ENTITY) { tickedIn, _, _, emitter -> emitter.tick(tickedIn as ServerLevel) }

@@ -58,7 +58,9 @@ class SunlightCollectorBlock(properties: Properties) : BaseEntityBlock(propertie
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = SunlightCollectorBlockEntity(pos, state)
 
     override fun <T : BlockEntity> getTicker(level: Level, state: BlockState, type: BlockEntityType<T>): BlockEntityTicker<T>? =
-        if (level.isClientSide) null
+        if (level.isClientSide) createTickerHelper(type, Optics.COLLECTOR_ENTITY) { tickedIn, _, _, collector ->
+            OpticPorts.fizzleAt(tickedIn, collector.path, tickedIn.random)
+        }
         else createTickerHelper(type, Optics.COLLECTOR_ENTITY) { tickedIn, _, _, collector -> collector.tick(tickedIn as ServerLevel) }
 
     companion object {
