@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.age.aspect
 
+import co.voik.ephemeris.Rgba
 import co.voik.ephemeris.sky.PlanetaryRings
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource
 
@@ -61,7 +62,7 @@ object PlanetaryRingsAspect {
         val glow = own.steer(RINGSGLOW, seed) ?: Sky.drawn(seed, GLOW_SALT, Sky.DRAWN_GLOW)
         val breadth = Sky.bandAt(size, THINNEST, BROADEST)
         return PlanetaryRings(
-            colour = Colour.named(own.of(RINGSCOLOUR))?.saturated(RINGS_ARE_LOOKED_AT) ?: PlanetaryRings.ORDINARY_COLOUR,
+            colour = Colour.named(own.of(RINGSCOLOUR))?.saturated(RINGS_ARE_LOOKED_AT) ?: drawnColour(seed),
             glow = Sky.bandAt(glow, FAINTEST, BRIGHTEST),
             innerRadius = INNER_EDGE,
             outerRadius = INNER_EDGE + breadth,
@@ -71,6 +72,30 @@ object PlanetaryRingsAspect {
             bearingDegrees = XoroshiroRandomSource(seed xor BEARING_SALT).nextInt(WHOLE_COMPASS).toFloat(),
             seed = seed xor PROFILE_SALT,
         )
+    }
+
+    /** A colour rings might be made of, and how often unsaid rings are. */
+    private class Kind(val colour: Rgba, val weight: Int)
+
+    /**
+     * What unsaid rings are made of, drawn from the seed as their size is: dust and ice most often, then rust, and
+     * now and then sulphur or something violet.
+     */
+    private val UNSAID_KINDS = listOf(
+        Kind(PlanetaryRings.ORDINARY_COLOUR, weight = 4),
+        Kind(Rgba(0.82f, 0.88f, 0.95f), weight = 4),
+        Kind(Rgba(0.86f, 0.63f, 0.49f), weight = 2),
+        Kind(Rgba(0.82f, 0.85f, 0.56f), weight = 1),
+        Kind(Rgba(0.77f, 0.70f, 0.90f), weight = 1),
+    )
+
+    private fun drawnColour(seed: Long): Rgba {
+        var left = XoroshiroRandomSource(seed xor COLOUR_SALT).nextInt(UNSAID_KINDS.sumOf { it.weight })
+        for (kind in UNSAID_KINDS) {
+            if (left < kind.weight) return kind.colour
+            left -= kind.weight
+        }
+        return PlanetaryRings.ORDINARY_COLOUR
     }
 
     /** How broad [rings] are, from nought for the thinnest ribbon to one for the broadest band. */
@@ -130,4 +155,5 @@ object PlanetaryRingsAspect {
     private const val GLOW_SALT = 0x2196_6100L
     private const val BEARING_SALT = 0x2196_BEA2L
     private const val PROFILE_SALT = 0x2196_9F0FL
+    private const val COLOUR_SALT = 0x2196_C010L
 }
