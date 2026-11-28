@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.optics
 
+import co.voik.agesandtheart.content.RimeCrystalBlock
 import co.voik.agesandtheart.location
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
@@ -13,6 +14,7 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.BeaconBeamBlock
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.block.state.properties.BlockStateProperties
 
 /**
  * One straight run of a beam, in one colour: from [shiftedStart] blocks along [direction] past the centre of [from],
@@ -72,8 +74,8 @@ interface TakesBeams {
 
 /**
  * Following a beam: on through air, what has no collision and glass, set to the colour of stained glass it passes,
- * turned by reflectors, divided by splitters, and stopped by anything else, which it gives its light to if that block
- * takes beams.
+ * turned by reflectors, divided by splitters, a laser refracted every way by a rime crystal, and stopped by anything
+ * else, which it gives its light to if that block takes beams.
  */
 object Beam {
     /** What a beam passes as it passes glass, besides what has no collision at all. */
@@ -175,6 +177,15 @@ object Beam {
                         follow(next, turnedTo, 0f, half, range - step, turnsLeft - 1)
                         return
                     }
+                    block is RimeCrystalBlock && !diffuse -> {
+                        val waysOut = refractedOutOf(state, direction)
+                        if (waysOut.isEmpty() || turnsLeft <= 0 || branchesLeft <= 0) return endAgainst(next)
+                        close(next, 0f)
+                        branchesLeft--
+                        val each = lightNow.refractedInto(waysOut.size, block.colour)
+                        for (way in waysOut) follow(next, way, 0f, each, range - step, turnsLeft - 1)
+                        return
+                    }
                     block is BeaconBeamBlock && passes(state, level, next) -> {
                         val stained = Light.nearestRimeColour(block.color.textureDiffuseColor)
                         if (stained != lightNow.colour) {
@@ -190,6 +201,15 @@ object Beam {
             }
             close(at, HALF)
         }
+    }
+
+    /**
+     * The ways a laser travelling [travelling] leaves a rime crystal of [state]: every way but back and into the block
+     * it grows from.
+     */
+    private fun refractedOutOf(state: BlockState, travelling: Direction): List<Direction> {
+        val intoItsBase = state.getValue(BlockStateProperties.FACING).opposite
+        return Direction.entries.filter { it != travelling.opposite && it != intoItsBase }
     }
 
     /** Whether light goes on through [state]: what has no collision and glass, but never tinted glass. */

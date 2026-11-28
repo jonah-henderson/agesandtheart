@@ -7,8 +7,8 @@ import io.kotest.core.spec.style.FunSpec
 /**
  * Astrite's optics at noon (`optics/`): a collector's diffuse light focused by an emitter into a laser, bounced over a
  * wall, split and merged, light shared across a conduit network, colours mixed in one, stripes keeping conduits apart,
- * redstone putting an emitter out, lasers armed by arc crystal hurting and burning, and a dispersion lens laying light,
- * mixing colours where two meet, and burning what it lights.
+ * redstone putting an emitter out, a laser refracted by a rime crystal, lasers armed by arc crystal hurting and
+ * burning, and a dispersion lens laying light, mixing colours where two meet, and burning what it lights.
  */
 @Tags(NEEDS_SERVER)
 class BeamOnServerCheck : FunSpec({
@@ -93,6 +93,25 @@ class BeamOnServerCheck : FunSpec({
         set(x + 4, Z - 4, "minecraft:air")
         server.sprint(SETTLING_TICKS)
         check(!lit(x + 8, Z - 7)) { "half a laser through a merger lit a receiver" }
+    }
+
+    test("a rime crystal refracts a laser every way but back and into its base, in its colour and at full strength") {
+        val x = REFRACTED_X
+        bench(x)
+        set(x, Z, "agesandtheart:sunlight_collector[facing=east]")
+        set(x + 2, Z, "agesandtheart:astrite_emitter[facing=east]")
+        setAt(x + 5, Y - 1, Z, "minecraft:stone")
+        set(x + 5, Z, "agesandtheart:red_rime_crystal[facing=up]")
+        val asksRed = "agesandtheart:beam_receiver{crystal:\"red\"}"
+        set(x + 8, Z, asksRed)
+        set(x + 5, Z - 3, asksRed)
+        set(x + 5, Z + 3, asksRed)
+        setAt(x + 5, Y + 3, Z, asksRed)
+        server.sprint(SETTLING_TICKS)
+        check(lit(x + 8, Z)) { "the laser carrying straight on through the crystal did not light a receiver asking red" }
+        check(lit(x + 5, Z - 3) && lit(x + 5, Z + 3)) { "the laser refracted to either side did not light both receivers" }
+        check(passes("if block ${x + 5} ${Y + 3} $Z agesandtheart:beam_receiver[powered=true]")) { "the laser refracted up lit nothing" }
+        check(passes("if block ${x + 5} ${Y - 1} $Z minecraft:stone")) { "the crystal's base was lost" }
     }
 
     test("redstone puts an emitter out") {
@@ -266,6 +285,7 @@ private const val DISPERSED_X = -10200
 private const val SPREAD_BURNING_X = -10300
 private const val DISPERSED_MIXED_X = -10400
 private const val COOKING_X = -10500
+private const val REFRACTED_X = -10600
 
 /** Sixteen stone at a full laser's thirty ticks apiece, and room to spare. */
 private const val BURNING_SIXTEEN_STONE_TICKS = 560

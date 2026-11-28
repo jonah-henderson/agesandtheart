@@ -22,6 +22,10 @@ data class Light(val intensity: Int, val colour: RimeColour, val arc: Arc? = nul
     /** One of [ways] equal parts, rounded down: a full light shared two ways is too weak for anything. */
     fun sharedBetween(ways: Int): Light = copy(intensity = intensity / ways.coerceAtLeast(1))
 
+    /** One of [ways] equal parts in [colour], but never under [FULL]: a laser a rime crystal refracts. */
+    fun refractedInto(ways: Int, colour: RimeColour): Light =
+        copy(intensity = maxOf(intensity / ways.coerceAtLeast(1), FULL), colour = colour)
+
     /** Intensities add flat; colours mix as light does, toward white. */
     operator fun plus(other: Light): Light =
         Light(intensity + other.intensity, mixed(colour, other.colour), Arc.stronger(arc, other.arc))
