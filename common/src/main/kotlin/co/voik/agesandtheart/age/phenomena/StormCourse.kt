@@ -33,6 +33,10 @@ data class StormCourse(
     val cyclePeriod: Int?,
     val size: Float,
     val isStray: Boolean,
+    /** The bearing its bodies come in on: its own, off its identity, unless something named one. */
+    val bearing: Float = MeteorFlight.bearingOf(identity).toFloat(),
+    /** Its lights' way off its Age's rings, or null for a storm that did not come of them. */
+    val ringPath: RingPath? = null,
 ) {
 
     /** How far through its life this is at [gameTime], in ticks. */
@@ -47,7 +51,9 @@ data class StormCourse(
     /** Every body's flight, worked out once: a pure function of the numbers above. */
     private val flights: List<MeteorFlight> by lazy {
         List(bodies) {
-            MeteorFlight.of(identity, it, bodies, falling, MeteorStorm.APPROACHING, slant.toDouble(), reach.toDouble())
+            MeteorFlight.of(
+                identity, it, bodies, falling, MeteorStorm.APPROACHING, slant.toDouble(), reach.toDouble(), bearing.toDouble(),
+            )
         }
     }
 
@@ -56,13 +62,19 @@ data class StormCourse(
     /**
      * Where a body's light hangs, [nearness] of the way from first sighting to its own fall: **a real place on the
      * body's own entry line**, closing from [MeteorStorm.TELEGRAPHED_FROM] to the range it is thrown from, at a pace
-     * that keeps the telegraph as long whatever the storm's pace.
+     * that keeps the telegraph as long whatever the storm's pace. A light its rings shed starts on them instead, and
+     * spirals in onto that line over the whole approach ([RingShedding.offTheRings]).
      */
     fun seenFrom(level: Level, flight: MeteorFlight, nearness: Float): Vec3 {
         val stillToCome = (ALL_OF_IT - nearness).toDouble()
         val range = MeteorStorm.ENTRY_RANGE + (MeteorStorm.TELEGRAPHED_FROM - MeteorStorm.ENTRY_RANGE) * pace * stillToCome
-        val (offsetX, offsetY, offsetZ) = flight.entryOffset(range)
-        return landingOf(level, flight).add(offsetX, offsetY, offsetZ)
+        return landingOf(level, flight).add(lineOf(flight, nearness).scale(range))
+    }
+
+    /** Which way from where it lands a body's light lies, [nearness] of the way from first sighting to its fall. */
+    private fun lineOf(flight: MeteorFlight, nearness: Float): Vec3 {
+        val path = ringPath ?: return flight.entryLine
+        return RingShedding.offTheRings(path.from.unit(), path.leaves.unit(), flight.entryLine, nearness)
     }
 
     /**
@@ -93,6 +105,8 @@ data class StormCourse(
         /** How late past its even share the last body may fall: a flight's own wander. */
         private const val LAST_BODY_WANDERS = 14
 
+        private fun readDirection(buffer: ByteBuf) = SkyDirection(buffer.readFloat(), buffer.readFloat())
+
         val STREAM_CODEC: StreamCodec<ByteBuf, StormCourse> = StreamCodec.of(
             { buffer, course ->
                 buffer.writeLong(course.identity)
@@ -109,6 +123,14 @@ data class StormCourse(
                 ByteBufCodecs.VAR_INT.encode(buffer, course.cyclePeriod ?: MeteorStorm.HOLDS_STILL)
                 buffer.writeFloat(course.size)
                 buffer.writeBoolean(course.isStray)
+                buffer.writeFloat(course.bearing)
+                buffer.writeBoolean(course.ringPath != null)
+                course.ringPath?.let { path ->
+                    for (direction in listOf(path.from, path.leaves)) {
+                        buffer.writeFloat(direction.bearing)
+                        buffer.writeFloat(direction.altitude)
+                    }
+                }
             },
             { buffer ->
                 StormCourse(
@@ -126,6 +148,8 @@ data class StormCourse(
                     cyclePeriod = ByteBufCodecs.VAR_INT.decode(buffer).takeIf { it > MeteorStorm.HOLDS_STILL },
                     size = buffer.readFloat(),
                     isStray = buffer.readBoolean(),
+                    bearing = buffer.readFloat(),
+                    ringPath = if (buffer.readBoolean()) RingPath(readDirection(buffer), readDirection(buffer)) else null,
                 )
             },
         )

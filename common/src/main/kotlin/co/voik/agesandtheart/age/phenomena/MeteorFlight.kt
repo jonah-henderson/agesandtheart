@@ -2,6 +2,7 @@ package co.voik.agesandtheart.age.phenomena
 
 import co.voik.agesandtheart.math.mix64
 import co.voik.agesandtheart.math.unitDouble
+import net.minecraft.world.phys.Vec3
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -44,6 +45,7 @@ data class MeteorFlight(
          *
          * [spread] is how many ticks the whole fall runs over and [count] how many bodies it drops, which
          * together space them evenly; the jitter on top of that is what stops the shower being a metronome.
+         * [bearing] is the storm's own, unless something named one.
          */
         fun of(
             storm: Long,
@@ -53,6 +55,7 @@ data class MeteorFlight(
             startingAt: Int,
             steepness: Double,
             reach: Double,
+            bearing: Double = bearingOf(storm),
         ): MeteorFlight {
             val evenly = if (count <= ONE) NONE else number.toDouble() / (count - ONE)
             val jitter = mixed(storm, number, WHEN_SALT)
@@ -63,7 +66,7 @@ data class MeteorFlight(
             val round = mixed(storm, number, ALONG_SALT) * FULL_TURN
             return MeteorFlight(
                 fallsAt = fallsAt.coerceAtLeast(startingAt),
-                comingFrom = bearingOf(storm) + (mixed(storm, number, BEARING_SALT) - HALF) * FANS_OUT,
+                comingFrom = bearing + (mixed(storm, number, BEARING_SALT) - HALF) * FANS_OUT,
                 entryAngle = steepness + (mixed(storm, number, ANGLE_SALT) - HALF) * FANS_OUT,
                 landsAwayX = cos(round) * away,
                 landsAwayZ = sin(round) * away,
@@ -134,6 +137,9 @@ data class MeteorFlight(
         private const val HALF = 0.5
         private const val FULL_TURN = 2.0 * PI
     }
+
+    /** Which way it enters from, as a unit direction from the point it is aimed at. */
+    val entryLine: Vec3 get() = entryOffset(1.0).let { (x, y, z) -> Vec3(x, y, z) }
 
     /** Where this one enters, as an offset from the point it is aimed at. */
     fun entryOffset(slantRange: Double): Triple<Double, Double, Double> {

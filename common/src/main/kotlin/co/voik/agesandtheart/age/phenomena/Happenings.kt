@@ -126,6 +126,17 @@ object Happenings {
     }
 
     /**
+     * The rings [level]'s meteors break away from: its own, wherever it has rings and its book did not write meteors,
+     * since then they come of the rings (or of its instability) rather than from anywhere at all.
+     */
+    fun ringsSheddingIn(level: ServerLevel): PlanetaryRings? {
+        val recipe = Ages.recipeOf(level) ?: return null
+        val composition = recipe.composition ?: return null
+        val meteorsAreWritten = claimsIn(composition).any { it.value == Phenomenon.METEORS.key }
+        return if (meteorsAreWritten) null else PlanetaryRingsAspect.ringsIn(composition, recipe.seed)
+    }
+
+    /**
      * What this Age's own instability bought — and nothing, for anywhere that is not an Age.
      *
      * The same answer `AgeTick.tick` works out for itself, offered to anything that wants to *imitate* what an Age

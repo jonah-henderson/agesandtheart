@@ -76,6 +76,28 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
         get() = entityData.get(SLANT).takeIf { it != UNASKED } ?: drawnSlant()
         set(value) = entityData.set(SLANT, value)
 
+    /** The bearing this storm's bodies come in on: one named for it, or its own off its identity. Watched, as [slant] is. */
+    var bearing: Float
+        get() = entityData.get(BEARING).takeIf { it != UNNAMED_BEARING } ?: MeteorFlight.bearingOf(uuid.leastSignificantBits).toFloat()
+        set(value) = entityData.set(BEARING, value)
+
+    /** This storm's lights' way off its Age's rings, or null where it did not come of them. Watched. */
+    var ringPath: RingPath?
+        get() {
+            val fromAltitude = entityData.get(FIRST_SHOWS_ALTITUDE)
+            if (fromAltitude == NOT_FROM_THE_RINGS) return null
+            return RingPath(
+                from = SkyDirection(entityData.get(FIRST_SHOWS_BEARING), fromAltitude),
+                leaves = SkyDirection(entityData.get(LEAVES_BEARING), entityData.get(LEAVES_ALTITUDE)),
+            )
+        }
+        set(value) {
+            entityData.set(FIRST_SHOWS_BEARING, value?.from?.bearing ?: NOT_FROM_THE_RINGS)
+            entityData.set(FIRST_SHOWS_ALTITUDE, value?.from?.altitude ?: NOT_FROM_THE_RINGS)
+            entityData.set(LEAVES_BEARING, value?.leaves?.bearing ?: NOT_FROM_THE_RINGS)
+            entityData.set(LEAVES_ALTITUDE, value?.leaves?.altitude ?: NOT_FROM_THE_RINGS)
+        }
+
     /** The angle this storm comes in at when nobody named one — its own, off its own identity. */
     private fun drawnSlant(): Float = MeteorFlight.angleOf(uuid.leastSignificantBits).toFloat()
 
@@ -152,6 +174,8 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
         builder.define(COLOUR_CYCLE_PERIOD, HOLDS_STILL)
         builder.define(STRAY, false)
         builder.define(SIZE, A_STORMS_SIZE)
+        builder.define(BEARING, UNNAMED_BEARING)
+        for (direction in RING_PATH) builder.define(direction, NOT_FROM_THE_RINGS)
     }
 
     /**
@@ -196,7 +220,7 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
         get() {
             val now = StormCourse(
                 uuid.leastSignificantBits, x, y, z, gatheredAt, bodies, falling, slant, reach, pace, colour, cyclePeriod,
-                size, isStray,
+                size, isStray, bearing, ringPath,
             )
             if (now != kept) kept = now
             return kept ?: now
@@ -298,6 +322,8 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
         output.putInt(CYCLE_KEY, cyclePeriod ?: HOLDS_STILL)
         output.putBoolean(STRAY_KEY, isStray)
         output.putFloat(SIZE_KEY, size)
+        output.putFloat(BEARING_KEY, entityData.get(BEARING))
+        RING_PATH.zip(RING_PATH_KEYS).forEach { (direction, key) -> output.putFloat(key, entityData.get(direction)) }
     }
 
     override fun readAdditionalSaveData(input: ValueInput) {
@@ -313,6 +339,8 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
         cyclePeriod = input.getIntOr(CYCLE_KEY, HOLDS_STILL)
         isStray = input.getBooleanOr(STRAY_KEY, false)
         size = input.getFloatOr(SIZE_KEY, A_STORMS_SIZE)
+        bearing = input.getFloatOr(BEARING_KEY, UNNAMED_BEARING)
+        RING_PATH.zip(RING_PATH_KEYS).forEach { (direction, key) -> entityData.set(direction, input.getFloatOr(key, NOT_FROM_THE_RINGS)) }
     }
 
     companion object {
@@ -342,6 +370,25 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
             SynchedEntityData.defineId(MeteorStorm::class.java, EntityDataSerializers.BOOLEAN)
         private val SIZE: EntityDataAccessor<Float> =
             SynchedEntityData.defineId(MeteorStorm::class.java, EntityDataSerializers.FLOAT)
+        private val BEARING: EntityDataAccessor<Float> =
+            SynchedEntityData.defineId(MeteorStorm::class.java, EntityDataSerializers.FLOAT)
+        private val FIRST_SHOWS_BEARING: EntityDataAccessor<Float> =
+            SynchedEntityData.defineId(MeteorStorm::class.java, EntityDataSerializers.FLOAT)
+        private val FIRST_SHOWS_ALTITUDE: EntityDataAccessor<Float> =
+            SynchedEntityData.defineId(MeteorStorm::class.java, EntityDataSerializers.FLOAT)
+        private val LEAVES_BEARING: EntityDataAccessor<Float> =
+            SynchedEntityData.defineId(MeteorStorm::class.java, EntityDataSerializers.FLOAT)
+        private val LEAVES_ALTITUDE: EntityDataAccessor<Float> =
+            SynchedEntityData.defineId(MeteorStorm::class.java, EntityDataSerializers.FLOAT)
+        private val RING_PATH = listOf(FIRST_SHOWS_BEARING, FIRST_SHOWS_ALTITUDE, LEAVES_BEARING, LEAVES_ALTITUDE)
+        private val RING_PATH_KEYS = listOf("first_shows_bearing", "first_shows_altitude", "leaves_rings_bearing", "leaves_rings_altitude")
+        private const val BEARING_KEY = "bearing"
+
+        /** No bearing a storm comes in on, which bearings run nought to a whole turn: "nobody named one". */
+        private const val UNNAMED_BEARING = -1.0f
+
+        /** No altitude in the sky, so it reads as a storm that did not come of its rings. */
+        private const val NOT_FROM_THE_RINGS = -10.0f
 
         /**
          * How long it hangs in the sky before anything falls, in ticks — **thirty seconds** (Jonah).
@@ -506,7 +553,7 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
 
         val ID: Identifier = "meteor_storm".location()
 
-        /** Stand one up at [where], to approach and then fall. */
+        /** Stand one up at [where], to approach and then fall: off its Age's rings where [breakAway] says. */
         fun gatherAt(
             level: ServerLevel,
             where: Vec3,
@@ -520,6 +567,7 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
             cyclePeriod: Int? = null,
             isStray: Boolean = false,
             size: Float = A_STORMS_SIZE,
+            breakAway: RingBreakAway? = null,
         ): MeteorStorm {
             val storm = MeteorStorm(AgeContent.METEOR_STORM, level)
             storm.setPos(where.x, where.y, where.z)
@@ -534,6 +582,11 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
             storm.isStray = isStray
             storm.size = size
             if (slant != null) storm.slant = slant.toFloat()
+            if (breakAway != null) {
+                storm.slant = breakAway.slant
+                storm.bearing = breakAway.bearing
+                storm.ringPath = breakAway.path
+            }
             level.addFreshEntity(storm)
             StormSightings.sighted(level, storm.course)
             return storm

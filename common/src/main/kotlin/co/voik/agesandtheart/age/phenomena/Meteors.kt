@@ -97,14 +97,22 @@ object Meteors {
         dropAStray(level, spot, dials, straySize(random, rings))
     }
 
-    /** **The one place a stray is stood up**, as [raise] is for a storm: one body of [size], aimed at [spot]. */
+    /**
+     * **The one place a stray is stood up**, as [raise] is for a storm: one body of [size], aimed at [spot], breaking
+     * away from the Age's rings where it came of them.
+     */
     fun dropAStray(level: ServerLevel, spot: BlockPos, dials: MeteorDials, size: Float): MeteorStorm {
         val where = Vec3(spot.x + HALF, standsAbove(level, spot, STRAY_REACH), spot.z + HALF)
         return MeteorStorm.gatherAt(
             level, where, bodies = ONE, falling = ONE, fury = dials.power, reach = STRAY_REACH, pace = dials.pace,
             colour = dials.colour, cyclePeriod = dials.cyclePeriod, isStray = true, size = size,
+            breakAway = breakAwayIn(level),
         )
     }
+
+    /** Where on the Age's rings a body breaks away from, drawn afresh; null where its meteors are written. */
+    private fun breakAwayIn(level: ServerLevel): RingBreakAway? =
+        Happenings.ringsSheddingIn(level)?.let { RingShedding.breakAwayFrom(it, level.random) }
 
     /** How long to wait between strays, in ticks of rolling. */
     private fun betweenStraysFor(often: Double, rings: PlanetaryRings?): Int {
@@ -276,8 +284,11 @@ object Meteors {
                 level.random.nextInt(MeteorStorm.ORDINARY_FALL - MeteorStorm.SHORTEST_FALL + ONE),
             asIfTeeming(often, dials.long),
         )
+        // An angle somebody named is theirs to look at, so it is not the rings'.
+        val breakAway = if (slant == null) breakAwayIn(level) else null
         val storm = MeteorStorm.gatherAt(
             level, where, bodiesFor(falling), falling, dials.power, slant, reach, dials.pace, dials.colour, dials.cyclePeriod,
+            breakAway = breakAway,
         )
         PhenomenaCeiling.began(level, Phenomenon.METEORS, storm)
         return storm
