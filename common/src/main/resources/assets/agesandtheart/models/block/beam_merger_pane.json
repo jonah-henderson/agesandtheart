@@ -1,9 +1,9 @@
 {
-  "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). A half-silvered pane between its straight face and its turned one. Short enough to turn clear of its stand; modelled standing between the north and east faces; the renderer turns it onto the block's own.",
+  "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). A half-silvered pane between its straight face and its turned one, glass on both sides since light passes through it either way, copper only at its edges. Short enough to turn clear of its stand; modelled standing between the north and east faces; the renderer turns it onto the block's own.",
   "textures": {
     "particle": "minecraft:block/purple_stained_glass",
     "face": "minecraft:block/purple_stained_glass",
-    "back": "minecraft:block/cut_copper"
+    "edge": "minecraft:block/cut_copper"
   },
   "elements": [
     {
@@ -22,19 +22,19 @@
           "texture": "#face"
         },
         "south": {
-          "texture": "#back"
+          "texture": "#face"
         },
         "east": {
-          "texture": "#back"
+          "texture": "#edge"
         },
         "west": {
-          "texture": "#back"
+          "texture": "#edge"
         },
         "up": {
-          "texture": "#back"
+          "texture": "#edge"
         },
         "down": {
-          "texture": "#back"
+          "texture": "#edge"
         }
       },
       "rotation": {

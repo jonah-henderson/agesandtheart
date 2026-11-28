@@ -84,8 +84,8 @@ class ReflectorBlock(properties: Properties, val plane: OpticPlane) : BaseEntity
             return of(turn(first), turn(second))
         }
 
-        /** The same faces, the other first. */
-        fun swapped(): Mirror = of(second, first)
+        /** The same straight face, the pane flipped across it so it turns toward the opposite face. */
+        fun flipped(): Mirror = of(first, second.opposite)
 
         companion object {
             fun of(first: Direction, second: Direction): Mirror =

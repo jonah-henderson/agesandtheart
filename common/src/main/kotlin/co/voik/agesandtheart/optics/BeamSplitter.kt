@@ -31,7 +31,8 @@ import net.minecraft.world.phys.BlockHitResult
 /**
  * The faces of a splitter or merger, which are a half-silvered reflector: the straight face (`first`), on the axis a
  * beam carries straight along, and the turned face (`second`), at right angles to it. Placed and turned as a reflector of
- * the same plane is, but using the straight face, where its lens is, swaps the two.
+ * the same plane is, but using the straight face, where its lens is, flips the pane across it: the lens stays, and the
+ * turned face goes across to the opposite one.
  */
 object HalfSilvered {
     val FACES: EnumProperty<Mirror> = EnumProperty.create("faces", Mirror::class.java)
@@ -39,7 +40,7 @@ object HalfSilvered {
     fun use(state: BlockState, level: Level, pos: BlockPos, player: Player, hitResult: BlockHitResult): InteractionResult {
         val faces = state.getValue(FACES)
         val usedTheLens = hitResult.direction == faces.first
-        val turned = if (usedTheLens) faces.swapped() else faces.turned(back = player.isSecondaryUseActive)
+        val turned = if (usedTheLens) faces.flipped() else faces.turned(back = player.isSecondaryUseActive)
         if (!level.isClientSide) {
             level.setBlock(pos, state.setValue(FACES, turned), Block.UPDATE_ALL)
             level.playSound(null, pos, SoundEvents.SPYGLASS_USE, SoundSource.BLOCKS, 1f, 1f)

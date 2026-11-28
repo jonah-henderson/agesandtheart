@@ -28,14 +28,15 @@ class MirrorTurnCheck : FunSpec({
     test("no use takes any form out of its plane") {
         fun isLevel(mirror: Mirror) = mirror.first.axis.isHorizontal && mirror.second.axis.isHorizontal
         for (start in Mirror.entries) {
-            for (used in listOf(start.turned(back = false), start.turned(back = true), start.swapped())) {
+            for (used in listOf(start.turned(back = false), start.turned(back = true), start.flipped())) {
                 check(isLevel(used) == isLevel(start) && used.pivot == start.pivot) { "$start became $used" }
             }
         }
     }
 
-    test("swapping keeps the plane and moves the straight face") {
-        check(Mirror.NORTH_EAST.swapped() == Mirror.EAST_NORTH)
-        check(Mirror.NORTH_EAST.swapped().pivot == Mirror.NORTH_EAST.pivot)
+    test("flipping keeps the straight face and the plane, and turns the pane toward the opposite face") {
+        check(Mirror.NORTH_EAST.flipped() == Mirror.NORTH_WEST)
+        check(Mirror.NORTH_EAST.flipped().pivot == Mirror.NORTH_EAST.pivot)
+        check(Mirror.entries.all { it.flipped().flipped() == it }) { "flipping twice did not come back" }
     }
 })
