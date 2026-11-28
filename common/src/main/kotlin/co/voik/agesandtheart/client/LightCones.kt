@@ -11,8 +11,8 @@ import kotlin.math.sin
 
 /**
  * Light spreading through the air as a faint cone: a broad layer round a narrower brighter one, in the light's own
- * tint, fading toward its far end and added to what is behind it ([AgeRenderTypes.addedLight], which writes no depth, so
- * it hides nothing translucent drawn after it). The slide carousel's throw drawn steady.
+ * tint, fading toward its far end and added to what is behind it ([AgeRenderTypes.addedLightOverWater], drawn after
+ * water and writing no depth). The slide carousel's throw drawn steady.
  */
 object LightCones {
 
@@ -35,7 +35,7 @@ object LightCones {
         val across = if (abs(along.y) < MOSTLY_UPRIGHT) Vec3(0.0, 1.0, 0.0) else Vec3(1.0, 0.0, 0.0)
         val right = along.cross(across).normalize()
         val up = right.cross(along).normalize()
-        collector.submitCustomGeometry(poseStack, AgeRenderTypes.addedLight) { pose, buffer ->
+        collector.submitCustomGeometry(poseStack, AgeRenderTypes.addedLightOverWater) { pose, buffer ->
             for (layer in LAYERS) {
                 val near = layer.light * brightness
                 side(pose, buffer, from, to, right, up, radiusFrom * layer.radius, radiusTo * layer.radius, tint, near, near * lightAtTheEnd)

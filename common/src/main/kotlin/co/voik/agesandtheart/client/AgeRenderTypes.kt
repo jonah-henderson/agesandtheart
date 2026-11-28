@@ -12,6 +12,7 @@ import com.mojang.renderpearl.api.pipeline.CompareOp
 import com.mojang.renderpearl.api.pipeline.UniformType
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.renderpearl.api.vertex.VertexFormat
+import co.voik.ephemeris.client.DrawnOverWater
 import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.blockentity.AbstractEndPortalRenderer
 import net.minecraft.client.renderer.oit.OitPipelineSet
@@ -133,17 +134,20 @@ object AgeRenderTypes {
      * depth makes whatever translucent is drawn after it — water above all — vanish in the patch behind it. Under
      * sorted transparency it is vanilla's own set for the rays, which accumulates rather than covers.
      */
-    val addedLight: RenderType = RenderType.create(
-        "age_added_light",
-        RenderSetup.builder(
-            RenderPipeline.builder(takenApart(RenderPipelines.DRAGON_RAYS))
-                .withLocation("pipeline/added_light".location())
-                .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
-                .build(),
-        )
-            .setOitPipelines(RenderPipelines.OIT_DRAGON_RAYS)
-            .createRenderSetup(),
+    private val ADDED_LIGHT: RenderPipeline = RenderPipeline.builder(takenApart(RenderPipelines.DRAGON_RAYS))
+        .withLocation("pipeline/added_light".location())
+        .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
+        .build()
+
+    private fun addedLightNamed(name: String): RenderType = RenderType.create(
+        name,
+        RenderSetup.builder(ADDED_LIGHT).setOitPipelines(RenderPipelines.OIT_DRAGON_RAYS).createRenderSetup(),
     )
+
+    val addedLight: RenderType = addedLightNamed("age_added_light")
+
+    /** [addedLight] drawn after the level's water ([DrawnOverWater]): a light cone in front of water stays lit. */
+    val addedLightOverWater: RenderType = DrawnOverWater.add(addedLightNamed("age_added_light_over_water"))
 
     /** The glow bar how it blends and how it tests depth — see `SandColumnRenderer.SHARED` for why. */
     private val GLOW: RenderPipeline.Snippet = RenderPipeline.builder(MATRICES_AND_PROJECTION)
@@ -168,22 +172,25 @@ object AgeRenderTypes {
         OitPipelineSet.builder("age_light_through_fog", RenderPipeline.builder(GLOW).withShaderDefine("OIT_ADDITIVE"))
             .build()
 
-    val lightThroughFog: RenderType = RenderType.create(
-        "age_light_through_fog",
-        RenderSetup.builder(
-            RenderPipeline.builder(GLOW)
-                .withLocation("pipeline/light_through_fog".location())
-                .withColorTargetState(ColorTargetState(BlendFunction.LIGHTNING))
-                // **Nearer is GREATER on 26.3, which reversed the depth buffer.** Every comparison vanilla
-                // makes is `GREATER_THAN_OR_EQUAL` and not one is `LESS_THAN_OR_EQUAL`, so the old reading
-                // passed exactly where it should have failed: a glow behind a wall is further away, which
-                // is now the *smaller* depth, so the wall stopped hiding it. This is `DEFAULT` bar the
-                // write, which a glow must not do or it would settle the water drawn after it.
-                .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
-                .build(),
-        )
-            .setOitPipelines(SORTED_GLOW)
-            .createRenderSetup(),
+    private val LIGHT_THROUGH_FOG: RenderPipeline = RenderPipeline.builder(GLOW)
+        .withLocation("pipeline/light_through_fog".location())
+        .withColorTargetState(ColorTargetState(BlendFunction.LIGHTNING))
+        // **Nearer is GREATER on 26.3, which reversed the depth buffer.** Every comparison vanilla
+        // makes is `GREATER_THAN_OR_EQUAL` and not one is `LESS_THAN_OR_EQUAL`, so the old reading
+        // passed exactly where it should have failed: a glow behind a wall is further away, which
+        // is now the *smaller* depth, so the wall stopped hiding it. This is `DEFAULT` bar the
+        // write, which a glow must not do or it would settle the water drawn after it.
+        .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
+        .build()
+
+    private fun lightThroughFogNamed(name: String): RenderType = RenderType.create(
+        name,
+        RenderSetup.builder(LIGHT_THROUGH_FOG).setOitPipelines(SORTED_GLOW).createRenderSetup(),
     )
+
+    val lightThroughFog: RenderType = lightThroughFogNamed("age_light_through_fog")
+
+    /** [lightThroughFog] drawn after the level's water ([DrawnOverWater]): a beam in front of water stays lit. */
+    val lightThroughFogOverWater: RenderType = DrawnOverWater.add(lightThroughFogNamed("age_light_through_fog_over_water"))
 
 }

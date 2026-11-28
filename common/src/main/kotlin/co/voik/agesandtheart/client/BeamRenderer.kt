@@ -34,7 +34,7 @@ open class BeamRenderState : BlockEntityRenderState() {
 class DiffuseCone(val from: Vec3, val to: Vec3, val radiusFrom: Double, val radiusTo: Double, val lightAtTheEnd: Float, val tint: Int)
 
 /**
- * A beam, segment by segment, as light added over what is behind it ([AgeRenderTypes.lightThroughFog]).
+ * A beam, segment by segment, as light added over what is behind it ([AgeRenderTypes.lightThroughFogOverWater]).
  *
  * A laser is a white-hot core inside a glow of its colour, each a tube whose faces fade as they turn edge-on to the
  * camera, so it is soft-edged and the same from every side; it shimmers a little, glows flat on a face it leaves or
@@ -109,7 +109,7 @@ object BeamDrawing {
         if (state.segments.isEmpty()) return
         val origin = Vec3.atLowerCornerOf(state.blockPos)
         val cameraFromOrigin = cameraPosition.subtract(origin)
-        collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFog) { pose, buffer ->
+        collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFogOverWater) { pose, buffer ->
             for (segment in state.segments) {
                 val (start, end) = endsOf(segment, origin)
                 val colour = Rgba.of(segment.colour)
@@ -196,7 +196,7 @@ object BeamDrawing {
     ) {
         if (start.distanceToSqr(end) < END_ON) return
         val shimmer = shimmerAt(animationTime, Temper.PLAIN, gameTime = 0L)
-        collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFog) { pose, buffer ->
+        collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFogOverWater) { pose, buffer ->
             laserBody(pose.pose(), buffer, start, end, colour, shimmer, Temper.PLAIN, wavering = 0L, gameTime = 0L, cameraFromOrigin)
         }
         endGlows(poseStack, collector, listOf(LaserEnd(start, null), LaserEnd(end, null)), colour, shimmer, cameraFromOrigin)
@@ -333,7 +333,7 @@ object BeamDrawing {
         fun haloAt(point: Vec3, facing: Vec3, light: Rgba, radius: Double) {
             poseStack.pushPose()
             poseStack.translate(point.x, point.y, point.z)
-            AddedLight.halo(collector, poseStack, facing, light, radius, AgeRenderTypes.lightThroughFog)
+            AddedLight.halo(collector, poseStack, facing, light, radius, AgeRenderTypes.lightThroughFogOverWater)
             poseStack.popPose()
         }
         for (end in ends) {
