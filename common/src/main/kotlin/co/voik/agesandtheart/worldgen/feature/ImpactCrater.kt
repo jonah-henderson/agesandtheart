@@ -479,8 +479,8 @@ class ImpactCrater(
 
         /**
          * A crater of [reach] struck now at [middle], shaped as the land's own craters are, each block it moves set
-         * through [carving], and keeping one astrite shard on its floor at a chance of [keepsAShard]. Nothing is
-         * moved in a chunk that is not loaded.
+         * through [carving], and keeping astrite on its floor at a chance of [keepsAShard]: one shard, or up to
+         * [mostShards] together. Nothing is moved in a chunk that is not loaded.
          */
         fun strike(
             level: WorldGenLevel,
@@ -489,11 +489,12 @@ class ImpactCrater(
             reach: Int,
             keepsAShard: Float,
             carving: Carving,
+            mostShards: Int = ONE,
         ) {
             val wanted = ceil(reach * WHOLE_CRATER * EJECTA_CARRIES).toInt() + ONE
             val struck = Struck.drawnBy(random, reach, roomLoadedAround(level, middle, wanted))
             carve(level, middle, struck, carving)
-            seedWithAstrite(level, random, middle, reach, keepsAShard, ONE, carving)
+            seedWithAstrite(level, random, middle, reach, keepsAShard, mostShards, carving)
         }
 
         private fun carve(level: WorldGenLevel, middle: BlockPos, struck: Struck, carving: Carving) {

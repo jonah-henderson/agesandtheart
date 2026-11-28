@@ -461,7 +461,12 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         val middle = blockPosition()
         val reach = (blast * CRATER_PER_BLAST).roundToInt().coerceIn(SMALLEST_CRATER, LARGEST_CRATER)
         val carving = MeteorCarving(level, blast, StormFootprints.of(level, storm))
-        ImpactCrater.strike(level, level.random, middle, reach, KEEPS_A_SHARD, carving)
+        val isALargeBody = size >= LARGE_BODY
+        if (isALargeBody) {
+            ImpactCrater.strike(level, level.random, middle, reach, A_LARGE_BODY_KEEPS, carving, mostShards = A_LARGE_BODY_KEEPS_AT_MOST)
+        } else {
+            ImpactCrater.strike(level, level.random, middle, reach, KEEPS_A_SHARD, carving)
+        }
         val floor = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, middle)
         carving.letFall(floor)
         setFiresAbout(level, middle, reach)
@@ -774,6 +779,14 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
 
         /** One in this many craters keeps a shard on its floor: catching them is how astrite is got. */
         private const val KEEPS_A_SHARD = 1.0f / 128.0f
+
+        /**
+         * A body at least this large against a storm's, which only a stray grows to, and how often its crater keeps a
+         * cluster of astrite and how many shards at most: rarely, as the land's old craters keep theirs.
+         */
+        private const val LARGE_BODY = 2.0f
+        private const val A_LARGE_BODY_KEEPS = 1.0f / 8.0f
+        private const val A_LARGE_BODY_KEEPS_AT_MOST = 3
 
         /** How much of a bowl's middle no fire is lit in, as a share of its reach, and how often one is lit beyond it. */
         private const val CLEAR_OF_FIRE = 0.5
