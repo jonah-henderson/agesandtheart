@@ -45,6 +45,16 @@ class DispersionCheck : FunSpec({
         check(Dispersion.hurtFor(Arc(burns = false, hurts = 2f, armedBy = BlockPos.ZERO)) == 1f)
         check(Dispersion.hurtFor(Arc(burns = true, hurts = 8f, armedBy = BlockPos.ZERO)) == 2f)
     }
+
+    test("more charged crystal burns faster, up to eight times the least charged pile, and a spread one with it") {
+        check(ArmedBeams.burningPowerFor(LEAST_CHARGED_WORTH) == 1f)
+        check(ArmedBeams.burningPowerFor(LEAST_CHARGED_WORTH * 2) == 2f)
+        check(ArmedBeams.burningPowerFor(MOST_BURNING_WORTH) == MOST_POWER)
+        check(ArmedBeams.burningPowerFor(MOST_BURNING_WORTH * 2) == MOST_POWER) { "worth past the most burnt faster still" }
+        val least = Light(Light.FULL, RimeColour.WHITE, Arc(burns = true, hurts = 4f, armedBy = BlockPos.ZERO, power = 1f))
+        val most = least.copy(arc = least.arc?.copy(power = MOST_POWER))
+        check(Dispersion.burnRate(most, SURFACES) == MOST_POWER * Dispersion.burnRate(least, SURFACES)) { "a lens's burning did not grow with its crystal" }
+    }
 })
 
 private const val CAROUSEL_LAYERS = 4
@@ -52,3 +62,7 @@ private const val EACH_LAYER = 1.5
 private const val NARROWEST_REACH = 24.0
 private const val WIDEST_REACH = 8.0
 private const val CLOSE_ENOUGH = 1e-9
+private const val LEAST_CHARGED_WORTH = 8
+private const val MOST_BURNING_WORTH = 64
+private const val MOST_POWER = 8f
+private const val SURFACES = 60

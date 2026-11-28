@@ -62,14 +62,21 @@ data class Light(val intensity: Int, val colour: RimeColour, val arc: Arc? = nul
  * through blocks where the crystal was charged ([burns]). [armedBy] is that emitter, which pays the charge for what
  * its light burns.
  */
-data class Arc(val burns: Boolean, val hurts: Float, val armedBy: BlockPos) {
+data class Arc(
+    val burns: Boolean,
+    val hurts: Float,
+    val armedBy: BlockPos,
+    /** How many times as fast as the least charged pile it burns through what it ends against. */
+    val power: Float = 1f,
+) {
     companion object {
         /** The arc light mixed from two carries: a burning one over one that only harms, then the one hurting more. */
         fun stronger(first: Arc?, second: Arc?): Arc? = when {
             first == null -> second
             second == null -> first
             first.burns != second.burns -> if (first.burns) first else second
-            else -> if (second.hurts > first.hurts) second else first
+            second.hurts != first.hurts -> if (second.hurts > first.hurts) second else first
+            else -> if (second.power > first.power) second else first
         }
     }
 }

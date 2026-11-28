@@ -57,6 +57,9 @@ object ArmedBeams {
     /** And the most a charged pile counts. */
     private const val CHARGED_COUNTS_TO = 16
 
+    /** The most worth a pile counts toward how fast it burns: thirty-two charged blocks, eight times the least. */
+    private const val MOST_BURNING_WORTH = 64
+
     /** How long a laser at full strength takes to burn through a block, in ticks for each point of its hardness. */
     private const val TICKS_A_HARDNESS = 20f
 
@@ -77,8 +80,14 @@ object ArmedBeams {
         if (pile.isEmpty()) return null
         val worth = Arcs.supplyOf(level, pile)
         val isCharged = worth > pile.size
-        return Arc(burns = isCharged, hurts = hurtFor(worth, isCharged), armedBy = pos)
+        return Arc(burns = isCharged, hurts = hurtFor(worth, isCharged), armedBy = pos, power = burningPowerFor(worth))
     }
+
+    /**
+     * How many times as fast as the least charged pile a pile of crystal [worth] burns: worth against
+     * [PLAIN_COUNTS_TO], the least a charged pile counts, up to [MOST_BURNING_WORTH].
+     */
+    fun burningPowerFor(worth: Int): Float = worth.coerceIn(PLAIN_COUNTS_TO, MOST_BURNING_WORTH).toFloat() / PLAIN_COUNTS_TO
 
     /**
      * What a laser armed by crystal of [worth] hurts a hit (a charged block is worth two): more for more crystal, and
@@ -155,7 +164,8 @@ object ArmedBeams {
             val burningNow = mutableMapOf<BlockPos, Burn>()
             for (hit in path.hits) {
                 val arc = hit.light.arc ?: continue
-                if (hit.light.burns) burningNow.putIfAbsent(hit.pos, Burn(hit.travelling, arc, hit.light.intensity.toFloat() / Light.FULL))
+                val rate = hit.light.intensity.toFloat() / Light.FULL * arc.power
+                if (hit.light.burns) burningNow.putIfAbsent(hit.pos, Burn(hit.travelling, arc, rate))
             }
             burn(level, burningNow)
         }

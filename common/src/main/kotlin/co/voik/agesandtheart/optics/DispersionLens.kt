@@ -294,8 +294,11 @@ object Dispersion {
 
     fun hurtFor(arc: Arc): Float = (arc.hurts * HURTS_SPREAD).coerceAtMost(MOST_HURT)
 
-    /** What each of [surfaces] lit surfaces burns by a tick, of what a full laser does. */
-    fun burnRate(fed: Light, surfaces: Int): Float = fed.intensity.toFloat() / Light.FULL * BURNS_SPREAD / surfaces.coerceAtLeast(1)
+    /** What each of [surfaces] lit surfaces burns by a tick, of what a full laser armed by the least charged pile does. */
+    fun burnRate(fed: Light, surfaces: Int): Float {
+        val power = fed.arc?.power ?: 1f
+        return fed.intensity.toFloat() / Light.FULL * power * BURNS_SPREAD / surfaces.coerceAtLeast(1)
+    }
 
     /** The cone a lens at [lens] in [state] sends [out] over. */
     fun coneOf(lens: BlockPos, state: BlockState, out: Light): Cone {
