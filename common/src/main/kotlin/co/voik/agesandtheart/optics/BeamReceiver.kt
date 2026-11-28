@@ -30,26 +30,29 @@ import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.phys.BlockHitResult
 
 /**
- * A beam receiver: a full redstone signal on every side while full light reaches it, by a beam or through the conduit
- * on its one conduit side, of exactly the colour of the rime crystal slotted in, or of any colour without one. A beam
- * reaching it is also light put into that conduit's network. Its conduit side is turned toward a conduit beside it
- * whenever there is none on it, so it joins one network at most and joins one wherever it can.
+ * A beam receiver: a full redstone signal on every side while full light reaches it, by a beam into its receiving face
+ * or through the conduit on its one conduit side, of exactly the colour of the rime crystal slotted in, or of any colour
+ * without one. A beam reaching it is also light put into that conduit's network. Its conduit side is any face but the
+ * receiving one, opposite it unless placed beside a conduit, and turns toward a conduit beside it whenever none is on it,
+ * so it joins one network at most and joins one wherever it can.
  */
 class BeamReceiverBlock(properties: Properties) : BaseEntityBlock(properties) {
 
     init {
-        registerDefaultState(stateDefinition.any().setValue(POWERED, false).setValue(FACING, Direction.NORTH))
+        registerDefaultState(
+            stateDefinition.any().setValue(POWERED, false).setValue(FACING, Direction.NORTH).setValue(CONDUIT, Direction.SOUTH),
+        )
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(POWERED, FACING)
+        builder.add(POWERED, FACING, CONDUIT)
     }
 
-    /** Its conduit side toward the block it was placed against, or else toward a conduit beside it. */
+    /** Its receiving face toward whoever placed it, and its conduit side opposite or toward a conduit beside it. */
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState {
-        val placedAgainst = context.clickedFace.opposite
-        val side = conduitSideAround(context.level, context.clickedPos, placedAgainst) ?: placedAgainst
-        return defaultBlockState().setValue(FACING, side)
+        val receiving = context.nearestLookingDirection.opposite
+        val side = conduitSideAround(context.level, context.clickedPos, receiving) ?: receiving.opposite
+        return defaultBlockState().setValue(FACING, receiving).setValue(CONDUIT, side)
     }
 
     /** Its conduit side turns toward a conduit beside it whenever none is on that side. */
@@ -63,9 +66,9 @@ class BeamReceiverBlock(properties: Properties) : BaseEntityBlock(properties) {
         neighbourState: BlockState,
         random: RandomSource,
     ): BlockState {
-        val side = state.getValue(FACING)
-        if (isAConduit(level.getBlockState(pos.relative(side)))) return state
-        return conduitSideAround(level, pos, directionToNeighbour)?.let { state.setValue(FACING, it) } ?: state
+        val side = conduitSide(state)
+        if (side != null && isAConduit(level.getBlockState(pos.relative(side)))) return state
+        return conduitSideAround(level, pos, state.getValue(FACING))?.let { state.setValue(CONDUIT, it) } ?: state
     }
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = BeamReceiverBlockEntity(pos, state)
@@ -101,16 +104,28 @@ class BeamReceiverBlock(properties: Properties) : BaseEntityBlock(properties) {
     companion object {
         val POWERED: BooleanProperty = BlockStateProperties.POWERED
 
-        /** Its conduit side. */
+        /** Its receiving face. */
         val FACING: EnumProperty<Direction> = DirectionalBlock.FACING
+
+        /** Its conduit side, which is never its receiving face. */
+        val CONDUIT: EnumProperty<Direction> = EnumProperty.create("conduit", Direction::class.java)
         private const val FULL_SIGNAL = 15
+
+        /** The side of [state] a conduit joins, or null where it is set on the receiving face. */
+        fun conduitSide(state: BlockState): Direction? = state.getValue(CONDUIT).takeIf { it != state.getValue(FACING) }
+
+        /** Whether light travelling [travelling] into a receiver in [state] comes in at its receiving face. */
+        fun takesBeamTravelling(state: BlockState, travelling: Direction): Boolean = travelling == state.getValue(FACING).opposite
 
         private fun isAConduit(state: BlockState): Boolean = state.block is OpticalConduitBlock
 
-        /** A side of [pos] with a conduit on it, [preferred] where it has one, or null where none does. */
-        private fun conduitSideAround(level: BlockGetter, pos: BlockPos, preferred: Direction): Direction? {
-            fun hasAConduit(side: Direction) = isAConduit(level.getBlockState(pos.relative(side)))
-            return if (hasAConduit(preferred)) preferred else Direction.entries.firstOrNull(::hasAConduit)
+        /**
+         * A side of [pos] but [receiving] with a conduit on it, the one opposite [receiving] where it has one, or null
+         * where none does.
+         */
+        private fun conduitSideAround(level: BlockGetter, pos: BlockPos, receiving: Direction): Direction? {
+            fun hasAConduit(side: Direction) = side != receiving && isAConduit(level.getBlockState(pos.relative(side)))
+            return if (hasAConduit(receiving.opposite)) receiving.opposite else Direction.entries.firstOrNull(::hasAConduit)
         }
     }
 }
@@ -123,6 +138,7 @@ class BeamReceiverBlockEntity(pos: BlockPos, state: BlockState) :
     private val reaching = IncomingBeams()
 
     override fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long) {
+        if (!BeamReceiverBlock.takesBeamTravelling(blockState, travelling)) return
         reaching.take(source, travelling, light, diffuse, until)
     }
 

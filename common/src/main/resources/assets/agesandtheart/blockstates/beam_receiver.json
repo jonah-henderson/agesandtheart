@@ -1,50 +1,126 @@
 {
-  "variants": {
-    "facing=north,powered=false": {
-      "model": "agesandtheart:block/beam_receiver"
+  "multipart": [
+    {
+      "when": {
+        "powered": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_body"
+      }
     },
-    "facing=north,powered=true": {
-      "model": "agesandtheart:block/beam_receiver_on"
+    {
+      "when": {
+        "powered": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_body_on"
+      }
     },
-    "facing=east,powered=false": {
-      "model": "agesandtheart:block/beam_receiver",
-      "y": 90
+    {
+      "when": {
+        "facing": "north"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_receiving_face"
+      }
     },
-    "facing=east,powered=true": {
-      "model": "agesandtheart:block/beam_receiver_on",
-      "y": 90
+    {
+      "when": {
+        "facing": "east"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_receiving_face",
+        "y": 90
+      }
     },
-    "facing=south,powered=false": {
-      "model": "agesandtheart:block/beam_receiver",
-      "y": 180
+    {
+      "when": {
+        "facing": "south"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_receiving_face",
+        "y": 180
+      }
     },
-    "facing=south,powered=true": {
-      "model": "agesandtheart:block/beam_receiver_on",
-      "y": 180
+    {
+      "when": {
+        "facing": "west"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_receiving_face",
+        "y": 270
+      }
     },
-    "facing=west,powered=false": {
-      "model": "agesandtheart:block/beam_receiver",
-      "y": 270
+    {
+      "when": {
+        "facing": "up"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_receiving_face",
+        "x": 270
+      }
     },
-    "facing=west,powered=true": {
-      "model": "agesandtheart:block/beam_receiver_on",
-      "y": 270
+    {
+      "when": {
+        "facing": "down"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_receiving_face",
+        "x": 90
+      }
     },
-    "facing=up,powered=false": {
-      "model": "agesandtheart:block/beam_receiver",
-      "x": 270
+    {
+      "when": {
+        "conduit": "north"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_conduit_side"
+      }
     },
-    "facing=up,powered=true": {
-      "model": "agesandtheart:block/beam_receiver_on",
-      "x": 270
+    {
+      "when": {
+        "conduit": "east"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_conduit_side",
+        "y": 90
+      }
     },
-    "facing=down,powered=false": {
-      "model": "agesandtheart:block/beam_receiver",
-      "x": 90
+    {
+      "when": {
+        "conduit": "south"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_conduit_side",
+        "y": 180
+      }
     },
-    "facing=down,powered=true": {
-      "model": "agesandtheart:block/beam_receiver_on",
-      "x": 90
+    {
+      "when": {
+        "conduit": "west"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_conduit_side",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "conduit": "up"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_conduit_side",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "conduit": "down"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_receiver_conduit_side",
+        "x": 90
+      }
     }
-  }
+  ]
 }

@@ -1,0 +1,33 @@
+{
+  "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). The receiving face, a hair off the body's north face, turned to its side by the blockstate.",
+  "textures": {
+    "particle": "minecraft:block/target_top",
+    "face": "minecraft:block/target_top"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        -0.01
+      ],
+      "to": [
+        16,
+        16,
+        -0.01
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#face",
+          "cullface": "north"
+        }
+      }
+    }
+  ]
+}

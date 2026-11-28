@@ -156,7 +156,7 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
             is AstriteEmitterBlock -> endpoint.getValue(AstriteEmitterBlock.FACING).opposite
             is DispersionLensBlock -> endpoint.getValue(DispersionLensBlock.FACING).opposite
             is SunlightCollectorBlock -> endpoint.getValue(SunlightCollectorBlock.FACING)
-            is BeamReceiverBlock -> endpoint.getValue(BeamReceiverBlock.FACING)
+            is BeamReceiverBlock -> BeamReceiverBlock.conduitSide(endpoint)
             else -> null
         }
 

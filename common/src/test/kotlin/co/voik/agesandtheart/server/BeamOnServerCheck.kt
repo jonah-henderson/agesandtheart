@@ -5,11 +5,11 @@ import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 
 /**
- * Astrite's optics at noon (`optics/`): a collector's diffuse light focused by an emitter into a laser, bounced over a
- * wall, split and merged, light shared across a conduit network, colours mixed in one, stripes keeping conduits apart, a
- * receiver turning to the conduit beside it, redstone putting an emitter out, a laser refracted by a rime crystal,
- * lasers armed by arc crystal hurting and burning, and a dispersion lens laying light, mixing colours where two meet,
- * and burning what it lights.
+ * Astrite's optics at noon (`optics/`): a collector's diffuse light focused by an emitter into a laser, taken only at a
+ * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network, colours mixed
+ * in one, stripes keeping conduits apart, a receiver turning to the conduit beside it, redstone putting an emitter out,
+ * a laser refracted by a rime crystal, lasers armed by arc crystal hurting and burning, and a dispersion lens laying
+ * light, mixing colours where two meet, and burning what it lights.
  */
 @Tags(NEEDS_SERVER)
 class BeamOnServerCheck : FunSpec({
@@ -47,6 +47,16 @@ class BeamOnServerCheck : FunSpec({
         check(lit(FOCUSED_X + 7, Z + 4)) { "the receiver past the reflector was not lit" }
     }
 
+    test("a receiver takes a beam only at its receiving face") {
+        focusedBench(FACED_X)
+        set(FACED_X + 7, Z + 4, "agesandtheart:beam_receiver[facing=east]")
+        server.sprint(SETTLING_TICKS)
+        check(!lit(FACED_X + 7, Z + 4)) { "a beam into a receiver's side lit it" }
+        set(FACED_X + 7, Z + 4, "agesandtheart:beam_receiver[facing=north]")
+        server.sprint(SETTLING_TICKS)
+        check(lit(FACED_X + 7, Z + 4)) { "a beam into a receiver's receiving face did not light it" }
+    }
+
     test("four vertical reflectors bounce a laser up, over a wall and down again") {
         val x = BOUNCED_X
         bench(x)
@@ -57,7 +67,7 @@ class BeamOnServerCheck : FunSpec({
         for (height in 0..2) setAt(x + 6, Y + height, Z, "minecraft:stone")
         setAt(x + 8, Y + 3, Z, "agesandtheart:vertical_reflector[mirror=west_down]")
         setAt(x + 8, Y, Z, "agesandtheart:vertical_reflector[mirror=up_east]")
-        set(x + 10, Z, "agesandtheart:beam_receiver")
+        set(x + 10, Z, "agesandtheart:beam_receiver[facing=west]")
         server.sprint(SETTLING_TICKS)
         check(lit(x + 10, Z)) { "the receiver past the wall was not lit" }
     }
@@ -70,7 +80,7 @@ class BeamOnServerCheck : FunSpec({
         set(x + 1, Z + 1, "agesandtheart:astrite_emitter[facing=south]")
         set(x + 1, Z + 4, "agesandtheart:beam_splitter[faces=north_east]")
         set(x + 1, Z + 7, "agesandtheart:beam_receiver")
-        set(x + 4, Z + 4, "agesandtheart:beam_receiver")
+        set(x + 4, Z + 4, "agesandtheart:beam_receiver[facing=west]")
         server.sprint(SETTLING_TICKS)
         check(!lit(x + 1, Z + 7) && !lit(x + 4, Z + 4)) { "half a full laser lit a receiver past a splitter" }
         set(x + 2, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
@@ -88,7 +98,7 @@ class BeamOnServerCheck : FunSpec({
         set(x + 4, Z - 4, "agesandtheart:reflector[mirror=south_east]")
         set(x + 8, Z, "agesandtheart:reflector[mirror=west_north]")
         set(x + 8, Z - 4, "agesandtheart:beam_merger[faces=north_west]")
-        set(x + 8, Z - 7, "agesandtheart:beam_receiver")
+        set(x + 8, Z - 7, "agesandtheart:beam_receiver[facing=south]")
         server.sprint(SETTLING_TICKS)
         check(lit(x + 8, Z - 7)) { "the two halves of a laser merged again did not light a receiver" }
         set(x + 4, Z - 4, "minecraft:air")
@@ -103,11 +113,11 @@ class BeamOnServerCheck : FunSpec({
         set(x + 2, Z, "agesandtheart:astrite_emitter[facing=east]")
         setAt(x + 5, Y - 1, Z, "minecraft:stone")
         set(x + 5, Z, "agesandtheart:red_rime_crystal[facing=up]")
-        val asksRed = "agesandtheart:beam_receiver{crystal:\"red\"}"
-        set(x + 8, Z, asksRed)
-        set(x + 5, Z - 3, asksRed)
-        set(x + 5, Z + 3, asksRed)
-        setAt(x + 5, Y + 3, Z, asksRed)
+        fun asksRedFacing(facing: String) = "agesandtheart:beam_receiver[facing=$facing]{crystal:\"red\"}"
+        set(x + 8, Z, asksRedFacing("west"))
+        set(x + 5, Z - 3, asksRedFacing("south"))
+        set(x + 5, Z + 3, asksRedFacing("north"))
+        setAt(x + 5, Y + 3, Z, asksRedFacing("down"))
         server.sprint(SETTLING_TICKS)
         check(lit(x + 8, Z)) { "the laser carrying straight on through the crystal did not light a receiver asking red" }
         check(lit(x + 5, Z - 3) && lit(x + 5, Z + 3)) { "the laser refracted to either side did not light both receivers" }
@@ -145,10 +155,10 @@ class BeamOnServerCheck : FunSpec({
         for ((inputX, glass) in listOf(x to "red", x + 2 to "lime")) {
             set(inputX, Z + 4, "agesandtheart:sunlight_collector[facing=north]")
             set(inputX, Z + 3, "minecraft:${glass}_stained_glass")
-            set(inputX, Z + 1, "agesandtheart:beam_receiver")
+            set(inputX, Z + 1, "agesandtheart:beam_receiver[facing=south,conduit=north]")
         }
-        set(x + 4, Z + 1, "agesandtheart:beam_receiver{crystal:\"yellow\"}")
-        set(x + 4, Z - 1, "agesandtheart:beam_receiver[facing=south]{crystal:\"red\"}")
+        set(x + 4, Z + 1, "agesandtheart:beam_receiver[facing=south,conduit=north]{crystal:\"yellow\"}")
+        set(x + 4, Z - 1, "agesandtheart:beam_receiver[facing=north,conduit=south]{crystal:\"red\"}")
         server.sprint(SETTLING_TICKS)
         check(lit(x + 4, Z + 1)) { "red and lime light in one network did not light a receiver asking yellow" }
         check(!lit(x + 4, Z - 1)) { "a receiver asking red was lit by red and lime light mixed" }
@@ -172,11 +182,11 @@ class BeamOnServerCheck : FunSpec({
     test("a receiver turns its conduit side to a conduit laid beside it, and takes the network's light") {
         val x = TURNED_X
         bench(x)
-        set(x + 2, Z, "agesandtheart:beam_receiver[facing=down]")
+        set(x + 2, Z, "agesandtheart:beam_receiver[facing=north,conduit=down]")
         set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
         for (along in 0..1) set(x + along, Z, "agesandtheart:optical_conduit")
         server.sprint(SETTLING_TICKS)
-        check(passes("if block ${x + 2} $Y $Z agesandtheart:beam_receiver[facing=west]")) { "the receiver did not turn to the conduit" }
+        check(passes("if block ${x + 2} $Y $Z agesandtheart:beam_receiver[conduit=west]")) { "the receiver did not turn to the conduit" }
         check(lit(x + 2, Z)) { "the turned receiver was not lit by the network" }
     }
 
@@ -220,7 +230,7 @@ class BeamOnServerCheck : FunSpec({
         set(x + 2, Z + 2, "agesandtheart:arc_crystal_block[charge=7]")
         inWorld("fill ${x + 3} ${Y - 1} $Z ${x + 21} ${Y - 1} $Z minecraft:glass")
         inWorld("fill ${x + 4} $Y $Z ${x + 19} $Y $Z minecraft:stone")
-        set(x + 20, Z, "agesandtheart:beam_receiver")
+        set(x + 20, Z, "agesandtheart:beam_receiver[facing=west]")
         server.sprint(BURNING_SIXTEEN_STONE_TICKS)
         check(passes("if blocks ${x + 4} $Y $Z ${x + 19} $Y $Z ${x + 4} ${Y + 1} $Z all")) { "the stone was not all burnt away" }
         fun chargedAt(z: Int, charge: Int) = passes("if block ${x + 2} $Y $z agesandtheart:arc_crystal_block[charge=$charge]")
@@ -299,6 +309,7 @@ private const val DISPERSED_MIXED_X = -10400
 private const val COOKING_X = -10500
 private const val REFRACTED_X = -10600
 private const val TURNED_X = -10700
+private const val FACED_X = -10800
 
 /** Sixteen stone at a full laser's thirty ticks apiece, and room to spare. */
 private const val BURNING_SIXTEEN_STONE_TICKS = 560

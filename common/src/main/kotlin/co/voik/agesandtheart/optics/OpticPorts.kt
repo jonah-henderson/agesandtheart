@@ -35,9 +35,13 @@ object OpticPorts {
         else -> emptyList()
     }
 
-    /** Whether light travelling [travelling] into a reflector, splitter or merger in [state] meets a face that takes none. */
+    /**
+     * Whether light travelling [travelling] into a reflector, splitter, merger or receiver in [state] meets a face that
+     * takes none.
+     */
     fun refuses(state: BlockState, travelling: Direction): Boolean = when (state.block) {
         is ReflectorBlock -> ReflectorBlock.turn(state, travelling) == null
+        is BeamReceiverBlock -> !BeamReceiverBlock.takesBeamTravelling(state, travelling)
         is BeamSplitterBlock, is BeamMergerBlock -> !takesLightFrom(of(state), travelling)
         else -> false
     }

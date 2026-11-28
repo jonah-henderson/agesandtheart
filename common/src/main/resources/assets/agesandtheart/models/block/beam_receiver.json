@@ -1,13 +1,13 @@
 {
-  "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). The conduit side faces north, as the emitter's back looks.",
+  "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). The receiving face is north and the conduit side south, as a receiver is placed.",
   "parent": "minecraft:block/cube",
   "textures": {
-    "particle": "minecraft:block/target_top",
-    "north": "minecraft:block/daylight_detector_top",
-    "south": "minecraft:block/target_top",
-    "east": "minecraft:block/target_top",
-    "west": "minecraft:block/target_top",
-    "up": "minecraft:block/target_top",
-    "down": "minecraft:block/target_top"
+    "particle": "minecraft:block/target_side",
+    "north": "minecraft:block/target_top",
+    "south": "minecraft:block/daylight_detector_top",
+    "east": "minecraft:block/target_side",
+    "west": "minecraft:block/target_side",
+    "up": "minecraft:block/target_side",
+    "down": "minecraft:block/target_side"
   }
 }
