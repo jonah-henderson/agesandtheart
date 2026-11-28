@@ -1,8 +1,8 @@
 {
-  "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). The pipe is glass; a stripe is a band of wool round its middle.",
+  "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). The pipe is white stained glass, since plain glass is clear across the middle a pipe this thin shows; a stripe is a band of wool round its middle.",
   "textures": {
-    "particle": "minecraft:block/glass",
-    "glass": "minecraft:block/glass"
+    "particle": "minecraft:block/white_stained_glass",
+    "glass": "minecraft:block/white_stained_glass"
   },
   "elements": [
     {

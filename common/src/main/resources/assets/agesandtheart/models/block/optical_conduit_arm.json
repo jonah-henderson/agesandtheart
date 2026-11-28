@@ -1,8 +1,8 @@
 {
   "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). One arm, toward the north; the blockstate turns it to each side.",
   "textures": {
-    "particle": "minecraft:block/glass",
-    "glass": "minecraft:block/glass"
+    "particle": "minecraft:block/white_stained_glass",
+    "glass": "minecraft:block/white_stained_glass"
   },
   "elements": [
     {
