@@ -6,9 +6,10 @@ import io.kotest.core.spec.style.FunSpec
 
 /**
  * Astrite's optics at noon (`optics/`): a collector's diffuse light focused by an emitter into a laser, bounced over a
- * wall, split and merged, light shared across a conduit network, colours mixed in one, stripes keeping conduits apart,
- * redstone putting an emitter out, a laser refracted by a rime crystal, lasers armed by arc crystal hurting and
- * burning, and a dispersion lens laying light, mixing colours where two meet, and burning what it lights.
+ * wall, split and merged, light shared across a conduit network, colours mixed in one, stripes keeping conduits apart, a
+ * receiver turning to the conduit beside it, redstone putting an emitter out, a laser refracted by a rime crystal,
+ * lasers armed by arc crystal hurting and burning, and a dispersion lens laying light, mixing colours where two meet,
+ * and burning what it lights.
  */
 @Tags(NEEDS_SERVER)
 class BeamOnServerCheck : FunSpec({
@@ -168,6 +169,17 @@ class BeamOnServerCheck : FunSpec({
         check(lit(x + 1, Z + 5)) { "light did not cross between two red conduits" }
     }
 
+    test("a receiver turns its conduit side to a conduit laid beside it, and takes the network's light") {
+        val x = TURNED_X
+        bench(x)
+        set(x + 2, Z, "agesandtheart:beam_receiver[facing=down]")
+        set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
+        for (along in 0..1) set(x + along, Z, "agesandtheart:optical_conduit")
+        server.sprint(SETTLING_TICKS)
+        check(passes("if block ${x + 2} $Y $Z agesandtheart:beam_receiver[facing=west]")) { "the receiver did not turn to the conduit" }
+        check(lit(x + 2, Z)) { "the turned receiver was not lit by the network" }
+    }
+
     test("a laser hurts a pig standing in it once arc crystal is set beside its emitter") {
         val x = HARMING_X
         bench(x)
@@ -286,6 +298,7 @@ private const val SPREAD_BURNING_X = -10300
 private const val DISPERSED_MIXED_X = -10400
 private const val COOKING_X = -10500
 private const val REFRACTED_X = -10600
+private const val TURNED_X = -10700
 
 /** Sixteen stone at a full laser's thirty ticks apiece, and room to spare. */
 private const val BURNING_SIXTEEN_STONE_TICKS = 560
