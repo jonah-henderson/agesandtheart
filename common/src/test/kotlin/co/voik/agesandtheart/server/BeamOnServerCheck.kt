@@ -179,21 +179,22 @@ class BeamOnServerCheck : FunSpec({
         inWorld("kill @e[type=item,$near]")
     }
 
-    test("a laser armed by charged arc crystal burns through stone to a receiver, spending a charge on the sixteenth") {
+    test("a laser armed by charged arc crystal burns through stone to a receiver, spending one block's charge on the ninth") {
         val x = BURNING_X
         bench(x)
         inWorld("forceload add ${x + 12} ${Z - 2} ${x + 24} ${Z + 2}")
         set(x, Z, "agesandtheart:sunlight_collector[facing=east]")
         set(x + 2, Z, "agesandtheart:astrite_emitter[facing=east]")
         set(x + 2, Z + 1, "agesandtheart:arc_crystal_block[charge=7]")
+        set(x + 2, Z + 2, "agesandtheart:arc_crystal_block[charge=7]")
         inWorld("fill ${x + 3} ${Y - 1} $Z ${x + 21} ${Y - 1} $Z minecraft:glass")
         inWorld("fill ${x + 4} $Y $Z ${x + 19} $Y $Z minecraft:stone")
         set(x + 20, Z, "agesandtheart:beam_receiver")
         server.sprint(BURNING_SIXTEEN_STONE_TICKS)
         check(passes("if blocks ${x + 4} $Y $Z ${x + 19} $Y $Z ${x + 4} ${Y + 1} $Z all")) { "the stone was not all burnt away" }
-        check(passes("if block ${x + 2} $Y ${Z + 1} agesandtheart:arc_crystal_block[charge=6]")) {
-            "sixteen blocks burnt did not spend exactly one charge"
-        }
+        fun chargedAt(z: Int, charge: Int) = passes("if block ${x + 2} $Y $z agesandtheart:arc_crystal_block[charge=$charge]")
+        val oneBlockSpentOnce = (chargedAt(Z + 1, 6) && chargedAt(Z + 2, 7)) || (chargedAt(Z + 1, 7) && chargedAt(Z + 2, 6))
+        check(oneBlockSpentOnce) { "sixteen blocks burnt did not spend exactly one charge of one block" }
         check(passes("if entity @e[type=item,nbt={Item:{id:\"minecraft:cobblestone\"}}]")) { "burnt stone dropped no cobblestone" }
         check(lit(x + 20, Z)) { "the receiver past the stone was burnt or not lit" }
         inWorld("kill @e[type=item]")
@@ -231,7 +232,7 @@ class BeamOnServerCheck : FunSpec({
         check(passes("if block $sharedLight[colour=red]")) { "the red lens's light did not stay red once the blue went dark" }
     }
 
-    test("a burning laser spread by a dispersion lens burns what it lights, more slowly than the laser") {
+    test("a burning laser spread by a dispersion lens burns what it lights, more slowly than the laser, a charge a step") {
         val x = SPREAD_BURNING_X
         bench(x)
         set(x, Z, "agesandtheart:sunlight_collector[facing=east]")
@@ -244,6 +245,7 @@ class BeamOnServerCheck : FunSpec({
         server.sprint(SPREAD_BURNING_STONE_TICKS)
         check(passes("if block ${x + 10} $Y $Z minecraft:air")) { "the spread laser did not burn the stone it lit" }
         check(passes("if block ${x + 4} $Y $Z agesandtheart:dispersion_lens")) { "the laser burnt the lens" }
+        check(passes("if block ${x + 2} $Y ${Z + 1} agesandtheart:arc_crystal_block[charge=6]")) { "the lens's step did not cost one charge" }
         inWorld("kill @e[type=item]")
     }
 })

@@ -104,7 +104,7 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
 
     private val atItsBack = IncomingBeams()
 
-    private val burning = ArmedBeams.Burning()
+    private val burning = ArmedBeams.Burning(paysOncePerStep = true)
 
     /** The lights it has laid, as last cast. Never saved: a light no lens holds goes out by itself. */
     private var laid: Set<BlockPos> = emptySet()

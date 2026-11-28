@@ -36,8 +36,11 @@ object ArmedBeams {
 
     val LASER: ResourceKey<DamageType> = ResourceKey.create(Registries.DAMAGE_TYPE, "laser".location())
 
-    /** How many blocks burnt cost one discharge of the crystal arming the laser: a bolt's charge burns over a hundred. */
-    const val BURNT_FOR_A_CHARGE = 16
+    /**
+     * How many blocks burnt cost one discharge of one block of the crystal arming the laser: one for each of the nine
+     * crystals the block is made of, so a block a bolt filled burns sixty-three.
+     */
+    const val BURNT_FOR_A_CHARGE = 9
 
     /** Burnt blocks drop what this would mine from them. */
     private val MINED_AS_BY = Items.DIAMOND_PICKAXE
@@ -155,8 +158,11 @@ object ArmedBeams {
     /**
      * What one source's burning lasers have done so far to the blocks they end against, each block's burn kept until
      * the beam leaves it. Held by the block entity sending the beam, and never saved: a burn starts over on reload.
+     *
+     * Each block burnt through is paid for to the emitter whose crystal armed it, unless [paysOncePerStep]: then the
+     * blocks burnt through together on one tick, as a lens's cone burns its whole face, cost one charge between them.
      */
-    class Burning {
+    class Burning(private val paysOncePerStep: Boolean = false) {
         private val burnt = mutableMapOf<BlockPos, Float>()
 
         /** Burns on at every block a branch of [path] ends against, burning away those burnt through. */
@@ -173,7 +179,13 @@ object ArmedBeams {
         /** Burns on at each of [burningNow], burning away those burnt through, and puts out every other burn. */
         fun burn(level: ServerLevel, burningNow: Map<BlockPos, Burn>) {
             for (left in burnt.keys - burningNow.keys) stop(level, left)
-            for ((pos, burn) in burningNow) burnOn(level, pos, burn)
+            val armersPaying = burningNow.filter { (pos, burn) -> burntThrough(level, pos, burn) }.values.map { it.arc.armedBy }
+            fun emitterAt(armer: BlockPos) = level.getBlockEntity(armer) as? AstriteEmitterBlockEntity
+            if (paysOncePerStep) {
+                armersPaying.distinct().forEach { emitterAt(it)?.spendACharge(level) }
+            } else {
+                armersPaying.forEach { emitterAt(it)?.burntThrough(level) }
+            }
         }
 
         /** Every burn put out, as when the source is removed. */
@@ -181,22 +193,26 @@ object ArmedBeams {
             for (pos in burnt.keys.toList()) stop(level, pos)
         }
 
-        private fun burnOn(level: ServerLevel, pos: BlockPos, burn: Burn) {
+        /** Burns on at [pos], and whether that burnt it through. */
+        private fun burntThrough(level: ServerLevel, pos: BlockPos, burn: Burn): Boolean {
             val state = level.getBlockState(pos)
             val hardness = state.getDestroySpeed(level, pos)
-            if (!canBurn(level, pos, state, hardness)) return stop(level, pos)
+            if (!canBurn(level, pos, state, hardness)) {
+                stop(level, pos)
+                return false
+            }
             val needed = maxOf(FEWEST_TICKS, hardness * TICKS_A_HARDNESS)
             val done = burnt.getOrDefault(pos, 0f) + burn.rate
             if (done < needed) {
                 burnt[pos] = done
                 level.destroyBlockProgress(crackId(pos), pos, (done / needed * CRACK_STAGES).toInt().coerceAtMost(CRACK_STAGES - 1))
                 if (level.gameTime % SMOKES_EVERY == 0L) smoke(level, pos, burn.travelling)
-                return
+                return false
             }
             stop(level, pos)
             Block.dropResources(state, level, pos, level.getBlockEntity(pos), null, ItemStack(MINED_AS_BY))
             level.destroyBlock(pos, false)
-            (level.getBlockEntity(burn.arc.armedBy) as? AstriteEmitterBlockEntity)?.burntThrough(level)
+            return true
         }
 
         private fun stop(level: Level, pos: BlockPos) {

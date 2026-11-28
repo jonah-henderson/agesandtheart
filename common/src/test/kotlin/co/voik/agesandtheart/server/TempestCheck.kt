@@ -121,6 +121,19 @@ class TempestCheck : FunSpec({
         waitUntilStriking()
     }
 
+    test("a bolt on a pile of five hundred arc crystal charges every block of it") {
+        val cube = "$PILE_FROM $PILE_Y $PILE_FROM ${PILE_FROM + PILE_SIDE - 1} ${PILE_Y + PILE_TALL - 1} ${PILE_FROM + PILE_SIDE - 1}"
+        server.waitUntil("$calm's chunk ticking") { server.run("execute in $calm if loaded 0 $PILE_Y 0").startsWith("Test passed") }
+        server.run("execute in $calm run fill $cube agesandtheart:arc_crystal_block[charge=0]")
+        val top = PILE_Y + PILE_TALL - 1
+        val middle = PILE_FROM + PILE_SIDE / 2
+        server.run("execute in $calm run summon minecraft:lightning_bolt $middle.5 ${top + 1} $middle.5")
+        letItStrike()
+        val leftFlat = server.run("execute in $calm run fill $cube minecraft:glass replace agesandtheart:arc_crystal_block[charge=0]")
+        server.run("execute in $calm run fill $cube minecraft:air")
+        check("No blocks were filled" in leftFlat) { "a bolt left part of the pile flat: $leftFlat" }
+    }
+
     test("a bolt landing in a tempest takes the ground with it") {
         val y = 100
         set(stormy, y, 0 to glass, 2 to glass)
@@ -179,6 +192,15 @@ class TempestCheck : FunSpec({
     private companion object {
         /** Comfortably past the tick a summoned bolt strikes on. */
         const val STRIKE_TICKS = 40L
+
+        /**
+         * A slab of arc crystal this wide and tall, in the calm Age's forced chunk, well clear of the others' boxes: five
+         * hundred blocks, more than a walk that counted the air beside them toward its limit reached.
+         */
+        const val PILE_SIDE = 10
+        const val PILE_TALL = 5
+        const val PILE_FROM = 3
+        const val PILE_Y = 150
         const val POLL_MILLIS = 50L
 
         /** Where the warm-up strikes, clear of every check's box. */

@@ -249,17 +249,22 @@ object Arcs {
      * the crystal starts, so a walk that only knew about crystal would charge nothing in exactly the
      * arrangement the design tells a player to build. Conductors carry it because that is what conductors
      * do; the bolt reaches whatever the charge could have reached anyway.
+     *
+     * At most [MOST_IN_A_PILE] of the pile's own blocks, crystal and conductor, are taken; the air looked at beside
+     * them does not count toward it, or a pile of a hundred would be cut short.
      */
     fun pileConnectedTo(level: BlockGetter, at: BlockPos): Set<BlockPos> {
         val crystal = LinkedHashSet<BlockPos>()
         val walked = HashSet<BlockPos>()
+        var members = 0
         val queue = ArrayDeque(listOf(at) + Direction.entries.map { at.relative(it) })
-        while (queue.isNotEmpty() && walked.size < MOST_IN_A_PILE) {
+        while (queue.isNotEmpty() && members < MOST_IN_A_PILE) {
             val next = queue.removeFirst()
             if (!walked.add(next)) continue
             val state = level.getBlockState(next)
             val isCrystal = state.`is`(AgeContent.ARC_CRYSTAL_BLOCK_BLOCK)
             if (!isCrystal && !conducts(state)) continue
+            members++
             if (isCrystal) crystal += next
             Direction.entries.forEach { queue.addLast(next.relative(it)) }
         }
@@ -305,6 +310,25 @@ object Arcs {
             // by the emission changing, not by these flags.
             level.setBlock(at, state.setValue(ArcCrystalBlock.CHARGE, left - 1), Block.UPDATE_CLIENTS)
         }
+    }
+
+    /**
+     * One discharge from one block of the piles [crystals] belong to — what a laser's burning pays: the charged block
+     * with the least left, so the pile is spent a block at a time and its flat blocks can be swapped out.
+     */
+    fun spendOneCharge(level: Level, crystals: Collection<BlockPos>) {
+        val feeding = LinkedHashSet<BlockPos>()
+        for (crystal in crystals) {
+            if (crystal !in feeding) feeding += pileConnectedTo(level, crystal)
+        }
+        fun chargeAt(at: BlockPos): Int {
+            val state = level.getBlockState(at)
+            return if (state.`is`(AgeContent.ARC_CRYSTAL_BLOCK_BLOCK)) state.getValue(ArcCrystalBlock.CHARGE) else ArcCrystalBlock.FLAT
+        }
+        val spent = feeding.filter { chargeAt(it) > ArcCrystalBlock.FLAT }.minByOrNull(::chargeAt) ?: return
+        val state = level.getBlockState(spent)
+        // Told to the clients and no further, as [spendACharge] does.
+        level.setBlock(spent, state.setValue(ArcCrystalBlock.CHARGE, chargeAt(spent) - 1), Block.UPDATE_CLIENTS)
     }
 
     /**
