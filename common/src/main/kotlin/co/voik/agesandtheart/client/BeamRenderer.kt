@@ -1,6 +1,10 @@
 package co.voik.agesandtheart.client
 
+import co.voik.agesandtheart.optics.BeamReceiverBlockEntity
 import co.voik.agesandtheart.optics.BeamSegment
+import co.voik.agesandtheart.optics.CarriedLight
+import co.voik.agesandtheart.optics.CarriesLight
+import co.voik.agesandtheart.optics.OpticalConduitBlock
 import co.voik.agesandtheart.optics.ShinesABeam
 import co.voik.agesandtheart.optics.TakesBeams
 import net.minecraft.core.BlockPos
@@ -28,6 +32,10 @@ open class BeamRenderState : BlockEntityRenderState() {
     var diffuseCones: List<DiffuseCone> = emptyList()
     var animationTime: Float = 0f
     var gameTime: Long = 0L
+
+    /** The arms of the conduits carrying light this block draws, each from a conduit's centre to a side it joins. */
+    var carriedArms: List<Pair<Vec3, Vec3>> = emptyList()
+    var carriedColour: Int = 0
 }
 
 /** A run of diffuse light as a cone: from [from] to [to], from block corner it is drawn at, its radii and how it fades. */
@@ -41,7 +49,8 @@ class DiffuseCone(val from: Vec3, val to: Vec3, val radiusFrom: Double, val radi
  * meets, and flares wherever it turns. Armed by arc crystal it flickers harder, wavers along its length and now and then
  * throws an arc off its side; burning, it wavers more in a wider, whiter glow and arcs often. A collector's diffuse light
  * is a faint cone, as a slide carousel's throw is: spreading and fading where it reaches nothing that takes it, drawn in
- * onto what does, and a straight shaft where it is turned on its way.
+ * onto what does, and a straight shaft where it is turned on its way. Light carried through conduits is a plain laser down
+ * each, however it was armed, drawn before the conduits' glass so the glass lies over it.
  */
 object BeamDrawing {
     private const val MIDDLE = 0.5
@@ -137,6 +146,39 @@ object BeamDrawing {
                 LaserEnd(end, travelling.reverse().takeIf { liesOnAFace(end, segment.direction) }),
             )
             endGlows(poseStack, collector, ends, Rgba.of(segment.colour), shimmer, cameraFromOrigin)
+        }
+    }
+
+    fun extractCarried(carrying: CarriesLight, level: Level?, state: BeamRenderState, partialTicks: Float) {
+        val gameTime = level?.gameTime ?: 0L
+        state.animationTime = Math.floorMod(gameTime, ANIMATION_CYCLE).toFloat() + partialTicks
+        state.gameTime = gameTime
+        val carried = carrying.carried
+        state.carriedColour = carried?.colour ?: 0
+        state.carriedArms = if (carried == null || level == null) emptyList() else carriedArmsOf(carried, level, state.blockPos)
+    }
+
+    private fun carriedArmsOf(carried: CarriedLight, level: Level, drawnAt: BlockPos): List<Pair<Vec3, Vec3>> {
+        val origin = Vec3.atLowerCornerOf(drawnAt)
+        return carried.conduits.flatMap { conduit ->
+            val conduitState = level.getBlockState(conduit)
+            if (conduitState.block !is OpticalConduitBlock) return@flatMap emptyList()
+            val centre = Vec3.atCenterOf(conduit).subtract(origin)
+            Direction.entries.filter { conduitState.getValue(OpticalConduitBlock.joinedProperty(it)) }
+                .map { joined -> centre to centre.add(Vec3.atLowerCornerOf(joined.unitVec3i).scale(MIDDLE)) }
+        }
+    }
+
+    /** The light [state]'s block draws in the conduits it carries through, as a plain laser down each arm. */
+    fun submitCarried(state: BeamRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, cameraPosition: Vec3) {
+        if (state.carriedArms.isEmpty()) return
+        val cameraFromOrigin = cameraPosition.subtract(Vec3.atLowerCornerOf(state.blockPos))
+        val colour = Rgba.of(state.carriedColour)
+        val shimmer = shimmerAt(state.animationTime, Temper.PLAIN, state.gameTime)
+        collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFog) { pose, buffer ->
+            for ((from, to) in state.carriedArms) {
+                laserBody(pose.pose(), buffer, from, to, colour, shimmer, Temper.PLAIN, wavering = 0L, state.gameTime, cameraFromOrigin)
+            }
         }
     }
 
@@ -436,5 +478,29 @@ class BeamRenderer<T> : BlockEntityRenderer<T, BeamRenderState> where T : BlockE
     }
 
     /** A beam reaches well past its block, so it is drawn whether or not that block is in view. */
+    override fun shouldRenderOffScreen(): Boolean = true
+}
+
+/** What a receiver draws: the light its network carries, where it is the one drawing it. */
+class BeamReceiverRenderer : BlockEntityRenderer<BeamReceiverBlockEntity, BeamRenderState> {
+
+    override fun createRenderState(): BeamRenderState = BeamRenderState()
+
+    override fun extractRenderState(
+        receiver: BeamReceiverBlockEntity,
+        state: BeamRenderState,
+        partialTicks: Float,
+        cameraPosition: Vec3,
+        breakProgress: ModelFeatureRenderer.CrumblingOverlay?,
+    ) {
+        super.extractRenderState(receiver, state, partialTicks, cameraPosition, breakProgress)
+        BeamDrawing.extractCarried(receiver, receiver.level, state, partialTicks)
+    }
+
+    override fun submit(state: BeamRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
+        BeamDrawing.submitCarried(state, poseStack, collector, camera.pos)
+    }
+
+    /** The conduits it draws in reach well past its block. */
     override fun shouldRenderOffScreen(): Boolean = true
 }

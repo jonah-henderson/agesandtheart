@@ -2,6 +2,11 @@ package co.voik.agesandtheart.optics
 
 import co.voik.agesandtheart.content.RimeColour
 import net.minecraft.core.BlockPos
+import net.minecraft.core.HolderLookup
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.network.protocol.Packet
+import net.minecraft.network.protocol.game.ClientGamePacketListener
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.util.RandomSource
@@ -131,9 +136,12 @@ class BeamReceiverBlock(properties: Properties) : BaseEntityBlock(properties) {
 }
 
 class BeamReceiverBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(Optics.RECEIVER_ENTITY, pos, state), CrystalHolder, TakesBeams {
+    BlockEntity(Optics.RECEIVER_ENTITY, pos, state), CrystalHolder, TakesBeams, CarriesLight {
 
     override var crystal: RimeColour? = null
+
+    override var carried: CarriedLight? = null
+        private set
 
     private val reaching = IncomingBeams()
 
@@ -146,10 +154,19 @@ class BeamReceiverBlockEntity(pos: BlockPos, state: BlockState) :
     fun beamLight(level: Level): Light? = reaching.lightAt(level.gameTime)
 
     fun tick(level: ServerLevel) {
-        val light = beamLight(level) ?: LightNetworks.lightFor(level, worldPosition)
+        val fromABeam = beamLight(level)
+        carry(level, if (fromABeam != null) LightNetworks.carriedFrom(level, worldPosition) else null)
+        val light = fromABeam ?: LightNetworks.lightFor(level, worldPosition)
         val isLit = light != null && isLitBy(light)
         if (blockState.getValue(BeamReceiverBlock.POWERED) == isLit) return
         level.setBlock(worldPosition, blockState.setValue(BeamReceiverBlock.POWERED, isLit), Block.UPDATE_ALL)
+    }
+
+    private fun carry(level: ServerLevel, carriedNow: CarriedLight?) {
+        if (carriedNow == carried) return
+        carried = carriedNow
+        setChanged()
+        level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
     }
 
     private fun isLitBy(light: Light): Boolean {
@@ -164,10 +181,20 @@ class BeamReceiverBlockEntity(pos: BlockPos, state: BlockState) :
     override fun loadAdditional(input: ValueInput) {
         super.loadAdditional(input)
         crystal = CrystalHolder.load(input)
+        carried = input.read(CARRIED_KEY, CarriedLight.CODEC).orElse(null)
     }
 
     override fun saveAdditional(output: ValueOutput) {
         super.saveAdditional(output)
         CrystalHolder.save(this, output)
+        carried?.let { output.store(CARRIED_KEY, CarriedLight.CODEC, it) }
+    }
+
+    override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
+
+    override fun getUpdateTag(registries: HolderLookup.Provider): CompoundTag = saveCustomOnly(registries)
+
+    private companion object {
+        const val CARRIED_KEY = "carried"
     }
 }

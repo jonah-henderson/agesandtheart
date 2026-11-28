@@ -73,9 +73,12 @@ class SunlightCollectorBlock(properties: Properties) : BaseEntityBlock(propertie
 }
 
 class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(Optics.COLLECTOR_ENTITY, pos, state), ShinesABeam {
+    BlockEntity(Optics.COLLECTOR_ENTITY, pos, state), ShinesABeam, CarriesLight {
 
     override var path: BeamPath = BeamPath.DARK
+        private set
+
+    override var carried: CarriedLight? = null
         private set
 
     /** Which way the dish faces, as the client last drew it, and when. Never saved. */
@@ -95,8 +98,10 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
         val traced = if (light == null || feedsAConduit) BeamPath.DARK
         else Beam.trace(level, worldPosition, facing, light, DIFFUSE_RANGE, diffuse = true)
         Beam.deliver(level, worldPosition, traced)
-        if (traced.segments == path.segments) return
+        val carriedNow = if (light != null && feedsAConduit) LightNetworks.carriedFrom(level, worldPosition) else null
+        if (traced.segments == path.segments && carriedNow == carried) return
         path = traced
+        carried = carriedNow
         setChanged()
         level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
     }
@@ -104,11 +109,13 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
     override fun loadAdditional(input: ValueInput) {
         super.loadAdditional(input)
         path = BeamPath(input.read(SEGMENTS_KEY, BeamSegment.CODEC.listOf()).orElse(emptyList()), emptyList())
+        carried = input.read(CARRIED_KEY, CarriedLight.CODEC).orElse(null)
     }
 
     override fun saveAdditional(output: ValueOutput) {
         super.saveAdditional(output)
         if (path.segments.isNotEmpty()) output.store(SEGMENTS_KEY, BeamSegment.CODEC.listOf(), path.segments)
+        carried?.let { output.store(CARRIED_KEY, CarriedLight.CODEC, it) }
     }
 
     override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
@@ -117,6 +124,7 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
 
     private companion object {
         const val SEGMENTS_KEY = "beam"
+        const val CARRIED_KEY = "carried"
         const val DIFFUSE_RANGE = 16
 
         /** Sky light, of 15, at which a collector gathers: noon under rain still is, four blocks into a cave is not. */

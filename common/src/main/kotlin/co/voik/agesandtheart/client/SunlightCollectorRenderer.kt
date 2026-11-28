@@ -51,6 +51,7 @@ class SunlightCollectorRenderer(context: BlockEntityRendererProvider.Context) :
     ) {
         super.extractRenderState(collectorEntity, state, partialTicks, cameraPosition, breakProgress)
         BeamDrawing.extract(collectorEntity, collectorEntity.level, state, partialTicks)
+        BeamDrawing.extractCarried(collectorEntity, collectorEntity.level, state, partialTicks)
         blockModels.update(state.dish, collectorEntity.blockState.setValue(SunlightCollectorBlock.PIECE, CollectorPiece.DISH), DISH)
         val level = collectorEntity.level as? ClientLevel
         val wanted = level?.let { SunTracking.followedSun(it, partialTicks) } ?: UP
@@ -71,6 +72,7 @@ class SunlightCollectorRenderer(context: BlockEntityRendererProvider.Context) :
 
     override fun submit(state: SunlightCollectorRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         BeamDrawing.submit(state, poseStack, collector, camera.pos)
+        BeamDrawing.submitCarried(state, poseStack, collector, camera.pos)
         poseStack.pushPose()
         poseStack.translate(MIDDLE, PIVOT_HEIGHT, MIDDLE)
         poseStack.rotate(Quaternionf().rotationTo(UP, state.dishFacing))

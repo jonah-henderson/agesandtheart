@@ -1,8 +1,29 @@
 package co.voik.agesandtheart.optics
 
+import com.mojang.serialization.Codec
+import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.util.ARGB
+
+/** The light a network of conduits carries: every conduit in it, and the colour of all the light put in. */
+data class CarriedLight(val conduits: Set<BlockPos>, val colour: Int) {
+    companion object {
+        val CODEC: Codec<CarriedLight> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.listOf().xmap({ it.toSet() }, { it.toList() }).fieldOf("conduits").forGetter(CarriedLight::conduits),
+                Codec.INT.fieldOf("colour").forGetter(CarriedLight::colour),
+            ).apply(instance, ::CarriedLight)
+        }
+    }
+}
+
+/** A block entity putting light into a network, kept on both sides so the light it carries can be drawn. */
+interface CarriesLight {
+    /** What its network carries, where it is the one that draws it, or null. */
+    val carried: CarriedLight?
+}
 
 /**
  * Light across optical conduits: everything joined to one network of them shares, at once, the light put into it.
@@ -19,6 +40,19 @@ object LightNetworks {
 
     /** The light reaching the output at [output] from the network it is joined to. */
     fun lightFor(level: ServerLevel, output: BlockPos): Light? = networkAt(level, output)?.let { shareOf(level, it) }
+
+    /**
+     * What the network joined to [endpoint] carries, where [endpoint] puts light into it and comes first by position of
+     * every endpoint that does, so each lit network is drawn once; null otherwise.
+     */
+    fun carriedFrom(level: ServerLevel, endpoint: BlockPos): CarriedLight? {
+        val network = networkAt(level, endpoint) ?: return null
+        val putIn = network.endpoints.mapNotNull { at -> lightPutIn(level, at)?.let { light -> at to light } }
+        val drawnBy = putIn.minByOrNull { (at, _) -> at.asLong() }?.first
+        if (drawnBy != endpoint) return null
+        val light = Light.together(putIn.map { (_, light) -> light }) ?: return null
+        return CarriedLight(network.conduits, ARGB.opaque(light.colour.tint))
+    }
 
     /** The network joined to the endpoint at [endpoint] on its one joining side, or null where none is. */
     private fun networkAt(level: ServerLevel, endpoint: BlockPos): Network? {

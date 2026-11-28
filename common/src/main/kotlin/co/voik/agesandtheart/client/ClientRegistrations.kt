@@ -140,6 +140,7 @@ object ClientRegistrations {
         RendererForBlockEntity(AgeContent.TOOLBOX_ENTITY) { ToolboxRenderer(it) },
         RendererForBlockEntity(Optics.EMITTER_ENTITY) { BeamRenderer() },
         RendererForBlockEntity(Optics.COLLECTOR_ENTITY) { SunlightCollectorRenderer(it) },
+        RendererForBlockEntity(Optics.RECEIVER_ENTITY) { BeamReceiverRenderer() },
         RendererForBlockEntity(Optics.MIRROR_ENTITY) { AstriteMirrorRenderer() },
         RendererForBlockEntity(Optics.MERGER_ENTITY) { OpticMirrorRenderer(it) },
         RendererForBlockEntity(Optics.REFLECTOR_ENTITY) { OpticMirrorRenderer(it) },

@@ -6,10 +6,10 @@ import io.kotest.core.spec.style.FunSpec
 
 /**
  * Astrite's optics at noon (`optics/`): a collector's diffuse light focused by an emitter into a laser, taken only at a
- * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network, colours mixed
- * in one, stripes keeping conduits apart, a receiver turning to the conduit beside it, redstone putting an emitter out,
- * a laser refracted by a rime crystal, lasers armed by arc crystal hurting and burning, and a dispersion lens laying
- * light, mixing colours where two meet, and burning what it lights.
+ * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network and carried by
+ * one of its collectors, colours mixed in one, stripes keeping conduits apart, a receiver turning to the conduit beside
+ * it, redstone putting an emitter out, a laser refracted by a rime crystal, lasers armed by arc crystal hurting and
+ * burning, and a dispersion lens laying light, mixing colours where two meet, and burning what it lights.
  */
 @Tags(NEEDS_SERVER)
 class BeamOnServerCheck : FunSpec({
@@ -146,6 +146,8 @@ class BeamOnServerCheck : FunSpec({
         set(x + 2, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
         server.sprint(SETTLING_TICKS)
         check(lit(x + 1, Z + 5) && lit(x + 3, Z + 5)) { "each emitter's half of two collectors' light did not light its receiver" }
+        fun carries(collectorX: Int) = passes("if data block $collectorX $Y ${Z - 1} carried")
+        check(carries(x) != carries(x + 2)) { "the network's light was not carried by exactly one of its two collectors" }
     }
 
     test("red and lime light mixed in a network light a receiver asking yellow, and not one asking red") {
