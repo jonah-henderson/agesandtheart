@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer
 import net.minecraft.client.renderer.state.level.CameraRenderState
+import net.minecraft.core.Direction
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.phys.Vec3
@@ -27,13 +28,13 @@ open class BeamRenderState : BlockEntityRenderState() {
 }
 
 /**
- * A beam, segment by segment, as light: ribbons turned to face the camera, bright down the middle and fading to nothing
- * at their edges, added over what is behind them ([AgeRenderTypes.lightThroughFog]).
+ * A beam, segment by segment, as light added over what is behind it ([AgeRenderTypes.lightThroughFog]).
  *
- * A laser is a white-hot core inside a glow of its colour, shimmering a little, with a flare where it leaves its source
- * and wherever it ends or turns. Armed by arc crystal it flickers harder, wavers along its length and now and then
+ * A laser is a white-hot core inside a glow of its colour, each a tube whose faces fade as they turn edge-on to the
+ * camera, so it is soft-edged and the same from every side; it shimmers a little, glows flat on a face it leaves or
+ * meets, and flares wherever it turns. Armed by arc crystal it flickers harder, wavers along its length and now and then
  * throws an arc off its side; burning, it wavers more in a wider, whiter glow and arcs often. A collector's diffuse light
- * is a wide, faint shaft with no core, since it is not focused.
+ * is a wide, faint shaft with no core, since it is not focused: ribbons turned to face the camera.
  */
 object BeamDrawing {
     private const val MIDDLE = 0.5
@@ -75,25 +76,43 @@ object BeamDrawing {
         collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFog) { pose, buffer ->
             for (segment in state.segments) {
                 val (start, end) = endsOf(segment, origin)
-                val side = sideFacing(start, end, cameraFromOrigin) ?: continue
                 val colour = Rgba.of(segment.colour)
                 if (segment.diffuse) {
+                    val side = sideFacing(start, end, cameraFromOrigin) ?: continue
                     ribbon(pose.pose(), buffer, start, end, side.scale(DIFFUSE_HALF_WIDTH), colour, DIFFUSE_ALPHA)
                     ribbon(pose.pose(), buffer, start, end, side.scale(DIFFUSE_INNER_HALF_WIDTH), colour, DIFFUSE_INNER_ALPHA)
                 } else {
                     val temper = Temper.of(segment)
                     val shimmer = shimmerAt(state.animationTime, temper, state.gameTime)
                     val wavering = segmentSeed(segment)
-                    laserRibbons(pose.pose(), buffer, start, end, side, colour, shimmer, temper, wavering, state.gameTime)
+                    laserBody(pose.pose(), buffer, start, end, colour, shimmer, temper, wavering, state.gameTime, cameraFromOrigin)
                     arcs(pose.pose(), buffer, start, end, colour, temper, wavering, state.gameTime, cameraFromOrigin)
                 }
             }
         }
         for (segment in state.segments.filterNot { it.diffuse }) {
             val (start, end) = endsOf(segment, origin)
-            val temper = Temper.of(segment)
-            flares(poseStack, collector, listOf(start, end), Rgba.of(segment.colour), shimmerAt(state.animationTime, temper, state.gameTime), cameraFromOrigin)
+            val travelling = Vec3.atLowerCornerOf(segment.direction.unitVec3i)
+            val shimmer = shimmerAt(state.animationTime, Temper.of(segment), state.gameTime)
+            val ends = listOf(
+                LaserEnd(start, travelling.takeIf { liesOnAFace(start, segment.direction) }),
+                LaserEnd(end, travelling.reverse().takeIf { liesOnAFace(end, segment.direction) }),
+            )
+            endGlows(poseStack, collector, ends, Rgba.of(segment.colour), shimmer, cameraFromOrigin)
         }
+    }
+
+    /** One end of a laser, and the way out of the face it lies on, where it lies on one. */
+    private class LaserEnd(val at: Vec3, val outOfTheFace: Vec3?)
+
+    /** Whether [point], travelled along [direction], lies on a block's face rather than inside a block. */
+    private fun liesOnAFace(point: Vec3, direction: Direction): Boolean {
+        val along = when (direction.axis) {
+            Direction.Axis.X -> point.x
+            Direction.Axis.Y -> point.y
+            Direction.Axis.Z -> point.z
+        }
+        return abs(along - Math.round(along)) < ON_A_FACE
     }
 
     /**
@@ -137,12 +156,12 @@ object BeamDrawing {
         animationTime: Float,
         cameraFromOrigin: Vec3,
     ) {
-        val side = sideFacing(start, end, cameraFromOrigin) ?: return
+        if (start.distanceToSqr(end) < END_ON) return
         val shimmer = shimmerAt(animationTime, Temper.PLAIN, gameTime = 0L)
         collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFog) { pose, buffer ->
-            laserRibbons(pose.pose(), buffer, start, end, side, colour, shimmer, Temper.PLAIN, wavering = 0L, gameTime = 0L)
+            laserBody(pose.pose(), buffer, start, end, colour, shimmer, Temper.PLAIN, wavering = 0L, gameTime = 0L, cameraFromOrigin)
         }
-        flares(poseStack, collector, listOf(start, end), colour, shimmer, cameraFromOrigin)
+        endGlows(poseStack, collector, listOf(LaserEnd(start, null), LaserEnd(end, null)), colour, shimmer, cameraFromOrigin)
     }
 
     /** A laser's brightness now: its shimmer, and for an armed one a flicker drawn afresh each tick. */
@@ -163,13 +182,15 @@ object BeamDrawing {
     }
 
     /**
-     * A laser's glow and core from [start] to [end]. An armed one is drawn in short pieces, each joint pushed off the line
-     * by up to its [Temper.waver] and moved afresh every [WAVERS_EVERY] ticks, its ends held where it leaves and lands.
+     * A laser's glow and core from [start] to [end], as [tube]s. An armed one is drawn in short pieces, each joint pushed
+     * off the line by up to its [Temper.waver] and moved afresh every [WAVERS_EVERY] ticks, its ends held where it leaves
+     * and lands.
      */
-    private fun laserRibbons(
-        pose: Matrix4fc, buffer: VertexConsumer, start: Vec3, end: Vec3, side: Vec3, colour: Rgba, shimmer: Float,
-        temper: Temper, wavering: Long, gameTime: Long,
+    private fun laserBody(
+        pose: Matrix4fc, buffer: VertexConsumer, start: Vec3, end: Vec3, colour: Rgba, shimmer: Float,
+        temper: Temper, wavering: Long, gameTime: Long, cameraFromOrigin: Vec3,
     ) {
+        val (right, up) = acrossOf(end.subtract(start).normalize())
         val core = colour.lerp(WHITE, temper.coreWhiteness)
         val joints = if (temper.waver == 0.0) listOf(start, end) else {
             val pieces = ceil(start.distanceTo(end) / WAVER_PIECE).toInt().coerceAtLeast(1)
@@ -177,13 +198,51 @@ object BeamDrawing {
             List(pieces + 1) { joint ->
                 val onTheLine = start.lerp(end, joint.toDouble() / pieces)
                 val isAnEnd = joint == 0 || joint == pieces
-                if (isAnEnd) onTheLine else onTheLine.add(side.scale((random.nextDouble() * 2.0 - 1.0) * temper.waver))
+                val pushed = right.scale(random.nextDouble() * 2.0 - 1.0).add(up.scale(random.nextDouble() * 2.0 - 1.0))
+                if (isAnEnd) onTheLine else onTheLine.add(pushed.scale(temper.waver))
             }
         }
         for ((from, to) in joints.zipWithNext()) {
-            ribbon(pose, buffer, from, to, side.scale(temper.glowHalfWidth), colour, LASER_GLOW_ALPHA * shimmer)
-            ribbon(pose, buffer, from, to, side.scale(LASER_CORE_HALF_WIDTH), core, LASER_CORE_ALPHA)
+            tube(pose, buffer, from, to, right, up, temper.glowHalfWidth, colour, LASER_GLOW_ALPHA * shimmer, cameraFromOrigin)
+            tube(pose, buffer, from, to, right, up, LASER_CORE_HALF_WIDTH, core, LASER_CORE_ALPHA, cameraFromOrigin)
         }
+    }
+
+    /**
+     * A tube of light from [from] to [to], [radius] round, its rings laid on [right] and [up]: each face as bright as it
+     * is square to the camera and fading toward edge-on, seen from inside and out, so the two walls a sightline crosses
+     * add to [alpha] down the middle and nothing at the edge.
+     */
+    private fun tube(
+        pose: Matrix4fc, buffer: VertexConsumer, from: Vec3, to: Vec3, right: Vec3, up: Vec3, radius: Double,
+        colour: Rgba, alpha: Float, cameraFromOrigin: Vec3,
+    ) {
+        fun outward(step: Int): Vec3 {
+            val angle = TURN * step / TUBE_SIDES
+            return right.scale(cos(angle)).add(up.scale(sin(angle)))
+        }
+        fun vertex(centre: Vec3, normal: Vec3) {
+            val at = centre.add(normal.scale(radius))
+            val toCamera = cameraFromOrigin.subtract(at).normalize()
+            val facing = abs(normal.dot(toCamera)).toFloat()
+            val vertexAlpha = alpha * EACH_WALL * (EDGE_ON_KEEPS + (1f - EDGE_ON_KEEPS) * facing)
+            buffer.addVertex(pose, at.x.toFloat(), at.y.toFloat(), at.z.toFloat()).setColor(colour.red, colour.green, colour.blue, vertexAlpha)
+        }
+        for (step in 0..<TUBE_SIDES) {
+            val one = outward(step)
+            val next = outward(step + 1)
+            vertex(from, one); vertex(to, one); vertex(to, next)
+            vertex(from, one); vertex(to, next); vertex(from, next)
+            vertex(to, next); vertex(to, one); vertex(from, one)
+            vertex(from, next); vertex(to, next); vertex(from, one)
+        }
+    }
+
+    /** Two directions square to [along] and to each other. */
+    private fun acrossOf(along: Vec3): Pair<Vec3, Vec3> {
+        val across = if (abs(along.y) < MOSTLY_UPRIGHT) Vec3(0.0, 1.0, 0.0) else Vec3(1.0, 0.0, 0.0)
+        val right = along.cross(across).normalize()
+        return right to right.cross(along).normalize()
     }
 
     /**
@@ -199,9 +258,7 @@ object BeamDrawing {
         val expected = start.distanceTo(end) * temper.arcsABlock
         val count = expected.toInt() + if (random.nextDouble() < expected % 1.0) 1 else 0
         val along = end.subtract(start).normalize()
-        val across = if (abs(along.y) < MOSTLY_UPRIGHT) Vec3(0.0, 1.0, 0.0) else Vec3(1.0, 0.0, 0.0)
-        val right = along.cross(across).normalize()
-        val up = right.cross(along).normalize()
+        val (right, up) = acrossOf(along)
         val thread = colour.lerp(WHITE, ARC_WHITENESS)
         repeat(count) {
             val root = start.lerp(end, random.nextDouble())
@@ -221,20 +278,35 @@ object BeamDrawing {
         }
     }
 
-    private fun flares(
+    /**
+     * The light at a laser's ends: where one lies on a face, a glow spread flat on it and a small flare lifted clear of
+     * it, so the block cuts neither; elsewhere, where it turns, a flare.
+     */
+    private fun endGlows(
         poseStack: PoseStack,
         collector: SubmitNodeCollector,
-        points: List<Vec3>,
+        ends: List<LaserEnd>,
         colour: Rgba,
         shimmer: Float,
         cameraFromOrigin: Vec3,
     ) {
         val flare = colour.lerp(WHITE, CORE_WHITENESS).let { Rgba(it.red, it.green, it.blue, FLARE_ALPHA * shimmer) }
-        for (point in points) {
+        val spread = colour.lerp(WHITE, SPLASH_WHITENESS).let { Rgba(it.red, it.green, it.blue, SPLASH_ALPHA * shimmer) }
+        fun haloAt(point: Vec3, facing: Vec3, light: Rgba, radius: Double) {
             poseStack.pushPose()
             poseStack.translate(point.x, point.y, point.z)
-            AddedLight.halo(collector, poseStack, cameraFromOrigin.subtract(point), flare, FLARE_RADIUS, AgeRenderTypes.lightThroughFog)
+            AddedLight.halo(collector, poseStack, facing, light, radius, AgeRenderTypes.lightThroughFog)
             poseStack.popPose()
+        }
+        for (end in ends) {
+            val outOfTheFace = end.outOfTheFace
+            if (outOfTheFace == null) {
+                haloAt(end.at, cameraFromOrigin.subtract(end.at), flare, FLARE_RADIUS)
+            } else {
+                haloAt(end.at.add(outOfTheFace.scale(OFF_THE_FACE)), outOfTheFace, spread, SPLASH_RADIUS)
+                val lifted = end.at.add(outOfTheFace.scale(LIFTED_FLARE_RADIUS))
+                haloAt(lifted, cameraFromOrigin.subtract(lifted), flare, LIFTED_FLARE_RADIUS)
+            }
         }
     }
 
@@ -266,6 +338,21 @@ object BeamDrawing {
 
     private val WHITE = Rgba(1f, 1f, 1f)
     private const val TURN = 2.0 * Math.PI
+
+    /** A laser's tube: its sides, each wall's share of its light, and what a wall edge-on to the camera keeps. */
+    private const val TUBE_SIDES = 12
+    private const val EACH_WALL = 0.5f
+    private const val EDGE_ON_KEEPS = 0.1f
+
+    /** The glow a laser spreads on a face it lies on, lifted off it by a hair, and the smaller flare held clear of it. */
+    private const val SPLASH_RADIUS = 0.34
+    private const val SPLASH_ALPHA = 0.55f
+    private const val SPLASH_WHITENESS = 0.4f
+    private const val OFF_THE_FACE = 0.004
+    private const val LIFTED_FLARE_RADIUS = 0.12
+
+    /** How near a block boundary an end is to lie on its face. */
+    private const val ON_A_FACE = 1.0e-3
 
     /** How long a laser's waver holds before it moves, and how long the pieces it is drawn in are. */
     private const val WAVERS_EVERY = 2L
