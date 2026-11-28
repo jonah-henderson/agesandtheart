@@ -9,10 +9,10 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.tooltip.TooltipComponent
 
 /**
- * A tooltip of many short entries under headings, laid out to fit the screen whatever their number (Jonah,
- * 2026-11-20): a few [MOST_PER_LINE] to a line, so no line runs off the side, and the lines flowing into columns side
- * by side where there are too many for the screen's height, so none runs off the bottom. One column is simply the
- * case where they fit, drawn the same way.
+ * A tooltip of many short entries under headings, laid out to fit the screen whatever their number: entries joined
+ * into lines of about one width, so no line runs off the side, and the lines flowing into columns of one width side by
+ * side where there are too many for the screen's height, so none runs off the bottom. One column is simply the case
+ * where they fit, drawn the same way.
  *
  * [title] spans the top and [footer] the bottom; each of [sections] is a heading, where it has one, over its entries
  * in [entryColour], and a heading is never left at the foot of a column without a line of its own beneath it.
@@ -33,7 +33,7 @@ class ClientColumnedTooltip(private val tooltip: ColumnedTooltip) : ClientToolti
     /** One line in a column: a heading, or entries joined, indented under a heading. */
     private data class Line(val text: Component, val indented: Boolean, val isAHeading: Boolean = false)
 
-    private class Layout(val columns: List<List<Line>>, val columnWidths: List<Int>, val width: Int, val height: Int)
+    private class Layout(val columns: List<List<Line>>, val columnWidth: Int, val width: Int, val height: Int)
 
     private var laid: Layout? = null
 
@@ -51,12 +51,12 @@ class ClientColumnedTooltip(private val tooltip: ColumnedTooltip) : ClientToolti
             top += LINE_HEIGHT
         }
         var left = x
-        for ((index, column) in layout.columns.withIndex()) {
+        for (column in layout.columns) {
             column.forEachIndexed { row, line ->
                 val indent = if (line.indented) font.width(" ") else 0
                 graphics.text(font, line.text, left + indent, top + row * LINE_HEIGHT, WHITE, true)
             }
-            left += layout.columnWidths[index] + COLUMN_GAP
+            left += layout.columnWidth + COLUMN_GAP
         }
         top += (layout.columns.maxOfOrNull { it.size } ?: 0) * LINE_HEIGHT
         for (line in tooltip.footer) {
@@ -66,29 +66,38 @@ class ClientColumnedTooltip(private val tooltip: ColumnedTooltip) : ClientToolti
     }
 
     /**
-     * The fewest columns that fit the screen's height, with up to [MOST_PER_LINE] entries a line — fewer a line where
-     * that is still wider than the screen, down to one.
+     * The fewest columns that fit the screen's height, their lines filled to [WIDEST_LINE] — to narrower lines where
+     * that is still wider than the screen, down to one entry a line.
      */
     private fun layOut(font: Font): Layout {
         val window = Minecraft.getInstance().window
         val roomAcross = window.guiScaledWidth - SCREEN_MARGIN * 2
         val roomDown = window.guiScaledHeight - SCREEN_MARGIN * 2 - (tooltip.title.size + tooltip.footer.size) * LINE_HEIGHT
         val rowsPerColumn = (roomDown / LINE_HEIGHT).coerceAtLeast(FEWEST_ROWS)
-        var tried: Layout? = null
-        for (perLine in MOST_PER_LINE downTo 1) {
-            tried = columnsOf(lines(perLine), rowsPerColumn, font)
-            if (tried.width <= roomAcross) return tried
+        val widestEntry = tooltip.sections.flatMap { it.entries }.maxOfOrNull { font.width(it) + font.width(" ") } ?: 0
+        var budget = maxOf(WIDEST_LINE, widestEntry)
+        while (true) {
+            val tried = columnsOf(lines(budget, font), rowsPerColumn, font)
+            if (tried.width <= roomAcross || budget <= widestEntry) return tried
+            budget = maxOf(budget - NARROWER_BY, widestEntry)
         }
-        return requireNotNull(tried)
     }
 
-    /** Every section as lines: its heading, then its entries [perLine] to a line. */
-    private fun lines(perLine: Int): List<Line> = tooltip.sections.flatMap { section ->
+    /** Every section as lines: its heading, then its entries joined into lines no wider than [budget]. */
+    private fun lines(budget: Int, font: Font): List<Line> = tooltip.sections.flatMap { section ->
         val heading = section.heading
             ?.let { listOf(Line(it.copy().withStyle(ChatFormatting.GRAY), indented = false, isAHeading = true)) }
             .orEmpty()
-        val entries = section.entries.chunked(perLine).map { chunk ->
-            Line(Component.literal(chunk.joinToString(SEPARATOR)).withStyle(tooltip.entryColour), indented = section.heading != null)
+        val indented = section.heading != null
+        val room = budget - if (indented) font.width(" ") else 0
+        val filled = mutableListOf<MutableList<String>>()
+        for (entry in section.entries) {
+            val line = filled.lastOrNull()
+            val fitsOnIt = line != null && font.width((line + entry).joinToString(SEPARATOR)) <= room
+            if (fitsOnIt) line += entry else filled += mutableListOf(entry)
+        }
+        val entries = filled.map { line ->
+            Line(Component.literal(line.joinToString(SEPARATOR)).withStyle(tooltip.entryColour), indented = indented)
         }
         heading + entries
     }
@@ -103,11 +112,11 @@ class ClientColumnedTooltip(private val tooltip: ColumnedTooltip) : ClientToolti
             if (column.isNotEmpty() && roomLeft < needs) columns += mutableListOf<Line>()
             columns.last() += line
         }
-        val widths = columns.map { column -> column.maxOfOrNull { lineWidth(font, it) } ?: 0 }
-        val across = widths.sum() + COLUMN_GAP * (widths.size - 1).coerceAtLeast(0)
+        val columnWidth = columns.flatten().maxOfOrNull { lineWidth(font, it) } ?: 0
+        val across = columnWidth * columns.size + COLUMN_GAP * (columns.size - 1).coerceAtLeast(0)
         val ends = (tooltip.title + tooltip.footer).maxOfOrNull(font::width) ?: 0
         val down = (tooltip.title.size + tooltip.footer.size + (columns.maxOfOrNull { it.size } ?: 0)) * LINE_HEIGHT
-        return Layout(columns, widths, maxOf(across, ends), down)
+        return Layout(columns, columnWidth, maxOf(across, ends), down)
     }
 
     private fun lineWidth(font: Font, line: Line): Int = font.width(line.text) + if (line.indented) font.width(" ") else 0
@@ -116,8 +125,11 @@ class ClientColumnedTooltip(private val tooltip: ColumnedTooltip) : ClientToolti
         /** Vanilla's text tooltip line, so this sits beside one without a seam. */
         const val LINE_HEIGHT = 10
 
-        /** How many entries go on a line at most, so a list of forty is a block rather than one line off the screen. */
-        const val MOST_PER_LINE = 5
+        /** How wide a line of entries is filled to at most, so a list of forty is a block rather than one line off the screen. */
+        const val WIDEST_LINE = 200
+
+        /** How much narrower each try's lines are, where the last was too wide for the screen. */
+        const val NARROWER_BY = 20
 
         const val COLUMN_GAP = 12
 
