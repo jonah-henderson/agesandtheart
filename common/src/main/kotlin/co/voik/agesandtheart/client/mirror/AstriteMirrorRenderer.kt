@@ -63,7 +63,7 @@ class AstriteMirrorRenderer : BlockEntityRenderer<AstriteMirrorBlockEntity, Astr
         state.facing = facing
         state.plane = plane
         val isFacingTheEye = plane.distanceInFront(cameraPosition) > 0.0
-        if (isFacingTheEye) MirrorReflection.seen(plane, cameraPosition.distanceTo(plane.point))
+        if (isFacingTheEye) MirrorReflection.seen(plane, cameraPosition)
     }
 
     override fun submit(state: AstriteMirrorRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
@@ -94,12 +94,6 @@ class AstriteMirrorRenderer : BlockEntityRenderer<AstriteMirrorBlockEntity, Astr
                 corner(column, row + 1)
             }
         }
-    }
-
-    private fun acrossAndUp(facing: Direction): Pair<Vec3, Vec3> = when (facing.axis) {
-        Direction.Axis.X -> Vec3(0.0, 0.0, 1.0) to Vec3(0.0, 1.0, 0.0)
-        Direction.Axis.Z -> Vec3(1.0, 0.0, 0.0) to Vec3(0.0, 1.0, 0.0)
-        Direction.Axis.Y -> Vec3(1.0, 0.0, 0.0) to Vec3(0.0, 0.0, 1.0)
     }
 
     private companion object {

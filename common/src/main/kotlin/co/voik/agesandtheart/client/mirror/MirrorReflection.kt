@@ -40,11 +40,18 @@ data class MirrorPlane(val facing: Direction, val point: Vec3) {
     }
 }
 
+/** Two unit directions lying in glass facing [facing]: across it and up it. */
+internal fun acrossAndUp(facing: Direction): Pair<Vec3, Vec3> = when (facing.axis) {
+    Direction.Axis.X -> Vec3(0.0, 0.0, 1.0) to Vec3(0.0, 1.0, 0.0)
+    Direction.Axis.Z -> Vec3(1.0, 0.0, 0.0) to Vec3(0.0, 1.0, 0.0)
+    Direction.Axis.Y -> Vec3(1.0, 0.0, 0.0) to Vec3(0.0, 0.0, 1.0)
+}
+
 /**
  * The reflection in the astrite mirrors nearest the player: the player's own level drawn a second time, from the
  * player's eye reflected through the glass, onto a small texture the mirrors then show.
  *
- * One plane a frame, the nearest one seen; every mirror in that plane shares it, and the others show their glass. The
+ * One plane a frame, chosen by [MirrorChoice]; every mirror in that plane shares it, and the others show their glass. The
  * level is drawn by a renderer of its own ([PreviewWorld.over]), so the player's is never disturbed, reaching only
  * [REACH_CHUNKS] out. What is behind the glass is cut away by an oblique near plane ([clipBehind]), which is what keeps
  * the wall a mirror hangs on out of its own reflection.
@@ -66,8 +73,7 @@ object MirrorReflection {
     private var probeTickedAt = Long.MIN_VALUE
     private var toldOfTheLoadedChunks = false
 
-    private var nearestSeen: MirrorPlane? = null
-    private var nearestSeenDistance = Double.MAX_VALUE
+    private val choice = MirrorChoice()
 
     /** The plane drawn this frame, and what its texture was drawn through: the reflected eye and view-projection. */
     var drawnPlane: MirrorPlane? = null
@@ -83,11 +89,12 @@ object MirrorReflection {
     private var passNanos = 0L
     private var reportedAt = System.nanoTime()
 
-    /** A mirror in [plane] was extracted for this frame, [distance] from the eye. */
-    fun seen(plane: MirrorPlane, distance: Double) {
-        if (isDrawing || distance >= nearestSeenDistance) return
-        nearestSeen = plane
-        nearestSeenDistance = distance
+    /** A mirror whose glass is [glass] was extracted for this frame, seen from [eye]. */
+    fun seen(glass: MirrorPlane, eye: Vec3) {
+        if (isDrawing) return
+        val camera = Minecraft.getInstance().gameRenderer.mainCamera()
+        val look = Vec3.directionFromRotation(camera.xRot(), camera.yRot())
+        choice.offer(glass, MirrorChoice.scoreOf(eye, look, glass))
     }
 
     /** The reflection's colour texture, or null before one is drawn. */
@@ -108,9 +115,7 @@ object MirrorReflection {
 
     /** Draws this frame's reflection, between the player's extraction and the drawing of the world. */
     fun drawFrame(delta: DeltaTracker) {
-        val plane = nearestSeen
-        nearestSeen = null
-        nearestSeenDistance = Double.MAX_VALUE
+        val plane = choice.choose()
         drawnPlane = null
         val minecraft = Minecraft.getInstance()
         val level = minecraft.level ?: return forget()
