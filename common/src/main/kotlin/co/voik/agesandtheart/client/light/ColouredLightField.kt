@@ -19,7 +19,8 @@ import java.util.concurrent.ConcurrentHashMap
  * where its light does: round corners, through gaps, and never through a wall into a room something else lights.
  *
  * Floods are worked out on the client thread, as chunks arrive and blocks change, and only for the level the
- * client stands in. What the chunk mesher reads is [fields], one immutable [SectionField] per section, replaced
+ * client stands in. A block changing redoes only the floods that light it or a block beside it, and those at the end
+ * of the tick ([refloodTheMoved]), once each however many blocks moved them. What the chunk mesher reads is [fields], one immutable [SectionField] per section, replaced
  * whole when a flood through it changes and then marked for a rebuild.
  */
 object ColouredLightField {
@@ -32,6 +33,9 @@ object ColouredLightField {
 
     /** Which sources' floods reach into each section — client thread only. */
     private val reaching = HashMap<Long, MutableSet<Long>>()
+
+    /** Sources whose floods block changes have moved this tick, redone at its end — client thread only. */
+    private val moved = LinkedHashSet<Long>()
 
     /** What the mesher reads: per section, the coloured light at each block. */
     private val fields = ConcurrentHashMap<Long, SectionField>()
@@ -54,10 +58,37 @@ object ColouredLightField {
         if (colour == null) replaceFlood(key, null) else replaceFlood(key, flooded(level, at, colour))
     }
 
-    /** A block that lets light through differently changed at [at], so every flood that could reach it is redone. */
+    /**
+     * A block that lets light through differently changed at [at], so every flood lighting it or a block beside it is
+     * redone at the end of the tick: only those can it move, by stopping light there or letting it on.
+     */
     fun blocksChanged(level: Level, at: BlockPos) {
         if (!isTheClientsLevel(level)) return
-        refloodWithin(level, at.x, at.y, at.z, FARTHEST_REACH)
+        for (position in listOf(at) + Direction.entries.map(at::relative)) moved += floodsLighting(position)
+    }
+
+    /** Redoes, once each, every flood moved since the last tick — the end of every client tick. */
+    fun refloodTheMoved(minecraft: Minecraft) {
+        if (moved.isEmpty()) return
+        val level = minecraft.level
+        if (level == null || !isTheClientsLevel(level)) return moved.clear()
+        val redoing = moved.toList()
+        moved.clear()
+        for (source in redoing) {
+            val colour = floods[source]?.colour ?: continue
+            replaceFlood(source, flooded(level, BlockPos.of(source), colour))
+        }
+    }
+
+    /** The sources whose floods light [position]. */
+    private fun floodsLighting(position: BlockPos): List<Long> {
+        val section = SectionPos.asLong(
+            SectionPos.blockToSectionCoord(position.x),
+            SectionPos.blockToSectionCoord(position.y),
+            SectionPos.blockToSectionCoord(position.z),
+        )
+        val key = position.asLong()
+        return reaching[section].orEmpty().filter { source -> floods[source]?.bySection?.get(section)?.containsKey(key) == true }
     }
 
     /** A chunk arrived: its sources are flooded, and every flood near it redone, since light can now enter it. */
@@ -65,7 +96,7 @@ object ColouredLightField {
         if (!isTheClientsLevel(level)) return
         val middleX = SectionPos.sectionToBlockCoord(chunkX) + HALF_A_CHUNK
         val middleZ = SectionPos.sectionToBlockCoord(chunkZ) + HALF_A_CHUNK
-        refloodWithin(level, middleX, null, middleZ, FARTHEST_REACH + HALF_A_CHUNK)
+        markWithin(middleX, middleZ, FARTHEST_REACH + HALF_A_CHUNK)
         for ((at, colour) in sources) replaceFlood(at.asLong(), flooded(level, at, colour))
     }
 
@@ -80,6 +111,7 @@ object ColouredLightField {
     }
 
     fun forget() {
+        moved.clear()
         floods.clear()
         reaching.clear()
         fields.clear()
@@ -144,16 +176,12 @@ object ColouredLightField {
     /** The level the floods are of. Weak, so a level the client has left is not held for them. */
     private var floodedIn = WeakReference<Level>(null)
 
-    private fun refloodWithin(level: Level, x: Int, y: Int?, z: Int, reach: Int) {
-        val near = floods.keys.filter { source ->
+    /** Every source within [reach] of ([x], [z]) across, at any height, to be redone at the end of the tick. */
+    private fun markWithin(x: Int, z: Int, reach: Int) {
+        moved += floods.keys.filter { source ->
             val acrossX = kotlin.math.abs(BlockPos.getX(source) - x)
             val acrossZ = kotlin.math.abs(BlockPos.getZ(source) - z)
-            val acrossY = if (y == null) 0 else kotlin.math.abs(BlockPos.getY(source) - y)
-            acrossX <= reach && acrossZ <= reach && acrossY <= reach
-        }
-        for (source in near) {
-            val colour = floods[source]?.colour ?: continue
-            replaceFlood(source, flooded(level, BlockPos.of(source), colour))
+            acrossX <= reach && acrossZ <= reach
         }
     }
 
@@ -221,7 +249,7 @@ object ColouredLightField {
     private fun indexIn(x: Int, y: Int, z: Int): Int =
         ((y and SECTION_MASK) shl (2 * SECTION_BITS)) or ((z and SECTION_MASK) shl SECTION_BITS) or (x and SECTION_MASK)
 
-    /** The farthest any block light carries, and so the farthest a change can be from a flood it moves. */
+    /** The farthest any block light carries, and so the farthest a source can be from a chunk it lights. */
     private const val FARTHEST_REACH = 15
 
     /** Of the blocks meeting at a vertex along an axis in a face's plane: the one ending there, and the one starting there. */

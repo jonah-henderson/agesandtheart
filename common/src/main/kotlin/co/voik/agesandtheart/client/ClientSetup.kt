@@ -7,6 +7,7 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import co.voik.agesandtheart.age.consequence.StrangeGravity
 import co.voik.agesandtheart.age.consequence.Wounds
+import co.voik.agesandtheart.client.light.ColouredLightField
 import co.voik.agesandtheart.client.light.DeepLights
 import co.voik.agesandtheart.client.light.TintedLights
 import co.voik.agesandtheart.client.panel.BookMaps
@@ -61,6 +62,8 @@ object ClientSetup {
         DazzledView.tick(minecraft)
         // A worn grindstone's cracks, which the client forgets unless they are drawn again.
         WornGrindstones.tick(minecraft)
+        // The coloured light floods block changes moved this tick, each redone once.
+        ColouredLightField.refloodTheMoved(minecraft)
         // The beta's word on what this version changed, once per installation after an update.
         ChangelogNotice.tick(minecraft)
     }
