@@ -2484,9 +2484,15 @@ object AgeContent {
     /** A meteor coming down in water. Vanilla's heavy splash, pitched down, stands in until a bigger one is found. */
     val METEOR_SPLASH: SoundEvent = SoundEvent.createVariableRangeEvent(METEOR_SPLASH_ID)
 
+    private val LASER_HUM_ID: Identifier = "laser_hum".location()
+
+    /** An armed laser's electric hum. Vanilla's beacon hum, pitched up, stands in until one is found. */
+    val LASER_HUM: SoundEvent = SoundEvent.createVariableRangeEvent(LASER_HUM_ID)
+
     val soundEvents: List<Pair<Identifier, SoundEvent>> = listOf(
         TORNADO_ROAR_ID to TORNADO_ROAR,
         METEOR_SPLASH_ID to METEOR_SPLASH,
+        LASER_HUM_ID to LASER_HUM,
         BLIZZARD_SHELTERED_ID to BLIZZARD_SHELTERED,
         BLIZZARD_EXPOSED_ID to BLIZZARD_EXPOSED,
         GALE_SHELTERED_ID to GALE_SHELTERED,

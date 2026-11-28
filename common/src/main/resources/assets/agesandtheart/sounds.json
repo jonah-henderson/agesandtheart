@@ -339,5 +339,15 @@
         "pitch": 0.6
       }
     ]
+  },
+  "laser_hum": {
+    "category": "blocks",
+    "subtitle": "subtitles.agesandtheart.laser_hum",
+    "sounds": [
+      {
+        "name": "minecraft:block/beacon/ambient",
+        "pitch": 1.6
+      }
+    ]
   }
 }

@@ -583,6 +583,7 @@ sound_event agesandtheart:block.book_finder.travel
 sound_event agesandtheart:gale_exposed
 sound_event agesandtheart:gale_sheltered
 sound_event agesandtheart:gust
+sound_event agesandtheart:laser_hum
 sound_event agesandtheart:meteor_splash
 sound_event agesandtheart:surf
 sound_event agesandtheart:tornado

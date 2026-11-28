@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.optics
 
+import co.voik.agesandtheart.client.LaserHums
 import co.voik.agesandtheart.content.Arcs
 import co.voik.agesandtheart.content.RimeColour
 import net.minecraft.core.BlockPos
@@ -52,6 +53,7 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
     override fun <T : BlockEntity> getTicker(level: Level, state: BlockState, type: BlockEntityType<T>): BlockEntityTicker<T>? =
         if (level.isClientSide) createTickerHelper(type, Optics.EMITTER_ENTITY) { tickedIn, _, _, emitter ->
             ArmedBeams.sparkAlong(tickedIn, emitter.path, tickedIn.random)
+            LaserHums.tick(emitter)
         }
         else createTickerHelper(type, Optics.EMITTER_ENTITY) { tickedIn, _, _, emitter -> emitter.tick(tickedIn as ServerLevel) }
 

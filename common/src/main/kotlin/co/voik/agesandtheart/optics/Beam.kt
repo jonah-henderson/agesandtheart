@@ -27,6 +27,8 @@ data class BeamSegment(
     val colour: Int,
     val diffuse: Boolean = false,
     val harm: Float = 0f,
+    /** Whether it burns through what it ends against: armed by charged crystal. */
+    val burns: Boolean = false,
 ) {
     companion object {
         val CODEC: Codec<BeamSegment> = RecordCodecBuilder.create { instance ->
@@ -38,6 +40,7 @@ data class BeamSegment(
                 Codec.INT.fieldOf("colour").forGetter(BeamSegment::colour),
                 Codec.BOOL.optionalFieldOf("diffuse", false).forGetter(BeamSegment::diffuse),
                 Codec.FLOAT.optionalFieldOf("harm", 0f).forGetter(BeamSegment::harm),
+                Codec.BOOL.optionalFieldOf("burns", false).forGetter(BeamSegment::burns),
             ).apply(instance, ::BeamSegment)
         }
     }
@@ -137,6 +140,7 @@ object Beam {
                     ARGB.opaque(lightNow.colour.tint),
                     diffuse,
                     lightNow.arc?.takeIf { lightNow.harms }?.hurts ?: 0f,
+                    lightNow.burns,
                 )
             }
 

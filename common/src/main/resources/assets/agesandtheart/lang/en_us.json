@@ -225,6 +225,7 @@
   "block.agesandtheart.book_finder.unreachable": "No route to shelf",
   "block.agesandtheart.book_finder.way_blocked": "Waiting for clear route",
   "block.agesandtheart.book_finder.boxed_in": "Obstructed by another book finder",
+  "subtitles.agesandtheart.laser_hum": "[AI] Armed laser hums",
   "subtitles.agesandtheart.book_finder.travel": "Book finder works",
   "subtitles.agesandtheart.book_finder.junction": "Book finder travels",
   "subtitles.agesandtheart.book_finder.extractor": "Book finder manipulates a book",

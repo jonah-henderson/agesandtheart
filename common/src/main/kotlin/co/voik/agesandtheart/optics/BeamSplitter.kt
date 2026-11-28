@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.optics
 
+import co.voik.agesandtheart.client.LaserHums
 import co.voik.agesandtheart.optics.ReflectorBlock.Mirror
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
@@ -104,6 +105,7 @@ class BeamMergerBlock(properties: Properties, val plane: OpticPlane) : BaseEntit
     override fun <T : BlockEntity> getTicker(level: Level, state: BlockState, type: BlockEntityType<T>): BlockEntityTicker<T>? =
         if (level.isClientSide) createTickerHelper(type, Optics.MERGER_ENTITY) { tickedIn, _, _, merger ->
             ArmedBeams.sparkAlong(tickedIn, merger.path, tickedIn.random)
+            LaserHums.tick(merger)
         }
         else createTickerHelper(type, Optics.MERGER_ENTITY) { tickedIn, _, _, merger -> merger.tick(tickedIn as ServerLevel) }
 }

@@ -68,6 +68,7 @@ object ArmedBeams {
     private const val NO_CRACK = -1
     private const val SMOKES_EVERY = 4L
     private const val SPARKS_A_BLOCK_A_TICK = 0.05f
+    private const val BURNING_SPARKS_A_BLOCK_A_TICK = 0.14f
     private const val HALF = 0.5
 
     /** The arc the pile of crystal joined to the emitter at [pos] gives its laser, or null where there is none. */
@@ -118,7 +119,7 @@ object ArmedBeams {
     fun sparkAlong(level: Level, path: BeamPath, random: RandomSource) {
         for (segment in path.segments) {
             if (segment.harm <= 0) continue
-            val expected = segment.length * SPARKS_A_BLOCK_A_TICK
+            val expected = segment.length * if (segment.burns) BURNING_SPARKS_A_BLOCK_A_TICK else SPARKS_A_BLOCK_A_TICK
             val sparks = expected.toInt() + if (random.nextFloat() < expected % 1f) 1 else 0
             if (sparks == 0) continue
             val (start, end) = endsOf(segment)

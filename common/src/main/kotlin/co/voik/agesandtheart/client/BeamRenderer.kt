@@ -14,11 +14,16 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4fc
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.random.Random
 
 open class BeamRenderState : BlockEntityRenderState() {
     var segments: List<BeamSegment> = emptyList()
     var animationTime: Float = 0f
+    var gameTime: Long = 0L
 }
 
 /**
@@ -26,8 +31,9 @@ open class BeamRenderState : BlockEntityRenderState() {
  * at their edges, added over what is behind them ([AgeRenderTypes.lightThroughFog]).
  *
  * A laser is a white-hot core inside a glow of its colour, shimmering a little, with a flare where it leaves its source
- * and wherever it ends or turns. A collector's diffuse light is a wide, faint shaft with no core, since it is not
- * focused.
+ * and wherever it ends or turns. Armed by arc crystal it flickers harder, wavers along its length and now and then
+ * throws an arc off its side; burning, it wavers more in a wider, whiter glow and arcs often. A collector's diffuse light
+ * is a wide, faint shaft with no core, since it is not focused.
  */
 object BeamDrawing {
     private const val MIDDLE = 0.5
@@ -59,13 +65,13 @@ object BeamDrawing {
         state.segments = shining.path.segments
         val gameTime = level?.gameTime ?: 0L
         state.animationTime = Math.floorMod(gameTime, ANIMATION_CYCLE).toFloat() + partialTicks
+        state.gameTime = gameTime
     }
 
     fun submit(state: BeamRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, cameraPosition: Vec3) {
         if (state.segments.isEmpty()) return
         val origin = Vec3.atLowerCornerOf(state.blockPos)
         val cameraFromOrigin = cameraPosition.subtract(origin)
-        val shimmer = shimmerAt(state.animationTime)
         collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFog) { pose, buffer ->
             for (segment in state.segments) {
                 val (start, end) = endsOf(segment, origin)
@@ -75,13 +81,46 @@ object BeamDrawing {
                     ribbon(pose.pose(), buffer, start, end, side.scale(DIFFUSE_HALF_WIDTH), colour, DIFFUSE_ALPHA)
                     ribbon(pose.pose(), buffer, start, end, side.scale(DIFFUSE_INNER_HALF_WIDTH), colour, DIFFUSE_INNER_ALPHA)
                 } else {
-                    laserRibbons(pose.pose(), buffer, start, end, side, colour, shimmer)
+                    val temper = Temper.of(segment)
+                    val shimmer = shimmerAt(state.animationTime, temper, state.gameTime)
+                    val wavering = segmentSeed(segment)
+                    laserRibbons(pose.pose(), buffer, start, end, side, colour, shimmer, temper, wavering, state.gameTime)
+                    arcs(pose.pose(), buffer, start, end, colour, temper, wavering, state.gameTime, cameraFromOrigin)
                 }
             }
         }
         for (segment in state.segments.filterNot { it.diffuse }) {
             val (start, end) = endsOf(segment, origin)
-            flares(poseStack, collector, listOf(start, end), Rgba.of(segment.colour), shimmer, cameraFromOrigin)
+            val temper = Temper.of(segment)
+            flares(poseStack, collector, listOf(start, end), Rgba.of(segment.colour), shimmerAt(state.animationTime, temper, state.gameTime), cameraFromOrigin)
+        }
+    }
+
+    /**
+     * How dangerous a laser is, and how that shows: how far and fast it shimmers, how far it wavers from its line, how
+     * wide and white it glows, and how often and how far it arcs.
+     */
+    private enum class Temper(
+        val shimmerDepth: Float,
+        val shimmerTurns: Double,
+        val flicker: Float,
+        val waver: Double,
+        val glowHalfWidth: Double,
+        val coreWhiteness: Float,
+        val arcsABlock: Double,
+        val arcReach: Double,
+    ) {
+        PLAIN(SHIMMER_DEPTH, SHIMMER_TURNS, flicker = 0f, waver = 0.0, LASER_GLOW_HALF_WIDTH, CORE_WHITENESS, arcsABlock = 0.0, arcReach = 0.0),
+        ARMED(0.25f, 7.0, flicker = 0.2f, waver = 0.02, 0.19, 0.7f, arcsABlock = 0.06, arcReach = 0.5),
+        BURNING(0.35f, 13.0, flicker = 0.35f, waver = 0.045, 0.24, 0.82f, arcsABlock = 0.2, arcReach = 0.9),
+        ;
+
+        companion object {
+            fun of(segment: BeamSegment): Temper = when {
+                segment.burns -> BURNING
+                segment.harm > 0f -> ARMED
+                else -> PLAIN
+            }
         }
     }
 
@@ -99,15 +138,22 @@ object BeamDrawing {
         cameraFromOrigin: Vec3,
     ) {
         val side = sideFacing(start, end, cameraFromOrigin) ?: return
-        val shimmer = shimmerAt(animationTime)
+        val shimmer = shimmerAt(animationTime, Temper.PLAIN, gameTime = 0L)
         collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFog) { pose, buffer ->
-            laserRibbons(pose.pose(), buffer, start, end, side, colour, shimmer)
+            laserRibbons(pose.pose(), buffer, start, end, side, colour, shimmer, Temper.PLAIN, wavering = 0L, gameTime = 0L)
         }
         flares(poseStack, collector, listOf(start, end), colour, shimmer, cameraFromOrigin)
     }
 
-    private fun shimmerAt(animationTime: Float): Float =
-        1f - SHIMMER_DEPTH * (0.5f + 0.5f * sin(animationTime / ANIMATION_CYCLE * SHIMMER_TURNS * TURN).toFloat())
+    /** A laser's brightness now: its shimmer, and for an armed one a flicker drawn afresh each tick. */
+    private fun shimmerAt(animationTime: Float, temper: Temper, gameTime: Long): Float {
+        val wave = 0.5f + 0.5f * sin(animationTime / ANIMATION_CYCLE * temper.shimmerTurns * TURN).toFloat()
+        val flicker = if (temper.flicker == 0f) 0f else temper.flicker * Random(gameTime * FLICKER_MIXER).nextFloat()
+        return (1f - temper.shimmerDepth * wave - flicker).coerceAtLeast(0f)
+    }
+
+    /** A segment's own seed, so two lasers side by side waver and arc apart. */
+    private fun segmentSeed(segment: BeamSegment): Long = segment.from.asLong() * SEGMENT_MIXER + segment.direction.ordinal
 
     /** The unit sideways from a run, square to it and to the camera, or null where the camera looks straight along it. */
     private fun sideFacing(start: Vec3, end: Vec3, cameraFromOrigin: Vec3): Vec3? {
@@ -116,9 +162,63 @@ object BeamDrawing {
         return if (across.lengthSqr() < END_ON) null else across.normalize()
     }
 
-    private fun laserRibbons(pose: Matrix4fc, buffer: VertexConsumer, start: Vec3, end: Vec3, side: Vec3, colour: Rgba, shimmer: Float) {
-        ribbon(pose, buffer, start, end, side.scale(LASER_GLOW_HALF_WIDTH), colour, LASER_GLOW_ALPHA * shimmer)
-        ribbon(pose, buffer, start, end, side.scale(LASER_CORE_HALF_WIDTH), colour.lerp(WHITE, CORE_WHITENESS), LASER_CORE_ALPHA)
+    /**
+     * A laser's glow and core from [start] to [end]. An armed one is drawn in short pieces, each joint pushed off the line
+     * by up to its [Temper.waver] and moved afresh every [WAVERS_EVERY] ticks, its ends held where it leaves and lands.
+     */
+    private fun laserRibbons(
+        pose: Matrix4fc, buffer: VertexConsumer, start: Vec3, end: Vec3, side: Vec3, colour: Rgba, shimmer: Float,
+        temper: Temper, wavering: Long, gameTime: Long,
+    ) {
+        val core = colour.lerp(WHITE, temper.coreWhiteness)
+        val joints = if (temper.waver == 0.0) listOf(start, end) else {
+            val pieces = ceil(start.distanceTo(end) / WAVER_PIECE).toInt().coerceAtLeast(1)
+            val random = Random(wavering xor (gameTime / WAVERS_EVERY) * WAVER_MIXER)
+            List(pieces + 1) { joint ->
+                val onTheLine = start.lerp(end, joint.toDouble() / pieces)
+                val isAnEnd = joint == 0 || joint == pieces
+                if (isAnEnd) onTheLine else onTheLine.add(side.scale((random.nextDouble() * 2.0 - 1.0) * temper.waver))
+            }
+        }
+        for ((from, to) in joints.zipWithNext()) {
+            ribbon(pose, buffer, from, to, side.scale(temper.glowHalfWidth), colour, LASER_GLOW_ALPHA * shimmer)
+            ribbon(pose, buffer, from, to, side.scale(LASER_CORE_HALF_WIDTH), core, LASER_CORE_ALPHA)
+        }
+    }
+
+    /**
+     * The arcs an armed laser throws off its side: each a jagged thread from a point along it out to up to its
+     * [Temper.arcReach], lasting [ARC_LASTS] ticks, as many as its length and [Temper.arcsABlock] make.
+     */
+    private fun arcs(
+        pose: Matrix4fc, buffer: VertexConsumer, start: Vec3, end: Vec3, colour: Rgba, temper: Temper, wavering: Long,
+        gameTime: Long, cameraFromOrigin: Vec3,
+    ) {
+        if (temper.arcsABlock == 0.0) return
+        val random = Random(wavering xor (gameTime / ARC_LASTS) * ARC_MIXER)
+        val expected = start.distanceTo(end) * temper.arcsABlock
+        val count = expected.toInt() + if (random.nextDouble() < expected % 1.0) 1 else 0
+        val along = end.subtract(start).normalize()
+        val across = if (abs(along.y) < MOSTLY_UPRIGHT) Vec3(0.0, 1.0, 0.0) else Vec3(1.0, 0.0, 0.0)
+        val right = along.cross(across).normalize()
+        val up = right.cross(along).normalize()
+        val thread = colour.lerp(WHITE, ARC_WHITENESS)
+        repeat(count) {
+            val root = start.lerp(end, random.nextDouble())
+            val angle = random.nextDouble() * TURN
+            val outward = right.scale(cos(angle)).add(up.scale(sin(angle)))
+            val reach = temper.arcReach * (ARC_SHORTEST + (1.0 - ARC_SHORTEST) * random.nextDouble())
+            val points = List(ARC_KINKS + 1) { kink ->
+                val share = kink.toDouble() / ARC_KINKS
+                val jag = if (kink == 0) Vec3.ZERO else Vec3(random.nextDouble() - 0.5, random.nextDouble() - 0.5, random.nextDouble() - 0.5).scale(reach * ARC_JAG)
+                root.add(outward.scale(reach * share)).add(along.scale((random.nextDouble() - 0.5) * reach * ARC_DRIFT * share)).add(jag)
+            }
+            for ((from, to) in points.zipWithNext()) {
+                val threadSide = sideFacing(from, to, cameraFromOrigin) ?: continue
+                ribbon(pose, buffer, from, to, threadSide.scale(ARC_GLOW_HALF_WIDTH), colour, ARC_GLOW_ALPHA)
+                ribbon(pose, buffer, from, to, threadSide.scale(ARC_CORE_HALF_WIDTH), thread, ARC_CORE_ALPHA)
+            }
+        }
     }
 
     private fun flares(
@@ -166,6 +266,28 @@ object BeamDrawing {
 
     private val WHITE = Rgba(1f, 1f, 1f)
     private const val TURN = 2.0 * Math.PI
+
+    /** How long a laser's waver holds before it moves, and how long the pieces it is drawn in are. */
+    private const val WAVERS_EVERY = 2L
+    private const val WAVER_PIECE = 0.5
+
+    /** An arc: how long it lasts, its kinks, how much of its reach its shortest takes, and how it jags and drifts. */
+    private const val ARC_LASTS = 2L
+    private const val ARC_KINKS = 4
+    private const val ARC_SHORTEST = 0.4
+    private const val ARC_JAG = 0.35
+    private const val ARC_DRIFT = 0.6
+    private const val ARC_WHITENESS = 0.75f
+    private const val ARC_CORE_HALF_WIDTH = 0.012
+    private const val ARC_CORE_ALPHA = 0.9f
+    private const val ARC_GLOW_HALF_WIDTH = 0.045
+    private const val ARC_GLOW_ALPHA = 0.4f
+
+    private const val MOSTLY_UPRIGHT = 0.9
+    private const val FLICKER_MIXER = -0x61c8_8646_80b5_83ebL
+    private const val SEGMENT_MIXER = 0x5851_f42d_4c95_7f2dL
+    private const val WAVER_MIXER = 0x1405_7b7e_f767_814fL
+    private const val ARC_MIXER = -0x3c1c_9e1d_3c4b_6a51L
 }
 
 /** A block entity's beam and nothing else: the emitter's laser. */
