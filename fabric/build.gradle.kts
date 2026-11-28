@@ -43,6 +43,9 @@ dependencies {
     // the port carries is ours to look at there. Never in the jar, and never a dependency a player must have.
     localRuntime(libs.modmenu)
 
+    // And Cloth Config, so the dev client opens the same settings screen the pack's players do.
+    localRuntime(libs.clothConfig.fabric)
+
     // JEI's API, which `common`'s plugin compiles against here too since its sources are compiled into this jar.
     compileOnly(libs.jei.commonApi)
 }

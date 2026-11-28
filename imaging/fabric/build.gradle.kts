@@ -16,6 +16,11 @@ dependencies {
 
     // The config port's API, for the companion's own server settings; Ages and the Art's jar brings the port itself.
     compileOnly(libs.forgeConfigApiPort.fabric)
+
+    // Mod Menu and Cloth Config on this run too, since `:fabric:dev` plays through it: a dev-only dependency of Ages
+    // and the Art's own run is not carried to a project depending on it. Never in the jar.
+    localRuntime(libs.modmenu)
+    localRuntime(libs.clothConfig.fabric)
 }
 
 loom {
