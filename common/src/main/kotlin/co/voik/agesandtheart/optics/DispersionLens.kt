@@ -2,6 +2,11 @@ package co.voik.agesandtheart.optics
 
 import co.voik.agesandtheart.content.RimeColour
 import net.minecraft.core.BlockPos
+import net.minecraft.core.HolderLookup
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.network.protocol.Packet
+import net.minecraft.network.protocol.game.ClientGamePacketListener
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
 import net.minecraft.core.Direction
 import net.minecraft.core.registries.Registries
 import net.minecraft.network.chat.Component
@@ -28,6 +33,7 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
 import net.minecraft.world.level.block.state.properties.EnumProperty
 import net.minecraft.world.level.block.state.properties.IntegerProperty
+import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
@@ -108,6 +114,10 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
 
     private var isShining = false
 
+    /** What clients draw of its cone: its colour and how far it runs, or null while it is dark. Never saved. */
+    var shown: ShownCone? = null
+        private set
+
     /** A beam travelling the way it faces has come in at its back. */
     override fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long) {
         if (travelling == blockState.getValue(DispersionLensBlock.FACING)) atItsBack.take(source, travelling, light, diffuse, until)
@@ -129,7 +139,14 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
         for (gone in laid - cast.spots) DispersedLights.letGo(level, gone, worldPosition)
         laid = cast.spots.filter { spot -> DispersedLights.lay(level, spot, fed.colour, worldPosition, holdUntil) }.toSet()
         lit = cast.surfaces
+        show(level, ShownCone(fed.colour, cast.throwLength.toFloat()))
         if (fed.harms) harm(level, cone, fed)
+    }
+
+    private fun show(level: ServerLevel, cone: ShownCone?) {
+        if (cone == shown) return
+        shown = cone
+        level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
     }
 
     /** Hurts every creature the cone reaches, by [Dispersion.hurtFor] what the laser would. */
@@ -162,6 +179,26 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
         laid = emptySet()
         lit = emptyList()
         burning.burn(level, emptyMap())
+        show(level, null)
+    }
+
+    override fun loadAdditional(input: ValueInput) {
+        super.loadAdditional(input)
+        val colour = RimeColour.entries.firstOrNull { it.key == input.getStringOr(SHOWN_COLOUR_KEY, "") }
+        shown = colour?.let { ShownCone(it, input.getFloatOr(SHOWN_LENGTH_KEY, 0f)) }
+    }
+
+    override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
+
+    override fun getUpdateTag(registries: HolderLookup.Provider): CompoundTag = CompoundTag().apply {
+        val cone = shown ?: return@apply
+        putString(SHOWN_COLOUR_KEY, cone.colour.key)
+        putFloat(SHOWN_LENGTH_KEY, cone.length)
+    }
+
+    private companion object {
+        const val SHOWN_COLOUR_KEY = "shown_colour"
+        const val SHOWN_LENGTH_KEY = "shown_length"
     }
 
     override fun preRemoveSideEffects(pos: BlockPos, state: BlockState) {
@@ -169,11 +206,14 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
     }
 }
 
+/** A lens's cone as clients draw it: its light's [colour], and the [length] it runs before what its middle meets. */
+data class ShownCone(val colour: RimeColour, val length: Float)
+
 /** A surface a lens's cone reached, and the way its light was travelling as it did. */
 data class LitSurface(val pos: BlockPos, val travelling: Direction)
 
 /** What a lens's cone reached: the [surfaces], and the [spots] in the air before them where light is laid. */
-data class Cast(val surfaces: List<LitSurface>, val spots: Set<BlockPos>)
+data class Cast(val surfaces: List<LitSurface>, val spots: Set<BlockPos>, val throwLength: Double)
 
 /** A cone of light from [origin] along [forward], [spread] wide for each block it goes, reaching [reach] blocks. */
 class Cone(val origin: Vec3, val forward: Vec3, val right: Vec3, val up: Vec3, val spread: Double, val reach: Double) {
@@ -281,7 +321,8 @@ object Dispersion {
             val before = reached.before ?: continue
             spots.putIfAbsent(cubeOf(before), before)
         }
-        return Cast(surfaces.values.toList(), spots.values.toSet())
+        val throwLength = reached(level, cone.origin, cone.forward, cone.reach)?.travelled ?: cone.reach
+        return Cast(surfaces.values.toList(), spots.values.toSet(), throwLength)
     }
 
     private fun cubeOf(pos: BlockPos) =
@@ -306,7 +347,7 @@ object Dispersion {
     }
 
     /** What a ray reached, and the last block of open air it crossed before it, where there was one. */
-    private data class Reached(val surface: LitSurface, val before: BlockPos?)
+    private data class Reached(val surface: LitSurface, val before: BlockPos?, val travelled: Double)
 
     /** The first block a ray from [from] along [direction] cannot pass within [reach], stepping block by block. */
     private fun reached(level: Level, from: Vec3, direction: Vec3, reach: Double): Reached? {
@@ -335,7 +376,7 @@ object Dispersion {
             position.set(x, y, z)
             if (!level.isLoaded(position)) return null
             val state = level.getBlockState(position)
-            if (!Beam.passes(state, level, position)) return Reached(LitSurface(position.immutable(), travelling), before)
+            if (!Beam.passes(state, level, position)) return Reached(LitSurface(position.immutable(), travelling), before, travelled)
             if (isOpenAir(state)) before = position.immutable()
         }
     }
