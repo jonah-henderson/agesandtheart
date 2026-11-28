@@ -748,7 +748,7 @@ data class Spending(
         fun of(server: MinecraftServer, recipe: AgeRecipe): Spending {
             val drawnSoFar = alreadyDrawn.of(server)
             if (drawnSoFar.size > MOST_REMEMBERED) drawnSoFar.clear()
-            val setting = SpendingSetting.of(server, recipe.composition, recipe.template, recipe.seed)
+            val setting = SpendingSetting.of(server, recipe.composition, recipe.template, recipe.seed, recipe.generatorVersion)
             val drawn = drawnSoFar.computeIfAbsent(Drawn(recipe.instability.index, recipe.instability.pages, recipe.seed, setting)) {
                 of(recipe.instability, recipe.seed, Ladder.list(server), setting)
             }

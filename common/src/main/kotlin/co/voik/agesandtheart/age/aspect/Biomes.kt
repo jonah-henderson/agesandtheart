@@ -12,7 +12,7 @@ import net.minecraft.resources.Identifier
  * Which biomes an Age grows — what a place *is*, as opposed to how hot it is or what shape it takes.
  *
  * **No preset, because a biome table is not a thing you pick one of.** An Age begins with vanilla's whole
- * table and a sentence adjusts it: naming a biome strengthens it and removes nothing (§3.2), an evocative
+ * table and a sentence adjusts it: naming a biome hands it the land nobody spoke of, an evocative
  * word weighs a whole region of tag space up or down, and `only`/`except` are the only things that trim.
  * Exclusion deletes table entries, after which vanilla's nearest-neighbour search closes the gap rather
  * than leaving a hole.

@@ -8,6 +8,7 @@ import co.voik.agesandtheart.age.Instability
 import co.voik.agesandtheart.age.Manifestation
 import co.voik.agesandtheart.age.Ladder
 import co.voik.agesandtheart.age.SpendingSetting
+import co.voik.agesandtheart.worldgen.biome.BiomeWeighing
 import co.voik.agesandtheart.age.Spending
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Atmosphere
@@ -98,8 +99,8 @@ data class Danger(
             recipe,
             DangerTable.of(server),
             Ladder.list(server),
-            SpendingSetting.of(server, recipe.composition, recipe.template, recipe.seed),
-            MonsterCensus.of(server, recipe.template),
+            SpendingSetting.of(server, recipe.composition, recipe.template, recipe.seed, recipe.generatorVersion),
+            MonsterCensus.of(server, recipe.template, BiomeWeighing.ofGenerator(recipe.generatorVersion)),
         )
 
         /**

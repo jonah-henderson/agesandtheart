@@ -13,6 +13,7 @@ import co.voik.agesandtheart.age.aspect.Structures
 import co.voik.agesandtheart.worldgen.field.SurfacingStrategy
 import co.voik.agesandtheart.worldgen.biome.BiomePreference
 import co.voik.agesandtheart.worldgen.biome.BiomeHome
+import co.voik.agesandtheart.worldgen.biome.BiomeWeighing
 import com.mojang.serialization.Codec
 import net.minecraft.core.Holder
 import net.minecraft.core.HolderGetter
@@ -26,6 +27,8 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.util.StringRepresentable
 import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.biome.Biomes
+import net.minecraft.tags.BiomeTags
+import net.minecraft.tags.TagKey
 import net.minecraft.world.level.biome.BiomeSource
 import net.minecraft.world.level.biome.Climate
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource
@@ -240,9 +243,9 @@ enum class AgeTemplate(
         preferences: List<BiomePreference>,
         keepsOnlyNamed: Boolean,
         seed: Long,
-        weighsByTheStrongest: Boolean = false,
+        weighing: BiomeWeighing = BiomeWeighing.AS_FIRST_WRITTEN,
     ): BiomeSource {
-        val table = biomeTable(server.registryAccess(), preferences, keepsOnlyNamed, seed, BiomeHome.of(server), weighsByTheStrongest)
+        val table = biomeTable(server.registryAccess(), preferences, keepsOnlyNamed, seed, BiomeHome.of(server), weighing)
             ?: return TheEndBiomeSource.create(server.registryAccess().lookupOrThrow(Registries.BIOME))
         return MultiNoiseBiomeSource.createFromList(table)
     }
@@ -254,7 +257,7 @@ enum class AgeTemplate(
         keepsOnlyNamed: Boolean,
         seed: Long,
         homes: Map<Identifier, BiomeHome>,
-        weighsByTheStrongest: Boolean = false,
+        weighing: BiomeWeighing = BiomeWeighing.AS_FIRST_WRITTEN,
     ): Climate.ParameterList<Holder<Biome>>? {
         val list = biomeList ?: return null
         val table = registries
@@ -263,13 +266,36 @@ enum class AgeTemplate(
             .value()
             .parameters()
         val biomes = registries.lookupOrThrow(Registries.BIOME)
-        return BiomePreference.applied(table, preferences, keepsOnlyNamed, biomes, seed, homes, weighsByTheStrongest)
+        return BiomePreference.applied(table, preferences, keepsOnlyNamed, biomes, seed, homes, weighing, waterIn(biomes))
+    }
+
+    /**
+     * The seas, rivers and beaches among [biomes], by their tags; or vanilla's own, where the tags cannot be read yet,
+     * as in a lookup still being built offline.
+     */
+    private fun waterIn(biomes: HolderGetter<Biome>): Set<Identifier> {
+        fun idsIn(tag: TagKey<Biome>): List<Identifier> =
+            biomes.get(tag).map { set -> set.mapNotNull { it.unwrapKey().orElse(null)?.identifier() } }.orElse(emptyList())
+        return try {
+            WATER.flatMap(::idsIn).toSet()
+        } catch (_: UnsupportedOperationException) {
+            VANILLAS_WATER
+        }
     }
 
     override fun getSerializedName(): String = key
 
     companion object {
         val CODEC: Codec<AgeTemplate> = StringRepresentable.fromEnum(AgeTemplate::values)
+
+        /** The biomes a named one leaves standing when it takes the land: seas, rivers and beaches. */
+        private val WATER = listOf(BiomeTags.IS_OCEAN, BiomeTags.IS_RIVER, BiomeTags.IS_BEACH)
+
+        private val VANILLAS_WATER: Set<Identifier> = listOf(
+            Biomes.OCEAN, Biomes.DEEP_OCEAN, Biomes.WARM_OCEAN, Biomes.LUKEWARM_OCEAN, Biomes.DEEP_LUKEWARM_OCEAN,
+            Biomes.COLD_OCEAN, Biomes.DEEP_COLD_OCEAN, Biomes.FROZEN_OCEAN, Biomes.DEEP_FROZEN_OCEAN,
+            Biomes.RIVER, Biomes.FROZEN_RIVER, Biomes.BEACH, Biomes.SNOWY_BEACH,
+        ).map { it.identifier() }.toSet()
 
         /** The template a book that named none starts from. */
         val ORDINARY = OVERWORLD

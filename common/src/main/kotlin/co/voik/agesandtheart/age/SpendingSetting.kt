@@ -11,6 +11,7 @@ import co.voik.agesandtheart.age.aspect.Span
 import co.voik.agesandtheart.age.aspect.Spawns
 import co.voik.agesandtheart.age.aspect.Structures
 import co.voik.agesandtheart.datapack.PerReload
+import co.voik.agesandtheart.worldgen.biome.BiomeWeighing
 import com.mojang.serialization.Codec
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Holder
@@ -100,19 +101,27 @@ data class SpendingSetting(
 
         /**
          * The whole setting, on the server that will build it: what [of] reads, and whether the biomes this
-         * [composition] grows over [template] carry trees and villages. What every draw an Age is built or
-         * surveyed by goes through, so a desk and the Age it writes buy the same things.
+         * [composition] grows over [template] carry trees and villages, weighed as the generator of [generatorVersion]
+         * weighs them (a book still at the desk, the current one). What every draw an Age is built or surveyed by
+         * goes through, so a desk and the Age it writes buy the same things.
          */
-        fun of(server: MinecraftServer, composition: AgeComposition?, template: AgeTemplate, seed: Long): SpendingSetting {
+        fun of(
+            server: MinecraftServer,
+            composition: AgeComposition?,
+            template: AgeTemplate,
+            seed: Long,
+            generatorVersion: Int = AgeRecipe.CURRENT_GENERATOR_VERSION,
+        ): SpendingSetting {
             val read = of(composition)
             if (composition == null) return read
-            val grown = alreadyRead.of(server).computeIfAbsent(Read(composition, template, seed)) {
-                grownAndBuilt(server, composition, template, seed)
+            val weighing = BiomeWeighing.ofGenerator(generatorVersion)
+            val grown = alreadyRead.of(server).computeIfAbsent(Read(composition, template, seed, weighing)) {
+                grownAndBuilt(server, composition, template, seed, weighing)
             }
             return read.copy(has = read.has + grown)
         }
 
-        private data class Read(val composition: AgeComposition, val template: AgeTemplate, val seed: Long)
+        private data class Read(val composition: AgeComposition, val template: AgeTemplate, val seed: Long, val weighing: BiomeWeighing)
 
         /** Held per datapack load: every tick asks it of every Age, and looking through the biomes is not free. */
         private val alreadyRead = PerReload { ConcurrentHashMap<Read, Set<Showing>>() }
@@ -122,6 +131,7 @@ data class SpendingSetting(
             composition: AgeComposition,
             template: AgeTemplate,
             seed: Long,
+            weighing: BiomeWeighing,
         ): Set<Showing> {
             val biomeOptions = composition.optionsFor(Aspect.BIOMES, 0)
             val biomes = template.biomesOf(
@@ -129,6 +139,7 @@ data class SpendingSetting(
                 Biomes.preferencesIn(biomeOptions),
                 Biomes.keepsOnlyNamed(biomeOptions),
                 seed,
+                weighing,
             ).possibleBiomes()
             return buildSet {
                 if (growsTrees(server, composition, biomes, seed)) add(Showing.TREES)

@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.age.reward
 
 import co.voik.agesandtheart.age.AgeComposition
+import co.voik.agesandtheart.age.AgeRecipe
 import co.voik.agesandtheart.age.AgeTemplate
 import co.voik.agesandtheart.age.aspect.AgeSpawner
 import co.voik.agesandtheart.age.aspect.Aspect
@@ -12,6 +13,7 @@ import co.voik.agesandtheart.age.aspect.WhereThingsGrow
 import co.voik.agesandtheart.age.word.Vocabulary
 import co.voik.agesandtheart.generation.IncongruousSpawns
 import co.voik.agesandtheart.worldgen.biome.BiomeHome
+import co.voik.agesandtheart.worldgen.biome.BiomeWeighing
 import co.voik.agesandtheart.worldgen.biome.BiomePreference
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Holder
@@ -96,12 +98,17 @@ class MonsterCensus(
         /** How far apart the Age keeps a placed creature held apart from nothing: twice the reach it counts within. */
         private const val PLACED_WITHOUT_SPACING = 128.0
 
-        /** The census on [server], for an Age written over [template]. */
-        fun of(server: MinecraftServer, template: AgeTemplate): MonsterCensus = over(
+        /** The census on [server], for an Age written over [template] whose biomes are weighed by [weighing]. */
+        fun of(
+            server: MinecraftServer,
+            template: AgeTemplate,
+            weighing: BiomeWeighing = BiomeWeighing.ofGenerator(AgeRecipe.CURRENT_GENERATOR_VERSION),
+        ): MonsterCensus = over(
             server.registryAccess(),
             template,
             Vocabulary.of(server).spawning,
             BiomeHome.of(server),
+            weighing,
         )
 
         /** The same over [registries] — offline, and what the checks use. */
@@ -110,8 +117,9 @@ class MonsterCensus(
             template: AgeTemplate,
             spawning: Spawning,
             homes: Map<Identifier, BiomeHome> = emptyMap(),
+            weighing: BiomeWeighing = BiomeWeighing.ofGenerator(AgeRecipe.CURRENT_GENERATOR_VERSION),
         ): MonsterCensus = MonsterCensus(
-            { preferences, keepsOnlyNamed, seed -> groundOf(registries, template, preferences, keepsOnlyNamed, seed, homes) },
+            { preferences, keepsOnlyNamed, seed -> groundOf(registries, template, preferences, keepsOnlyNamed, seed, homes, weighing) },
             spawning,
             WhereThingsGrow.creaturesListed(registries),
         )
@@ -127,9 +135,10 @@ class MonsterCensus(
             keepsOnlyNamed: Boolean,
             seed: Long,
             homes: Map<Identifier, BiomeHome>,
+            weighing: BiomeWeighing,
         ): List<Patch> {
             val lookup = registries.lookupOrThrow(Registries.BIOME)
-            val table = template.biomeTable(registries, preferences, keepsOnlyNamed, seed, homes)
+            val table = template.biomeTable(registries, preferences, keepsOnlyNamed, seed, homes, weighing)
                 ?: return TheEndBiomeSource.create(lookup).possibleBiomes().mapNotNull { patchOf(it, 1.0) }
             val scaled = preferences.filterNot { it.removes }.associate { it.biome to it.weight }
             val entries = table.values().groupingBy { it.second }.eachCount()

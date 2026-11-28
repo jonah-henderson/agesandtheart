@@ -76,6 +76,37 @@ class BiomeWeightCheck : FunSpec({
         check(abs(unnamed - BiomePreference.ORDINARY / STRONGEST) < SHARE_TOLERANCE) { "an unnamed biome against three kept $unnamed of its climate" }
     }
 
+    test("a biome named takes the land nobody spoke of, but the water and a trace keep their own") {
+        val world = Climate.ParameterList(
+            entriesAt(FAVOURED, listOf(0.0f)) + entriesAt(IGNORED, List(MANY) { it * ENTRY_STRIDE / MANY }) +
+                entriesAt(WATER, listOf(0.1f, 0.2f)),
+        )
+        val taken = takenBy(world, BiomePreference(FAVOURED, ABOVE_ORDINARY))
+        check(entriesFor(taken, WATER).size == 2) { "the water gave up its biome" }
+        val leftAsItWas = entriesFor(taken, IGNORED).size
+        check(leftAsItWas <= MANY * TRACE_AT_MOST) { "$leftAsItWas of $MANY unnamed entries kept their biome" }
+        check(entriesFor(taken, FAVOURED).size == 1 + MANY - leftAsItWas) { "the named biome did not take the rest" }
+    }
+
+    test("two biomes named split the land by climate") {
+        val world = Climate.ParameterList(
+            entriesAt(FAVOURED, listOf(COLD)) + entriesAt(ALSO_FAVOURED, listOf(WARM)) +
+                entriesAt(IGNORED, List(MANY) { COLD + NEAR }) + entriesAt(ALSO_IGNORED, List(MANY) { WARM - NEAR }),
+        )
+        val taken = takenBy(world, BiomePreference(FAVOURED, ABOVE_ORDINARY), BiomePreference(ALSO_FAVOURED, ABOVE_ORDINARY))
+        fun temperaturesOf(biome: Identifier) = entriesFor(taken, biome).map { Climate.unquantizeCoord(it.first.temperature().min()) }
+        check(temperaturesOf(FAVOURED).all { it < 0.0f }) { "the cold biome took warm land" }
+        check(temperaturesOf(ALSO_FAVOURED).all { it > 0.0f }) { "the warm biome took cold land" }
+    }
+
+    test("a description, or a biome named for less, takes no land") {
+        val described = takenBy(table(), BiomePreference(FAVOURED, ABOVE_ORDINARY, onlyWhereItGrows = true))
+        val namedForLess = takenBy(table(), BiomePreference(FAVOURED, HALF))
+        for (taken in listOf(described, namedForLess)) {
+            check(entriesFor(taken, IGNORED).size == ENTRIES_EACH) { "an unnamed biome lost land to a word that only weighs" }
+        }
+    }
+
     test("a biome nobody spoke about is left exactly as it was") {
         val grown = applied(BiomePreference(FAVOURED, ABOVE_ORDINARY))
         // The boxes, not the entries: a standalone holder is equal only to itself, and every table built
@@ -126,6 +157,21 @@ class BiomeWeightCheck : FunSpec({
 private val FAVOURED = Identifier.withDefaultNamespace("cherry_grove")
 private val IGNORED = Identifier.withDefaultNamespace("badlands")
 private val ALSO_FAVOURED = Identifier.withDefaultNamespace("dark_forest")
+private val ALSO_IGNORED = Identifier.withDefaultNamespace("plains")
+private val WATER = Identifier.withDefaultNamespace("river")
+
+/** How many unnamed entries a check of the land taken counts, enough that a trace of them is a share. */
+private const val MANY = 200
+
+/** The most of the unnamed land a trace may keep, well over [BiomePreference.TRACE_KEPT] for the draw's spread. */
+private const val TRACE_AT_MOST = 0.12
+
+/** A generator weighing by the strongest and letting a biome named take the land. */
+private const val TAKING_GENERATOR = 31
+
+private const val COLD = -0.8f
+private const val WARM = 0.8f
+private const val NEAR = 0.2f
 
 /** Three times what the Age would have grown anyway: the most a word in this check asks for. */
 private const val STRONGEST = 3.0
@@ -154,8 +200,23 @@ private fun applied(
     from: Climate.ParameterList<Holder<Biome>> = table(),
     weighsByTheStrongest: Boolean = false,
 ): Climate.ParameterList<Holder<Biome>> {
-    return BiomePreference.applied(from, preferences.toList(), keepsOnlyNamed, NO_BIOMES, A_SEED, weighsByTheStrongest = weighsByTheStrongest)
+    val weighing = BiomeWeighing(byTheStrongest = weighsByTheStrongest, namesTakeTheLand = false)
+    return BiomePreference.applied(from, preferences.toList(), keepsOnlyNamed, NO_BIOMES, A_SEED, weighing = weighing)
 }
+
+/** [preferences] applied to [world] with named biomes taking the land, the river standing for the water. */
+private fun takenBy(world: Climate.ParameterList<Holder<Biome>>, vararg preferences: BiomePreference): Climate.ParameterList<Holder<Biome>> =
+    BiomePreference.applied(
+        world, preferences.toList(), false, NO_BIOMES, A_SEED, weighing = BiomeWeighing.ofGenerator(TAKING_GENERATOR), water = setOf(WATER),
+    )
+
+/** One entry of [biome] at each temperature in [temperatures], its other climate the same as every other's. */
+private fun entriesAt(biome: Identifier, temperatures: List<Float>): List<Pair<Climate.ParameterPoint, Holder<Biome>>> =
+    temperatures.map { temperature ->
+        val warmth = Climate.Parameter.span(temperature - SAMPLE_HALF_WIDTH, temperature + SAMPLE_HALF_WIDTH)
+        val rest = Climate.Parameter.span(-SAMPLE_HALF_WIDTH, SAMPLE_HALF_WIDTH)
+        Pair(Climate.ParameterPoint(warmth, rest, rest, rest, rest, rest, 0L), standaloneHolder(biome))
+    }
 
 /**
  * A table of two biomes, three boxes each — enough to tell "resized" from "gone" and from "untouched". The

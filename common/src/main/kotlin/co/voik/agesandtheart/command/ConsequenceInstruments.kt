@@ -187,7 +187,7 @@ internal object ConsequenceInstruments {
         val server = context.source.server
         val drawn = Spending.of(server, recipe.copy(forced = emptyMap(), forcedPull = null))
         val spending = Spending.of(server, recipe)
-        val setting = SpendingSetting.of(server, recipe.composition, recipe.template, recipe.seed)
+        val setting = SpendingSetting.of(server, recipe.composition, recipe.template, recipe.seed, recipe.generatorVersion)
         val days = recipe.ageAt(server) / Tearing.TICKS_PER_DAY
 
         report.say { "${id.path}: instability ${recipe.instability.index}, $days days old" }
@@ -301,7 +301,7 @@ internal object ConsequenceInstruments {
             else "${id.path} now shows ${manifestation.key} $bought whatever it drew, until a restart"
         }
         val needs = (Ladder.list(server)[manifestation] ?: Ladder.ordinaryFor(manifestation)).needs
-        val setting = SpendingSetting.of(server, forced.composition, forced.template, forced.seed)
+        val setting = SpendingSetting.of(server, forced.composition, forced.template, forced.seed, forced.generatorVersion)
         val missing = needs - setting.has
         if (steps > 0 && missing.isNotEmpty()) {
             report.say { "  but it has no ${missing.joinToString { it.serializedName }} to show it on, so expect nothing" }
@@ -549,7 +549,7 @@ internal object ConsequenceInstruments {
         Ages.retell(server, id, forced)
         val spending = Spending.of(server, forced)
         report.fact("buys", spending.toString()) { "${id.path} is now instability $index, which buys $spending." }
-        val setting = SpendingSetting.of(server, forced.composition, forced.template, forced.seed)
+        val setting = SpendingSetting.of(server, forced.composition, forced.template, forced.seed, forced.generatorVersion)
         report.say { "  it has ${setting.has.joinToString { it.serializedName }.ifEmpty { "nothing" }} to show on." }
         report.say { "  walk to ground it has not generated yet. What exists catches up as it reloads if this bought worsening wounds; without them, existing ground keeps what it was made with." }
         sayWhenNotStoodIn(context, id, report)

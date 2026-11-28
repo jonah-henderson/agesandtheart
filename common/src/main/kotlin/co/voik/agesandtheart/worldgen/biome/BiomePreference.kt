@@ -13,8 +13,8 @@ import net.minecraft.world.level.levelgen.XoroshiroRandomSource
 import kotlin.math.abs
 
 /**
- * What an Age was told to grow, applied to vanilla's climate-to-biome table (design §3.2, §8). A biome
- * word enriches rather than replaces: naming adds it if absent and strengthens it if present.
+ * What an Age was told to grow, applied to vanilla's climate-to-biome table (design §3.2, §8). Naming a biome
+ * adds it if absent and, where named biomes take the land, hands it the land nobody spoke of; a description weighs.
  *
  * **Weighting happens in climate space rather than by carving out regions**, so a named biome still lands
  * where it belongs — cherry groves in mild bands, a summoned nether biome where the overworld climate most
@@ -62,10 +62,15 @@ data class BiomePreference(
          * unnamed goes, and a mention among the survivors still widens. [homes] are where the biomes of ours
          * that declare one belong ([BiomeHome]).
          *
-         * [weighsByTheStrongest]: every weight is taken against the strongest asked for, so that biome keeps the
-         * climate it had and every other, the unnamed among them, gives up its share. Taken as they stand, weights
-         * over [ORDINARY] widen boxes over one another, and each overlap goes wholly to the strongest, the first by
-         * name among equals.
+         * [weighing] is which of these the generator does. **By the strongest**: every weight is taken against the
+         * strongest asked for, so that biome keeps the climate it had and every other, the unnamed among them, gives
+         * up its share. Taken as they stand, weights over [ORDINARY] widen boxes over one another, and each overlap
+         * goes wholly to the strongest, the first by name among equals.
+         *
+         * **Names taking the land**: a biome named more than [ORDINARY] (a naming, not a description) takes it. Every
+         * land entry nobody spoke of becomes whichever named biome is nearest it in temperature and humidity, so two
+         * named biomes split the land by climate, and only a trace of the rest ([TRACE_KEPT]) stays as it was. What
+         * is in [water] keeps its own, so seas, rivers and beaches stand.
          */
         fun applied(
             table: Climate.ParameterList<Holder<Biome>>,
@@ -74,12 +79,13 @@ data class BiomePreference(
             biomes: HolderGetter<Biome>,
             seed: Long,
             homes: Map<Identifier, BiomeHome> = emptyMap(),
-            weighsByTheStrongest: Boolean = false,
+            weighing: BiomeWeighing = BiomeWeighing.AS_FIRST_WRITTEN,
+            water: Set<Identifier> = emptySet(),
         ): Climate.ParameterList<Holder<Biome>> {
             if (preferences.isEmpty() && !keepsOnlyNamed) return table
             val named = preferences.filterNot { it.removes }.map { it.biome }.toSet()
             val removed = preferences.filter { it.removes }.map { it.biome }.toSet()
-            val strongest = if (weighsByTheStrongest) strongestOf(preferences) else ORDINARY
+            val strongest = if (weighing.byTheStrongest) strongestOf(preferences) else ORDINARY
             val weighed = preferences.map { if (it.removes) it else it.copy(weight = it.weight / strongest) }
             val weights = weighed.filterNot { it.removes }.associate { it.biome to it.weight }
             val unnamedWeight = ORDINARY / strongest
@@ -122,7 +128,14 @@ data class BiomePreference(
             }
             val added = weighed.filter(introduces)
                 .flatMap { preference -> entriesFor(preference, table.values(), biomes, seed, homes[preference.biome]) }
-            val kept = (standing + added).filter(survives)
+            val takers = preferences.filter { !it.removes && !it.onlyWhereItGrows && it.weight > ORDINARY }.map { it.biome }.toSet()
+            val landTaken = if (weighing.namesTakeTheLand && takers.isNotEmpty()) {
+                val spokenOf = preferences.map { it.biome }.toSet()
+                takenByTheNamed(table.values(), standing, added, takers, spokenOf + water, seed)
+            } else {
+                standing
+            }
+            val kept = (landTaken + added).filter(survives)
             if (kept.isEmpty()) {
                 // Still reachable: every biome struck out by `except`, or an `only` naming nothing at all. A world
                 // with nothing in it is not a world, so the narrowing is refused wholesale rather than leaving a
@@ -132,6 +145,45 @@ data class BiomePreference(
             }
             return Climate.ParameterList(rankedWhereTheyOverlap(kept, weighed, alreadyHere))
         }
+
+        /**
+         * [standing] with every entry not in [leftAlone] handed to the nearest of [takers] in temperature and humidity,
+         * [added] counted among their entries, save a [TRACE_KEPT] share drawn from [seed] that stays as it was. A
+         * handed entry keeps the box it had in the [original] table, unshrunk by any weighing.
+         */
+        private fun takenByTheNamed(
+            original: List<Pair<Climate.ParameterPoint, Holder<Biome>>>,
+            standing: List<Pair<Climate.ParameterPoint, Holder<Biome>>>,
+            added: List<Pair<Climate.ParameterPoint, Holder<Biome>>>,
+            takers: Set<Identifier>,
+            leftAlone: Set<Identifier>,
+            seed: Long,
+        ): List<Pair<Climate.ParameterPoint, Holder<Biome>>> {
+            val takersEntries = (standing + added).filter { idOf(it.second) in takers }
+            if (takersEntries.isEmpty()) return standing
+            fun nearestTaker(box: Climate.ParameterPoint): Holder<Biome> =
+                takersEntries.minBy { climateDistance(box, it.first) }.second
+            val trace = XoroshiroRandomSource(seed xor TRACE_SALT)
+            return standing.zip(original) { entry, originalEntry ->
+                val originalBox = originalEntry.first
+                val isLeftAlone = idOf(entry.second).let { it == null || it in leftAlone }
+                val staysAsTrace = trace.nextDouble() < TRACE_KEPT
+                if (isLeftAlone || staysAsTrace) entry else Pair(originalBox, nearestTaker(originalBox))
+            }
+        }
+
+        /** How far apart two boxes' middles are in temperature and humidity, the climate a biome is chosen by. */
+        private fun climateDistance(first: Climate.ParameterPoint, second: Climate.ParameterPoint): Double {
+            fun middleOf(parameter: Climate.Parameter) = (parameter.min() + parameter.max()) / 2.0
+            val warmer = middleOf(first.temperature()) - middleOf(second.temperature())
+            val wetter = middleOf(first.humidity()) - middleOf(second.humidity())
+            return warmer * warmer + wetter * wetter
+        }
+
+        /** How much of the land nobody spoke of keeps its own biome when named biomes take the rest. */
+        const val TRACE_KEPT = 0.05
+
+        private const val TRACE_SALT = 0x54_52_41_43_45L
 
         /** The strongest weight asked for, or [ORDINARY] where none is over it, so a table only ever loses climate. */
         private fun strongestOf(preferences: List<BiomePreference>): Double =
