@@ -61,6 +61,11 @@ data class BiomePreference(
          * same biome whatever order the writer said them in. [keepsOnlyNamed] is `only`: everything
          * unnamed goes, and a mention among the survivors still widens. [homes] are where the biomes of ours
          * that declare one belong ([BiomeHome]).
+         *
+         * [weighsByTheStrongest]: every weight is taken against the strongest asked for, so that biome keeps the
+         * climate it had and every other, the unnamed among them, gives up its share. Taken as they stand, weights
+         * over [ORDINARY] widen boxes over one another, and each overlap goes wholly to the strongest, the first by
+         * name among equals.
          */
         fun applied(
             table: Climate.ParameterList<Holder<Biome>>,
@@ -69,11 +74,15 @@ data class BiomePreference(
             biomes: HolderGetter<Biome>,
             seed: Long,
             homes: Map<Identifier, BiomeHome> = emptyMap(),
+            weighsByTheStrongest: Boolean = false,
         ): Climate.ParameterList<Holder<Biome>> {
             if (preferences.isEmpty() && !keepsOnlyNamed) return table
             val named = preferences.filterNot { it.removes }.map { it.biome }.toSet()
             val removed = preferences.filter { it.removes }.map { it.biome }.toSet()
-            val weights = preferences.filterNot { it.removes }.associate { it.biome to it.weight }
+            val strongest = if (weighsByTheStrongest) strongestOf(preferences) else ORDINARY
+            val weighed = preferences.map { if (it.removes) it else it.copy(weight = it.weight / strongest) }
+            val weights = weighed.filterNot { it.removes }.associate { it.biome to it.weight }
+            val unnamedWeight = ORDINARY / strongest
             val survives = { entry: Pair<Climate.ParameterPoint, Holder<Biome>> ->
                 val id = idOf(entry.second)
                 val struckOut = id in removed
@@ -102,7 +111,7 @@ data class BiomePreference(
             // *replaced*: adding a shrunken copy beside the original leaves the original covering exactly
             // what it did, so "fewer swamps" would read as no change at all.
             val standing = table.values().map { entry ->
-                val weight = weights[idOf(entry.second)] ?: ORDINARY
+                val weight = weights[idOf(entry.second)] ?: unnamedWeight
                 if (weight == ORDINARY) entry else Pair(entry.first.scaledBy(weight), entry.second)
             }
             val alreadyHere = table.values().mapNotNull { idOf(it.second) }.toSet()
@@ -111,7 +120,7 @@ data class BiomePreference(
             val introduces = { preference: BiomePreference ->
                 !preference.removes && !preference.onlyWhereItGrows && preference.biome !in alreadyHere
             }
-            val added = preferences.filter(introduces)
+            val added = weighed.filter(introduces)
                 .flatMap { preference -> entriesFor(preference, table.values(), biomes, seed, homes[preference.biome]) }
             val kept = (standing + added).filter(survives)
             if (kept.isEmpty()) {
@@ -121,8 +130,12 @@ data class BiomePreference(
                 Constants.LOG.warn("An Age narrowed its biomes down to none; the narrowing is ignored")
                 return table
             }
-            return Climate.ParameterList(rankedWhereTheyOverlap(kept, preferences, alreadyHere))
+            return Climate.ParameterList(rankedWhereTheyOverlap(kept, weighed, alreadyHere))
         }
+
+        /** The strongest weight asked for, or [ORDINARY] where none is over it, so a table only ever loses climate. */
+        private fun strongestOf(preferences: List<BiomePreference>): Double =
+            preferences.filterNot { it.removes }.maxOfOrNull { it.weight }?.coerceAtLeast(ORDINARY) ?: ORDINARY
 
         /**
          * [entries] with an offset by how strongly each biome was asked for, so where a widened or introduced

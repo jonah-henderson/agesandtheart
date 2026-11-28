@@ -295,6 +295,7 @@ object AgeGeneration {
                 Biomes.preferencesIn(biomeOptions),
                 Biomes.keepsOnlyNamed(biomeOptions),
                 seed,
+                weighsByTheStrongest = recipe.generatorVersion >= FIRST_GENERATOR_WEIGHING_BIOMES_BY_THE_STRONGEST,
             ),
         )
             .told(climate)
@@ -883,6 +884,7 @@ object AgeGeneration {
 
     /** The first generator whose stronghold rings search a biome cell a chunk ([AgeBiomeSource.findBiomeHorizontal]). */
     private const val FIRST_GENERATOR_OF_THE_SPARSE_RING_SEARCH = 22
+    private const val FIRST_GENERATOR_WEIGHING_BIOMES_BY_THE_STRONGEST = 31
 
     /** So which sea wins is decorrelated from everything else this seed decides. */
     private const val WATERLINE_SALT = 0x5EA_1E7EL

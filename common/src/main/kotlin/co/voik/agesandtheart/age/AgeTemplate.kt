@@ -240,8 +240,9 @@ enum class AgeTemplate(
         preferences: List<BiomePreference>,
         keepsOnlyNamed: Boolean,
         seed: Long,
+        weighsByTheStrongest: Boolean = false,
     ): BiomeSource {
-        val table = biomeTable(server.registryAccess(), preferences, keepsOnlyNamed, seed, BiomeHome.of(server))
+        val table = biomeTable(server.registryAccess(), preferences, keepsOnlyNamed, seed, BiomeHome.of(server), weighsByTheStrongest)
             ?: return TheEndBiomeSource.create(server.registryAccess().lookupOrThrow(Registries.BIOME))
         return MultiNoiseBiomeSource.createFromList(table)
     }
@@ -253,6 +254,7 @@ enum class AgeTemplate(
         keepsOnlyNamed: Boolean,
         seed: Long,
         homes: Map<Identifier, BiomeHome>,
+        weighsByTheStrongest: Boolean = false,
     ): Climate.ParameterList<Holder<Biome>>? {
         val list = biomeList ?: return null
         val table = registries
@@ -260,7 +262,8 @@ enum class AgeTemplate(
             .getOrThrow(list)
             .value()
             .parameters()
-        return BiomePreference.applied(table, preferences, keepsOnlyNamed, registries.lookupOrThrow(Registries.BIOME), seed, homes)
+        val biomes = registries.lookupOrThrow(Registries.BIOME)
+        return BiomePreference.applied(table, preferences, keepsOnlyNamed, biomes, seed, homes, weighsByTheStrongest)
     }
 
     override fun getSerializedName(): String = key

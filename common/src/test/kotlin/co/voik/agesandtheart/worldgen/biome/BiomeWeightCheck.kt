@@ -15,6 +15,7 @@ import net.minecraft.tags.TagKey
 import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.biome.Climate
 import java.util.Optional
+import kotlin.math.abs
 
 /**
  * What a weight does to the climate table — the half of a population's answer that turns into ground.
@@ -43,6 +44,36 @@ class BiomeWeightCheck : FunSpec({
         }
         // But it is still in the world. Being small is what makes a biome rare; being gone is `except`.
         check(entriesFor(thinned, FAVOURED).isNotEmpty()) { "a thinned biome vanished from the table" }
+    }
+
+    test("weighed by the strongest, the biomes asked for most keep their climate and none grows") {
+        val three = table(FAVOURED, ALSO_FAVOURED, IGNORED)
+        val weighed = applied(
+            BiomePreference(FAVOURED, STRONGEST),
+            BiomePreference(ALSO_FAVOURED, STRONGEST),
+            from = three,
+            weighsByTheStrongest = true,
+        )
+        for (biome in listOf(FAVOURED, ALSO_FAVOURED)) {
+            check(reachOf(weighed, biome) == reachOf(three, biome)) {
+                "$biome, asked for as strongly as any, answered for ${reachOf(weighed, biome)} against ${reachOf(three, biome)}"
+            }
+        }
+    }
+
+    test("weighed by the strongest, every other biome gives up its share in proportion") {
+        val three = table(FAVOURED, ALSO_FAVOURED, IGNORED)
+        val weighed = applied(
+            BiomePreference(FAVOURED, STRONGEST),
+            BiomePreference(ALSO_FAVOURED, ABOVE_ORDINARY),
+            from = three,
+            weighsByTheStrongest = true,
+        )
+        fun shareOf(biome: Identifier) = reachOf(weighed, biome).toDouble() / reachOf(three, biome)
+        val weaker = shareOf(ALSO_FAVOURED)
+        val unnamed = shareOf(IGNORED)
+        check(abs(weaker - ABOVE_ORDINARY / STRONGEST) < SHARE_TOLERANCE) { "a weight of two against three kept $weaker of its climate" }
+        check(abs(unnamed - BiomePreference.ORDINARY / STRONGEST) < SHARE_TOLERANCE) { "an unnamed biome against three kept $unnamed of its climate" }
     }
 
     test("a biome nobody spoke about is left exactly as it was") {
@@ -94,6 +125,13 @@ class BiomeWeightCheck : FunSpec({
 
 private val FAVOURED = Identifier.withDefaultNamespace("cherry_grove")
 private val IGNORED = Identifier.withDefaultNamespace("badlands")
+private val ALSO_FAVOURED = Identifier.withDefaultNamespace("dark_forest")
+
+/** Three times what the Age would have grown anyway: the most a word in this check asks for. */
+private const val STRONGEST = 3.0
+
+/** How far a share may stray from its proportion for a box's half-width being rounded to whole climate units. */
+private const val SHARE_TOLERANCE = 0.01
 
 /** Twice what the Age would have grown anyway — what naming a biome comes to (`claimForMember` in `age/resolution/Populations.kt`). */
 private const val ABOVE_ORDINARY = 2.0
@@ -114,8 +152,9 @@ private fun applied(
     vararg preferences: BiomePreference,
     keepsOnlyNamed: Boolean = false,
     from: Climate.ParameterList<Holder<Biome>> = table(),
+    weighsByTheStrongest: Boolean = false,
 ): Climate.ParameterList<Holder<Biome>> {
-    return BiomePreference.applied(from, preferences.toList(), keepsOnlyNamed, NO_BIOMES, A_SEED)
+    return BiomePreference.applied(from, preferences.toList(), keepsOnlyNamed, NO_BIOMES, A_SEED, weighsByTheStrongest = weighsByTheStrongest)
 }
 
 /**
