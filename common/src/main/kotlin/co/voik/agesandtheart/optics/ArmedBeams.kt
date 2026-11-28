@@ -48,6 +48,9 @@ object ArmedBeams {
     /** What each block of crystal's worth hurts a hit: hits land every half second, so half a heart a second. */
     private const val HURTS_A_CRYSTAL = 0.5f
 
+    /** How long a creature a laser kills is alight as it dies: long enough to die burning, too short to burn. */
+    private const val ALIGHT_FOR = 1
+
     /** The most worth a plain pile counts, which is the least a charged one does. */
     private const val PLAIN_COUNTS_TO = 8
 
@@ -97,8 +100,18 @@ object ArmedBeams {
         for (segment in armed) {
             val (start, end) = endsOf(segment)
             val struck = level.getEntitiesOfClass(LivingEntity::class.java, AABB(start, end).inflate(REACHES_PAST_ITS_LINE))
-            for (creature in struck) creature.hurtServer(level, source, segment.harm)
+            for (creature in struck) hurt(level, creature, source, segment.harm)
         }
+    }
+
+    /**
+     * Hurts [creature] by [amount] of a laser's [source], alight for the instant a blow that would kill it lands, so it
+     * drops what it would cooked, as one dying in fire does. A tick of fire burns nothing of itself.
+     */
+    fun hurt(level: ServerLevel, creature: LivingEntity, source: DamageSource, amount: Float) {
+        val wouldKill = amount >= creature.health + creature.absorptionAmount
+        if (wouldKill) creature.remainingFireTicks = maxOf(creature.remainingFireTicks, ALIGHT_FOR)
+        creature.hurtServer(level, source, amount)
     }
 
     /** Sparks along the armed runs of [path], on the client, so an armed laser is told from one that is safe. */

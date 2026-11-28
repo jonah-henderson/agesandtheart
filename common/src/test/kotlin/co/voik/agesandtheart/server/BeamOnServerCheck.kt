@@ -164,6 +164,21 @@ class BeamOnServerCheck : FunSpec({
         inWorld("kill @e[tag=in_the_laser]")
     }
 
+    test("a pig an armed laser kills drops its meat cooked") {
+        val x = COOKING_X
+        bench(x)
+        set(x, Z, "agesandtheart:sunlight_collector[facing=east]")
+        set(x + 2, Z, "agesandtheart:astrite_emitter[facing=east]")
+        set(x + 2, Z + 1, "agesandtheart:arc_crystal_block")
+        inWorld("summon minecraft:pig ${x + 6} $Y $Z {NoAI:1b,NoGravity:1b,Health:1.0f,Tags:[\"cooked_in_the_laser\"]}")
+        server.sprint(SETTLING_TICKS + ArmedBeams.COUNTED_EVERY.toInt())
+        val near = "x=${x + 6},y=$Y,z=$Z,distance=..4"
+        check(!passes("if entity @e[tag=cooked_in_the_laser]")) { "an armed laser did not kill a pig on one heart" }
+        check(passes("if entity @e[type=item,$near,nbt={Item:{id:\"minecraft:cooked_porkchop\"}}]")) { "a pig a laser killed dropped no cooked porkchop" }
+        check(!passes("if entity @e[type=item,$near,nbt={Item:{id:\"minecraft:porkchop\"}}]")) { "a pig a laser killed dropped raw porkchop" }
+        inWorld("kill @e[type=item,$near]")
+    }
+
     test("a laser armed by charged arc crystal burns through stone to a receiver, spending a charge on the sixteenth") {
         val x = BURNING_X
         bench(x)
@@ -248,6 +263,7 @@ private const val BURNING_X = -10100
 private const val DISPERSED_X = -10200
 private const val SPREAD_BURNING_X = -10300
 private const val DISPERSED_MIXED_X = -10400
+private const val COOKING_X = -10500
 
 /** Sixteen stone at a full laser's thirty ticks apiece, and room to spare. */
 private const val BURNING_SIXTEEN_STONE_TICKS = 560

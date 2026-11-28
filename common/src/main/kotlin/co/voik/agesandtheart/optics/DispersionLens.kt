@@ -155,7 +155,7 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
         val source = DamageSource(level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(ArmedBeams.LASER))
         for (creature in level.getEntitiesOfClass(LivingEntity::class.java, cone.bounds)) {
             val middle = creature.boundingBox.center
-            if (cone.contains(middle) && isInSight(level, cone, middle)) creature.hurtServer(level, source, Dispersion.hurtFor(arc))
+            if (cone.contains(middle) && isInSight(level, cone, middle)) ArmedBeams.hurt(level, creature, source, Dispersion.hurtFor(arc))
         }
     }
 
