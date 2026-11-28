@@ -18,6 +18,7 @@ import co.voik.agesandtheart.age.aspect.TreeFoliage
 import co.voik.agesandtheart.age.consequence.StrangeGround
 import co.voik.agesandtheart.worldgen.feature.FreeForAll
 import co.voik.agesandtheart.worldgen.Dislocation
+import co.voik.agesandtheart.worldgen.AgeNoiseChunk
 import co.voik.agesandtheart.worldgen.DislocatedNoiseChunk
 import co.voik.agesandtheart.age.aspect.Features
 import co.voik.agesandtheart.age.aspect.Spawns
@@ -726,7 +727,7 @@ class AgeChunkGenerator(
             // Only where the rock is vanilla's: an Age of ours folds its overlay into the field tree, and lays its
             // own rock mingled as it fills.
             if (ours == null) {
-                layOverlayInto(chunk)
+                layOverlayInto(chunk, noiseChunk.aquifer() as? OverlaidWaterTable)
                 mingleVanillasRockIn(chunk)
             }
             val empty = emptyColumnsOf(chunk)
@@ -741,12 +742,7 @@ class AgeChunkGenerator(
             )
             clearWhatTheSurfaceStoodIn(chunk, empty)
             if (ours == null) {
-                region?.let {
-                    // Vanilla's carvers know nothing of the lakes the overlay poured; see [HeldShore].
-                    val shore = HeldShore.of(chunk, overlay.poursBeneath)
-                    generateCarvers(chunk, blender, noiseChunk, randomState, biomeManager, it, surfacedBy)
-                    shore?.putBack(chunk)
-                }
+                region?.let { generateCarvers(chunk, blender, noiseChunk, randomState, biomeManager, it, surfacedBy) }
                 raiseVanillasSeaToWhereItStands(chunk)
                 layTheAbyssOverVanillasRock(chunk)
             } else {
@@ -1049,7 +1045,8 @@ class AgeChunkGenerator(
      * **Vanilla's carvers run after this and may cut straight through a cone**, which is accepted (Jonah,
      * 2026-09-11): a volcano with a cave through it is a volcano with a cave through it.
      */
-    private fun layOverlayInto(chunk: ChunkAccess) {
+    /** The overlay written into vanilla's rock, its underground settled into [waterTable] as it is cut. */
+    private fun layOverlayInto(chunk: ChunkAccess, waterTable: OverlaidWaterTable?) {
         if (overlay.isEmpty) return
         val rockHere = generationSettings.defaultBlock
         val oceanFloor = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.OCEAN_FLOOR_WG)
@@ -1103,15 +1100,21 @@ class AgeChunkGenerator(
                 }
             }
         }
-        cutBeneathTheGroundIn(chunk, oceanFloor, cursor)
+        cutBeneathTheGroundIn(chunk, oceanFloor, cursor, waterTable)
     }
 
     /**
      * The overlay's underground, cut into each column [Overlay.CRUST] under its own ground or seabed as vanilla's
      * fill and the overlay above left it — after both, so it is measured from the ground actually standing.
      */
-    private fun cutBeneathTheGroundIn(chunk: ChunkAccess, oceanFloor: Heightmap, cursor: BlockPos.MutableBlockPos) {
+    private fun cutBeneathTheGroundIn(
+        chunk: ChunkAccess,
+        oceanFloor: Heightmap,
+        cursor: BlockPos.MutableBlockPos,
+        waterTable: OverlaidWaterTable?,
+    ) {
         if (overlay.beneath == null) return
+        waterTable?.settleGround { localX, localZ -> oceanFloor.getFirstAvailable(localX, localZ) - 1 }
         val rockHere = generationSettings.defaultBlock
         val lowest = chunk.minY
         for (localX in 0..<BLOCKS_PER_SECTION) {
@@ -1339,6 +1342,18 @@ class AgeChunkGenerator(
     }
 
     /**
+     * The water table vanilla's rock is filled and carved against: told the overlay's underground where there is one
+     * ([OverlaidWaterTable]), vanilla's own otherwise. A rock of ours lays the overlay in its own fields and fill.
+     */
+    private fun waterTableIn(chunk: ChunkAccess): AgeNoiseChunk.WaterTableOver {
+        val isUnderVanillasRock = rock !is AgeRock.Ours && overlay.beneath != null
+        if (!isUnderVanillasRock) return AgeNoiseChunk.VANILLAS_OWN
+        return AgeNoiseChunk.WaterTableOver { vanillas, surfaceAt ->
+            OverlaidWaterTable(vanillas, overlay, chunk.pos.minBlockX, chunk.pos.minBlockZ, surfaceAt)
+        }
+    }
+
+    /**
      * One per `buildTerrain`, closed when it is done — 26.3 stopped caching these on the chunk and made
      * them `AutoCloseable`, the samplers inside holding buffers worth giving back.
      */
@@ -1354,10 +1369,11 @@ class AgeChunkGenerator(
             chunk.pos.minBlockX, settings.minY(), chunk.pos.minBlockZ,
         )
         val isReadFromElsewhere = dislocation.touchesChunkAt(chunk.pos.minBlockX, chunk.pos.minBlockZ)
+        val waterTable = waterTableIn(chunk)
         return if (isReadFromElsewhere) {
-            DislocatedNoiseChunk(randomState, beardifier, generationSettings, ambientFluid, Blender.empty(), volume, dislocation)
+            DislocatedNoiseChunk(randomState, beardifier, generationSettings, ambientFluid, Blender.empty(), volume, dislocation, waterTable)
         } else {
-            NoiseChunk(randomState, beardifier, generationSettings, ambientFluid, Blender.empty(), volume)
+            AgeNoiseChunk(randomState, beardifier, generationSettings, ambientFluid, Blender.empty(), volume, waterTable)
         }
     }
 

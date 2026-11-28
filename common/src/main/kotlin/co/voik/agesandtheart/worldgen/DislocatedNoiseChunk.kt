@@ -25,7 +25,8 @@ class DislocatedNoiseChunk(
     blender: Blender,
     volume: DensityVolume,
     private val dislocation: Dislocation,
-) : NoiseChunk(randomState, beardifier, settings, globalFluidPicker, blender, volume) {
+    laidOver: AgeNoiseChunk.WaterTableOver = AgeNoiseChunk.VANILLAS_OWN,
+) : AgeNoiseChunk(randomState, beardifier, settings, globalFluidPicker, blender, volume, laidOver) {
 
     private val finalDensity = settings.noiseRouter().finalDensity()
 
