@@ -18,7 +18,7 @@ import net.minecraft.world.entity.player.Inventory
 
 /**
  * A full grammar guide: its notebook slot and a button to study a word of each tier, greyed and saying what it still
- * wants until the notebook can pay; while a study runs, how far it has gone in their place.
+ * wants until the notebook can pay; while the viewer's own study runs, how far it has gone in their place.
  */
 class GrammarGuideScreen(menu: GrammarGuideMenu, inventory: Inventory, title: Component) :
     AbstractContainerScreen<GrammarGuideMenu>(menu, inventory, title, DeskSlots.PANEL_WIDTH, DeskSlots.WING_PANEL_HEIGHT) {
@@ -84,8 +84,7 @@ class GrammarGuideScreen(menu: GrammarGuideMenu, inventory: Inventory, title: Co
         super.extractLabels(graphics, mouseX, mouseY)
         val label = when (menu.state) {
             GrammarGuideMenu.State.IDLE -> return
-            GrammarGuideMenu.State.STUDYING -> Component.translatable(STUDYING + menu.tierStudied.serializedName)
-            GrammarGuideMenu.State.DONE -> Component.translatable(STUDIED_FOR_ANOTHER)
+            GrammarGuideMenu.State.STUDYING, GrammarGuideMenu.State.DONE -> Component.translatable(STUDYING + menu.tierStudied.serializedName)
         }
         graphics.text(font, label, DeskSlots.INVENTORY_X, LABEL_Y, Palette.TEXT, false)
     }
@@ -97,7 +96,6 @@ class GrammarGuideScreen(menu: GrammarGuideMenu, inventory: Inventory, title: Co
         const val STUDY = "container.agesandtheart.grammar_guide.study."
         const val NEEDS = "container.agesandtheart.grammar_guide.needs."
         const val STUDYING = "container.agesandtheart.grammar_guide.studying."
-        const val STUDIED_FOR_ANOTHER = "container.agesandtheart.grammar_guide.studied_for_another"
         const val PROGRESS = "container.agesandtheart.grammar_guide.progress"
         const val BUTTONS_TOP = 18
         const val BUTTON_PITCH = 18

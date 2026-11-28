@@ -31,9 +31,9 @@ import net.minecraft.world.phys.Vec3
 import java.util.UUID
 
 /**
- * A full grammar guide: the notebook in its slot, and the one study it may be running, a new word of a tier for the
- * reader who began it. The study runs while the guide is loaded, as a furnace smelts, and waits once done until that
- * reader uses the guide again.
+ * A full grammar guide: the notebook in its slot, shared by whoever uses the guide, and each reader's own study, a new
+ * word of a tier for them. A study runs while the guide is loaded, as a furnace smelts, and waits once done until its
+ * reader uses the guide again; any number of readers may each have one running.
  */
 class GrammarGuideBlockEntity(pos: BlockPos, state: BlockState) :
     BlockEntity(AgeContent.GRAMMAR_GUIDE_ENTITY, pos, state) {
@@ -46,8 +46,10 @@ class GrammarGuideBlockEntity(pos: BlockPos, state: BlockState) :
         }
     }
 
-    var study: Study? = null
-        private set
+    private val studies = mutableMapOf<UUID, Study>()
+
+    /** The study [reader] has on this guide, running or done, or null. */
+    fun studyOf(reader: UUID): Study? = studies[reader]
 
     /** How many more pages the notebook in the slot needs to study a word of each tier. */
     fun shortfalls(rules: GrammarStudy, vocabulary: Vocabulary): Map<StudyTier, Int> {
@@ -58,7 +60,7 @@ class GrammarGuideBlockEntity(pos: BlockPos, state: BlockState) :
     /** Begins studying a word of [tier] for [reader], paying with the notebook's pages; false where it cannot. */
     fun begin(tier: StudyTier, reader: ServerPlayer): Boolean {
         val level = level as? ServerLevel ?: return false
-        if (study != null) return false
+        if (reader.uuid in studies) return false
         val rules = GrammarStudy.of(level.server)
         val trade = rules.trades[tier] ?: return false
         val notebook = notebookSlot.getItem(0)
@@ -71,17 +73,17 @@ class GrammarGuideBlockEntity(pos: BlockPos, state: BlockState) :
             NotebookItem.setPages(left, kept)
             notebookSlot.setItem(0, left)
         }
-        study = Study(tier, reader.uuid, ticksStudied = 0, ticksToStudy = trade.ticks)
+        studies[reader.uuid] = Study(tier, reader.uuid, ticksStudied = 0, ticksToStudy = trade.ticks)
         setChanged()
         level.playSound(null, worldPosition, SoundEvents.BOOK_PAGE_TURN, SoundSource.BLOCKS, 1f, 1f)
         return true
     }
 
-    /** Hands a finished study to [reader] if they began it: a word they have not learned, or experience. */
+    /** Hands [reader] their study if it is done: a word they have not learned, or experience. */
     fun collect(reader: ServerPlayer) {
         val level = level as? ServerLevel ?: return
-        val finished = study?.takeIf { it.isDone && it.reader == reader.uuid } ?: return
-        study = null
+        val finished = studies[reader.uuid]?.takeIf { it.isDone } ?: return
+        studies.remove(reader.uuid)
         setChanged()
         val rules = GrammarStudy.of(level.server)
         val trade = rules.trades[finished.tier] ?: return
@@ -110,10 +112,11 @@ class GrammarGuideBlockEntity(pos: BlockPos, state: BlockState) :
         NotebookItem.pagesIn(notebookSlot.getItem(0)).map { rules.tierOf(it, vocabulary) }
 
     fun tick(level: ServerLevel) {
-        val running = study?.takeUnless { it.isDone } ?: return
-        study = running.copy(ticksStudied = running.ticksStudied + 1)
+        val running = studies.values.filterNot { it.isDone }
+        if (running.isEmpty()) return
+        for (study in running) studies[study.reader] = study.copy(ticksStudied = study.ticksStudied + 1)
         setChanged()
-        if (study?.isDone == true) {
+        if (running.any { studies.getValue(it.reader).isDone }) {
             level.playSound(null, worldPosition, SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.BLOCKS, 1f, 1f)
         }
     }
@@ -128,13 +131,14 @@ class GrammarGuideBlockEntity(pos: BlockPos, state: BlockState) :
         val items = NonNullList.withSize(1, ItemStack.EMPTY)
         ContainerHelper.loadAllItems(input, items)
         notebookSlot.setItem(0, items[0])
-        study = input.read(STUDY_KEY, Study.CODEC).orElse(null)
+        studies.clear()
+        input.read(STUDIES_KEY, Study.CODEC.listOf()).orElse(emptyList()).associateByTo(studies) { it.reader }
     }
 
     override fun saveAdditional(output: ValueOutput) {
         super.saveAdditional(output)
         ContainerHelper.saveAllItems(output, NonNullList.of(ItemStack.EMPTY, notebookSlot.getItem(0)))
-        study?.let { output.store(STUDY_KEY, Study.CODEC, it) }
+        if (studies.isNotEmpty()) output.store(STUDIES_KEY, Study.CODEC.listOf(), studies.values.toList())
     }
 
     /** A word of [tier] being studied for [reader]. */
@@ -154,7 +158,7 @@ class GrammarGuideBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     private companion object {
-        const val STUDY_KEY = "study"
+        const val STUDIES_KEY = "studies"
         const val HALF = 0.5
         const val ALL_KNOWN = "container.agesandtheart.grammar_guide.all_known"
     }

@@ -16,9 +16,9 @@ import net.minecraft.world.item.ItemStack
 import java.util.Optional
 
 /**
- * A full grammar guide's screen: the notebook slot, a button to study a word of each tier, and the study running.
- * Synced as data slots: the study's state, progress and tier, whether the viewer began it, and for each tier the
- * pages still wanting and the tier they are paid in.
+ * A full grammar guide's screen: the notebook slot, a button to study a word of each tier, and the viewer's own study
+ * running. Synced as data slots: that study's state, progress and tier, and for each tier the pages still wanting and
+ * the tier they are paid in.
  */
 class GrammarGuideMenu(
     containerId: Int,
@@ -40,8 +40,6 @@ class GrammarGuideMenu(
     val studied: Float get() = shown.get(STUDIED).toFloat() / shown.get(TO_STUDY).coerceAtLeast(1)
 
     val tierStudied: StudyTier get() = StudyTier.entries.getOrElse(shown.get(TIER)) { StudyTier.COMMON }
-
-    val viewerBeganIt: Boolean get() = shown.get(VIEWER_BEGAN_IT) == 1
 
     fun pagesWanting(tier: StudyTier): Int = shown.get(SHORTFALLS + tier.ordinal)
 
@@ -71,9 +69,9 @@ class GrammarGuideMenu(
         addDataSlots(shown)
     }
 
-    /** A study finishing while the reader who began it is looking is theirs at once. */
+    /** A study finishing while its reader is looking is theirs at once. */
     override fun broadcastChanges() {
-        if (viewer != null && state == State.DONE && viewerBeganIt) guide()?.collect(viewer)
+        if (viewer != null && state == State.DONE) guide()?.collect(viewer)
         super.broadcastChanges()
     }
 
@@ -115,8 +113,7 @@ class GrammarGuideMenu(
         private const val STUDIED = 1
         private const val TO_STUDY = 2
         private const val TIER = 3
-        private const val VIEWER_BEGAN_IT = 4
-        private const val SHORTFALLS = 5
+        private const val SHORTFALLS = 4
         private val PAID_IN = SHORTFALLS + StudyTier.entries.size
         private val DATA_SLOTS = PAID_IN + StudyTier.entries.size
 
@@ -129,7 +126,7 @@ class GrammarGuideMenu(
             val server = viewer.level().server
             val live = object : ContainerData {
                 override fun get(index: Int): Int {
-                    val study = guide?.study
+                    val study = guide?.studyOf(viewer.uuid)
                     val rules = GrammarStudy.of(server)
                     return when (index) {
                         STATE -> when {
@@ -140,7 +137,6 @@ class GrammarGuideMenu(
                         STUDIED -> study?.ticksStudied ?: 0
                         TO_STUDY -> study?.ticksToStudy ?: 0
                         TIER -> study?.tier?.ordinal ?: 0
-                        VIEWER_BEGAN_IT -> if (study?.reader == viewer.uuid) 1 else 0
                         in SHORTFALLS..<PAID_IN -> {
                             val tier = StudyTier.entries[index - SHORTFALLS]
                             guide?.shortfalls(rules, Vocabulary.of(server))?.get(tier) ?: 0
