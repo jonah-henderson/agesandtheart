@@ -24,7 +24,6 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState
-import net.minecraft.client.renderer.oit.OitPipelineSet
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer
 import net.minecraft.client.renderer.rendertype.RenderSetup
 import net.minecraft.client.renderer.rendertype.RenderType
@@ -115,11 +114,10 @@ class AstriteMirrorRenderer : BlockEntityRenderer<AstriteMirrorBlockEntity, Astr
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
             .buildSnippet()
 
-        /** The sorted pass a client with improved transparency draws blended light in, as `lightThroughFog` has. */
-        @Suppress("DEPRECATION")
-        private val SORTED_SHEEN: OitPipelineSet =
-            OitPipelineSet.builder("astrite_mirror_reflection", RenderPipeline.builder(SHEEN).withShaderDefine("OIT_ADDITIVE")).build()
-
+        /**
+         * Drawn with the solid geometry under either transparency, since it lies over an opaque face: its shader answers
+         * none of the sorted pass's stages, and with improved transparency on that pass is where blended geometry goes.
+         */
         val REFLECTION: RenderType = RenderType.create(
             "astrite_mirror_reflection",
             RenderSetup.builder(
@@ -131,7 +129,7 @@ class AstriteMirrorRenderer : BlockEntityRenderer<AstriteMirrorBlockEntity, Astr
                     .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
                     .build(),
             ).withTexture("Sampler0", MirrorTexture.LOCATION) { RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR) }
-                .setOitPipelines(SORTED_SHEEN)
+                .withForcedSolidModelPhase()
                 .createRenderSetup(),
         )
     }
