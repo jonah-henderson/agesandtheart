@@ -453,8 +453,8 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
 
     /**
      * A blast that hurts and throws what is near but breaks nothing, and a crater cut where it struck, shaped as the
-     * land's own are. Everything the crater breaks drops on its floor, which is what makes a lured storm over bare rock
-     * a mining rig rather than a hole (design §7.1.2).
+     * land's own are. What the crater breaks drops on its floor, which is what makes a lured storm over bare rock a
+     * mining rig rather than a hole (design §7.1.2); the bulk of it is held to a few piles ([MeteorCarving.letFall]).
      */
     private fun shatter(level: ServerLevel) {
         level.explode(this, x, y, z, blast, false, Level.ExplosionInteraction.NONE)

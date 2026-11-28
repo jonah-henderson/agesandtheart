@@ -9,10 +9,15 @@ import net.minecraft.world.level.WorldGenLevel
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.LiquidBlock
 import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.phys.AABB
 
 /**
  * How a meteor's crater is cut: what it breaks drops, gathered into stacks as a blast gathers its own, and what a blast
  * of its strength could not break stands where it is.
+ *
+ * **A storm's drops are held to what a client can draw** ([letFall]): what it breaks tops up the piles already lying
+ * near before any new one is dropped, and only a few new piles of the bulk of it are, as a tornado drops only some of
+ * what it cannot hold; what it broke little of always falls.
  *
  * **A storm's craters remember the ground the storm found** ([footprint], from [StormFootprints]): a rim is raised only
  * from it and debris laid only on ground no crater of the storm has moved, so the first bodies make whole craters and
@@ -45,10 +50,38 @@ class MeteorCarving(
     override fun laysEjectaOn(x: Int, z: Int): Boolean =
         footprint == null || StormFootprints.columnOf(x, z) !in footprint
 
-    /** Everything it broke, let fall at [at]. */
+    /**
+     * Everything it broke, let fall at [at]: first onto the piles of it already lying near, then as new piles. A kind it
+     * broke no more than a pile of always falls; of the bulk, only [MOST_BULK_A_CRATER] new piles do, and fewer once
+     * [MOST_LYING_AROUND] lie near, past which only [OVERFLOW_DROP_CHANCE] of them are.
+     */
     fun letFall(at: BlockPos) {
-        gathered.forEach { Block.popResource(level, at, it) }
+        val lying = level.getEntitiesOfClass(ItemEntity::class.java, AABB(at).inflate(LYING_WITHIN)) { it.isAlive }
+        val pilesOfEachKind = gathered.groupingBy { it.item }.eachCount()
+        var piles = lying.size
+        var bulkDropped = 0
+        for (stack in gathered) {
+            topUp(lying, stack)
+            if (stack.isEmpty) continue
+            val isBulk = (pilesOfEachKind[stack.item] ?: 0) > 1
+            if (isBulk) {
+                val isCrowded = piles >= MOST_LYING_AROUND || bulkDropped >= MOST_BULK_A_CRATER
+                if (isCrowded && level.random.nextFloat() >= OVERFLOW_DROP_CHANCE) continue
+                bulkDropped++
+            }
+            Block.popResource(level, at, stack)
+            piles++
+        }
         gathered.clear()
+    }
+
+    /** [stack] added to the piles of the same in [lying] that have room, as far as it goes. */
+    private fun topUp(lying: List<ItemEntity>, stack: ItemStack) {
+        for (pile in lying) {
+            if (stack.isEmpty) return
+            if (!hasRoomFor(pile.item, stack)) continue
+            pile.setItem(ItemEntity.merge(pile.item, stack, stack.maxStackSize))
+        }
     }
 
     private fun breaks(state: BlockState, at: BlockPos): Boolean {
@@ -65,12 +98,16 @@ class MeteorCarving(
 
     private fun mergeIn(stack: ItemStack) {
         for ((index, held) in gathered.withIndex()) {
-            if (!ItemEntity.areMergable(held, stack)) continue
-            gathered[index] = ItemEntity.merge(held, stack, GATHERED_UP_TO)
+            if (!hasRoomFor(held, stack)) continue
+            gathered[index] = ItemEntity.merge(held, stack, held.maxStackSize)
             if (stack.isEmpty) return
         }
         gathered.add(stack)
     }
+
+    /** Whether [pile] is of the same as [stack] and has room for some of it; vanilla's own test wants room for all. */
+    private fun hasRoomFor(pile: ItemStack, stack: ItemStack): Boolean =
+        pile.count < pile.maxStackSize && ItemStack.isSameItemSameComponents(pile, stack)
 
     private companion object {
         /** How much stronger than its power a blast's strongest ray starts. */
@@ -80,7 +117,16 @@ class MeteorCarving(
         const val STEP = 0.3f
         const val RESISTANCE_PADDING = 0.3f
 
-        /** How many of one item are gathered into a stack before another is begun, as a blast gathers them. */
-        const val GATHERED_UP_TO = 16
+        /** How near a crater the piles it tops up and counts lie, in blocks. */
+        const val LYING_WITHIN = 48.0
+
+        /** How many piles may lie about a crater before only some new ones are dropped. */
+        const val MOST_LYING_AROUND = 64
+
+        /** How many new piles of the bulk of what it broke a crater may drop before only some are. */
+        const val MOST_BULK_A_CRATER = 4
+
+        /** How many of the new piles past [MOST_LYING_AROUND] are dropped, as a tornado's are past what it can hold. */
+        const val OVERFLOW_DROP_CHANCE = 0.1f
     }
 }
