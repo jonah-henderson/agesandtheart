@@ -1,22 +1,13 @@
 {
   "_comment": [
-    "How hard the Age pulls. Said only of gravity itself, never of the whole Age, since a lighter world is a gift no broad word should give."
+    "How hard the Age pulls. [AI] It takes strength: `strong` and `weak`. Said only of gravity itself, never of the whole Age,",
+    "since a lighter world is a gift no broad word should give. It takes no height; `high` and `low` read for it alone."
   ],
   "terminal": true,
   "part": "gravity",
   "accepts": [
     {
       "concept": "strength",
-      "becomes": [
-        {
-          "sets": "pull"
-        }
-      ],
-      "chance_from_whole_age": 0.0,
-      "can_resolve_dangling_offers": false
-    },
-    {
-      "concept": "height",
       "becomes": [
         {
           "sets": "pull"

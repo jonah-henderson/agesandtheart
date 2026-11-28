@@ -158,7 +158,7 @@
   "gravity": {
     "heavier": 0.1,
     "unjumpable": 0.6,
-    "unjumpable_from": 1.75
+    "unjumpable_from": 1.35
   },
   "wounds": 0.05
 }

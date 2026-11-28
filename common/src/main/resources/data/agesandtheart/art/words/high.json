@@ -1,8 +1,9 @@
 {
   "_comment": [
     "Up where nothing walks, `low`'s antonym, and every part's own height: the clouds lifted far above, the land",
-    "towering, the sea standing high, what is built raised over the ground, a formation twice as tall, an aurora overhead,",
-    "gravity pulling harder. A sun or moon climbs overhead on its way across, said of the body alone; the grass grows tall."
+    "towering, the sea standing high, what is built raised over the ground, a formation twice as tall, an aurora overhead.",
+    "A sun or moon climbs overhead on its way across, said of the body alone; the grass grows tall. [AI] Of gravity alone it",
+    "is a reading, a pull heavier than vanilla's that a block can still be jumped under: `strong` is the crushing one."
   ],
   "speech": "adjective",
   "offers": [
@@ -33,6 +34,17 @@
               "minecraft:patch_tall_grass_2": 1.0,
               "minecraft:patch_large_fern": 1.0
             }
+          }
+        }
+      ]
+    },
+    {
+      "for": "gravity",
+      "chance_from_whole_age": 0.0,
+      "means": [
+        {
+          "sets": {
+            "gravity.pull": "0.2..0.3"
           }
         }
       ]

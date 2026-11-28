@@ -1,8 +1,8 @@
 {
   "_comment": [
     "Down where people walk, `high`'s antonym: the cloud deck brought down to stand in, the height out of the land,",
-    "the sea standing down, what is built sunk partway, a formation stubby, gravity pulling lightly. A sun or moon keeps",
-    "low to the horizon on a polar path, said of the body alone; the grass stays short."
+    "the sea standing down, what is built sunk partway, a formation stubby. A sun or moon keeps low to the horizon on a",
+    "polar path, said of the body alone; the grass stays short. [AI] Of gravity alone it is a reading, a light pull."
   ],
   "speech": "adjective",
   "offers": [
@@ -33,6 +33,17 @@
               "minecraft:patch_tall_grass_2": -1.0,
               "minecraft:patch_large_fern": -1.0
             }
+          }
+        }
+      ]
+    },
+    {
+      "for": "gravity",
+      "chance_from_whole_age": 0.0,
+      "means": [
+        {
+          "sets": {
+            "gravity.pull": "-1.0..-0.6"
           }
         }
       ]

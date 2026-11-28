@@ -11,7 +11,7 @@ import io.kotest.core.spec.style.FunSpec
 
 /**
  * That `strong` and `weak` reach the gravity and the moon through the one name `pull`, that the clause decides
- * which, and that laid bare they never touch the gravity.
+ * which, that `high` and `low` read for gravity alone, and that laid bare none of them touch the gravity.
  */
 @Tags(NEEDS_REGISTRIES)
 class PullCheck : FunSpec({
@@ -32,6 +32,22 @@ class PullCheck : FunSpec({
             val light = aimed(seed, "weak", "gravity").gravity()
             check(heavy != null && heavy in HEAVIEST_STEP..TWICE) { "seed $seed: 'strong gravity' pulled $heavy" }
             check(light != null && light in A_THIRD..LIGHTEST_STEP) { "seed $seed: 'weak gravity' pulled $light" }
+        }
+    }
+
+    test("high gravity is heavier than vanilla's but a block can still be jumped under it, and low gravity light") {
+        for (seed in SEEDS) {
+            val heavy = aimed(seed, "high", "gravity").gravity()
+            val light = aimed(seed, "low", "gravity").gravity()
+            check(heavy != null && heavy > 1.0 && heavy < STILL_JUMPABLE) { "seed $seed: 'high gravity' pulled $heavy" }
+            check(light != null && light in A_THIRD..LIGHTEST_STEP) { "seed $seed: 'low gravity' pulled $light" }
+        }
+    }
+
+    test("a high or low Age never touches its gravity") {
+        for (seed in SEEDS) {
+            check(bare("high", seed).gravity() == null) { "seed $seed: a bare 'high' set the gravity" }
+            check(bare("low", seed).gravity() == null) { "seed $seed: a bare 'low' set the gravity" }
         }
     }
 
@@ -64,6 +80,9 @@ private const val A_THIRD = 1.0 / 3.0
 /** Strange gravity's first steps either way, which a written pull starts from. */
 private const val HEAVIEST_STEP = 1.25
 private const val LIGHTEST_STEP = 1.0 / 1.4
+
+/** The heaviest pull a vanilla jump still clears a block under. */
+private const val STILL_JUMPABLE = 1.35
 
 /** How hard a moon `strong` describes pulls at the least, nought to one. */
 private const val STRONG_TIDE = 0.6
