@@ -139,9 +139,26 @@ object AgeRenderTypes {
         .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
         .build()
 
+    /**
+     * Under sorted transparency, the first stage measures how near and far the translucent layers over each pixel lie,
+     * and any fragment there with an alpha over 0.99 counts as opaque: vanilla then writes its depth into the main
+     * depth buffer, and every translucent thing behind it (water, clouds, the light's own far side) is culled. An
+     * additive glow covers nothing, but a bright one near the eye is that opaque, so its fragments are kept out of
+     * that stage entirely. The later stages place it within whatever bounds the rest set.
+     */
+    private val MEASURES_NOTHING = DepthStencilState(CompareOp.NEVER_PASS, false)
+
+    private val SORTED_ADDED_LIGHT: OitPipelineSet = RenderPipelines.OIT_DRAGON_RAYS.let { rays ->
+        val depthBounds = RenderPipeline.builder(takenApart(rays.depthBoundsPipeline))
+            .withLocation("pipeline/oit_depth_bounds_added_light".location())
+            .withDepthStencilState(MEASURES_NOTHING)
+            .build()
+        OitPipelineSet(depthBounds, rays.transmittancePipeline, rays.accumulatePipeline)
+    }
+
     private fun addedLightNamed(name: String): RenderType = RenderType.create(
         name,
-        RenderSetup.builder(ADDED_LIGHT).setOitPipelines(RenderPipelines.OIT_DRAGON_RAYS).createRenderSetup(),
+        RenderSetup.builder(ADDED_LIGHT).setOitPipelines(SORTED_ADDED_LIGHT).createRenderSetup(),
     )
 
     val addedLight: RenderType = addedLightNamed("age_added_light")
@@ -164,12 +181,14 @@ object AgeRenderTypes {
      *
      * `OIT_ADDITIVE` is the define vanilla's own `OIT_LIGHTNING` carries, and for the same reason: an
      * additive thing contributes light rather than covering what is behind it, so it is accumulated instead
-     * of weighed against the layers under it. `core/position_color` already answers every OIT define.
+     * of weighed against the layers under it. `core/position_color` already answers every OIT define. It is kept
+     * out of the depth bounds for the reason [MEASURES_NOTHING] gives.
      */
     // NeoForge deprecates this for an extension of its own, which common cannot call.
     @Suppress("DEPRECATION")
     private val SORTED_GLOW: OitPipelineSet =
         OitPipelineSet.builder("age_light_through_fog", RenderPipeline.builder(GLOW).withShaderDefine("OIT_ADDITIVE"))
+            .withDepthBoundsModifier { it.withDepthStencilState(MEASURES_NOTHING) }
             .build()
 
     private val LIGHT_THROUGH_FOG: RenderPipeline = RenderPipeline.builder(GLOW)
