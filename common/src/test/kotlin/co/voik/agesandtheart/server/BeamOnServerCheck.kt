@@ -226,13 +226,13 @@ class BeamOnServerCheck : FunSpec({
     test("a capacitor passes its light through by day, fills while its output is blocked, and gives from its store by night") {
         val x = CAPACITOR_X
         bench(x)
-        set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
         set(x, Z, "agesandtheart:optical_conduit")
         set(x, Z + 1, "agesandtheart:capacitor[facing=north]")
         set(x, Z + 2, "agesandtheart:optical_conduit")
         set(x, Z + 3, "agesandtheart:beam_receiver[facing=south,conduit=north]")
         setAt(x - 1, Y - 1, Z + 1, "minecraft:stone")
         set(x - 1, Z + 1, "minecraft:comparator[facing=east]")
+        set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
         fun isEmpty() = passes("if data block $x $Y ${Z + 1} {stored:0}")
         fun comparatorLit() = passes("if block ${x - 1} $Y ${Z + 1} minecraft:comparator[powered=true]")
         server.sprint(SETTLING_TICKS)
@@ -287,11 +287,11 @@ class BeamOnServerCheck : FunSpec({
         bench(x)
         for (along in 0..3) set(x + along, Z, "agesandtheart:optical_conduit")
         set(x + 4, Z, "agesandtheart:capacitor[facing=west]")
-        set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
         set(x + 1, Z + 1, "agesandtheart:astrite_emitter[facing=south,conduit=north]")
         set(x + 1, Z + 4, "agesandtheart:reflector[mirror=north_east]")
         set(x + 3, Z + 4, "agesandtheart:reflector[mirror=west_north]")
         set(x + 3, Z + 1, "agesandtheart:beam_receiver[facing=south,conduit=north]")
+        set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
         fun isEmpty() = passes("if data block ${x + 4} $Y $Z {stored:0}")
         server.sprint(SETTLING_TICKS)
         check(lit(x + 3, Z + 1)) { "the emitter's laser did not come back round to the receiver" }
