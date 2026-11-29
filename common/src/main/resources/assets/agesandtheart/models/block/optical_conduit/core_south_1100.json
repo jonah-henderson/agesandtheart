@@ -1,0 +1,59 @@
+{
+  "_comment": "[AI] Jonah's conduit: its glass, and over it the junction drawn in the stripe's dye.",
+  "textures": {
+    "particle": "agesandtheart:block/optical_conduit",
+    "glass": "agesandtheart:block/optical_conduit",
+    "stripe": "agesandtheart:block/optical_conduit_stripe"
+  },
+  "elements": [
+    {
+      "from": [
+        4,
+        4,
+        4
+      ],
+      "to": [
+        12,
+        12,
+        12
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            4.0
+          ],
+          "rotation": 90,
+          "texture": "#glass"
+        }
+      }
+    },
+    {
+      "from": [
+        3.99,
+        3.99,
+        3.99
+      ],
+      "to": [
+        12.01,
+        12.01,
+        12.01
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            4.0,
+            0.0,
+            8.0,
+            4.0
+          ],
+          "rotation": 90,
+          "texture": "#stripe",
+          "tintindex": 0
+        }
+      }
+    }
+  ]
+}

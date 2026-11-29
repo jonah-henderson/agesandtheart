@@ -2,138 +2,1154 @@
   "multipart": [
     {
       "when": {
-        "stripe": "none"
+        "north": "false",
+        "east": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core"
+        "model": "agesandtheart:block/optical_conduit/core_north_0000"
       }
     },
     {
       "when": {
-        "stripe": "white"
+        "north": "false",
+        "east": "true",
+        "west": "false",
+        "up": "false",
+        "down": "false"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_white"
+        "model": "agesandtheart:block/optical_conduit/core_north_1000"
       }
     },
     {
       "when": {
-        "stripe": "orange"
+        "north": "false",
+        "east": "false",
+        "west": "true",
+        "up": "false",
+        "down": "false"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_orange"
+        "model": "agesandtheart:block/optical_conduit/core_north_0100"
       }
     },
     {
       "when": {
-        "stripe": "magenta"
+        "north": "false",
+        "east": "true",
+        "west": "true",
+        "up": "false",
+        "down": "false"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_magenta"
+        "model": "agesandtheart:block/optical_conduit/core_north_1100"
       }
     },
     {
       "when": {
-        "stripe": "light_blue"
+        "north": "false",
+        "east": "false",
+        "west": "false",
+        "up": "true",
+        "down": "false"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_light_blue"
+        "model": "agesandtheart:block/optical_conduit/core_north_0010"
       }
     },
     {
       "when": {
-        "stripe": "yellow"
+        "north": "false",
+        "east": "true",
+        "west": "false",
+        "up": "true",
+        "down": "false"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_yellow"
+        "model": "agesandtheart:block/optical_conduit/core_north_1010"
       }
     },
     {
       "when": {
-        "stripe": "lime"
+        "north": "false",
+        "east": "false",
+        "west": "true",
+        "up": "true",
+        "down": "false"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_lime"
+        "model": "agesandtheart:block/optical_conduit/core_north_0110"
       }
     },
     {
       "when": {
-        "stripe": "pink"
+        "north": "false",
+        "east": "true",
+        "west": "true",
+        "up": "true",
+        "down": "false"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_pink"
+        "model": "agesandtheart:block/optical_conduit/core_north_1110"
       }
     },
     {
       "when": {
-        "stripe": "gray"
+        "north": "false",
+        "east": "false",
+        "west": "false",
+        "up": "false",
+        "down": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_gray"
+        "model": "agesandtheart:block/optical_conduit/core_north_0001"
       }
     },
     {
       "when": {
-        "stripe": "light_gray"
+        "north": "false",
+        "east": "true",
+        "west": "false",
+        "up": "false",
+        "down": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_light_gray"
+        "model": "agesandtheart:block/optical_conduit/core_north_1001"
       }
     },
     {
       "when": {
-        "stripe": "cyan"
+        "north": "false",
+        "east": "false",
+        "west": "true",
+        "up": "false",
+        "down": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_cyan"
+        "model": "agesandtheart:block/optical_conduit/core_north_0101"
       }
     },
     {
       "when": {
-        "stripe": "purple"
+        "north": "false",
+        "east": "true",
+        "west": "true",
+        "up": "false",
+        "down": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_purple"
+        "model": "agesandtheart:block/optical_conduit/core_north_1101"
       }
     },
     {
       "when": {
-        "stripe": "blue"
+        "north": "false",
+        "east": "false",
+        "west": "false",
+        "up": "true",
+        "down": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_blue"
+        "model": "agesandtheart:block/optical_conduit/core_north_0011"
       }
     },
     {
       "when": {
-        "stripe": "brown"
+        "north": "false",
+        "east": "true",
+        "west": "false",
+        "up": "true",
+        "down": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_brown"
+        "model": "agesandtheart:block/optical_conduit/core_north_1011"
       }
     },
     {
       "when": {
-        "stripe": "green"
+        "north": "false",
+        "east": "false",
+        "west": "true",
+        "up": "true",
+        "down": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_green"
+        "model": "agesandtheart:block/optical_conduit/core_north_0111"
       }
     },
     {
       "when": {
-        "stripe": "red"
+        "north": "false",
+        "east": "true",
+        "west": "true",
+        "up": "true",
+        "down": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_red"
+        "model": "agesandtheart:block/optical_conduit/core_north_1111"
       }
     },
     {
       "when": {
-        "stripe": "black"
+        "south": "false",
+        "east": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_core_black"
+        "model": "agesandtheart:block/optical_conduit/core_south_0000"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "true",
+        "west": "false",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_1000"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "false",
+        "west": "true",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_0100"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "true",
+        "west": "true",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_1100"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "false",
+        "west": "false",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_0010"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "true",
+        "west": "false",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_1010"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "false",
+        "west": "true",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_0110"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "true",
+        "west": "true",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_1110"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "false",
+        "west": "false",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_0001"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "true",
+        "west": "false",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_1001"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "false",
+        "west": "true",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_0101"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "true",
+        "west": "true",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_1101"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "false",
+        "west": "false",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_0011"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "true",
+        "west": "false",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_1011"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "false",
+        "west": "true",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_0111"
+      }
+    },
+    {
+      "when": {
+        "south": "false",
+        "east": "true",
+        "west": "true",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_south_1111"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_0000"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "true",
+        "south": "false",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_1000"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "false",
+        "south": "true",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_0100"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "true",
+        "south": "true",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_1100"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_0010"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "true",
+        "south": "false",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_1010"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "false",
+        "south": "true",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_0110"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "true",
+        "south": "true",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_1110"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_0001"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "true",
+        "south": "false",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_1001"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "false",
+        "south": "true",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_0101"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "true",
+        "south": "true",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_1101"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "false",
+        "south": "false",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_0011"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "true",
+        "south": "false",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_1011"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "false",
+        "south": "true",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_0111"
+      }
+    },
+    {
+      "when": {
+        "east": "false",
+        "north": "true",
+        "south": "true",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_east_1111"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_0000"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "true",
+        "south": "false",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_1000"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "false",
+        "south": "true",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_0100"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "true",
+        "south": "true",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_1100"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "false",
+        "south": "false",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_0010"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "true",
+        "south": "false",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_1010"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "false",
+        "south": "true",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_0110"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "true",
+        "south": "true",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_1110"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "false",
+        "south": "false",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_0001"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "true",
+        "south": "false",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_1001"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "false",
+        "south": "true",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_0101"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "true",
+        "south": "true",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_1101"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "false",
+        "south": "false",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_0011"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "true",
+        "south": "false",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_1011"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "false",
+        "south": "true",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_0111"
+      }
+    },
+    {
+      "when": {
+        "west": "false",
+        "north": "true",
+        "south": "true",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_west_1111"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "east": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_0000"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "east": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_1000"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "east": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_0100"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "east": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_1100"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "east": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_0010"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "east": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_1010"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "east": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_0110"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "east": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_1110"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "east": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_0001"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "east": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_1001"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "east": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_0101"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "east": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_1101"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "false",
+        "south": "false",
+        "east": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_0011"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "true",
+        "south": "false",
+        "east": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_1011"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "false",
+        "south": "true",
+        "east": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_0111"
+      }
+    },
+    {
+      "when": {
+        "up": "false",
+        "north": "true",
+        "south": "true",
+        "east": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_up_1111"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "false",
+        "south": "false",
+        "east": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_0000"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "true",
+        "south": "false",
+        "east": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_1000"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "false",
+        "south": "true",
+        "east": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_0100"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "true",
+        "south": "true",
+        "east": "false",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_1100"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "false",
+        "south": "false",
+        "east": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_0010"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "true",
+        "south": "false",
+        "east": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_1010"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "false",
+        "south": "true",
+        "east": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_0110"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "true",
+        "south": "true",
+        "east": "true",
+        "west": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_1110"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "false",
+        "south": "false",
+        "east": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_0001"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "true",
+        "south": "false",
+        "east": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_1001"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "false",
+        "south": "true",
+        "east": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_0101"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "true",
+        "south": "true",
+        "east": "false",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_1101"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "false",
+        "south": "false",
+        "east": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_0011"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "true",
+        "south": "false",
+        "east": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_1011"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "false",
+        "south": "true",
+        "east": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_0111"
+      }
+    },
+    {
+      "when": {
+        "down": "false",
+        "north": "true",
+        "south": "true",
+        "east": "true",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/core_down_1111"
       }
     },
     {
@@ -141,16 +1157,7 @@
         "north": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_arm"
-      }
-    },
-    {
-      "when": {
-        "east": "true"
-      },
-      "apply": {
-        "model": "agesandtheart:block/optical_conduit_arm",
-        "y": 90
+        "model": "agesandtheart:block/optical_conduit/arm_north"
       }
     },
     {
@@ -158,8 +1165,15 @@
         "south": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_arm",
-        "y": 180
+        "model": "agesandtheart:block/optical_conduit/arm_south"
+      }
+    },
+    {
+      "when": {
+        "east": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optical_conduit/arm_east"
       }
     },
     {
@@ -167,8 +1181,7 @@
         "west": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_arm",
-        "y": 270
+        "model": "agesandtheart:block/optical_conduit/arm_west"
       }
     },
     {
@@ -176,8 +1189,7 @@
         "up": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_arm",
-        "x": 270
+        "model": "agesandtheart:block/optical_conduit/arm_up"
       }
     },
     {
@@ -185,8 +1197,7 @@
         "down": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/optical_conduit_arm",
-        "x": 90
+        "model": "agesandtheart:block/optical_conduit/arm_down"
       }
     }
   ]

@@ -151,8 +151,8 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
         /** Whether [state] is a conduit light can pass through: a conduit with no redstone signal. */
         fun carriesLight(state: BlockState): Boolean = state.block is OpticalConduitBlock && !state.getValue(POWERED)
 
-        private const val NEAR = 5.0
-        private const val FAR = 11.0
+        private const val NEAR = 4.0
+        private const val FAR = 12.0
         private const val EDGE = 16.0
         private val CORE: VoxelShape = box(NEAR, NEAR, NEAR, FAR, FAR, FAR)
         private val ARMS: Map<Direction, VoxelShape> = mapOf(

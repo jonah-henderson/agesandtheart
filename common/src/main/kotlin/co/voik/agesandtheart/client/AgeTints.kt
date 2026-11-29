@@ -12,6 +12,7 @@ import co.voik.agesandtheart.book.Bookstands
 import co.voik.agesandtheart.content.RimeColour
 import co.voik.agesandtheart.client.light.TintedLights
 import co.voik.agesandtheart.optics.DispersedLightBlock
+import co.voik.agesandtheart.optics.OpticalConduitBlock
 import co.voik.agesandtheart.optics.Optics
 import co.voik.ephemeris.sky.LevelLooks
 import co.voik.ephemeris.client.GroundTints
@@ -77,6 +78,8 @@ object AgeTints {
             AgeContent.ASTRITE_SHARD_BLOCK,
         )
         registrar(listOf(AlgaeTint), AgeContent.ALGAE_BLOCK)
+        // A conduit's junction overlay in its stripe's dye, and its own greys where it has none.
+        registrar(listOf(ConduitStripeTint), Optics.CONDUIT)
         registrar(
             listOf(BlockTintSources.constant(opaque(AgeContent.GLOOMGRIT_TINT))),
             AgeContent.GLOOMGRIT_CLUSTER,
@@ -128,6 +131,11 @@ object AgeTints {
      * The algae's red, or the colour the Age it grows in painted it (`blue algae`), as that Age's look carries it —
      * the level the section is built for, so a panel looking into another Age has that Age's algae.
      */
+    private object ConduitStripeTint : BlockTintSource {
+        override fun color(state: BlockState): Int =
+            state.getValue(OpticalConduitBlock.STRIPE).dye?.let { opaque(it.textureDiffuseColor) } ?: UNTINTED
+    }
+
     private object AlgaeTint : BlockTintSource {
         private val ALGAE: Identifier = Identifier.parse(Features.ALGAE)
 

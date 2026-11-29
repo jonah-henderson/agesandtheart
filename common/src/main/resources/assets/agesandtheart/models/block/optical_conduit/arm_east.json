@@ -1,0 +1,114 @@
+{
+  "_comment": "[AI] Jonah's conduit: its glass, and over it the junction drawn in the stripe's dye.",
+  "textures": {
+    "particle": "agesandtheart:block/optical_conduit",
+    "glass": "agesandtheart:block/optical_conduit",
+    "stripe": "agesandtheart:block/optical_conduit_stripe"
+  },
+  "elements": [
+    {
+      "from": [
+        12,
+        4,
+        4
+      ],
+      "to": [
+        16,
+        12,
+        12
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2.0,
+            0.0,
+            4.0,
+            4.0
+          ],
+          "texture": "#glass"
+        },
+        "south": {
+          "uv": [
+            0.0,
+            0.0,
+            2.0,
+            4.0
+          ],
+          "texture": "#glass"
+        },
+        "up": {
+          "uv": [
+            0.0,
+            0.0,
+            2.0,
+            4.0
+          ],
+          "texture": "#glass"
+        },
+        "down": {
+          "uv": [
+            0.0,
+            0.0,
+            2.0,
+            4.0
+          ],
+          "texture": "#glass"
+        }
+      }
+    },
+    {
+      "from": [
+        12,
+        3.99,
+        3.99
+      ],
+      "to": [
+        16,
+        12.01,
+        12.01
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2.0,
+            4.0,
+            4.0,
+            8.0
+          ],
+          "texture": "#stripe",
+          "tintindex": 0
+        },
+        "south": {
+          "uv": [
+            0.0,
+            4.0,
+            2.0,
+            8.0
+          ],
+          "texture": "#stripe",
+          "tintindex": 0
+        },
+        "up": {
+          "uv": [
+            0.0,
+            4.0,
+            2.0,
+            8.0
+          ],
+          "texture": "#stripe",
+          "tintindex": 0
+        },
+        "down": {
+          "uv": [
+            0.0,
+            4.0,
+            2.0,
+            8.0
+          ],
+          "texture": "#stripe",
+          "tintindex": 0
+        }
+      }
+    }
+  ]
+}
