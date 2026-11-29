@@ -39,7 +39,7 @@ object ArmedBeams {
     const val BURNT_FOR_A_CHARGE = 9
 
     /** Burnt blocks drop what this would mine from them. */
-    private val MINED_AS_BY = Items.DIAMOND_PICKAXE
+    private val MINED_AS_BY by lazy { Items.DIAMOND_PICKAXE }
 
     /** How often an emitter counts the crystal joined to it, which is a walk through the pile. */
     const val COUNTED_EVERY = 10L
