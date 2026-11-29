@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.station
 
+import co.voik.agesandtheart.content.Arcs
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.NonNullList
@@ -15,7 +16,6 @@ import net.minecraft.world.WorldlyContainer
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.AbstractContainerMenu
-import net.minecraft.world.inventory.ContainerData
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.crafting.RecipeHolder
 import net.minecraft.world.item.crafting.RecipeManager
@@ -59,8 +59,20 @@ class CompounderBlockEntity(pos: BlockPos, state: BlockState) :
     private fun result(): ItemStack {
         val level = level as? ServerLevel ?: return ItemStack.EMPTY
         val recipe = recipeForTheInputs(level)?.value() ?: return ItemStack.EMPTY
-        return if (missingNeeds(recipe).isEmpty()) recipe.assemble(CompounderInput(inputs)) else ItemStack.EMPTY
+        return if (missingNeeds(recipe).isEmpty()) yieldOf(recipe, recipe.assemble(CompounderInput(inputs)), level) else ItemStack.EMPTY
     }
+
+    /**
+     * What [made] comes to here: twice over while the crystal powering the machine is supercharged, but for a recipe
+     * behind a server's switch (design §7.1.2).
+     */
+    private fun yieldOf(recipe: CompoundingRecipe, made: ItemStack, level: ServerLevel): ItemStack {
+        val doubles = recipe.allowedBy.isEmpty && isSupercharged(level)
+        return if (doubles) made.copyWithCount(minOf(made.count * 2, made.maxStackSize)) else made
+    }
+
+    private fun isSupercharged(level: ServerLevel): Boolean =
+        MachineNeed.POWER.howMetAround(level, listOf(blockPos)) == NeedMet.SUPERCHARGED
 
     /** Spends the inputs and answers what they made, or nothing where they make nothing here. */
     private fun compound(): ItemStack {
@@ -69,7 +81,9 @@ class CompounderBlockEntity(pos: BlockPos, state: BlockState) :
         if (missingNeeds(recipe).isNotEmpty()) return ItemStack.EMPTY
         val input = CompounderInput(inputs)
         val slots = recipe.slotsFor(input) ?: return ItemStack.EMPTY
-        val made = recipe.assemble(input)
+        val assembled = recipe.assemble(input)
+        val made = yieldOf(recipe, assembled, level)
+        if (made.count > assembled.count) Arcs.spendACharge(level, MachineNeed.POWER.meetingAround(level, listOf(blockPos)))
         for ((ingredient, slot) in recipe.ingredients.zip(slots)) inputs[slot].shrink(ingredient.count)
         setChanged()
         level.playSound(null, blockPos, SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.BLOCKS, VOLUME, PITCH)
@@ -106,13 +120,16 @@ class CompounderBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     /**
-     * Which needs the screen should name: one bit per [MachineNeed] the inputs' recipe lacks. Nothing is
-     * named while the inputs make nothing.
+     * The needs the panel shows: power always, and heat and cold where the inputs' recipe asks for them or something
+     * stands beside the machine for them, so a player who has set them up sees it.
      */
-    private fun missingNeedsAsBits(): Int {
-        val level = level as? ServerLevel ?: return 0
-        val recipe = recipeForTheInputs(level)?.value() ?: return 0
-        return missingNeeds(recipe).fold(0) { bits, need -> bits or (1 shl need.ordinal) }
+    private fun shownNeed(need: MachineNeed): NeedMet? {
+        val level = level ?: return null
+        if (need !in CompounderBlock.NEEDS) return null
+        val met = need.howMetAround(level, listOf(blockPos))
+        val recipe = (level as? ServerLevel)?.let(::recipeForTheInputs)?.value()
+        val isAsked = need == MachineNeed.POWER || recipe?.needs?.contains(need) == true
+        return if (isAsked || met != NeedMet.MISSING) met else null
     }
 
     override fun getContainerSize(): Int = SLOT_COUNT
@@ -138,16 +155,10 @@ class CompounderBlockEntity(pos: BlockPos, state: BlockState) :
     override fun getDisplayName(): Component = blockState.block.name
 
     override fun createMenu(containerId: Int, inventory: Inventory, player: Player): AbstractContainerMenu =
-        CompounderMenu(containerId, inventory, this, lacking)
+        CompounderMenu(containerId, inventory, this, needReadings)
 
     /** Read live, so it needs no syncing of its own. */
-    private val lacking = object : ContainerData {
-        override fun get(index: Int): Int = missingNeedsAsBits()
-
-        override fun set(index: Int, value: Int) = Unit
-
-        override fun getCount(): Int = CompounderMenu.DATA_COUNT
-    }
+    private val needReadings = NeedReadings(::shownNeed)
 
     override fun stillValid(player: Player): Boolean = Container.stillValidBlockEntity(this, player)
 

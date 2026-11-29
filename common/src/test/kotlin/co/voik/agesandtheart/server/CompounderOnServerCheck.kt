@@ -110,6 +110,29 @@ class CompounderOnServerCheck : FunSpec({
         check(!spent.startsWith("Test passed")) { "the coal blocks were not spent for what was made: $spent" }
     }
 
+    test("supercharged, it makes two for a charge, nara too, but one of what a server switches on") {
+        val supercharged = "agesandtheart:arc_crystal_block[charge=$FULL_CHARGE]"
+        build(DOUBLED_X, 1 to supercharged)
+        load(DOUBLED_X, 0, "minecraft:coal_block", A_STACK)
+        check(offers(DOUBLED_X, "minecraft:diamond_block[count=2]")) { "a supercharged compounder did not offer two diamond blocks" }
+        val chest = "${DOUBLED_X + 1} $COMPOUNDER_Y 0"
+        server.run("setblock $chest minecraft:chest")
+        signal(DOUBLED_X)
+        val passed = server.untilPasses("execute if items block $chest container.0 minecraft:diamond_block[count=2]")
+        check(passed.startsWith("Test passed")) { "the chest was not given two: ${server.run("data get block $chest Items")}" }
+        val spent = server.run("execute if block $DOUBLED_X $COMPOUNDER_Y 1 agesandtheart:arc_crystal_block[charge=${FULL_CHARGE - 1}]")
+        check(spent.startsWith("Test passed")) { "the crystal did not give up exactly one charge: $spent" }
+
+        build(DOUBLED_NARA_X, 1 to supercharged, -1 to "agesandtheart:white_rime_crystal")
+        server.run("setblock ${DOUBLED_NARA_X + 1} $COMPOUNDER_Y 0 minecraft:magma_block")
+        loadCompoundedStone(DOUBLED_NARA_X)
+        check(offers(DOUBLED_NARA_X, "agesandtheart:compounded_stone[count=2]")) { "supercharged nara was not doubled" }
+
+        build(SWITCHED_X, 1 to supercharged)
+        load(SWITCHED_X, 0, "minecraft:snow_block", A_STACK)
+        check(offers(SWITCHED_X, "minecraft:ice[count=1]")) { "a recipe behind a server switch was doubled" }
+    }
+
     test("a compounder found broken compounds nothing, however it is powered and signalled") {
         build(BROKEN_X, 1 to "agesandtheart:arc_crystal_block", repaired = false)
         val chest = "${BROKEN_X + 1} $COMPOUNDER_Y 0"
@@ -168,7 +191,11 @@ class CompounderOnServerCheck : FunSpec({
         const val HOPPER_X = 38
         const val BROKEN_X = 44
         const val OFF_BY_DEFAULT_X = 50
+        const val DOUBLED_X = 56
+        const val DOUBLED_NARA_X = 62
+        const val SWITCHED_X = 68
         const val RESULT_SLOT = 4
+        const val FULL_CHARGE = 9
 
         /** Past a crafter's four-tick delay. */
         const val A_FEW_TICKS = 10

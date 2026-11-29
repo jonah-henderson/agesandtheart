@@ -17,7 +17,7 @@ import net.minecraft.world.item.crafting.RecipeHolder
 
 /**
  * The compounder's screen: four inputs in a square, an arrow, and the result, over the player's inventory.
- * What the inputs' recipe still lacks beside the machine travels on one data slot.
+ * How each need stands beside the machine travels on a data slot a need ([NeedReadings]).
  *
  * A recipe-book menu, so vanilla's book lays a compounding out into the inputs ([CompoundingPlacement]).
  */
@@ -25,12 +25,12 @@ class CompounderMenu(
     containerId: Int,
     playerInventory: Inventory,
     private val compounder: Container,
-    private val lacking: ContainerData,
+    private val needReadings: ContainerData,
 ) : RecipeBookMenu(Compounder.MENU, containerId) {
 
     /** The client's, which vanilla's data syncing fills in. */
     constructor(containerId: Int, playerInventory: Inventory) :
-        this(containerId, playerInventory, SimpleContainer(CompounderBlockEntity.SLOT_COUNT), SimpleContainerData(DATA_COUNT))
+        this(containerId, playerInventory, SimpleContainer(CompounderBlockEntity.SLOT_COUNT), SimpleContainerData(MachineNeed.entries.size))
 
     init {
         for (slot in 0..<CompounderBlockEntity.INPUT_SLOTS) {
@@ -42,12 +42,11 @@ class CompounderMenu(
             override fun mayPlace(stack: ItemStack): Boolean = false
         })
         addStandardInventorySlots(playerInventory, DeskSlots.INVENTORY_X, DeskSlots.WING_INVENTORY_Y)
-        addDataSlots(lacking)
+        addDataSlots(needReadings)
     }
 
-    /** What the inputs' recipe lacks beside the machine; empty while the inputs make nothing. */
-    val missingNeeds: List<MachineNeed>
-        get() = MachineNeed.entries.filter { need -> lacking.get(MISSING_NEEDS) and (1 shl need.ordinal) != 0 }
+    /** The needs the panel shows, and how each stands beside the machine. */
+    val needs: List<Pair<MachineNeed, NeedMet>> get() = NeedReadings.readFrom(needReadings)
 
     val hasAResult: Boolean get() = slots[CompounderBlockEntity.RESULT].hasItem()
 
@@ -120,9 +119,6 @@ class CompounderMenu(
     override fun stillValid(player: Player): Boolean = compounder.stillValid(player)
 
     companion object {
-        const val MISSING_NEEDS = 0
-        const val DATA_COUNT = 1
-
         private const val FIRST_PLAYER_SLOT = CompounderBlockEntity.SLOT_COUNT
         private const val SLOT_PITCH = 18
 
@@ -134,13 +130,10 @@ class CompounderMenu(
 /** Where the compounder's slots and arrow sit — stated once for the menu and the screen. */
 object CompounderSlots {
     const val INPUT_COLUMNS = 2
-    const val INPUT_X = 38
+    const val INPUT_X = 56
     const val INPUT_Y = 17
-    const val ARROW_X = 83
+    const val ARROW_X = 101
     const val ARROW_Y = 25
-    const val RESULT_X = 120
+    const val RESULT_X = 138
     const val RESULT_Y = 26
-
-    /** Under the inputs and over the inventory's label, across the panel. */
-    const val STATUS_Y = 60
 }

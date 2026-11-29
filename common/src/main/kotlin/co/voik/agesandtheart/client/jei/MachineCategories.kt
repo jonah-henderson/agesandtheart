@@ -1,11 +1,11 @@
 package co.voik.agesandtheart.client.jei
 
-import co.voik.agesandtheart.client.needsSaying
 import co.voik.agesandtheart.content.AgeContent
 import co.voik.agesandtheart.location
 import co.voik.agesandtheart.station.CompoundingRecipeDisplay
 import co.voik.agesandtheart.station.Compounder
 import co.voik.agesandtheart.station.ListedRecipe
+import co.voik.agesandtheart.station.MachineNeed
 import co.voik.agesandtheart.station.Station
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder
@@ -14,6 +14,7 @@ import mezz.jei.api.recipe.IFocusGroup
 import mezz.jei.api.recipe.category.AbstractRecipeCategory
 import mezz.jei.api.recipe.types.IRecipeType
 import net.minecraft.client.Minecraft
+import net.minecraft.network.chat.Component
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.crafting.display.SlotDisplayContext
 import net.minecraft.world.level.ItemLike
@@ -100,3 +101,10 @@ class CompoundingCategory(guiHelper: IGuiHelper) : AbstractRecipeCategory<Compou
         const val HEIGHT = NEEDS_Y + NEEDS_HEIGHT
     }
 }
+
+/** "Needs a block of arc crystal and heat beside it", of [needs], which holds at least one. */
+private fun needsSaying(needs: List<MachineNeed>): Component = Component.translatable(
+    "container.agesandtheart.fusion_compounder.needs",
+    needs.map { Component.translatable("container.agesandtheart.fusion_compounder.need.${it.serializedName}") }
+        .reduce { listed, next -> Component.translatable("container.agesandtheart.fusion_compounder.and", listed, next) },
+)
