@@ -22,6 +22,11 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty
  */
 class AstriteBlock(properties: BlockBehaviour.Properties) : Block(properties) {
 
+    // Not aloft unless placed high: a boolean property's first value is true, so a default state taken anywhere (a meteor
+    // drawn in flight, a block set by command) would otherwise draw storms at any height.
+    init {
+        registerDefaultState(stateDefinition.any().setValue(ALOFT, false))
+    }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
         builder.add(ALOFT)
