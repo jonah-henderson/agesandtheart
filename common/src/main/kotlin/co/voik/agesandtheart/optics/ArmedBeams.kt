@@ -36,10 +36,7 @@ object ArmedBeams {
 
     val LASER: ResourceKey<DamageType> = ResourceKey.create(Registries.DAMAGE_TYPE, "laser".location())
 
-    /**
-     * How many blocks burnt cost one discharge of one block of the crystal arming the laser: one for each of the nine
-     * crystals the block is made of, so a block a bolt filled burns sixty-three.
-     */
+    /** How many blocks burnt cost one charge of one block of the crystal arming the laser. */
     const val BURNT_FOR_A_CHARGE = 9
 
     /** Burnt blocks drop what this would mine from them. */

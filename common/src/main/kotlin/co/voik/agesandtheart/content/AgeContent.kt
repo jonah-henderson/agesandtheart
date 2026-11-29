@@ -1,6 +1,5 @@
 package co.voik.agesandtheart.content
 
-import net.minecraft.world.item.component.BlockItemStateProperties
 import co.voik.agesandtheart.age.phenomena.Overgrowth
 import co.voik.agesandtheart.page.FillNotebookFunction
 import co.voik.agesandtheart.age.word.InkTier
@@ -142,7 +141,9 @@ import net.minecraft.sounds.SoundEvent
 import net.minecraft.world.level.block.SoundType
 import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.food.FoodProperties
+import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.block.state.BlockBehaviour
+import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.level.material.MapColor
 import net.minecraft.world.level.material.PushReaction
@@ -785,22 +786,22 @@ object AgeContent {
     )
 
     /**
-     * **A block of arc crystal holding a charge**, as an item: what nine charged crystals make, and what a charged block
-     * breaks into, keeping whatever charge it has left (its loot copies the state). It places the same block, charged.
+     * **A block of arc crystal holding a charge**, as an item: what nine supercharged crystals make, and what a
+     * supercharged block breaks into, keeping whatever charge it has left (its loot copies the state into the stack).
+     * It places the same block, fully charged unless the stack says otherwise, the full charge read from the server
+     * when placed.
      *
      * **A second item for one block**, so it must not claim the block: what is picked from a placed one, or asked of
      * the block, stays the plain block's item.
      */
     val CHARGED_ARC_CRYSTAL_BLOCK: Item = object : MidairBlockItem(
         ARC_CRYSTAL_BLOCK_BLOCK,
-        Item.Properties()
-            .setId(ResourceKey.create(Registries.ITEM, CHARGED_ARC_CRYSTAL_BLOCK_ID))
-            .component(
-                DataComponents.BLOCK_STATE,
-                BlockItemStateProperties.EMPTY.with(ArcCrystalBlock.CHARGE, ArcCrystalBlock.FULLY_CHARGED),
-            ),
+        Item.Properties().setId(ResourceKey.create(Registries.ITEM, CHARGED_ARC_CRYSTAL_BLOCK_ID)),
     ) {
         override fun registerBlocks(blockToItem: MutableMap<Block, Item>, item: Item) = Unit
+
+        override fun getPlacementState(context: BlockPlaceContext): BlockState? =
+            super.getPlacementState(context)?.setValue(ArcCrystalBlock.CHARGE, ArcCrystalBlock.fullCharge())
     }
 
     /** Faint on its own and brighter in bulk, so a stack of blocks reads as the power supply it is. */

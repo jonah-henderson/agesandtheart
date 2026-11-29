@@ -189,7 +189,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
 
     /** One charge from the crystal beside it, for burning done — and the arc it gives counted again. */
     fun spendACharge(level: ServerLevel) {
-        Arcs.spendOneCharge(level, ArmedBeams.crystalsBeside(level, worldPosition))
+        Arcs.spendACharge(level, ArmedBeams.crystalsBeside(level, worldPosition))
         arc = ArmedBeams.arcFrom(level, worldPosition)
     }
 

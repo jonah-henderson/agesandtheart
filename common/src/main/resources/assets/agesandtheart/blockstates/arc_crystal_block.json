@@ -4,8 +4,8 @@
     "crystal cells are drawn as.",
     "",
     "Every charge wears the same model on purpose: what a charged block does differently is *glow*, which is",
-    "on the block's properties (AgeContent) and needs no variant. Eight entries because a blockstate file has",
-    "to answer for every state, not because eight of them look different."
+    "on the block's properties (AgeContent) and needs no variant. Sixteen entries because a blockstate file has",
+    "to answer for every state, not because sixteen of them look different."
   ],
   "variants": {
     "charge=0": {
@@ -30,6 +30,30 @@
       "model": "minecraft:block/emerald_block"
     },
     "charge=7": {
+      "model": "minecraft:block/emerald_block"
+    },
+    "charge=8": {
+      "model": "minecraft:block/emerald_block"
+    },
+    "charge=9": {
+      "model": "minecraft:block/emerald_block"
+    },
+    "charge=10": {
+      "model": "minecraft:block/emerald_block"
+    },
+    "charge=11": {
+      "model": "minecraft:block/emerald_block"
+    },
+    "charge=12": {
+      "model": "minecraft:block/emerald_block"
+    },
+    "charge=13": {
+      "model": "minecraft:block/emerald_block"
+    },
+    "charge=14": {
+      "model": "minecraft:block/emerald_block"
+    },
+    "charge=15": {
       "model": "minecraft:block/emerald_block"
     }
   }

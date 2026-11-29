@@ -287,36 +287,12 @@ object Arcs {
         mass.filterTo(LinkedHashSet()) { level.getBlockState(it).`is`(MASTS) }
 
     /**
-     * One discharge from every charged block in the piles [crystals] belong to — what a bite costs, and what a burning
-     * laser pays now and then (`optics/ArmedBeams`).
+     * One charge from one block of the piles [crystals] belong to, which is what every use of supercharged crystal pays
+     * (design §7.1.2): the charged block with the least left, so a pile is spent a block at a time and its flat blocks
+     * can be swapped out.
      */
     fun spendACharge(level: Level, crystals: Collection<BlockPos>) {
-        // Walked once per *pile*, not once per crystal touching the machine: every crystal on one pile
-        // returns the same component, so a wall of them was re-flooding the identical five hundred blocks
-        // for each and throwing all but the first away.
-        val feeding = LinkedHashSet<BlockPos>()
-        for (crystal in crystals) {
-            if (crystal in feeding) continue
-            feeding += pileConnectedTo(level, crystal)
-        }
-        for (at in feeding) {
-            val state = level.getBlockState(at)
-            if (!state.`is`(AgeContent.ARC_CRYSTAL_BLOCK_BLOCK)) continue
-            val left = state.getValue(ArcCrystalBlock.CHARGE)
-            if (left <= ArcCrystalBlock.FLAT) continue
-            // Told to the clients and no further. Nothing reads a crystal's charge through a neighbour
-            // update, and a pile spending one every ten ticks would otherwise fire the whole comparator
-            // and redstone cascade for every block in it. The light still re-propagates: that is decided
-            // by the emission changing, not by these flags.
-            level.setBlock(at, state.setValue(ArcCrystalBlock.CHARGE, left - 1), Block.UPDATE_CLIENTS)
-        }
-    }
-
-    /**
-     * One discharge from one block of the piles [crystals] belong to — what a laser's burning pays: the charged block
-     * with the least left, so the pile is spent a block at a time and its flat blocks can be swapped out.
-     */
-    fun spendOneCharge(level: Level, crystals: Collection<BlockPos>) {
+        // Walked once per pile, since every crystal on one pile returns the same component.
         val feeding = LinkedHashSet<BlockPos>()
         for (crystal in crystals) {
             if (crystal !in feeding) feeding += pileConnectedTo(level, crystal)
@@ -327,7 +303,8 @@ object Arcs {
         }
         val spent = feeding.filter { chargeAt(it) > ArcCrystalBlock.FLAT }.minByOrNull(::chargeAt) ?: return
         val state = level.getBlockState(spent)
-        // Told to the clients and no further, as [spendACharge] does.
+        // Told to the clients and no further: nothing reads a crystal's charge through a neighbour update. The light
+        // still re-propagates, since that follows the emission changing.
         level.setBlock(spent, state.setValue(ArcCrystalBlock.CHARGE, chargeAt(spent) - 1), Block.UPDATE_CLIENTS)
     }
 

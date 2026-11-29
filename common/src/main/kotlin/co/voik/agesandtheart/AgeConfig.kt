@@ -1,5 +1,6 @@
 package co.voik.agesandtheart
 
+import co.voik.agesandtheart.content.ArcCrystalBlock
 import net.neoforged.neoforge.common.ModConfigSpec
 
 /**
@@ -102,6 +103,9 @@ object AgeConfig {
      */
     val agesKeptRunning: ModConfigSpec.IntValue
 
+    /** How many charges a supercharged block of arc crystal holds, each spent by one use (design §7.1.2). Read live. */
+    val chargesInABlock: ModConfigSpec.IntValue
+
     /** Whether a player holding a coconut half in each hand walks to the sound of hooves. */
     val coconutHoofbeats: ModConfigSpec.BooleanValue
 
@@ -203,6 +207,16 @@ object AgeConfig {
             .translation(translationOf("dries_leather"))
             .define("driesLeather", true)
         builder.pop()
+        builder.comment("[AI] Arc crystal").translation(translationOf(ARC_CRYSTAL)).push(ARC_CRYSTAL)
+        chargesInABlock = builder
+            .comment(
+                "[AI] How many charges a bolt leaves in a block of arc crystal, and a crafted block of supercharged arc",
+                "crystal holds. Each laser burn, copper bite, faster machine run or doubled compounding spends one",
+                "charge of one block. Blocks already charged keep what they hold.",
+            )
+            .translation(translationOf("charges_in_a_block"))
+            .defineInRange("chargesInABlock", DEFAULT_CHARGES_IN_A_BLOCK, FEWEST_CHARGES_IN_A_BLOCK, ArcCrystalBlock.MOST_CHARGES)
+        builder.pop()
         builder.comment("Plasma").translation(translationOf(PLASMA)).push(PLASMA)
         plasmaAnnihilates = builder
             .comment(
@@ -273,6 +287,10 @@ object AgeConfig {
 
     private const val FUSION_COMPOUNDER = "fusion_compounder"
     private const val DRYING_RACK = "drying_rack"
+
+    private const val ARC_CRYSTAL = "arc_crystal"
+    private const val DEFAULT_CHARGES_IN_A_BLOCK = 9
+    private const val FEWEST_CHARGES_IN_A_BLOCK = 1
 
     private const val PLASMA = "plasma"
 

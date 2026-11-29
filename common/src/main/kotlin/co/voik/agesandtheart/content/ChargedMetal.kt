@@ -319,23 +319,8 @@ object ChargedMetal {
             .filterTo(LinkedHashSet()) { it.position().distanceTo(tip) <= throws }
     }
 
-    /**
-     * What a bite costs the crystal feeding it — **one discharge from every charged block on the machine**.
-     *
-     * So a pile lasts the number of discharges the bolt left in it whatever its size, which is what "the
-     * whole pile for some number of discharges" means: stacking more crystal buys force, and only another
-     * storm buys more time.
-     *
-     * Nothing is spent by a pull or a push. A field is the charge sitting there being read; a bite is the
-     * charge leaving.
-     */
-    private fun spendACharge(level: ServerLevel, run: Arcs.Run) {
-        // **The whole pile, not the block that happened to bite.** Every charged block in a pile offers a
-        // bite each turn and vanilla's invulnerability window lets exactly one of them land, so charging
-        // only the winner would have made a big pile last as many times longer as it was big — which is
-        // the opposite of "the whole pile for some number of discharges".
-        Arcs.spendACharge(level, Arcs.crystalsAround(level, run.blocks))
-    }
+    /** What a bite costs the crystal feeding it: one charge, as every use pays. A pull or a push spends nothing. */
+    private fun spendACharge(level: ServerLevel, run: Arcs.Run) = Arcs.spendACharge(level, Arcs.crystalsAround(level, run.blocks))
 
     /**
      * A bolt coming down on a pile of arc crystal, which fills it (design §7.1.2).
@@ -350,9 +335,10 @@ object ChargedMetal {
     fun struck(level: ServerLevel, at: BlockPos) {
         val pile = Arcs.pileConnectedTo(level, at)
         if (pile.isEmpty()) return
+        val full = ArcCrystalBlock.fullCharge()
         for (block in pile) {
             val state = level.getBlockState(block)
-            level.setBlockAndUpdate(block, state.setValue(ArcCrystalBlock.CHARGE, ArcCrystalBlock.FULLY_CHARGED))
+            level.setBlockAndUpdate(block, state.setValue(ArcCrystalBlock.CHARGE, full))
         }
         val middle = pile.first()
         level.sendParticles(
