@@ -1,11 +1,11 @@
 {
-  "_comment": "Midgame item, hence the arc crystal block.",
+  "_comment": "[AI] Midgame item, hence the arc crystal block; an astrite lens to throw the picture (Jonah, 2026-11-29).",
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
-  "pattern": [" NG", "NNN", "PRA"],
+  "pattern": [" NL", "NNN", "PRA"],
   "key": {
     "N": "minecraft:iron_nugget",
-    "G": "minecraft:glass_pane",
+    "L": "agesandtheart:astrite_lens",
     "P": "#minecraft:planks",
     "R": "minecraft:redstone",
     "A": "agesandtheart:arc_crystal_block"

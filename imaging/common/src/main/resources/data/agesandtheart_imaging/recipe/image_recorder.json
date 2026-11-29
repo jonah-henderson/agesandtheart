@@ -1,13 +1,13 @@
 {
-  "_comment": "A spyglass behind a glass pane, wired with redstone and arc crystal, an astrite shard for the viewfinder, in gold or brass fittings.",
+  "_comment": "[AI] An astrite lens behind a glass pane, wired with redstone and arc crystal, an astrite mirror for the reflex viewfinder, in gold or brass fittings (Jonah, 2026-11-29).",
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
-  "pattern": ["NAN", "GSC", "NRN"],
+  "pattern": ["NMN", "GLC", "NRN"],
   "key": {
     "N": "#agesandtheart_imaging:image_recorder_fittings",
-    "A": "agesandtheart:astrite_shard",
+    "M": "agesandtheart:astrite_mirror",
     "G": "minecraft:glass_pane",
-    "S": "minecraft:spyglass",
+    "L": "agesandtheart:astrite_lens",
     "C": "agesandtheart:arc_crystal",
     "R": "minecraft:redstone"
   },
