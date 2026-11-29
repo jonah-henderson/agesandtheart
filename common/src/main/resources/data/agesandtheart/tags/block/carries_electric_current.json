@@ -19,7 +19,10 @@
     "throwing an arc: it is not in a mass, so `Arcs.rodsOn` never sees it (Jonah, 2026-09-20).",
     "",
     "Spelled out rather than built on `minecraft:copper_blocks`, which would drag every oxidised stage in",
-    "with it -- and *which* stage conducts is the mechanic, not an implementation detail."
+    "with it -- and *which* stage conducts is the mechanic, not an implementation detail.",
+    "",
+    "[AI] A charge crosses between two blocks only where their shapes meet over the face between them",
+    "(`Arcs.meet`), so a golem statue on copper carries it but passes it to nothing at its sides."
   ],
   "values": [
     "minecraft:copper_block",
@@ -31,6 +34,26 @@
     "minecraft:cut_copper",
     "minecraft:waxed_cut_copper",
     "minecraft:lightning_rod",
-    "minecraft:waxed_lightning_rod"
+    "minecraft:waxed_lightning_rod",
+    "minecraft:copper_bars",
+    "minecraft:waxed_copper_bars",
+    "minecraft:copper_chain",
+    "minecraft:waxed_copper_chain",
+    "minecraft:cut_copper_stairs",
+    "minecraft:waxed_cut_copper_stairs",
+    "minecraft:cut_copper_slab",
+    "minecraft:waxed_cut_copper_slab",
+    "minecraft:copper_door",
+    "minecraft:waxed_copper_door",
+    "minecraft:copper_trapdoor",
+    "minecraft:waxed_copper_trapdoor",
+    "minecraft:copper_bulb",
+    "minecraft:waxed_copper_bulb",
+    "minecraft:copper_lantern",
+    "minecraft:waxed_copper_lantern",
+    "minecraft:copper_chest",
+    "minecraft:waxed_copper_chest",
+    "minecraft:copper_golem_statue",
+    "minecraft:waxed_copper_golem_statue"
   ]
 }

@@ -13,6 +13,9 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.Vec3
+import net.minecraft.world.phys.shapes.BooleanOp
+import net.minecraft.world.phys.shapes.Shapes
+import net.minecraft.world.phys.shapes.VoxelShape
 
 /**
  * What a block of arc crystal is powering, and how hard — the reckoning behind every charged machine
@@ -155,16 +158,35 @@ object Arcs {
      */
     fun copperAround(level: BlockGetter, at: BlockPos): Set<BlockPos> {
         val found = LinkedHashSet<BlockPos>()
-        val queue = ArrayDeque<BlockPos>()
-        Direction.entries.forEach { queue.addLast(at.relative(it)) }
+        val queue = ArrayDeque<Step>()
+        Direction.entries.forEach { queue.addLast(Step(at, it)) }
         while (queue.isNotEmpty() && found.size < MOST_IN_A_MASS) {
-            val next = queue.removeFirst()
+            val step = queue.removeFirst()
+            val next = step.to
             if (next in found) continue
-            if (!conducts(level.getBlockState(next))) continue
+            if (!conducts(level.getBlockState(next)) || !meet(level, step.from, step.heading)) continue
             found += next
-            Direction.entries.forEach { queue.addLast(next.relative(it)) }
+            Direction.entries.forEach { queue.addLast(Step(next, it)) }
         }
         return found
+    }
+
+    /** One block's walk to the block beside it at [heading]. */
+    private data class Step(val from: BlockPos, val heading: Direction) {
+        val to: BlockPos get() = from.relative(heading)
+    }
+
+    /**
+     * Whether the block at [from] and the one beside it at [heading] meet over some of the face between them, which a
+     * charge must cross: copper only where its shape reaches the face, so a golem statue on copper touches what is under it
+     * and nothing at its sides, and anything else over the whole face.
+     */
+    fun meet(level: BlockGetter, from: BlockPos, heading: Direction): Boolean =
+        Shapes.joinIsNotEmpty(contactOn(level, from, heading), contactOn(level, from.relative(heading), heading.opposite), BooleanOp.AND)
+
+    private fun contactOn(level: BlockGetter, at: BlockPos, face: Direction): VoxelShape {
+        val state = level.getBlockState(at)
+        return if (conducts(state)) state.getShape(level, at).getFaceShape(face) else Shapes.block()
     }
 
     /**
@@ -235,7 +257,7 @@ object Arcs {
             for (heading in Direction.entries) {
                 val beside = block.relative(heading)
                 if (beside in found) continue
-                if (worth(level.getBlockState(beside)) > NOTHING_AT_ALL) found += beside
+                if (worth(level.getBlockState(beside)) > NOTHING_AT_ALL && meet(level, block, heading)) found += beside
             }
         }
         return found
@@ -254,7 +276,7 @@ object Arcs {
      * them does not count toward it, or a pile of a hundred would be cut short.
      */
     fun pileConnectedTo(level: BlockGetter, at: BlockPos): Set<BlockPos> =
-        crystalWiredFrom(level, listOf(at) + Direction.entries.map(at::relative), passedOver = emptySet())
+        crystalWiredFrom(level, Direction.entries.map { Step(at, it) }, passedOver = emptySet(), alsoAt = at)
 
     /**
      * The arc crystal powering the machine made of [machine]'s blocks (design §7.1.2): touching one of them, or wired to
@@ -262,22 +284,29 @@ object Arcs {
      * are passed over, so the walk never runs through the machine.
      */
     fun crystalWiredTo(level: BlockGetter, machine: Collection<BlockPos>): Set<BlockPos> =
-        crystalWiredFrom(level, machine.flatMap { block -> Direction.entries.map(block::relative) }, passedOver = machine.toSet())
+        crystalWiredFrom(level, machine.flatMap { block -> Direction.entries.map { Step(block, it) } }, passedOver = machine.toSet())
 
-    private fun crystalWiredFrom(level: BlockGetter, starts: List<BlockPos>, passedOver: Set<BlockPos>): Set<BlockPos> {
+    /** The crystal reached from [starts] through crystal and copper that meet, and [alsoAt] where that is crystal itself. */
+    private fun crystalWiredFrom(level: BlockGetter, starts: List<Step>, passedOver: Set<BlockPos>, alsoAt: BlockPos? = null): Set<BlockPos> {
         val crystal = LinkedHashSet<BlockPos>()
         val walked = HashSet(passedOver)
         var members = 0
+        fun isCrystal(at: BlockPos) = level.getBlockState(at).`is`(AgeContent.ARC_CRYSTAL_BLOCK_BLOCK)
+        if (alsoAt != null && walked.add(alsoAt) && isCrystal(alsoAt)) {
+            crystal += alsoAt
+            members++
+        }
         val queue = ArrayDeque(starts)
         while (queue.isNotEmpty() && members < MOST_IN_A_PILE) {
-            val next = queue.removeFirst()
-            if (!walked.add(next)) continue
-            val state = level.getBlockState(next)
-            val isCrystal = state.`is`(AgeContent.ARC_CRYSTAL_BLOCK_BLOCK)
-            if (!isCrystal && !conducts(state)) continue
+            val step = queue.removeFirst()
+            val next = step.to
+            if (next in walked) continue
+            val carries = isCrystal(next) || conducts(level.getBlockState(next))
+            if (!carries || !meet(level, step.from, step.heading)) continue
+            walked += next
             members++
-            if (isCrystal) crystal += next
-            Direction.entries.forEach { queue.addLast(next.relative(it)) }
+            if (isCrystal(next)) crystal += next
+            Direction.entries.forEach { queue.addLast(Step(next, it)) }
         }
         return crystal
     }

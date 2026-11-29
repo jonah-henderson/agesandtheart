@@ -4,6 +4,7 @@ import co.voik.agesandtheart.advancement.AgeTriggers
 import co.voik.agesandtheart.location
 import kotlin.math.roundToLong
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.core.particles.DustParticleOptions
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.core.registries.Registries
@@ -265,8 +266,8 @@ object ChargedMetal {
     private fun showItIsLive(level: ServerLevel, run: Arcs.Run, rods: Set<BlockPos>) {
         for (block in run.blocks) {
             if (level.random.nextInt(A_BLOCK_SPARKS_ONE_TURN_IN) != 0) continue
-            val at = Vec3.atCenterOf(block)
-            level.sendParticles(ARC_GREEN, at.x, at.y, at.z, ONE_SPARK, ANY_FACE, ANY_FACE, ANY_FACE, NONE)
+            val at = sparkOn(level, block) ?: continue
+            level.sendParticles(ARC_GREEN, at.x, at.y, at.z, ONE_SPARK, NONE, NONE, NONE, NONE)
         }
         // **And every rod's own point, every turn.** A mast is the business end and the one part of a
         // build a player is meant to read at a glance, so it does not twinkle — it burns.
@@ -284,6 +285,19 @@ object ChargedMetal {
                 SPARK_SPEED,
             )
         }
+    }
+
+    /**
+     * Where [block] shows a spark: its middle where it can be seen into, as bars and grates can, or else just off one of
+     * its faces that nothing covers, at random; null where every face is covered.
+     */
+    private fun sparkOn(level: ServerLevel, block: BlockPos): Vec3? {
+        if (!level.getBlockState(block).canOcclude()) return Vec3.atCenterOf(block)
+        val open = Direction.entries.filterNot { level.getBlockState(block.relative(it)).canOcclude() }
+        if (open.isEmpty()) return null
+        val face = open[level.random.nextInt(open.size)].unitVec3i
+        fun along(outward: Int) = if (outward != 0) outward * OFF_THE_FACE else (level.random.nextDouble() - HALF) * ACROSS_A_FACE
+        return Vec3.atCenterOf(block).add(along(face.x), along(face.y), along(face.z))
     }
 
     /** The sharp end of a rod, which is where it points rather than where it sits. */
@@ -485,7 +499,10 @@ object ChargedMetal {
     /** How often one block of a live assembly twinkles. Sparse: a fence should not read as a light. */
     private const val A_BLOCK_SPARKS_ONE_TURN_IN = 22
     private const val ONE_SPARK = 1
-    private const val ANY_FACE = 0.35
+
+    /** How far from a block's middle a spark on its face sits, just clear of it, and how much of the face it may land on. */
+    private const val OFF_THE_FACE = 0.55
+    private const val ACROSS_A_FACE = 0.8
     private const val AT_THE_POINT = 0.08
     private const val SPARKS_AT_A_TIME = 2
 
