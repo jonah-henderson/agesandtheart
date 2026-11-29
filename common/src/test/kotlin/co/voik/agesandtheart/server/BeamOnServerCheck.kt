@@ -9,9 +9,10 @@ import io.kotest.core.spec.style.FunSpec
  * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network and carried
  * by one of its collectors, colours mixed in one, stripes keeping conduits apart and redstone blocking one, a capacitor
  * storing light and a cluster sharing its store, a receiver turning to the conduit beside it and an emitter joining one
- * by its side, redstone putting an emitter out, a laser brought back into its own network adding nothing, a laser
- * refracted by a rime crystal, lasers armed by arc crystal hurting and burning, and a dispersion lens laying light,
- * mixing colours where two meet, and burning what it lights.
+ * by its side, redstone putting an emitter out, a laser brought back into its own network adding nothing, emitters
+ * chained network to network and a ring of them carrying only what is given, a laser refracted by a rime crystal,
+ * lasers armed by arc crystal hurting and burning, and a dispersion lens laying light, mixing colours where two meet,
+ * and burning what it lights.
  */
 @Tags(NEEDS_SERVER)
 class BeamOnServerCheck : FunSpec({
@@ -301,6 +302,42 @@ class BeamOnServerCheck : FunSpec({
         check(!isEmpty()) { "a second collector's light, more than the emitter takes, did not charge the capacitor" }
     }
 
+    test("an emitter feeds a network from one another emitter feeds, which takes nothing back from its own") {
+        val x = CHAINED_X
+        bench(x)
+        set(x, Z, "agesandtheart:astrite_emitter[facing=east,conduit=south]")
+        for (along in 1..2) set(x + along, Z, "agesandtheart:optical_conduit")
+        for (along in 1..2) set(x + 2, Z + along, "agesandtheart:optical_conduit")
+        for (along in 0..1) set(x + along, Z + 2, "agesandtheart:optical_conduit")
+        set(x, Z + 1, "agesandtheart:optical_conduit")
+        set(x + 2, Z + 3, "agesandtheart:astrite_emitter[facing=south,conduit=north]")
+        for (along in 4..5) set(x + 2, Z + along, "agesandtheart:optical_conduit")
+        set(x + 2, Z + 6, "agesandtheart:beam_receiver[facing=south,conduit=north]")
+        set(x - 4, Z, "agesandtheart:sunlight_collector[facing=east]")
+        server.sprint(SETTLING_TICKS)
+        check(lit(x + 2, Z + 6)) { "the second emitter did not pass a full light from the first's network on into its own" }
+    }
+
+    test("two emitters each feeding the network the other draws on carry only what the collector gives") {
+        val x = RING_X
+        bench(x)
+        set(x, Z, "agesandtheart:astrite_emitter[facing=east,conduit=south]")
+        for (along in 1..2) set(x + along, Z, "agesandtheart:optical_conduit")
+        set(x + 3, Z, "agesandtheart:capacitor[facing=west]")
+        set(x + 2, Z + 1, "agesandtheart:astrite_emitter[facing=south,conduit=north]")
+        for (along in 0..2) set(x + along, Z + 2, "agesandtheart:optical_conduit")
+        set(x, Z + 1, "agesandtheart:optical_conduit")
+        set(x - 4, Z, "agesandtheart:sunlight_collector[facing=east]")
+        fun isEmpty() = passes("if data block ${x + 3} $Y $Z {stored:0}")
+        fun firstFeeds() = passes("if data block $x $Y $Z carried")
+        server.sprint(SETTLING_TICKS)
+        repeat(RING_LOOKS) {
+            server.sprint(RING_LOOKS_EVERY_TICKS)
+            check(firstFeeds()) { "the emitter the collector shines into stopped feeding its network" }
+            check(isEmpty()) { "light going round the ring charged a capacitor" }
+        }
+    }
+
     test("a laser hurts a pig standing in it once arc crystal is set beside its emitter") {
         val x = HARMING_X
         bench(x)
@@ -427,6 +464,8 @@ private const val CAPACITOR_X = -11100
 private const val CLUSTER_X = -11200
 private const val FEEDING_X = -11300
 private const val LOOPED_X = -11400
+private const val CHAINED_X = -11500
+private const val RING_X = -11600
 
 /** Sixteen stone at a full laser's thirty ticks apiece, and room to spare. */
 private const val BURNING_SIXTEEN_STONE_TICKS = 560
@@ -437,6 +476,10 @@ private const val SPREAD_BURNING_STONE_TICKS = 120
 
 /** Light is passed on every tick, and this is room to spare for a chain of three. */
 private const val SETTLING_TICKS = 10
+
+/** How many times, a few ticks apart, a ring of emitters is looked at for light that comes and goes. */
+private const val RING_LOOKS = 8
+private const val RING_LOOKS_EVERY_TICKS = 3
 
 /** Long enough to put a few seconds of light into a capacitor, and to give it all back. */
 private const val CHARGING_TICKS = 100
