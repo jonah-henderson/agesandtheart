@@ -7,7 +7,7 @@ import io.kotest.core.spec.style.FunSpec
  * That a grinder and a pulper work only with what they need beside them, and what they make of it.
  *
  * On a server because the recipes are datapack JSON and the stations' neighbours are real blocks. Each
- * station is built high over the forceloaded spawn chunk, loaded through `item replace` as a player's
+ * station is built high over its own forceloaded chunk, loaded through `item replace` as a player's
  * right-click would, and the clock sprinted past one run.
  */
 @Tags(NEEDS_SERVER)
@@ -17,7 +17,7 @@ class StationOnServerCheck : FunSpec({
     fun at(x: Int) = "$x $STATION_Y 0"
 
     fun build(x: Int, station: String, vararg neighbours: Pair<Int, String>) {
-        server.run("forceload add 0 0")
+        server.run("forceload add $x 0")
         server.run("setblock ${at(x)} agesandtheart:$station")
         for ((offset, block) in neighbours) server.run("setblock $x $STATION_Y $offset $block")
     }
@@ -106,6 +106,31 @@ class StationOnServerCheck : FunSpec({
         check(isInState(WEATHERED_GRINDER_X, "grinder", "stalled")) { "the grinder behind weathered copper is not stalled" }
     }
 
+    test("crystal wired to a grinder through copper bars, or a copper chain along it, powers it") {
+        val crystal = "agesandtheart:arc_crystal_block"
+        build(BARRED_GRINDER_X, "grinder", 1 to "minecraft:copper_bars", 2 to crystal, -1 to "minecraft:grindstone")
+        build(CHAINED_GRINDER_X, "grinder", 1 to "minecraft:copper_chain[axis=z]", 2 to crystal, -1 to "minecraft:grindstone")
+        load(BARRED_GRINDER_X, "agesandtheart:pitchstone")
+        load(CHAINED_GRINDER_X, "agesandtheart:pitchstone")
+        runPastOneRun()
+        val barred = contents(BARRED_GRINDER_X)
+        val chained = contents(CHAINED_GRINDER_X)
+        check("count: $DUST_A_RUN" in barred) { "the grinder wired through copper bars did not run: $barred" }
+        check("count: $DUST_A_RUN" in chained) { "the grinder wired through a copper chain did not run: $chained" }
+    }
+
+    test("a cut copper slab carries crystal's power to a grinder, and a copper golem statue, touching only its floor, none") {
+        val crystal = "agesandtheart:arc_crystal_block"
+        build(SLABBED_GRINDER_X, "grinder", 1 to "minecraft:cut_copper_slab", 2 to crystal, -1 to "minecraft:grindstone")
+        build(STATUED_GRINDER_X, "grinder", 1 to "minecraft:copper_golem_statue", 2 to crystal, -1 to "minecraft:grindstone")
+        load(SLABBED_GRINDER_X, "agesandtheart:pitchstone")
+        load(STATUED_GRINDER_X, "agesandtheart:pitchstone")
+        runPastOneRun()
+        val slabbed = contents(SLABBED_GRINDER_X)
+        check("count: $DUST_A_RUN" in slabbed) { "the grinder wired through a slab did not run: $slabbed" }
+        check(isInState(STATUED_GRINDER_X, "grinder", "stalled")) { "the grinder behind a golem statue is not stalled" }
+    }
+
     test("a hopper feeds a station only what it can work, and a hopper under it takes the result") {
         build(HOPPERED_X, "grinder", 1 to "agesandtheart:arc_crystal_block", -1 to "minecraft:grindstone")
         val above = "$HOPPERED_X ${STATION_Y + 1} 0"
@@ -144,7 +169,7 @@ class StationOnServerCheck : FunSpec({
     }
 
     test("a worn grindstone keeps its wear when broken, and an unworn one carries none") {
-        server.run("forceload add 0 0")
+        server.run("forceload add $BROKEN_GRINDSTONE_X 0 $LOOT_CHEST_X 0")
         server.run("setblock $BROKEN_GRINDSTONE_X $STATION_Y 0 minecraft:grindstone[wear=$PART_WORN]")
         server.run("setblock $UNWORN_GRINDSTONE_X $STATION_Y 0 minecraft:grindstone")
         server.run("setblock ${at(LOOT_CHEST_X)} minecraft:chest")
@@ -173,6 +198,10 @@ class StationOnServerCheck : FunSpec({
         const val PLAIN_GRINDER_X = 36
         const val WIRED_GRINDER_X = 39
         const val WEATHERED_GRINDER_X = 42
+        const val BARRED_GRINDER_X = 45
+        const val SLABBED_GRINDER_X = 48
+        const val STATUED_GRINDER_X = 51
+        const val CHAINED_GRINDER_X = 54
 
         const val FULL_CHARGE = 9
         const val DUST_A_RUN = 9
