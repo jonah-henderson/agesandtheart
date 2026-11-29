@@ -59,17 +59,12 @@ class CompounderBlockEntity(pos: BlockPos, state: BlockState) :
     private fun result(): ItemStack {
         val level = level as? ServerLevel ?: return ItemStack.EMPTY
         val recipe = recipeForTheInputs(level)?.value() ?: return ItemStack.EMPTY
-        return if (missingNeeds(recipe).isEmpty()) yieldOf(recipe, recipe.assemble(CompounderInput(inputs)), level) else ItemStack.EMPTY
+        return if (missingNeeds(recipe).isEmpty()) yieldOf(recipe.assemble(CompounderInput(inputs)), level) else ItemStack.EMPTY
     }
 
-    /**
-     * What [made] comes to here: twice over while the crystal powering the machine is supercharged, but for a recipe
-     * behind a server's switch (design §7.1.2).
-     */
-    private fun yieldOf(recipe: CompoundingRecipe, made: ItemStack, level: ServerLevel): ItemStack {
-        val doubles = recipe.allowedBy.isEmpty && isSupercharged(level)
-        return if (doubles) made.copyWithCount(minOf(made.count * 2, made.maxStackSize)) else made
-    }
+    /** What [made] comes to here: twice over while the crystal powering the machine is supercharged (design §7.1.2). */
+    private fun yieldOf(made: ItemStack, level: ServerLevel): ItemStack =
+        if (isSupercharged(level)) made.copyWithCount(minOf(made.count * 2, made.maxStackSize)) else made
 
     private fun isSupercharged(level: ServerLevel): Boolean =
         MachineNeed.POWER.howMetAround(level, listOf(blockPos)) == NeedMet.SUPERCHARGED
@@ -82,7 +77,7 @@ class CompounderBlockEntity(pos: BlockPos, state: BlockState) :
         val input = CompounderInput(inputs)
         val slots = recipe.slotsFor(input) ?: return ItemStack.EMPTY
         val assembled = recipe.assemble(input)
-        val made = yieldOf(recipe, assembled, level)
+        val made = yieldOf(assembled, level)
         if (made.count > assembled.count) Arcs.spendACharge(level, MachineNeed.POWER.meetingAround(level, listOf(blockPos)))
         for ((ingredient, slot) in recipe.ingredients.zip(slots)) inputs[slot].shrink(ingredient.count)
         setChanged()

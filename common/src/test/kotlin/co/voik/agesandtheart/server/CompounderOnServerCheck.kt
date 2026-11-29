@@ -110,7 +110,7 @@ class CompounderOnServerCheck : FunSpec({
         check(!spent.startsWith("Test passed")) { "the coal blocks were not spent for what was made: $spent" }
     }
 
-    test("supercharged, it makes two for a charge, nara too, but one of what a server switches on") {
+    test("supercharged, it makes two for a charge, nara and what a server switches on too") {
         val supercharged = "agesandtheart:arc_crystal_block[charge=$FULL_CHARGE]"
         build(DOUBLED_X, 1 to supercharged)
         load(DOUBLED_X, 0, "minecraft:coal_block", A_STACK)
@@ -130,7 +130,7 @@ class CompounderOnServerCheck : FunSpec({
 
         build(SWITCHED_X, 1 to supercharged)
         load(SWITCHED_X, 0, "minecraft:snow_block", A_STACK)
-        check(offers(SWITCHED_X, "minecraft:ice[count=1]")) { "a recipe behind a server switch was doubled" }
+        check(offers(SWITCHED_X, "minecraft:ice[count=2]")) { "a recipe behind a server switch was not doubled" }
     }
 
     test("a compounder found broken compounds nothing, however it is powered and signalled") {

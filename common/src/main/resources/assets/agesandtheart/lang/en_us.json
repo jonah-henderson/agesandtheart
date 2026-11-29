@@ -235,7 +235,7 @@
   "need.agesandtheart.power.counts": "[AI] Arc crystal against any face, or wired to one through bare copper",
   "need.agesandtheart.power.wrongly": "[AI] A redstone signal is not power",
   "need.agesandtheart.power.supercharged.station": "[AI] Works twice as fast, a charge for every nine runs",
-  "need.agesandtheart.power.supercharged.compounder": "[AI] Makes two of most things, a charge each time; never two of what a server switches on",
+  "need.agesandtheart.power.supercharged.compounder": "[AI] Makes two of everything, a charge each time",
   "need.agesandtheart.power.supercharged.emitter": "[AI] Its laser burns through what it ends against, a charge for every nine blocks",
   "need.agesandtheart.power.supercharged.lift": "[AI] Turns twice as fast, a charge for every sixty-four shelves it moves",
   "need.agesandtheart.light": "[AI] Light",
