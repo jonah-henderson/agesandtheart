@@ -1,6 +1,5 @@
 package co.voik.agesandtheart.client
 
-import co.voik.agesandtheart.optics.BeamReceiverBlockEntity
 import co.voik.agesandtheart.optics.BeamSegment
 import co.voik.agesandtheart.optics.CarriedLight
 import co.voik.agesandtheart.optics.CarriesLight
@@ -481,20 +480,20 @@ class BeamRenderer<T> : BlockEntityRenderer<T, BeamRenderState> where T : BlockE
     override fun shouldRenderOffScreen(): Boolean = true
 }
 
-/** What a receiver draws: the light its network carries, where it is the one drawing it. */
-class BeamReceiverRenderer : BlockEntityRenderer<BeamReceiverBlockEntity, BeamRenderState> {
+/** What a receiver or capacitor draws: the light its network carries, where it is the one drawing it. */
+class CarriedLightRenderer<T> : BlockEntityRenderer<T, BeamRenderState> where T : BlockEntity, T : CarriesLight {
 
     override fun createRenderState(): BeamRenderState = BeamRenderState()
 
     override fun extractRenderState(
-        receiver: BeamReceiverBlockEntity,
+        carrying: T,
         state: BeamRenderState,
         partialTicks: Float,
         cameraPosition: Vec3,
         breakProgress: ModelFeatureRenderer.CrumblingOverlay?,
     ) {
-        super.extractRenderState(receiver, state, partialTicks, cameraPosition, breakProgress)
-        BeamDrawing.extractCarried(receiver, receiver.level, state, partialTicks)
+        super.extractRenderState(carrying, state, partialTicks, cameraPosition, breakProgress)
+        BeamDrawing.extractCarried(carrying, carrying.level, state, partialTicks)
     }
 
     override fun submit(state: BeamRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {

@@ -24,6 +24,7 @@ block agesandtheart:book_lift_shelf
 block agesandtheart:book_wheel
 block agesandtheart:bookbinder
 block agesandtheart:bookstand
+block agesandtheart:capacitor
 block agesandtheart:charged_arc_crystal
 block agesandtheart:coconut
 block agesandtheart:collapsing_fissure
@@ -131,6 +132,7 @@ block_entity_type agesandtheart:book_lift_shelf
 block_entity_type agesandtheart:book_wheel
 block_entity_type agesandtheart:bookbinder
 block_entity_type agesandtheart:bookstand
+block_entity_type agesandtheart:capacitor
 block_entity_type agesandtheart:dispersion_lens
 block_entity_type agesandtheart:drying_rack
 block_entity_type agesandtheart:empty_grammar_guide
@@ -155,11 +157,11 @@ block_states agesandtheart:arc_crystal 1
 block_states agesandtheart:arc_crystal_block 8
 block_states agesandtheart:archive 1
 block_states agesandtheart:astrite_block 2
-block_states agesandtheart:astrite_emitter 6
+block_states agesandtheart:astrite_emitter 36
 block_states agesandtheart:astrite_mirror 6
 block_states agesandtheart:astrite_shard 24
 block_states agesandtheart:beam_merger 72
-block_states agesandtheart:beam_receiver 12
+block_states agesandtheart:beam_receiver 72
 block_states agesandtheart:beam_splitter 72
 block_states agesandtheart:blue_rime_crystal 48
 block_states agesandtheart:book_carousel 1512
@@ -170,6 +172,7 @@ block_states agesandtheart:book_lift_shelf 40
 block_states agesandtheart:book_wheel 168
 block_states agesandtheart:bookbinder 8
 block_states agesandtheart:bookstand 56
+block_states agesandtheart:capacitor 30
 block_states agesandtheart:charged_arc_crystal 1
 block_states agesandtheart:coconut 1
 block_states agesandtheart:collapsing_fissure 1
@@ -182,7 +185,7 @@ block_states agesandtheart:dead_paper_tree_sapling 2
 block_states agesandtheart:deep_bubble_column 4
 block_states agesandtheart:deep_water 16
 block_states agesandtheart:dispersed_light 8
-block_states agesandtheart:dispersion_lens 24
+block_states agesandtheart:dispersion_lens 144
 block_states agesandtheart:drying_rack 8
 block_states agesandtheart:empty_grammar_guide 1
 block_states agesandtheart:fine_ink 16
@@ -204,7 +207,7 @@ block_states agesandtheart:linking_portal 2
 block_states agesandtheart:magenta_rime_crystal 48
 block_states agesandtheart:masterwork_ink 16
 block_states agesandtheart:observation_device 3
-block_states agesandtheart:optical_conduit 1088
+block_states agesandtheart:optical_conduit 2176
 block_states agesandtheart:orange_rime_crystal 48
 block_states agesandtheart:overgrowth 4
 block_states agesandtheart:palm_button 24
@@ -332,6 +335,7 @@ item agesandtheart:book_lift_frame
 item agesandtheart:book_wheel
 item agesandtheart:bookbinder
 item agesandtheart:bookstand
+item agesandtheart:capacitor
 item agesandtheart:carapace_powder
 item agesandtheart:charged_arc_crystal
 item agesandtheart:charged_arc_crystal_block

@@ -1,0 +1,18 @@
+{
+  "_comment": "[AI] A block of astrite between two lenses, tempered temperstone above and below (Jonah).",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": "agesandtheart:astrite_block",
+    "L": "agesandtheart:astrite_lens",
+    "T": "agesandtheart:temperstone"
+  },
+  "pattern": [
+    " T ",
+    "LAL",
+    " T "
+  ],
+  "result": {
+    "id": "agesandtheart:capacitor"
+  }
+}

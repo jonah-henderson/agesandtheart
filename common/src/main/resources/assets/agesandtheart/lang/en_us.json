@@ -246,6 +246,7 @@
   "block.agesandtheart.dispersion_lens.aperture": "[AI] Aperture %s of %s",
   "block.agesandtheart.dispersed_light": "[AI] Dispersed Light",
   "block.agesandtheart.beam_receiver": "[AI] Beam Receiver",
+  "block.agesandtheart.capacitor": "[AI] Capacitor",
   "block.agesandtheart.reflector": "[AI] Reflector",
   "block.agesandtheart.vertical_reflector": "[AI] Vertical Reflector",
   "block.agesandtheart.beam_splitter": "[AI] Beam Splitter",

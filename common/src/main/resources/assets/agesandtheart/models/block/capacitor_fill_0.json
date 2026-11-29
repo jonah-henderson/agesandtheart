@@ -1,0 +1,51 @@
+{
+  "_comment": "[AI] Vanilla textures stand in until Jonah's model. The charge face to the north, the discharge face to the south, temperstone above and below, and a glowing band up the sides as high as its cluster is full, a quarter at a time.",
+  "textures": {
+    "particle": "agesandtheart:block/astrite_block",
+    "charge": "minecraft:block/daylight_detector_top",
+    "discharge": "minecraft:block/daylight_detector_inverted_top",
+    "side": "agesandtheart:block/astrite_block",
+    "end": "minecraft:block/smooth_basalt",
+    "glow": "minecraft:block/pearlescent_froglight_side"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#charge",
+          "cullface": "north"
+        },
+        "south": {
+          "texture": "#discharge",
+          "cullface": "south"
+        },
+        "east": {
+          "texture": "#side",
+          "cullface": "east"
+        },
+        "west": {
+          "texture": "#side",
+          "cullface": "west"
+        },
+        "up": {
+          "texture": "#end",
+          "cullface": "up"
+        },
+        "down": {
+          "texture": "#end",
+          "cullface": "down"
+        }
+      }
+    }
+  ]
+}

@@ -16,7 +16,7 @@ import net.minecraft.world.level.material.PushReaction
 /**
  * Astrite's optics (design §7.4): the lens and mirror, the collector gathering sunlight, the emitter focusing it into a
  * laser, the reflector, splitter, merger and receiver a beam runs between, the conduit carrying light between them, and
- * the dispersion lens spreading it over a cone as real light.
+ * the dispersion lens spreading it over a cone as real light, and the capacitor storing it.
  */
 object Optics {
     val LENS_ID: Identifier = "astrite_lens".location()
@@ -33,10 +33,14 @@ object Optics {
     val VERTICAL_MERGER_ID: Identifier = "vertical_beam_merger".location()
     val DISPERSION_LENS_ID: Identifier = "dispersion_lens".location()
     val DISPERSED_LIGHT_ID: Identifier = "dispersed_light".location()
+    val CAPACITOR_ID: Identifier = "capacitor".location()
 
     private const val STRENGTH = 3.0f
     private const val CONDUIT_STRENGTH = 0.5f
     private const val MIRROR_STRENGTH = 0.3f
+
+    /** How much brighter a capacitor glows for each quarter it is full. */
+    private const val LIGHT_A_FILL_STEP = 3
 
     /** Vanilla's own light block's: never broken by hand, never by a blast. */
     private const val UNBREAKABLE = -1.0f
@@ -76,6 +80,9 @@ object Optics {
             .pushReaction(PushReaction.POPPED)
             .lightLevel { DispersedLightBlock.BRIGHTNESS },
     )
+    val CAPACITOR: CapacitorBlock = CapacitorBlock(
+        properties(CAPACITOR_ID).lightLevel { state -> state.getValue(CapacitorBlock.FILL) * LIGHT_A_FILL_STEP },
+    )
     val CONDUIT: OpticalConduitBlock = OpticalConduitBlock(
         properties(CONDUIT_ID).strength(CONDUIT_STRENGTH).sound(SoundType.GLASS).noOcclusion().isRedstoneConductor { _, _, _ -> false },
     )
@@ -94,6 +101,7 @@ object Optics {
     val VERTICAL_MERGER_ITEM: Item = itemFor(VERTICAL_MERGER, VERTICAL_MERGER_ID)
     val CONDUIT_ITEM: Item = itemFor(CONDUIT, CONDUIT_ID)
     val DISPERSION_LENS_ITEM: Item = itemFor(DISPERSION_LENS, DISPERSION_LENS_ID)
+    val CAPACITOR_ITEM: Item = itemFor(CAPACITOR, CAPACITOR_ID)
 
     val EMITTER_ENTITY: BlockEntityType<AstriteEmitterBlockEntity> =
         BlockEntityType({ pos, state -> AstriteEmitterBlockEntity(pos, state) }, setOf(EMITTER))
@@ -112,6 +120,9 @@ object Optics {
     val DISPERSION_LENS_ENTITY: BlockEntityType<DispersionLensBlockEntity> =
         BlockEntityType({ pos, state -> DispersionLensBlockEntity(pos, state) }, setOf(DISPERSION_LENS))
 
+    val CAPACITOR_ENTITY: BlockEntityType<CapacitorBlockEntity> =
+        BlockEntityType({ pos, state -> CapacitorBlockEntity(pos, state) }, setOf(CAPACITOR))
+
     val BLOCKS: List<Pair<Identifier, Block>> = listOf(
         EMITTER_ID to EMITTER,
         RECEIVER_ID to RECEIVER,
@@ -126,6 +137,7 @@ object Optics {
         VERTICAL_MERGER_ID to VERTICAL_MERGER,
         DISPERSION_LENS_ID to DISPERSION_LENS,
         DISPERSED_LIGHT_ID to DISPERSED_LIGHT,
+        CAPACITOR_ID to CAPACITOR,
     )
     val ITEMS: List<Pair<Identifier, Item>> = listOf(
         LENS_ID to LENS,
@@ -141,6 +153,7 @@ object Optics {
         VERTICAL_SPLITTER_ID to VERTICAL_SPLITTER_ITEM,
         VERTICAL_MERGER_ID to VERTICAL_MERGER_ITEM,
         DISPERSION_LENS_ID to DISPERSION_LENS_ITEM,
+        CAPACITOR_ID to CAPACITOR_ITEM,
     )
     val BLOCK_ENTITIES: List<Pair<Identifier, BlockEntityType<*>>> = listOf(
         EMITTER_ID to EMITTER_ENTITY,
@@ -151,5 +164,6 @@ object Optics {
         REFLECTOR_ID to REFLECTOR_ENTITY,
         SPLITTER_ID to SPLITTER_ENTITY,
         DISPERSION_LENS_ID to DISPERSION_LENS_ENTITY,
+        CAPACITOR_ID to CAPACITOR_ENTITY,
     )
 }

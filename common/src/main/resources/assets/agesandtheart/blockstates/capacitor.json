@@ -1,0 +1,119 @@
+{
+  "variants": {
+    "facing=north,fill=0": {
+      "model": "agesandtheart:block/capacitor_fill_0"
+    },
+    "facing=north,fill=1": {
+      "model": "agesandtheart:block/capacitor_fill_1"
+    },
+    "facing=north,fill=2": {
+      "model": "agesandtheart:block/capacitor_fill_2"
+    },
+    "facing=north,fill=3": {
+      "model": "agesandtheart:block/capacitor_fill_3"
+    },
+    "facing=north,fill=4": {
+      "model": "agesandtheart:block/capacitor_fill_4"
+    },
+    "facing=east,fill=0": {
+      "model": "agesandtheart:block/capacitor_fill_0",
+      "y": 90
+    },
+    "facing=east,fill=1": {
+      "model": "agesandtheart:block/capacitor_fill_1",
+      "y": 90
+    },
+    "facing=east,fill=2": {
+      "model": "agesandtheart:block/capacitor_fill_2",
+      "y": 90
+    },
+    "facing=east,fill=3": {
+      "model": "agesandtheart:block/capacitor_fill_3",
+      "y": 90
+    },
+    "facing=east,fill=4": {
+      "model": "agesandtheart:block/capacitor_fill_4",
+      "y": 90
+    },
+    "facing=south,fill=0": {
+      "model": "agesandtheart:block/capacitor_fill_0",
+      "y": 180
+    },
+    "facing=south,fill=1": {
+      "model": "agesandtheart:block/capacitor_fill_1",
+      "y": 180
+    },
+    "facing=south,fill=2": {
+      "model": "agesandtheart:block/capacitor_fill_2",
+      "y": 180
+    },
+    "facing=south,fill=3": {
+      "model": "agesandtheart:block/capacitor_fill_3",
+      "y": 180
+    },
+    "facing=south,fill=4": {
+      "model": "agesandtheart:block/capacitor_fill_4",
+      "y": 180
+    },
+    "facing=west,fill=0": {
+      "model": "agesandtheart:block/capacitor_fill_0",
+      "y": 270
+    },
+    "facing=west,fill=1": {
+      "model": "agesandtheart:block/capacitor_fill_1",
+      "y": 270
+    },
+    "facing=west,fill=2": {
+      "model": "agesandtheart:block/capacitor_fill_2",
+      "y": 270
+    },
+    "facing=west,fill=3": {
+      "model": "agesandtheart:block/capacitor_fill_3",
+      "y": 270
+    },
+    "facing=west,fill=4": {
+      "model": "agesandtheart:block/capacitor_fill_4",
+      "y": 270
+    },
+    "facing=up,fill=0": {
+      "model": "agesandtheart:block/capacitor_fill_0",
+      "x": 270
+    },
+    "facing=up,fill=1": {
+      "model": "agesandtheart:block/capacitor_fill_1",
+      "x": 270
+    },
+    "facing=up,fill=2": {
+      "model": "agesandtheart:block/capacitor_fill_2",
+      "x": 270
+    },
+    "facing=up,fill=3": {
+      "model": "agesandtheart:block/capacitor_fill_3",
+      "x": 270
+    },
+    "facing=up,fill=4": {
+      "model": "agesandtheart:block/capacitor_fill_4",
+      "x": 270
+    },
+    "facing=down,fill=0": {
+      "model": "agesandtheart:block/capacitor_fill_0",
+      "x": 90
+    },
+    "facing=down,fill=1": {
+      "model": "agesandtheart:block/capacitor_fill_1",
+      "x": 90
+    },
+    "facing=down,fill=2": {
+      "model": "agesandtheart:block/capacitor_fill_2",
+      "x": 90
+    },
+    "facing=down,fill=3": {
+      "model": "agesandtheart:block/capacitor_fill_3",
+      "x": 90
+    },
+    "facing=down,fill=4": {
+      "model": "agesandtheart:block/capacitor_fill_4",
+      "x": 90
+    }
+  }
+}

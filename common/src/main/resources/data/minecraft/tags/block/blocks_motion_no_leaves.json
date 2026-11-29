@@ -47,6 +47,19 @@
     "agesandtheart:writers_desk",
     "agesandtheart:book_finder",
     "agesandtheart:book_finder_frame",
-    "agesandtheart:book_lift_shelf"
+    "agesandtheart:book_lift_shelf",
+    "agesandtheart:astrite_emitter",
+    "agesandtheart:astrite_mirror",
+    "agesandtheart:beam_merger",
+    "agesandtheart:beam_receiver",
+    "agesandtheart:beam_splitter",
+    "agesandtheart:capacitor",
+    "agesandtheart:dispersion_lens",
+    "agesandtheart:optical_conduit",
+    "agesandtheart:reflector",
+    "agesandtheart:sunlight_collector",
+    "agesandtheart:vertical_beam_merger",
+    "agesandtheart:vertical_beam_splitter",
+    "agesandtheart:vertical_reflector"
   ]
 }

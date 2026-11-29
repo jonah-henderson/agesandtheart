@@ -7,10 +7,10 @@ import io.kotest.core.spec.style.FunSpec
 /**
  * Astrite's optics at noon (`optics/`): a collector's diffuse light focused by an emitter into a laser, taken only at a
  * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network and carried
- * by one of its collectors, colours mixed in one, stripes keeping conduits apart and redstone blocking one, a receiver
- * turning to the conduit beside it and an emitter joining one by its side, redstone putting an emitter out, a laser
- * refracted by a rime crystal, lasers armed by arc crystal hurting and burning, and a dispersion lens laying light,
- * mixing colours where two meet, and burning what it lights.
+ * by one of its collectors, colours mixed in one, stripes keeping conduits apart and redstone blocking one, a capacitor
+ * storing light and a cluster sharing its store, a receiver turning to the conduit beside it and an emitter joining one
+ * by its side, redstone putting an emitter out, a laser refracted by a rime crystal, lasers armed by arc crystal
+ * hurting and burning, and a dispersion lens laying light, mixing colours where two meet, and burning what it lights.
  */
 @Tags(NEEDS_SERVER)
 class BeamOnServerCheck : FunSpec({
@@ -222,6 +222,52 @@ class BeamOnServerCheck : FunSpec({
         check(lit(x + 3, Z + 5)) { "light did not pass the conduit once its signal was gone" }
     }
 
+    test("a capacitor passes its light through by day, fills while its output is blocked, and gives from its store by night") {
+        val x = CAPACITOR_X
+        bench(x)
+        set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
+        set(x, Z, "agesandtheart:optical_conduit")
+        set(x, Z + 1, "agesandtheart:capacitor[facing=north]")
+        set(x, Z + 2, "agesandtheart:optical_conduit")
+        set(x, Z + 3, "agesandtheart:beam_receiver[facing=south,conduit=north]")
+        setAt(x - 1, Y - 1, Z + 1, "minecraft:stone")
+        set(x - 1, Z + 1, "minecraft:comparator[facing=east]")
+        fun isEmpty() = passes("if data block $x $Y ${Z + 1} {stored:0}")
+        fun comparatorLit() = passes("if block ${x - 1} $Y ${Z + 1} minecraft:comparator[powered=true]")
+        server.sprint(SETTLING_TICKS)
+        check(lit(x, Z + 3)) { "the light a capacitor passed through did not light the receiver" }
+        check(isEmpty()) { "a capacitor passing all its light through stored some" }
+
+        setAt(x + 1, Y, Z + 2, "minecraft:redstone_block")
+        server.sprint(CHARGING_TICKS)
+        check(!lit(x, Z + 3)) { "light passed the blocked conduit" }
+        check(!isEmpty()) { "a capacitor whose output was blocked did not fill" }
+        check(comparatorLit()) { "a comparator did not read a capacitor with light in it" }
+
+        setAt(x + 1, Y, Z + 2, "minecraft:air")
+        set(x, Z - 1, "minecraft:air")
+        server.sprint(SETTLING_TICKS)
+        check(lit(x, Z + 3)) { "a capacitor with light stored did not keep the receiver lit once its collector was gone" }
+        server.sprint(CHARGING_TICKS)
+        check(isEmpty()) { "a capacitor giving a full light did not run dry in as long as it took to fill" }
+        check(!lit(x, Z + 3)) { "an empty capacitor kept the receiver lit" }
+        check(!comparatorLit()) { "a comparator still read an empty capacitor" }
+    }
+
+    test("two capacitors side by side share one store, which a comparator on either reads") {
+        val x = CLUSTER_X
+        bench(x)
+        set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
+        set(x, Z, "agesandtheart:optical_conduit")
+        set(x, Z + 1, "agesandtheart:capacitor[facing=north]")
+        set(x + 1, Z + 1, "agesandtheart:capacitor[facing=north]")
+        setAt(x + 2, Y - 1, Z + 1, "minecraft:stone")
+        set(x + 2, Z + 1, "minecraft:comparator[facing=west]")
+        server.sprint(SETTLING_TICKS)
+        check(passes("unless data block ${x + 1} $Y ${Z + 1} {stored:0}")) { "the capacitor fed by nothing did not share its neighbour's store" }
+        check(passes("if block ${x + 2} $Y ${Z + 1} minecraft:comparator[powered=true]")) { "a comparator on the unfed capacitor did not read the shared store" }
+    }
+
     test("a laser hurts a pig standing in it once arc crystal is set beside its emitter") {
         val x = HARMING_X
         bench(x)
@@ -344,6 +390,8 @@ private const val TURNED_X = -10700
 private const val FACED_X = -10800
 private const val SIDED_X = -10900
 private const val BLOCKED_X = -11000
+private const val CAPACITOR_X = -11100
+private const val CLUSTER_X = -11200
 
 /** Sixteen stone at a full laser's thirty ticks apiece, and room to spare. */
 private const val BURNING_SIXTEEN_STONE_TICKS = 560
@@ -354,3 +402,6 @@ private const val SPREAD_BURNING_STONE_TICKS = 120
 
 /** Light is passed on every tick, and this is room to spare for a chain of three. */
 private const val SETTLING_TICKS = 10
+
+/** Long enough to put a few seconds of light into a capacitor, and to give it all back. */
+private const val CHARGING_TICKS = 100
