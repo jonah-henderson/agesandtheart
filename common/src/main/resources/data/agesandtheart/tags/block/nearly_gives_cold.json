@@ -1,0 +1,14 @@
+{
+  "_comment": [
+    "[AI] What a machine needing cold takes for a near miss (design 7.1.2): its panel shows cold weakly lit and",
+    "flickering, and nothing runs. The ice and snow that #gives_cold leaves out as too easy to gather."
+  ],
+  "replace": false,
+  "values": [
+    "minecraft:ice",
+    "minecraft:packed_ice",
+    "minecraft:frosted_ice",
+    "minecraft:snow_block",
+    "minecraft:powder_snow"
+  ]
+}

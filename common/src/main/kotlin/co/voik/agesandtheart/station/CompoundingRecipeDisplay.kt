@@ -21,7 +21,7 @@ data class CompoundingRecipeDisplay(
     val counts: List<Int>,
     val resultShown: SlotDisplay,
     val stationShown: SlotDisplay,
-    val needs: List<CompounderNeed>,
+    val needs: List<MachineNeed>,
     val allowedBy: Optional<CompoundingSwitch>,
 ) : RecipeDisplay {
 
@@ -43,7 +43,7 @@ data class CompoundingRecipeDisplay(
                 Codec.INT.listOf().fieldOf("counts").forGetter { it.counts },
                 SlotDisplay.CODEC.fieldOf("result").forGetter { it.resultShown },
                 SlotDisplay.CODEC.fieldOf("crafting_station").forGetter { it.stationShown },
-                CompounderNeed.CODEC.listOf().fieldOf("needs").forGetter { it.needs },
+                MachineNeed.CODEC.listOf().fieldOf("needs").forGetter { it.needs },
                 CompoundingSwitch.CODEC.optionalFieldOf("allowed_by").forGetter { it.allowedBy },
             ).apply(instance, ::CompoundingRecipeDisplay)
         }
@@ -53,7 +53,7 @@ data class CompoundingRecipeDisplay(
             ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list()), CompoundingRecipeDisplay::counts,
             SlotDisplay.STREAM_CODEC, CompoundingRecipeDisplay::resultShown,
             SlotDisplay.STREAM_CODEC, CompoundingRecipeDisplay::stationShown,
-            CompounderNeed.STREAM_CODEC.apply(ByteBufCodecs.list()), CompoundingRecipeDisplay::needs,
+            MachineNeed.STREAM_CODEC.apply(ByteBufCodecs.list()), CompoundingRecipeDisplay::needs,
             ByteBufCodecs.optional(CompoundingSwitch.STREAM_CODEC), CompoundingRecipeDisplay::allowedBy,
             ::CompoundingRecipeDisplay,
         )

@@ -46,8 +46,8 @@ class CompounderMenu(
     }
 
     /** What the inputs' recipe lacks beside the machine; empty while the inputs make nothing. */
-    val missingNeeds: List<CompounderNeed>
-        get() = CompounderNeed.entries.filter { need -> lacking.get(MISSING_NEEDS) and (1 shl need.ordinal) != 0 }
+    val missingNeeds: List<MachineNeed>
+        get() = MachineNeed.entries.filter { need -> lacking.get(MISSING_NEEDS) and (1 shl need.ordinal) != 0 }
 
     val hasAResult: Boolean get() = slots[CompounderBlockEntity.RESULT].hasItem()
 

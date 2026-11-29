@@ -50,12 +50,9 @@ class CompounderBlockEntity(pos: BlockPos, state: BlockState) :
         if (inputs.all { it.isEmpty }) null else recipes.getRecipeFor(CompounderInput(inputs), level).orElse(null)
 
     /** What [recipe] needs that no face of the compounder has. */
-    fun missingNeeds(recipe: CompoundingRecipe): List<CompounderNeed> {
-        val level = level ?: return listOf(CompounderNeed.POWER)
-        val needed = listOf(CompounderNeed.POWER) + recipe.alsoNeeds
-        fun isMetOnSomeFace(need: CompounderNeed) =
-            Direction.entries.any { face -> need.isMetBy(level.getBlockState(blockPos.relative(face))) }
-        return needed.distinct().filterNot(::isMetOnSomeFace)
+    fun missingNeeds(recipe: CompoundingRecipe): List<MachineNeed> {
+        val level = level ?: return recipe.needs
+        return recipe.needs.filterNot { it.isMetAround(level, listOf(blockPos)) }
     }
 
     /** What taking the result would give now, or nothing. */
@@ -109,7 +106,7 @@ class CompounderBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     /**
-     * Which needs the screen should name: one bit per [CompounderNeed] the inputs' recipe lacks. Nothing is
+     * Which needs the screen should name: one bit per [MachineNeed] the inputs' recipe lacks. Nothing is
      * named while the inputs make nothing.
      */
     private fun missingNeedsAsBits(): Int {

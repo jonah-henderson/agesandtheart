@@ -8,7 +8,7 @@ import co.voik.agesandtheart.client.ui.SlotView
 import co.voik.agesandtheart.desk.DeskSlots
 import co.voik.agesandtheart.station.CompounderBlockEntity
 import co.voik.agesandtheart.station.CompounderMenu
-import co.voik.agesandtheart.station.CompounderNeed
+import co.voik.agesandtheart.station.MachineNeed
 import co.voik.agesandtheart.station.CompounderSlots
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
@@ -90,7 +90,7 @@ class CompounderScreen(menu: CompounderMenu, inventory: Inventory, title: Compon
         status.message = statusFor(menu.missingNeeds)
     }
 
-    private fun statusFor(missing: List<CompounderNeed>): Component =
+    private fun statusFor(missing: List<MachineNeed>): Component =
         if (missing.isEmpty()) Component.empty() else needsSaying(missing)
 
     private companion object {
@@ -102,7 +102,7 @@ class CompounderScreen(menu: CompounderMenu, inventory: Inventory, title: Compon
 }
 
 /** "Needs a block of arc crystal and heat beside it", of [needs], which holds at least one. */
-fun needsSaying(needs: List<CompounderNeed>): Component = Component.translatable(
+fun needsSaying(needs: List<MachineNeed>): Component = Component.translatable(
     "container.agesandtheart.fusion_compounder.needs",
     needs.map { Component.translatable("container.agesandtheart.fusion_compounder.need.${it.serializedName}") }
         .reduce { listed, next -> Component.translatable("container.agesandtheart.fusion_compounder.and", listed, next) },

@@ -1,17 +1,13 @@
 package co.voik.agesandtheart.station
 
-import co.voik.agesandtheart.content.AgeContent
 import net.minecraft.core.BlockPos
-import net.minecraft.core.Direction
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.core.particles.SimpleParticleType
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.sounds.SoundEvent
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.util.StringRepresentable
-import net.minecraft.world.level.block.Blocks
-import net.minecraft.world.level.block.LayeredCauldronBlock
-import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.block.state.properties.EnumProperty
 
 /**
@@ -21,7 +17,7 @@ import net.minecraft.world.level.block.state.properties.EnumProperty
 enum class Station(
     val key: String,
     val recipeName: String,
-    val needs: List<StationNeed>,
+    val needs: List<MachineNeed>,
     val workTicks: Int,
     val finishSound: SoundEvent,
     val workingParticle: SimpleParticleType,
@@ -29,7 +25,7 @@ enum class Station(
     GRINDER(
         key = "grinder",
         recipeName = "grinding",
-        needs = listOf(StationNeed.ARC_CRYSTAL, StationNeed.GRINDSTONE),
+        needs = listOf(MachineNeed.POWER, MachineNeed.GRINDSTONE),
         workTicks = GRINDING_TICKS,
         finishSound = SoundEvents.GRINDSTONE_USE,
         workingParticle = ParticleTypes.ASH,
@@ -37,24 +33,21 @@ enum class Station(
     PULPER(
         key = "pulper",
         recipeName = "pulping",
-        needs = listOf(StationNeed.ARC_CRYSTAL, StationNeed.WATER_CAULDRON),
+        needs = listOf(MachineNeed.POWER, MachineNeed.WATER),
         workTicks = PULPING_TICKS,
         finishSound = SoundEvents.BREWING_STAND_BREW,
         workingParticle = ParticleTypes.SPLASH,
     ),
     ;
 
-    /** What this station lacks, given the block on each face. */
-    fun missingNeeds(neighbour: (Direction) -> BlockState): List<StationNeed> {
-        fun isMetOnSomeFace(need: StationNeed) = Direction.entries.any { face -> need.isMetBy(neighbour(face)) }
-        return needs.filterNot(::isMetOnSomeFace)
-    }
+    /** Whether every need stands beside the station at [pos]. */
+    fun hasItsNeeds(level: BlockGetter, pos: BlockPos): Boolean = needs.all { it.isMetAround(level, listOf(pos)) }
 
-    /** Charges whatever a finished run costs its neighbours — the pulper's cauldron loses a level. */
+    /** Takes whatever a finished run costs its neighbours: the grindstone's wear, a level of the pulper's cauldron. */
     fun spendNeeds(level: ServerLevel, pos: BlockPos) {
         for (need in needs) {
-            val face = Direction.entries.firstOrNull { need.isMetBy(level.getBlockState(pos.relative(it))) } ?: continue
-            need.spend(level, pos.relative(face))
+            val meeting = need.meetingAround(level, listOf(pos)).firstOrNull() ?: continue
+            need.spend(level, meeting)
         }
     }
 }
@@ -64,33 +57,6 @@ private const val GRINDING_TICKS = 200
 
 /** Longer than grinding: wood is cooked down, not broken. */
 private const val PULPING_TICKS = 300
-
-/** A block a station must have beside it before it will work. */
-enum class StationNeed {
-    /** The power, paid at construction and never metered. */
-    ARC_CRYSTAL,
-
-    /** The grinder's wheel, which wears out — see [GrindstoneWear]. */
-    GRINDSTONE,
-
-    /** The pulper's water, drained a level a run. */
-    WATER_CAULDRON,
-    ;
-
-    fun isMetBy(state: BlockState): Boolean = when (this) {
-        ARC_CRYSTAL -> state.`is`(AgeContent.ARC_CRYSTAL_BLOCK_BLOCK)
-        GRINDSTONE -> state.`is`(Blocks.GRINDSTONE)
-        WATER_CAULDRON -> state.`is`(Blocks.WATER_CAULDRON)
-    }
-
-    fun spend(level: ServerLevel, at: BlockPos) {
-        when (this) {
-            ARC_CRYSTAL -> Unit
-            GRINDSTONE -> GrindstoneWear.wearDown(level, at)
-            WATER_CAULDRON -> LayeredCauldronBlock.lowerFillLevel(level.getBlockState(at), level, at)
-        }
-    }
-}
 
 /** What a station is doing, as a block state so it reads across a room. */
 enum class StationActivity(private val key: String) : StringRepresentable {

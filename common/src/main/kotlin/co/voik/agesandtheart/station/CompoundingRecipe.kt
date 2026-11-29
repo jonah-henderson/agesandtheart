@@ -1,18 +1,15 @@
 package co.voik.agesandtheart.station
 
 import co.voik.agesandtheart.AgeConfig
-import co.voik.agesandtheart.content.AgeContent
 import co.voik.agesandtheart.location
 import com.mojang.serialization.Codec
 import com.mojang.serialization.MapCodec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import io.netty.buffer.ByteBuf
-import net.minecraft.core.registries.Registries
 import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.resources.Identifier
-import net.minecraft.tags.TagKey
 import net.minecraft.util.ExtraCodecs
 import net.minecraft.util.StringRepresentable
 import net.minecraft.world.item.ItemStack
@@ -27,8 +24,6 @@ import net.minecraft.world.item.crafting.RecipeType
 import net.minecraft.world.item.crafting.display.RecipeDisplay
 import net.minecraft.world.item.crafting.display.SlotDisplay
 import net.minecraft.world.level.Level
-import net.minecraft.world.level.block.Block
-import net.minecraft.world.level.block.state.BlockState
 import java.util.Optional
 
 /**
@@ -40,9 +35,12 @@ import java.util.Optional
 class CompoundingRecipe(
     val ingredients: List<CountedIngredient>,
     val result: ItemStackTemplate,
-    val alsoNeeds: List<CompounderNeed>,
+    val alsoNeeds: List<MachineNeed>,
     val allowedBy: Optional<CompoundingSwitch>,
 ) : Recipe<CompounderInput> {
+    /** Everything that must stand beside the compounder for this: power always, and what the recipe also asks for. */
+    val needs: List<MachineNeed> get() = (listOf(MachineNeed.POWER) + alsoNeeds).distinct()
+
 
     /** Whether the server lets this recipe run at all; a recipe with no switch always may. */
     val isAllowed: Boolean get() = allowedBy.map(CompoundingSwitch::isOn).orElse(true)
@@ -96,7 +94,7 @@ class CompoundingRecipe(
             counts = ingredients.map { it.count },
             resultShown = SlotDisplay.ItemStackSlotDisplay(result),
             stationShown = SlotDisplay.ItemSlotDisplay(Compounder.ITEM),
-            needs = (listOf(CompounderNeed.POWER) + alsoNeeds).distinct(),
+            needs = needs,
             allowedBy = allowedBy,
         ),
     )
@@ -130,33 +128,6 @@ class CompounderInput(private val stacks: List<ItemStack>) : RecipeInput {
     override fun getItem(index: Int): ItemStack = stacks[index]
 
     override fun size(): Int = stacks.size
-}
-
-/**
- * What must stand beside the compounder for a recipe to run. Power runs every recipe; the rest are asked
- * for by name, and only nara's asks for any. Heat and cold are placeholders (Jonah, 2026-10-01): lava and
- * rime are probably too easy, so what nara needs may become something else.
- */
-enum class CompounderNeed(private val key: String, private val metBy: TagKey<Block>?) : StringRepresentable {
-    /** A block of arc crystal, as both stations take; not a tag, so it is the crystal's block or nothing. */
-    POWER("power", null),
-    HEAT("heat", TagKey.create(Registries.BLOCK, "gives_heat".location())),
-    COLD("cold", TagKey.create(Registries.BLOCK, "gives_cold".location())),
-    ;
-
-    fun isMetBy(state: BlockState): Boolean = when (this) {
-        POWER -> state.`is`(AgeContent.ARC_CRYSTAL_BLOCK_BLOCK)
-        HEAT, COLD -> metBy?.let(state::`is`) == true
-    }
-
-    override fun getSerializedName(): String = key
-
-    companion object {
-        val CODEC: Codec<CompounderNeed> = StringRepresentable.fromEnum(CompounderNeed::values)
-
-        val STREAM_CODEC: StreamCodec<ByteBuf, CompounderNeed> =
-            ByteBufCodecs.VAR_INT.map({ entries[it] }, CompounderNeed::ordinal)
-    }
 }
 
 /**
@@ -209,7 +180,7 @@ object Compounding {
         instance.group(
             CountedIngredient.CODEC.listOf(1, MOST_INGREDIENTS).fieldOf("ingredients").forGetter { it.ingredients },
             ItemStackTemplate.CODEC.fieldOf("result").forGetter { it.result },
-            CompounderNeed.CODEC.listOf().optionalFieldOf("also_needs", emptyList()).forGetter { it.alsoNeeds },
+            MachineNeed.CODEC.listOf().optionalFieldOf("also_needs", emptyList()).forGetter { it.alsoNeeds },
             CompoundingSwitch.CODEC.optionalFieldOf("allowed_by").forGetter { it.allowedBy },
         ).apply(instance, ::CompoundingRecipe)
     }
@@ -217,7 +188,7 @@ object Compounding {
     private val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, CompoundingRecipe> = StreamCodec.composite(
         CountedIngredient.STREAM_CODEC.apply(ByteBufCodecs.list()), CompoundingRecipe::ingredients,
         ItemStackTemplate.STREAM_CODEC, CompoundingRecipe::result,
-        CompounderNeed.STREAM_CODEC.apply(ByteBufCodecs.list()), CompoundingRecipe::alsoNeeds,
+        MachineNeed.STREAM_CODEC.apply(ByteBufCodecs.list()), CompoundingRecipe::alsoNeeds,
         ByteBufCodecs.optional(CompoundingSwitch.STREAM_CODEC), CompoundingRecipe::allowedBy,
         ::CompoundingRecipe,
     )

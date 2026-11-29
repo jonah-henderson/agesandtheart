@@ -292,20 +292,29 @@ object Arcs {
      * can be swapped out.
      */
     fun spendACharge(level: Level, crystals: Collection<BlockPos>) {
+        val spent = chargedIn(level, crystals).minByOrNull { chargeAt(level, it) } ?: return
+        val state = level.getBlockState(spent)
+        // Told to the clients and no further: nothing reads a crystal's charge through a neighbour update. The light
+        // still re-propagates, since that follows the emission changing.
+        level.setBlock(spent, state.setValue(ArcCrystalBlock.CHARGE, chargeAt(level, spent) - 1), Block.UPDATE_CLIENTS)
+    }
+
+    /** Whether the piles [crystals] belong to have a charge to spend, which is what supercharges a machine they power. */
+    fun hasACharge(level: BlockGetter, crystals: Collection<BlockPos>): Boolean = chargedIn(level, crystals).isNotEmpty()
+
+    /** The blocks with a charge in them across the piles [crystals] belong to. */
+    private fun chargedIn(level: BlockGetter, crystals: Collection<BlockPos>): List<BlockPos> {
         // Walked once per pile, since every crystal on one pile returns the same component.
         val feeding = LinkedHashSet<BlockPos>()
         for (crystal in crystals) {
             if (crystal !in feeding) feeding += pileConnectedTo(level, crystal)
         }
-        fun chargeAt(at: BlockPos): Int {
-            val state = level.getBlockState(at)
-            return if (state.`is`(AgeContent.ARC_CRYSTAL_BLOCK_BLOCK)) state.getValue(ArcCrystalBlock.CHARGE) else ArcCrystalBlock.FLAT
-        }
-        val spent = feeding.filter { chargeAt(it) > ArcCrystalBlock.FLAT }.minByOrNull(::chargeAt) ?: return
-        val state = level.getBlockState(spent)
-        // Told to the clients and no further: nothing reads a crystal's charge through a neighbour update. The light
-        // still re-propagates, since that follows the emission changing.
-        level.setBlock(spent, state.setValue(ArcCrystalBlock.CHARGE, chargeAt(spent) - 1), Block.UPDATE_CLIENTS)
+        return feeding.filter { chargeAt(level, it) > ArcCrystalBlock.FLAT }
+    }
+
+    private fun chargeAt(level: BlockGetter, at: BlockPos): Int {
+        val state = level.getBlockState(at)
+        return if (state.`is`(AgeContent.ARC_CRYSTAL_BLOCK_BLOCK)) state.getValue(ArcCrystalBlock.CHARGE) else ArcCrystalBlock.FLAT
     }
 
     /**

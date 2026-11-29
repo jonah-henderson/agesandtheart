@@ -58,7 +58,7 @@ class StationBlockEntity(pos: BlockPos, state: BlockState) :
             return StationActivity.IDLE
         }
         val result = recipe.value().assemble(SingleRecipeInput(inputStack))
-        val isMissingANeed = station.missingNeeds { face -> level.getBlockState(blockPos.relative(face)) }.isNotEmpty()
+        val isMissingANeed = !station.hasItsNeeds(level, blockPos)
         if (isMissingANeed || !outputHasRoomFor(result)) return StationActivity.STALLED
         progress++
         if (progress >= station.workTicks) finishRun(level, result)

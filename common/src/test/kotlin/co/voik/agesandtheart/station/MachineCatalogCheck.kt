@@ -35,7 +35,7 @@ class MachineCatalogCheck : FunSpec({
             counts = listOf(COAL_FOR_A_DIAMOND),
             resultShown = SlotDisplay.ItemStackSlotDisplay(ItemStackTemplate(Items.DIAMOND_BLOCK)),
             stationShown = SlotDisplay.ItemSlotDisplay(Items.FURNACE),
-            needs = listOf(CompounderNeed.POWER, CompounderNeed.HEAT),
+            needs = listOf(MachineNeed.POWER, MachineNeed.HEAT),
             allowedBy = Optional.of(CompoundingSwitch.BEDROCK),
         )
         val bookAndQuill = ShapelessRecipe(

@@ -1,0 +1,8 @@
+{
+  "_comment": [
+    "[AI] What a machine needing heat takes for a near miss (design 7.1.2): its panel shows heat weakly lit and",
+    "flickering, and nothing runs. Fire and campfires, which look like heat and are not #gives_heat."
+  ],
+  "replace": false,
+  "values": ["#minecraft:fire", "#minecraft:campfires"]
+}

@@ -52,7 +52,7 @@ import net.minecraft.world.phys.BlockHitResult
  * The D'ni fusion-compounder (design §7.1.2): one in a city, not to be broken or moved, since a player who
  * could break the only one in their city would be soft-locked.
  *
- * **What stands beside it shows on it**, as a block state per [CompounderNeed], so a writer reads the
+ * **What stands beside it shows on it**, as a block state per [MachineNeed], so a writer reads the
  * arrangement off the machine before opening it: sparks for power, flame for heat, snow for cold.
  *
  * **A crafter's redstone** (Jonah): a rising signal compounds once and puts the result out of its front,
@@ -163,7 +163,7 @@ class CompounderBlock(properties: Properties) : BaseEntityBlock(properties) {
             return InteractionResult.CONSUME
         }
         val entity = level.getBlockEntity(pos) as? CompounderBlockEntity ?: return InteractionResult.FAIL
-        (player as? ServerPlayer)?.let { teachWhatItStandsReadyFor(it, state) }
+        (player as? ServerPlayer)?.let { teachWhatItStandsReadyFor(it, pos) }
         player.openMenu(entity)
         return InteractionResult.CONSUME
     }
@@ -173,10 +173,10 @@ class CompounderBlock(properties: Properties) : BaseEntityBlock(properties) {
      * today. Setting a machine up with heat and cold beside its power is reaching for what they are for, and the book
      * should answer, alongside the unlock for holding the recipe's inputs.
      */
-    private fun teachWhatItStandsReadyFor(player: ServerPlayer, state: BlockState) {
-        val met = NEEDS.filter { (_, property) -> state.getValue(property) }.keys
+    private fun teachWhatItStandsReadyFor(player: ServerPlayer, pos: BlockPos) {
+        val level = player.level()
         fun standsReadyFor(recipe: CompoundingRecipe) =
-            recipe.alsoNeeds.isNotEmpty() && (recipe.alsoNeeds + CompounderNeed.POWER).all { it in met }
+            recipe.alsoNeeds.isNotEmpty() && recipe.needs.all { it.isMetAround(level, listOf(pos)) }
         val ready = player.level().server.recipeManager.getRecipes()
             .filter { holder -> (holder.value() as? CompoundingRecipe)?.let(::standsReadyFor) == true }
         if (ready.isNotEmpty()) player.awardRecipes(ready)
@@ -197,16 +197,18 @@ class CompounderBlock(properties: Properties) : BaseEntityBlock(properties) {
         }
     }
 
-    private fun particleFor(need: CompounderNeed): ParticleOptions = when (need) {
-        CompounderNeed.POWER -> ParticleTypes.ELECTRIC_SPARK
-        CompounderNeed.HEAT -> ParticleTypes.SMALL_FLAME
-        CompounderNeed.COLD -> ParticleTypes.SNOWFLAKE
+    private fun particleFor(need: MachineNeed): ParticleOptions = when (need) {
+        MachineNeed.POWER -> ParticleTypes.ELECTRIC_SPARK
+        MachineNeed.HEAT -> ParticleTypes.SMALL_FLAME
+        MachineNeed.COLD -> ParticleTypes.SNOWFLAKE
+        MachineNeed.GRINDSTONE -> ParticleTypes.ASH
+        MachineNeed.WATER -> ParticleTypes.SPLASH
     }
 
     companion object {
-        /** One property per need, named for it: `power`, `heat`, `cold`. */
-        val NEEDS: Map<CompounderNeed, BooleanProperty> =
-            CompounderNeed.entries.associateWith { BooleanProperty.create(it.serializedName) }
+        /** One property per need a compounder recipe asks for, named for it: `power`, `heat`, `cold`. */
+        val NEEDS: Map<MachineNeed, BooleanProperty> =
+            listOf(MachineNeed.POWER, MachineNeed.HEAT, MachineNeed.COLD).associateWith { BooleanProperty.create(it.serializedName) }
 
         private const val ABOVE_THE_MACHINE = 1.05
 
@@ -229,8 +231,7 @@ class CompounderBlock(properties: Properties) : BaseEntityBlock(properties) {
 
         fun showingWhatStandsBeside(state: BlockState, level: BlockGetter, pos: BlockPos): BlockState =
             NEEDS.entries.fold(state) { shown, (need, property) ->
-                val isMet = Direction.entries.any { face -> need.isMetBy(level.getBlockState(pos.relative(face))) }
-                shown.setValue(property, isMet)
+                shown.setValue(property, need.isMetAround(level, listOf(pos)))
             }
     }
 }
