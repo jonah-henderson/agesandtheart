@@ -23,6 +23,10 @@ import kotlin.math.roundToInt
  * Moving a column whole by its own top would lift a river bed further than its banks and leave the water standing
  * proud of them, so surface water ([staysInItsBanks]) is moved by its own top instead, which comes out level with
  * the banks it stood level with.
+ *
+ * **Surface water no higher than its own territory's sea is left out** where [seaLevels] are given. The sea fills it
+ * there anyway, but a drowned river lifted toward a taller neighbour came up as a lake above the sea, standing over
+ * nothing on the side that was lifted less.
  */
 data class Reconciled(
     val members: List<TerrainField>,
@@ -37,6 +41,8 @@ data class Reconciled(
     val eases: List<Boolean> = emptyList(),
     /** How each member is read by the territories beside it, index for index with [members]; empty for its guide. */
     val seenFromNextDoor: List<TerrainField> = emptyList(),
+    /** Each member's sea level, index for index with [members], or [SeaFill.NO_SEA]; empty to leave drowned water in. */
+    val seaLevels: List<Int> = emptyList(),
 ) : TerrainField {
     override val kind = FieldKind.RECONCILED
 
@@ -51,6 +57,8 @@ data class Reconciled(
         val standing = members.getOrNull(winner)?.columnSpans(worldX, worldZ) ?: return Spans.EMPTY
         if (standing.ranges.isEmpty()) return standing
         val ownTop = if (staysInItsBanks) standing.highestSolidY else null
+        val isDrowned = ownTop != null && ownTop <= seaLevels.getOrElse(winner) { SeaFill.NO_SEA }
+        if (isDrowned) return Spans.EMPTY
         val lift = liftAt(worldX, worldZ, behind, winner, ownTop)
         if (lift == 0) return standing
         val moved = standing.shifted(lift)
@@ -88,6 +96,7 @@ data class Reconciled(
         staysInItsBanks,
         eases,
         seenFromNextDoor.map { it.resized(factor, pivotY) },
+        seaLevels.map { level -> if (level == SeaFill.NO_SEA) level else scaledAbout(level, factor, pivotY) },
     )
 
     companion object {
@@ -104,8 +113,9 @@ data class Reconciled(
             staysInItsBanks: Boolean = false,
             eases: List<Boolean> = emptyList(),
             seenFromNextDoor: List<TerrainField> = emptyList(),
+            seaLevels: List<Int> = emptyList(),
         ): TerrainField = members.singleOrNull()
-            ?: Reconciled(members, guides, map, width, keepsFloor, staysInItsBanks, eases, seenFromNextDoor)
+            ?: Reconciled(members, guides, map, width, keepsFloor, staysInItsBanks, eases, seenFromNextDoor, seaLevels)
 
         fun codec(self: Codec<TerrainField>): MapCodec<Reconciled> = RecordCodecBuilder.mapCodec { instance ->
             instance.group(
@@ -117,6 +127,7 @@ data class Reconciled(
                 Codec.BOOL.optionalFieldOf("stays_in_its_banks", false).forGetter(Reconciled::staysInItsBanks),
                 Codec.BOOL.listOf().optionalFieldOf("eases", emptyList()).forGetter(Reconciled::eases),
                 self.listOf().optionalFieldOf("seen_from_next_door", emptyList()).forGetter(Reconciled::seenFromNextDoor),
+                Codec.INT.listOf().optionalFieldOf("sea_levels", emptyList()).forGetter(Reconciled::seaLevels),
             ).apply(instance, ::Reconciled)
         }
     }

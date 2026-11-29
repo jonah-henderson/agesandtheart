@@ -164,6 +164,11 @@ object AgeGeneration {
         val overlay = volcanicOverlay(composition, seed).alsoHollowing(PorousLand.holes(landPorosity(composition, seed), seed))
         val grounds = if (composition.terrains.any { it.isVanillas }) null else groundsOf(composition, window, seed, table, sea, FormationLookup.of(server.registryAccess()))
         val merged = landmass.seam == Seam.MERGED
+        val waterlines = waterlinesOf(composition, seed, sea)
+        val seaShift = Sea.depthShift(composition.optionsFor(Aspect.SEA, 0), seed)
+        // A sea of nothing leaves open air under its level, where a drowned river would still be seen.
+        val everySeaFillsBelowItsLevel = composition.seas.isNotEmpty() && composition.seas.none { it.isEmpty }
+        val leavesDrownedWaterOut = everySeaFillsBelowItsLevel && !composition.anyMemberSays(Aspect.TERRAIN, Terrain.FORMER_WATER_EASING)
         val territories = Territories(
             ground,
             grounds?.map { it.shape }?.takeIf { merged },
@@ -171,6 +176,7 @@ object AgeGeneration {
             sea,
             eases = if (merged) composition.terrains.map(Terrain::reconciles) else emptyList(),
             seenFromNextDoor = if (merged && grounds != null) seenFromNextDoor(composition, grounds, seed, table, sea) else emptyList(),
+            seaLevels = if (leavesDrownedWaterOut) waterlines.map { it?.plus(seaShift) ?: SeaFill.NO_SEA } else emptyList(),
         )
         val drawnSeam = DrawnSeam.of(landmass, composition.terrains)
         val ourGround = grounds?.let { ourGround(composition, it, drawnSeam, territories, window, seed, torn, overlay, dislocation) }
@@ -178,7 +184,6 @@ object AgeGeneration {
         val chasm = ourGround?.chasm
         val standing = ourGround?.standing
         val flow = character.mapFor(Aspect.SEA, composition.spreadOf(Aspect.SEA), seed)
-        val waterlines = waterlinesOf(composition, seed, sea)
         val seaFill = Sea.pour(
             composition.seas,
             waterlineOf(composition, waterlines, seed),
@@ -988,11 +993,18 @@ object AgeGeneration {
         val sea: Terrain.SeaSetting?,
         private val eases: List<Boolean> = emptyList(),
         private val seenFromNextDoor: List<TerrainField> = emptyList(),
+        /** Each territory's sea level as its sea is poured, under which its own water is left out (`Reconciled.seaLevels`). */
+        private val seaLevels: List<Int> = emptyList(),
     ) {
-        fun divided(members: List<TerrainField>, keepsFloor: Boolean = false, staysInItsBanks: Boolean = false): TerrainField =
-            if (guides == null) Regions.of(members, map)
+        fun divided(members: List<TerrainField>, keepsFloor: Boolean = false, staysInItsBanks: Boolean = false): TerrainField {
+            if (guides == null) return Regions.of(members, map)
             // An Age written before the table eases its water with its rock, as it did.
-            else Reconciled.of(members, guides, map, RECONCILED_BLOCKS, keepsFloor, staysInItsBanks && table != null, eases, seenFromNextDoor)
+            val movedByItsTop = staysInItsBanks && table != null
+            return Reconciled.of(
+                members, guides, map, RECONCILED_BLOCKS, keepsFloor, movedByItsTop, eases, seenFromNextDoor,
+                seaLevels = if (movedByItsTop) seaLevels else emptyList(),
+            )
+        }
     }
 
     /**

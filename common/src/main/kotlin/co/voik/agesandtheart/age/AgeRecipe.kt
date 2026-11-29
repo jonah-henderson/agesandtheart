@@ -230,6 +230,10 @@ data class AgeRecipe(
                         .let {
                             if (version <= FormerUnspacedShapes.LAST_GENERATOR_OF_UNSPACED_SHAPES) FormerUnspacedShapes.carriedOver(it)
                             else it
+                        }
+                        .let {
+                            if (version <= FormerWaterEasing.LAST_GENERATOR_OF_THE_FORMER_WATER_EASING) FormerWaterEasing.carriedOver(it)
+                            else it
                         },
                     seed = seed,
                     character = character,

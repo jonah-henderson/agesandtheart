@@ -1232,6 +1232,11 @@ enum class Terrain(
             help = "Whether windswept land stands bare, as it did before it brought its pedestal rocks.",
         )
 
+        val FORMER_WATER_EASING = Parameter.flag(
+            "former_water_easing",
+            help = "Whether a landform's own water under its sea is still lifted with the ground near a seam, as before it was left to the sea.",
+        )
+
         val FORMER_UNSPACED_SHAPES = Parameter.flag(
             "former_unspaced_shapes",
             help = "Whether a geometric landform's shapes stand as far apart as they always did, whatever its spacing.",
