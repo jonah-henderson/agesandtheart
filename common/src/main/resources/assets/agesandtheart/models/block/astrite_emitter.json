@@ -2,12 +2,12 @@
   "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). The front is where the laser leaves, the back where light is fed in.",
   "parent": "minecraft:block/cube",
   "textures": {
-    "particle": "minecraft:block/amethyst_block",
+    "particle": "agesandtheart:block/astrite_block",
     "north": "minecraft:block/copper_bulb",
     "south": "minecraft:block/daylight_detector_top",
-    "east": "minecraft:block/amethyst_block",
-    "west": "minecraft:block/amethyst_block",
-    "up": "minecraft:block/amethyst_block",
-    "down": "minecraft:block/amethyst_block"
+    "east": "agesandtheart:block/astrite_block",
+    "west": "agesandtheart:block/astrite_block",
+    "up": "agesandtheart:block/astrite_block",
+    "down": "agesandtheart:block/astrite_block"
   }
 }

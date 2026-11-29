@@ -1,9 +1,9 @@
 {
-  "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9); amethyst stands for astrite, as on the astrite block. A pane of polished astrite a pixel thick against the south side, facing north; a faint reflection is laid over its face.",
+  "_comment": "[AI] A pane of polished astrite a pixel thick against the south side, facing north; a faint reflection is laid over its face.",
   "textures": {
-    "particle": "minecraft:block/amethyst_block",
-    "glass": "minecraft:block/amethyst_block",
-    "back": "minecraft:block/amethyst_block"
+    "particle": "agesandtheart:block/astrite_block",
+    "glass": "agesandtheart:block/astrite_block",
+    "back": "agesandtheart:block/astrite_block"
   },
   "elements": [
     {

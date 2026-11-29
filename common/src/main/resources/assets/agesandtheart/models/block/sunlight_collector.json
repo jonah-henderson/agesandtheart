@@ -3,7 +3,7 @@
   "textures": {
     "particle": "minecraft:block/cut_copper",
     "side": "minecraft:block/cut_copper",
-    "lens": "minecraft:block/amethyst_block"
+    "lens": "agesandtheart:block/astrite_block"
   },
   "elements": [
     {

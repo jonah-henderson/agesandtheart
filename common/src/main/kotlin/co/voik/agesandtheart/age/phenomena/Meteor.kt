@@ -666,7 +666,7 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         private const val STORM_KEY = "storm"
 
         /** What a body is drawn as, and what its crumbs are of. */
-        val ROCK: Block = Blocks.AMETHYST_BLOCK
+        val ROCK: Block = AgeContent.ASTRITE_BLOCK_BLOCK
 
         /** Crumbs shed by a blow, and by breaking open: about vanilla's for a block hit and a block broken. */
         private const val CRUMBS_A_BLOW = 8

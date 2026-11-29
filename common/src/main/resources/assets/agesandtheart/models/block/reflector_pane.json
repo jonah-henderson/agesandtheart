@@ -1,8 +1,8 @@
 {
   "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). An astrite mirror between two faces. Short enough to turn clear of its stand; modelled standing between the north and east faces; the renderer turns it onto the block's own.",
   "textures": {
-    "particle": "minecraft:block/amethyst_block",
-    "face": "minecraft:block/amethyst_block",
+    "particle": "agesandtheart:block/astrite_block",
+    "face": "agesandtheart:block/astrite_block",
     "back": "minecraft:block/cut_copper"
   },
   "elements": [

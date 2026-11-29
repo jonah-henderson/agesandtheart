@@ -4,7 +4,7 @@
   "textures": {
     "particle": "minecraft:block/cut_copper",
     "stand": "minecraft:block/cut_copper",
-    "face": "minecraft:block/amethyst_block",
+    "face": "agesandtheart:block/astrite_block",
     "back": "minecraft:block/cut_copper"
   },
   "elements": [
