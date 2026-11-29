@@ -71,7 +71,7 @@ class RetiredWordsCheck : FunSpec({
         val unplaced = reading.pages.filter { it.written in setOf("north", "rising") && it.fate != Fate.Placed }
         check(unplaced.isEmpty()) { "the old page read as ${reading.pages}, its words not both taken" }
         val sun = vocabulary.resolve(listOf("age", "rising_north", "sun"), SEED).composition.optionsFor(Aspect.SUN, 0)
-        check(sun?.of(SkyBodies.RISING) == "north") { "'rising_north sun' rose ${sun?.of(SkyBodies.RISING)}" }
+        check(sun.of(SkyBodies.RISING) == "north") { "'rising_north sun' rose ${sun.of(SkyBodies.RISING)}" }
     }
 
     test("a learned word retired into several becomes each of them, in its place") {

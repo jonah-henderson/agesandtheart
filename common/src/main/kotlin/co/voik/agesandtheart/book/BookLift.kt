@@ -306,7 +306,7 @@ class BookLiftFrameBlock(properties: Properties) : BaseEntityBlock(properties) {
 
     override fun rotate(state: BlockState, rotation: Rotation): BlockState = state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
 
-    override fun mirror(state: BlockState, mirror: Mirror): BlockState = state.rotate(mirror.getRotation(state.getValue(FACING)))
+    override fun mirror(state: BlockState, mirror: Mirror): BlockState = rotate(state, mirror.getRotation(state.getValue(FACING)))
 
     companion object {
         val FACING: EnumProperty<Direction> = HorizontalDirectionalBlock.FACING
@@ -511,7 +511,7 @@ class BookLiftShelfBlock(properties: Properties) : BaseEntityBlock(properties) {
 
     override fun rotate(state: BlockState, rotation: Rotation): BlockState = state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
 
-    override fun mirror(state: BlockState, mirror: Mirror): BlockState = state.rotate(mirror.getRotation(state.getValue(FACING)))
+    override fun mirror(state: BlockState, mirror: Mirror): BlockState = rotate(state, mirror.getRotation(state.getValue(FACING)))
 
     companion object {
         val FACING: EnumProperty<Direction> = HorizontalDirectionalBlock.FACING

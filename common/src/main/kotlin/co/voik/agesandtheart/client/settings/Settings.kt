@@ -29,10 +29,10 @@ data class Setting(val value: ModConfigSpec.ConfigValue<*>, val name: Component,
 object SettingsReading {
 
     /** Every section of [spec], top-level sections in order and their values in order. */
-    fun sectionsOf(spec: ModConfigSpec): List<SettingsSection> = spec.values.valueMap().mapNotNull { (key, held) ->
-        val section = held as? UnmodifiableConfig ?: return@mapNotNull null
-        val settings = section.valueMap().values.filterIsInstance<ModConfigSpec.ConfigValue<*>>().map(::settingOf)
-        SettingsSection(spec, key, titleOf(spec, key), settings)
+    fun sectionsOf(spec: ModConfigSpec): List<SettingsSection> = spec.values.entrySet().mapNotNull { entry ->
+        val section = entry.getRawValue<Any?>() as? UnmodifiableConfig ?: return@mapNotNull null
+        val settings = section.entrySet().map { it.getRawValue<Any?>() }.filterIsInstance<ModConfigSpec.ConfigValue<*>>().map(::settingOf)
+        SettingsSection(spec, entry.key, titleOf(spec, entry.key), settings)
     }
 
     /** What an enum value is called: its own translation, under its setting's name, or its constant made readable. */
@@ -51,7 +51,9 @@ object SettingsReading {
     }
 
     private fun titleOf(spec: ModConfigSpec, section: String): Component {
-        val named = spec.getLevelTranslationKey(listOf(section)) ?: "config.${Constants.MOD_ID}.$section"
+        // Null where the spec sets no key, whatever the package's annotations say.
+        val key: String? = spec.getLevelTranslationKey(listOf(section))
+        val named = key ?: "config.${Constants.MOD_ID}.$section"
         return translatedOrNull(named) ?: Component.literal(readable(section))
     }
 

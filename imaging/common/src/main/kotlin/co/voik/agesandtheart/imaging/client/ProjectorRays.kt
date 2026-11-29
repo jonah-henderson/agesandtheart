@@ -92,7 +92,8 @@ object ProjectorRays {
      */
     fun flicker(millis: Long, seed: Long): Float {
         val frame = millis * FRAMES_A_SECOND / 1000
-        val jitter = Mth.getSeed(frame.toInt(), (seed shr 32).toInt(), seed.toInt()).let { (it ushr 8 and 0xFFFF) / 65535.0 }
+        val projectorHash = Mth.murmurHash3Mixer(seed.toInt() xor (seed shr 32).toInt())
+        val jitter = Mth.murmurHash3Mixer(frame.toInt() xor projectorHash).let { (it ushr 8 and 0xFFFF) / 65535.0 }
         val t = millis / 1000.0 + (seed and 0xFF) * 0.13
         val drift = (sin(t * 2.3) * 0.6 + sin(t * 3.7 + 1.1) * 0.4 + 1.0) / 2.0
         return (jitter * JITTER_SHARE + drift * (1.0 - JITTER_SHARE)).toFloat()

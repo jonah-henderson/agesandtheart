@@ -87,6 +87,7 @@ class ContainedPlasmaBlock(properties: Properties) : ContainmentUnitBlock(proper
         if (lights) letLoose(level, struck)
     }
 
+    @Suppress("OVERRIDE_DEPRECATION")
     override fun dropFromExplosion(explosion: Explosion): Boolean = false
 
     /** Called once the explosion has cleared the unit, so the plasma takes its place at once. */

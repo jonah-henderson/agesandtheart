@@ -88,6 +88,8 @@ object Asteroid {
     }
 
     /** Whether daylight reaches [living], by the sky light where its eyes are, as it reaches the land ([Scorch.IN_DAYLIGHT]). */
+    // NeoForge deprecates this for an extension of its own, which common cannot call.
+    @Suppress("DEPRECATION")
     private fun isUnderTheSky(level: ServerLevel, living: LivingEntity): Boolean {
         val isUnderWater = living.isEyeInFluid(FluidTags.WATER)
         val isInDaylight = level.getBrightness(LightLayer.SKY, BlockPos.containing(living.eyePosition)) >= Scorch.IN_DAYLIGHT

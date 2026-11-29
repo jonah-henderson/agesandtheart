@@ -84,6 +84,8 @@ class MeteorCarving(
         }
     }
 
+    // NeoForge deprecates this for an extension of its own, which common cannot call.
+    @Suppress("DEPRECATION")
     private fun breaks(state: BlockState, at: BlockPos): Boolean {
         if (state.block is LiquidBlock) return true
         val isUnbreakable = state.getDestroySpeed(level, at) < 0.0f

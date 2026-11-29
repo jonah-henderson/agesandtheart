@@ -7,7 +7,6 @@ import net.minecraft.core.BlockPos
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
-import net.minecraft.world.level.material.FluidState
 import java.lang.reflect.Proxy
 
 /** A visitor is put on the footing nearest where the bare rock predicted, standing in what does not hold them. */
@@ -20,7 +19,7 @@ class ArrivalFootingCheck : FunSpec({
             fun stateAt(at: BlockPos): BlockState = placed[at] ?: if (at.y <= GROUND) Blocks.STONE.defaultBlockState() else Blocks.AIR.defaultBlockState()
             when (method.name) {
                 "getBlockState" -> stateAt(arguments[0] as BlockPos)
-                "getFluidState" -> stateAt(arguments[0] as BlockPos).fluidState as FluidState
+                "getFluidState" -> stateAt(arguments[0] as BlockPos).fluidState
                 "getMinY" -> MIN_Y
                 "getHeight" -> HEIGHT
                 "getMaxY" -> MIN_Y + HEIGHT - 1

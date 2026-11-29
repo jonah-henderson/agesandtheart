@@ -110,7 +110,7 @@ class Arranging internal constructor(val pages: List<String>, private val words:
         val isABannedBlock = waiting?.second == Polarity.EXCEPT && offersOnlyBlocks
         val takesIt = waiting != null && (isAThing || isABannedBlock)
         if (takesIt) pendingPolarity = null
-        terms += Term(listOf(at), polarity = if (takesIt && waiting != null) waiting.second else Polarity.ASSERTED)
+        terms += Term(listOf(at), polarity = if (takesIt) waiting.second else Polarity.ASSERTED)
     }
 
     internal fun finish() {

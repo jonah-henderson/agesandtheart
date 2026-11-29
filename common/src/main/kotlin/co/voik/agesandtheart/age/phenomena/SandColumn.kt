@@ -315,6 +315,8 @@ class SandColumn(type: EntityType<out SandColumn>, level: Level) : Entity(type, 
      * does, so a wound is buried over and a fissure takes the sand down to its exit. Nothing worn drops, for the
      * reason a buried tuft drops nothing ([pile]).
      */
+    // NeoForge deprecates this for an extension of its own, which common cannot call.
+    @Suppress("DEPRECATION")
     private fun wear(level: ServerLevel, atX: Int, atZ: Int, hardest: Float): Boolean {
         val worn = topOf(level, atX, atZ)?.below() ?: return false
         val state = level.getBlockState(worn)
@@ -647,6 +649,8 @@ class SandColumn(type: EntityType<out SandColumn>, level: Level) : Entity(type, 
          * included (Jonah). Between, on a log scale, as the hardness of what the world is built of climbs: half way is
          * about stone. Read off dirt and obsidian themselves, so a pack that changes either moves the scale with it.
          */
+        // NeoForge deprecates this for an extension of its own, which common cannot call.
+        @Suppress("DEPRECATION")
         internal fun wearsUpTo(scour: Double): Float? {
             if (scour <= NOTHING) return null
             val softest = ln(Blocks.DIRT.explosionResistance.toDouble())

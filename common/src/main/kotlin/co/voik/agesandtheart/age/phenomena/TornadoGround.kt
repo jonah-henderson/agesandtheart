@@ -41,6 +41,8 @@ import kotlin.math.sqrt
 object TornadoGround {
 
     /** What it costs to lift [state], or null where it is never moved. */
+    // NeoForge deprecates this for an extension of its own, which common cannot call.
+    @Suppress("DEPRECATION")
     fun costOf(state: BlockState, level: Level, at: BlockPos): Double? {
         val isNeverMoved = state.isAir || state.getDestroySpeed(level, at) < 0.0f || state.`is`(TORNADO_PROOF)
         if (isNeverMoved) return null
@@ -121,6 +123,8 @@ object TornadoGround {
             val at = BlockPos(x, level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1, z)
             if (at.y > vortex.footY + REACHES_OVER_THE_FOOT || at.y < vortex.footY - REACHES_UNDER_THE_FOOT) return@repeat
             val state = level.getBlockState(at)
+            // NeoForge deprecates this for an extension of its own, which common cannot call.
+            @Suppress("DEPRECATION")
             val isFlimsy = state.fluidState.isEmpty && state.block.explosionResistance <= FLIMSY_UP_TO
             val cost = costOf(state, level, at)
             if (!isFlimsy || cost == null) return@repeat

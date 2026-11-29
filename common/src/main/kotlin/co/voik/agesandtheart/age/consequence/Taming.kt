@@ -108,6 +108,8 @@ object Taming {
         if (stack.isEmpty) player.setItemInHand(hand, container) else if (!player.inventory.add(container)) player.drop(container, false, Prediction.PREDICTED)
     }
 
+    // NeoForge deprecates this for an extension of its own, which common cannot call.
+    @Suppress("DEPRECATION")
     private fun containerOf(stack: ItemStack): ItemStack? {
         val item = stack.item
         val remainder = item.craftingRemainder?.create()

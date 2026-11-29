@@ -82,7 +82,7 @@ class AlgaeBlock(properties: BlockBehaviour.Properties) : Block(properties), Seg
     override fun rotate(state: BlockState, rotation: Rotation): BlockState =
         state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
 
-    override fun mirror(state: BlockState, mirror: Mirror): BlockState = state.rotate(mirror.getRotation(state.getValue(FACING)))
+    override fun mirror(state: BlockState, mirror: Mirror): BlockState = rotate(state, mirror.getRotation(state.getValue(FACING)))
 
     /** The water it lies in, so the surface is unbroken and anything swimming through carries on. */
     override fun getFluidState(state: BlockState): FluidState = Fluids.WATER.getSource(false)

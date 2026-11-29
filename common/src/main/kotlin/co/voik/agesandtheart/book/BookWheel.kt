@@ -273,12 +273,13 @@ abstract class BookWheelBlock(properties: Properties) : BaseEntityBlock(properti
         }
     }
 
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     override fun getCloneItemStack(level: LevelReader, pos: BlockPos, state: BlockState, includeData: Boolean): ItemStack =
         BookWheels.inItsWood(super.getCloneItemStack(level, pos, state, includeData), state)
 
     override fun rotate(state: BlockState, rotation: Rotation): BlockState = state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
 
-    override fun mirror(state: BlockState, mirror: Mirror): BlockState = state.rotate(mirror.getRotation(state.getValue(FACING)))
+    override fun mirror(state: BlockState, mirror: Mirror): BlockState = rotate(state, mirror.getRotation(state.getValue(FACING)))
 
     /** Whether [state] is the block holding the wheel: the only block of a small one, or the one a bigger one is built round. */
     fun isHolder(state: BlockState): Boolean {

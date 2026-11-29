@@ -42,6 +42,8 @@ object ProjectorLights : ResourceManagerReloadListener {
     )
 
     /** How bright [light] throws under [effect]. */
+    // NeoForge deprecates `lightEmission` for its own level-aware form, which common code cannot name.
+    @Suppress("DEPRECATION")
     fun brightnessOf(effect: Effect, light: BlockState): Float = effect.brightness ?: (light.lightEmission / FULL_LIGHT)
 
     val PERFECT_LIGHTS: TagKey<Block> = TagKey.create(Registries.BLOCK, Imaging.id("perfect_projector_lights"))

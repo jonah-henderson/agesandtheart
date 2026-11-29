@@ -110,7 +110,7 @@ private class Pass(
         }
         val offered = things.flatMap { (at, sense) -> offersOf(at, sense, term) }
         val passesOn = next != null && !next.isAge && offered.any { takenByAnyOf(next, it.offer) }
-        if (passesOn && next != null) {
+        if (passesOn) {
             things.forEach { (at, _) -> fates[at] = Fate.PassedOn(next.pages.first()) }
             travelling = travelling + offered
             return true

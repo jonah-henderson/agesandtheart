@@ -24,7 +24,7 @@ class UnstableBookCheck : FunSpec({
         test("every $rule book has ${band.first} to ${band.last} distinct mistakes") {
             val strayed = (1L..SEEDS).mapNotNull { seed ->
                 val pages = grammar.copy(start = rule).expand(Random(seed))
-                val resolved = vocabulary.resolve(pages, seed) ?: error("'${pages.joinToString(" ")}' is not a book")
+                val resolved = vocabulary.resolve(pages, seed)
                 val instability = resolved.instability.index
                 if (instability in band) null else "seed $seed, $instability flaws: '${pages.joinToString(" ")}'"
             }

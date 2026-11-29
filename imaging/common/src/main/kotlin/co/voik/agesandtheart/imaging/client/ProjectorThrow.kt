@@ -72,13 +72,17 @@ class ProjectorThrow private constructor(
 
         /** Whether a light stands directly behind [carousel], which is all the rays from its front need. */
         fun isLit(level: Level, carousel: BlockPos, state: BlockState): Boolean =
-            level.getBlockState(carousel.relative(state.getValue(SlideCarouselBlock.FACING).opposite)).lightEmission > 0
+            givesLight(level.getBlockState(carousel.relative(state.getValue(SlideCarouselBlock.FACING).opposite)))
+
+        // NeoForge deprecates `lightEmission` for its own level-aware form, which common code cannot name.
+        @Suppress("DEPRECATION")
+        private fun givesLight(state: BlockState): Boolean = state.lightEmission > 0
 
         /** The assembly in front of [carousel], or null where there is no light behind it or no lens ahead. */
         fun assemblyAt(level: Level, carousel: BlockPos, state: BlockState): Assembly? {
             val facing = state.getValue(SlideCarouselBlock.FACING)
             val light = level.getBlockState(carousel.relative(facing.opposite))
-            if (light.lightEmission <= 0) return null
+            if (!givesLight(light)) return null
             var toLens = 1
             while (toLens <= FARTHEST_LENS) {
                 val ahead = level.getBlockState(carousel.relative(facing, toLens))
@@ -100,7 +104,7 @@ class ProjectorThrow private constructor(
         fun unfocusedAt(level: Level, carousel: BlockPos, state: BlockState): Assembly? {
             val facing = state.getValue(SlideCarouselBlock.FACING)
             val light = level.getBlockState(carousel.relative(facing.opposite))
-            if (light.lightEmission <= 0) return null
+            if (!givesLight(light)) return null
             return Assembly(facing, light, UNFOCUSED, UNFOCUSED, WHITE)
         }
 

@@ -326,7 +326,7 @@ object ImpactSky {
         val top = PLUME_HIGHEST * (1.0 - exp(-since / PLUME_RISES_TICKS))
         val spread = PLUME_WIDEST * (1.0 - exp(-since / PLUME_SPREADS_TICKS))
         val cooled = exp(-since / PLUME_COOLS_TICKS)
-        val fadingIn = smoothStep(0.0, PLUME_GATHERS_TICKS, since).toFloat()
+        val fadingIn = smoothStep(0.0, PLUME_GATHERS_TICKS, since)
         fun point(level: Int, sector: Int): Vector3f {
             val share = level.toDouble() / PLUME_LEVELS
             val turn = 2.0 * PI * sector / PLUME_SECTORS

@@ -122,7 +122,7 @@ class TripodBlock(properties: Properties) : Block(properties), WorldlyContainerH
 
     override fun rotate(state: BlockState, rotation: Rotation): BlockState = state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
 
-    override fun mirror(state: BlockState, mirror: Mirror): BlockState = state.rotate(mirror.getRotation(state.getValue(FACING)))
+    override fun mirror(state: BlockState, mirror: Mirror): BlockState = rotate(state, mirror.getRotation(state.getValue(FACING)))
 
     /** The head's way in to the recorder beneath it, for a hopper; nothing, where there is no recorder there. */
     override fun getContainer(state: BlockState, level: LevelAccessor, pos: BlockPos): WorldlyContainer =

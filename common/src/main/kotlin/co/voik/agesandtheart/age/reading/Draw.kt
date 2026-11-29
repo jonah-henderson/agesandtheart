@@ -378,7 +378,7 @@ private class Drawing(
             if (isNarrowed) {
                 val described = own + landing.flatMap { it.effects }.map(::asANarrowing)
                 val strikesEveryMember = described.isEmpty() && isAPartsPage && polarity == Polarity.EXCEPT && part != null
-                val struck = if (strikesEveryMember && part != null) listOf(Effect.Excludes(part, setOf(Effect.Excludes.EVERY_MEMBER))) else described
+                val struck = if (strikesEveryMember) listOf(Effect.Excludes(part, setOf(Effect.Excludes.EVERY_MEMBER))) else described
                 val namer = landing.firstOrNull { placement -> placement.effects.any(::namesMembers) }.takeIf { own.none(::namesMembers) }
                 return if (namer == null) said(struck, word, head, CERTAIN, joined) else said(struck, written[namer.from], namer.from, CERTAIN, joined)
             }

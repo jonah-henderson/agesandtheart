@@ -59,6 +59,8 @@ object FallenTrees {
 
         private fun falls(tree: TreeFeature): Boolean = logs == null || TreeKinds.logOf(tree) in logs
 
+        // RandomSelectorFeature is deprecated and vanilla's own features are still built of it.
+        @Suppress("DEPRECATION")
         private fun standingOrFallen(tree: Holder<Feature>, held: TreeFeature): Feature {
             val standing = Holder.direct(PlacedFeature(tree, emptyList()))
             val fallen = Holder.direct(PlacedFeature(Holder.direct(fallenOf(held)), emptyList()))

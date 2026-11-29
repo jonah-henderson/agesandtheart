@@ -73,8 +73,8 @@ class OrbitWordsCheck : FunSpec({
         check(composition.anyMemberSays(Aspect.SEA, Sea.CLIMBING)) { "'rising sea' did not climb" }
         val rising = Deluge.risingIn(composition, SEED, Spending.NOTHING)
         check(rising != null) { "'rising sea' gave the sea no rise" }
-        check(rising?.onlyInTheRain == false) { "a rising sea waited for rain" }
-        check(rising?.rainShare == 0.0) { "a rising sea asked for rain: ${rising?.rainShare}" }
+        check(!rising.onlyInTheRain) { "a rising sea waited for rain" }
+        check(rising.rainShare == 0.0) { "a rising sea asked for rain: ${rising.rainShare}" }
     }
 })
 

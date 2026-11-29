@@ -51,13 +51,14 @@ class ToolboxBlock(properties: Properties) : BaseEntityBlock(properties) {
     override fun rotate(state: BlockState, rotation: Rotation): BlockState =
         state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
 
-    override fun mirror(state: BlockState, mirror: Mirror): BlockState = state.rotate(mirror.getRotation(state.getValue(FACING)))
+    override fun mirror(state: BlockState, mirror: Mirror): BlockState = rotate(state, mirror.getRotation(state.getValue(FACING)))
 
     override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape =
         SHAPES.getValue(state.getValue(FACING))
 
     override fun getRenderShape(state: BlockState): RenderShape = RenderShape.MODEL
 
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     override fun getCloneItemStack(level: LevelReader, pos: BlockPos, state: BlockState, includeData: Boolean): ItemStack =
         inItsWood(super.getCloneItemStack(level, pos, state, includeData), state)
 

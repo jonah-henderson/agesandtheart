@@ -23,8 +23,9 @@ class SettingsTranslationsCheck : FunSpec({
     }
 
     /** The keys a spec's sections, settings and choices are named by. */
-    fun keysOf(spec: ModConfigSpec): List<String> = spec.values.valueMap().flatMap { (section, held) ->
-        val values = (held as UnmodifiableConfig).valueMap().values.filterIsInstance<ModConfigSpec.ConfigValue<*>>()
+    fun keysOf(spec: ModConfigSpec): List<String> = spec.values.entrySet().flatMap { entry ->
+        val section = entry.key
+        val values = entry.getRawValue<UnmodifiableConfig>().entrySet().map { it.getRawValue<Any?>() }.filterIsInstance<ModConfigSpec.ConfigValue<*>>()
         // Set in the spec, not left to a screen to guess: NeoForge's falls back to a key of its own making.
         val sectionKey = checkNotNull(spec.getLevelTranslationKey(listOf(section))) { "section $section has no translation key" }
         listOf(sectionKey) + values.flatMap { value ->
