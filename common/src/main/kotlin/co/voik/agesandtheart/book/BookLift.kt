@@ -8,9 +8,8 @@ import co.voik.agesandtheart.station.NeedReadings
 import net.minecraft.network.chat.Component
 import net.minecraft.world.Container
 import net.minecraft.world.MenuProvider
-import net.minecraft.world.entity.player.Inventory
+import net.minecraft.world.SimpleMenuProvider
 import net.minecraft.world.flag.FeatureFlags
-import net.minecraft.world.inventory.AbstractContainerMenu
 import net.minecraft.world.inventory.MenuType
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.phys.Vec3
@@ -286,12 +285,13 @@ class BookLiftFrameBlock(properties: Properties) : BaseEntityBlock(properties) {
         hitResult: BlockHitResult,
     ): InteractionResult = InteractionResult.TRY_WITH_EMPTY_HAND
 
-    /** On the frame running a lift, a button on its front pressed, and anywhere else its screen opened. */
+    /** On any frame of a standing lift, a button on the running frame's front pressed, and anywhere else its screen opened. */
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hitResult: BlockHitResult): InteractionResult {
-        val lift = (level.getBlockEntity(pos) as? BookLiftBlockEntity)?.takeIf { it.isStanding } ?: return InteractionResult.PASS
+        val frame = level.getBlockEntity(pos) as? BookLiftBlockEntity ?: return InteractionResult.PASS
+        val lift = frame.controller() ?: return InteractionResult.PASS
         if (level.isClientSide) return InteractionResult.SUCCESS
         val button = buttonPressedBy(state, pos, hitResult)
-        if (button != null) lift.press(button) else player.openMenu(lift)
+        if (button != null) lift.press(button) else player.openMenu(lift.screenFrom(frame))
         return InteractionResult.SUCCESS
     }
 
@@ -623,7 +623,7 @@ class BookLiftShelfBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(B
  * **Its shelves are high-capacity lecterns** ([BookStand]) (Jonah, 2026-11-19): a book opened on one stays open as the
  * lift runs, carried round open.
  */
-class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLifts.ENTITY, pos, state), BookStand, MenuProvider {
+class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLifts.ENTITY, pos, state), BookStand {
 
     private val books: NonNullList<ItemStack> = NonNullList.withSize(BookLiftLoop.MOST_SHELVES, ItemStack.EMPTY)
 
@@ -1007,10 +1007,11 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
 
     private fun bottomFrames(standing: BookLiftLoop): List<BlockPos> = (0..standing.span).map { cellAt(it, 0) }
 
-    override fun getDisplayName(): Component = Component.translatable(TITLE)
-
-    override fun createMenu(containerId: Int, inventory: Inventory, player: Player): AbstractContainerMenu =
-        BookLiftMenu(containerId, needReadings) { isStanding && Container.stillValidBlockEntity(this, it) }
+    /** Its screen opened from [frame], one of its own, which stays open while the player is within reach of that frame. */
+    fun screenFrom(frame: BookLiftBlockEntity): MenuProvider = SimpleMenuProvider(
+        { containerId, _, _ -> BookLiftMenu(containerId, needReadings) { isStanding && Container.stillValidBlockEntity(frame, it) } },
+        Component.translatable(TITLE),
+    )
 
     /** Power, as it stood when the lift last looked. */
     private val needReadings = NeedReadings { need -> if (need in BookLiftMenu.NEEDS && isStanding) power else null }
