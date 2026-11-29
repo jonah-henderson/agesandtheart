@@ -9,8 +9,9 @@ import io.kotest.core.spec.style.FunSpec
  * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network and carried
  * by one of its collectors, colours mixed in one, stripes keeping conduits apart and redstone blocking one, a capacitor
  * storing light and a cluster sharing its store, a receiver turning to the conduit beside it and an emitter joining one
- * by its side, redstone putting an emitter out, a laser refracted by a rime crystal, lasers armed by arc crystal
- * hurting and burning, and a dispersion lens laying light, mixing colours where two meet, and burning what it lights.
+ * by its side, redstone putting an emitter out, a laser brought back into its own network adding nothing, a laser
+ * refracted by a rime crystal, lasers armed by arc crystal hurting and burning, and a dispersion lens laying light,
+ * mixing colours where two meet, and burning what it lights.
  */
 @Tags(NEEDS_SERVER)
 class BeamOnServerCheck : FunSpec({
@@ -281,6 +282,25 @@ class BeamOnServerCheck : FunSpec({
         check(lit(x, Z + 3)) { "the network an emitter fed did not light a receiver asking its crystal's colour" }
     }
 
+    test("an emitter's laser brought back into its own network adds nothing to it") {
+        val x = LOOPED_X
+        bench(x)
+        for (along in 0..3) set(x + along, Z, "agesandtheart:optical_conduit")
+        set(x + 4, Z, "agesandtheart:capacitor[facing=west]")
+        set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
+        set(x + 1, Z + 1, "agesandtheart:astrite_emitter[facing=south,conduit=north]")
+        set(x + 1, Z + 4, "agesandtheart:reflector[mirror=north_east]")
+        set(x + 3, Z + 4, "agesandtheart:reflector[mirror=west_north]")
+        set(x + 3, Z + 1, "agesandtheart:beam_receiver[facing=south,conduit=north]")
+        fun isEmpty() = passes("if data block ${x + 4} $Y $Z {stored:0}")
+        server.sprint(SETTLING_TICKS)
+        check(lit(x + 3, Z + 1)) { "the emitter's laser did not come back round to the receiver" }
+        check(isEmpty()) { "the light an emitter's laser brought back round charged a capacitor" }
+        set(x + 2, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
+        server.sprint(SETTLING_TICKS)
+        check(!isEmpty()) { "a second collector's light, more than the emitter takes, did not charge the capacitor" }
+    }
+
     test("a laser hurts a pig standing in it once arc crystal is set beside its emitter") {
         val x = HARMING_X
         bench(x)
@@ -406,6 +426,7 @@ private const val BLOCKED_X = -11000
 private const val CAPACITOR_X = -11100
 private const val CLUSTER_X = -11200
 private const val FEEDING_X = -11300
+private const val LOOPED_X = -11400
 
 /** Sixteen stone at a full laser's thirty ticks apiece, and room to spare. */
 private const val BURNING_SIXTEEN_STONE_TICKS = 560

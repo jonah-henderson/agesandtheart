@@ -23,6 +23,7 @@ import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.AbstractContainerMenu
 import net.minecraft.world.item.context.BlockPlaceContext
+import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.LevelReader
 import net.minecraft.world.level.ScheduledTickAccess
@@ -98,6 +99,10 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
 
         /** Its conduit side, which is never its front. */
         val CONDUIT: EnumProperty<Direction> = ConduitSides.CONDUIT
+
+        /** Whether the emitter at [pos] has a conduit at its front, which it feeds instead of firing. */
+        fun feedsAConduit(level: BlockGetter, pos: BlockPos, state: BlockState): Boolean =
+            level.getBlockState(pos.relative(state.getValue(FACING))).block is OpticalConduitBlock
     }
 }
 
@@ -139,7 +144,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
             conduitSettled = true
             ConduitSides.settleIn(level, worldPosition, blockState, blockState.getValue(AstriteEmitterBlock.FACING))
         }
-        val feedsAConduit = level.getBlockState(worldPosition.relative(blockState.getValue(AstriteEmitterBlock.FACING))).block is OpticalConduitBlock
+        val feedsAConduit = AstriteEmitterBlock.feedsAConduit(level, worldPosition, blockState)
         fedOn = if (feedsAConduit) fed(level, fromItsNetwork = !LightNetworks.isFedByAnEmitter(level, worldPosition))?.copy(arc = null) else null
         carry(level, if (feedsAConduit) LightNetworks.carriedFrom(level, worldPosition) else null)
         val traced = if (feedsAConduit) BeamPath.DARK else traced(level)
@@ -157,14 +162,18 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         return Beam.trace(level, worldPosition, blockState.getValue(AstriteEmitterBlock.FACING), laser, RANGE, diffuse = false)
     }
 
-    /** The light it gives this tick, by a beam at its back and from its own network where [fromItsNetwork], or null while dark or put out. */
+    /**
+     * The light it gives this tick, by a beam at its back that it has not focused already and from its own network where
+     * [fromItsNetwork], or null while dark or put out.
+     */
     private fun fed(level: ServerLevel, fromItsNetwork: Boolean): Light? {
         val fromTheNetwork = if (fromItsNetwork) LightNetworks.lightFor(level, worldPosition) else null
-        val fed = Light.together(listOfNotNull(atItsBack.lightAt(level.gameTime), fromTheNetwork))
+        val fromItsBack = atItsBack.lightAt(level.gameTime, refusing = setOf(worldPosition))
+        val fed = Light.together(listOfNotNull(fromItsBack, fromTheNetwork))
         val isPutOut = level.hasNeighborSignal(worldPosition)
         if (fed == null || isPutOut) return null
         if (level.gameTime % ArmedBeams.COUNTED_EVERY == 0L) arc = ArmedBeams.arcFrom(level, worldPosition)
-        return fed.copy(colour = crystal ?: fed.colour, arc = arc)
+        return fed.copy(colour = crystal ?: fed.colour, arc = arc, focusedBy = fed.focusedBy + worldPosition)
     }
 
     private fun carry(level: ServerLevel, carriedNow: CarriedLight?) {
@@ -211,7 +220,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
 
     /** Whether light reaches it now, by a beam at its back or its network, whether or not a signal puts it out. */
     private fun isFed(level: ServerLevel): Boolean =
-        atItsBack.lightAt(level.gameTime) != null || LightNetworks.lightFor(level, worldPosition) != null
+        atItsBack.lightAt(level.gameTime, refusing = setOf(worldPosition)) != null || LightNetworks.lightFor(level, worldPosition) != null
 
     override fun preRemoveSideEffects(pos: BlockPos, state: BlockState) {
         level?.let {

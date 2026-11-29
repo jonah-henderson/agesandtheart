@@ -34,6 +34,9 @@ interface CarriesLight {
  * Collectors and receivers a beam is reaching put light in; emitters and dispersion lenses fed by a conduit and receivers
  * no beam is reaching take it out, each asking for a full light. Everything joined through capacitors is solved together,
  * once a tick, the first time anything in it asks, and every other asker that tick reads what was found.
+ *
+ * No light is put into a network that an emitter drawing on it, or on a network its capacitors give into, has focused
+ * already, so light never comes back round to an emitter and adds to itself.
  */
 object LightNetworks {
     /** Past this many conduits a network is not followed further. */
@@ -187,16 +190,54 @@ object LightNetworks {
         }
 
         fun inputsOf(network: Network): LightSolve.NetworkIn {
-            val (capacitors, others) = network.endpoints.partition { isACapacitor(it.pos) }
-            fun clustersAt(face: (BlockState) -> Direction) = capacitors
-                .filter { it.face == face(level.getBlockState(it.pos)) }
-                .mapNotNull { clusterOf[it.pos] }
+            val others = network.endpoints.filterNot { isACapacitor(it.pos) }
+            val refusing = refusedBy(network)
             return LightSolve.NetworkIn(
-                ordinary = others.mapNotNull { lightPutIn(level, it) },
+                ordinary = others.mapNotNull { lightPutIn(level, it, refusing) },
                 outputs = others.count { takesLightOut(level, it) },
-                chargeFaces = clustersAt(CapacitorBlock::chargeFace),
-                dischargeFaces = clustersAt(CapacitorBlock::dischargeFace),
+                chargeFaces = clustersAt(network, CapacitorBlock::chargeFace),
+                dischargeFaces = clustersAt(network, CapacitorBlock::dischargeFace),
             )
+        }
+
+        /** The clusters of the capacitors joined to [network] at their [face]. */
+        private fun clustersAt(network: Network, face: (BlockState) -> Direction): List<Int> = network.endpoints
+            .filter { isACapacitor(it.pos) && it.face == face(level.getBlockState(it.pos)) }
+            .mapNotNull { clusterOf[it.pos] }
+
+        private val refusals = HashMap<Int, Set<BlockPos>>()
+
+        /**
+         * The emitters whose light [network] takes in no more: those drawing on it, and on every network its capacitors
+         * give into, however many clusters along.
+         */
+        private fun refusedBy(network: Network): Set<BlockPos> {
+            val start = networkOf.getValue(network.conduits.first())
+            return refusals.getOrPut(start) {
+                val reached = mutableSetOf(start)
+                val waiting = ArrayDeque(listOf(start))
+                while (waiting.isNotEmpty()) {
+                    val charging = clustersAt(networks[waiting.removeFirst()], CapacitorBlock::chargeFace).toSet()
+                    fun isGivenIntoByOneOf(next: Int) = clustersAt(networks[next], CapacitorBlock::dischargeFace).any { it in charging }
+                    for (next in networks.indices.filter(::isGivenIntoByOneOf)) if (reached.add(next)) waiting += next
+                }
+                reached.flatMap { emittersDrawingOn(networks[it]) }.toSet()
+            }
+        }
+
+        /**
+         * The emitters taking light from [network]: every one joined to it by its conduit side, but one feeding a conduit
+         * while an emitter feeds [network] ([isFedByAnEmitter]).
+         */
+        private fun emittersDrawingOn(network: Network): List<BlockPos> {
+            val anEmitterFeedsIt = network.endpoints.any { feedsOn(level, it) }
+            fun draws(endpoint: Endpoint): Boolean {
+                val state = level.getBlockState(endpoint.pos)
+                val isAnEmittersConduitSide = state.block is AstriteEmitterBlock && !feedsOn(level, endpoint)
+                val passesItsNetworkOn = !anEmitterFeedsIt || !AstriteEmitterBlock.feedsAConduit(level, endpoint.pos, state)
+                return isAnEmittersConduitSide && passesItsNetworkOn
+            }
+            return network.endpoints.filter(::draws).map { it.pos }
         }
 
         fun inputsOf(cluster: List<BlockPos>): LightSolve.ClusterIn = LightSolve.ClusterIn(
@@ -210,7 +251,7 @@ object LightNetworks {
                 val isAGivingCapacitor = isACapacitor(endpoint.pos) &&
                     endpoint.face == CapacitorBlock.dischargeFace(level.getBlockState(endpoint.pos)) &&
                     (clusterOf[endpoint.pos]?.let { out.givenBy.containsKey(it) } == true)
-                isAGivingCapacitor || lightPutIn(level, endpoint) != null
+                isAGivingCapacitor || lightPutIn(level, endpoint, refusedBy(network)) != null
             }
             return putting.minByOrNull { it.pos.asLong() }?.pos
         }
@@ -243,11 +284,14 @@ object LightNetworks {
         return Network(conduits, endpoints)
     }
 
-    /** The light [endpoint] puts in: a collector's, a lit receiver's, or what an emitter fed on at its front last tick. */
-    private fun lightPutIn(level: ServerLevel, endpoint: Endpoint): Light? = when (val entity = level.getBlockEntity(endpoint.pos)) {
+    /**
+     * The light [endpoint] puts in: a collector's, a lit receiver's, or what an emitter fed on at its front last tick,
+     * leaving out light any of [refusing] has focused.
+     */
+    private fun lightPutIn(level: ServerLevel, endpoint: Endpoint, refusing: Set<BlockPos>): Light? = when (val entity = level.getBlockEntity(endpoint.pos)) {
         is SunlightCollectorBlockEntity -> entity.gathered(level)
-        is BeamReceiverBlockEntity -> entity.beamLight(level)
-        is AstriteEmitterBlockEntity -> entity.fedOn.takeIf { feedsOn(level, endpoint) }
+        is BeamReceiverBlockEntity -> entity.beamLight(level, refusing)
+        is AstriteEmitterBlockEntity -> entity.fedOn?.takeIf { feedsOn(level, endpoint) && !it.wasFocusedByAnyOf(refusing) }
         else -> null
     }
 

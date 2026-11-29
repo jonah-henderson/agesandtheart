@@ -232,10 +232,14 @@ class IncomingBeams {
         arriving[source to travelling] = Arrival(light, diffuse, until)
     }
 
-    /** All the light still arriving at [now], added together, or null where none is. */
-    fun lightAt(now: Long): Light? {
+    /**
+     * All the light still arriving at [now], added together, or null where none is, leaving out any beam already focused
+     * by one of [refusing].
+     */
+    fun lightAt(now: Long, refusing: Set<BlockPos> = emptySet()): Light? {
         forgetPast(now)
-        return Light.together(arriving.values.map { it.light })
+        val taken = arriving.values.map { it.light }.filterNot { it.wasFocusedByAnyOf(refusing) }
+        return Light.together(taken)
     }
 
     /** Whether every beam still arriving at [now] is unfocused. */

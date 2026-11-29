@@ -7,9 +7,15 @@ import net.minecraft.util.ARGB
 /**
  * Light carried by a beam or a conduit network: an [intensity] in percent, where [FULL] is what a receiver needs, and
  * a [colour] that is always one of the rime colours and says nothing about how strong the light is. A laser focused
- * beside arc crystal carries an [arc] ([ArmedBeams]).
+ * beside arc crystal carries an [arc] ([ArmedBeams]). [focusedBy] is every emitter it has passed through, none of
+ * which takes it in again.
  */
-data class Light(val intensity: Int, val colour: RimeColour, val arc: Arc? = null) {
+data class Light(
+    val intensity: Int,
+    val colour: RimeColour,
+    val arc: Arc? = null,
+    val focusedBy: Set<BlockPos> = emptySet(),
+) {
 
     val isStrongEnough: Boolean get() = intensity >= FULL
 
@@ -26,12 +32,22 @@ data class Light(val intensity: Int, val colour: RimeColour, val arc: Arc? = nul
     fun refractedInto(ways: Int, colour: RimeColour): Light =
         copy(intensity = maxOf(intensity / ways.coerceAtLeast(1), FULL), colour = colour)
 
-    /** Intensities add flat; colours mix as light does, toward white. */
-    operator fun plus(other: Light): Light =
-        Light(intensity + other.intensity, mixed(colour, other.colour), Arc.stronger(arc, other.arc))
+    /** Whether any of [emitters] has focused it. */
+    fun wasFocusedByAnyOf(emitters: Set<BlockPos>): Boolean = focusedBy.any { it in emitters }
+
+    /** Intensities add flat, up to [MOST]; colours mix as light does, toward white. */
+    operator fun plus(other: Light): Light = Light(
+        intensity = minOf(intensity + other.intensity, MOST),
+        colour = mixed(colour, other.colour),
+        arc = Arc.stronger(arc, other.arc),
+        focusedBy = focusedBy + other.focusedBy,
+    )
 
     companion object {
         const val FULL = 100
+
+        /** The most light anything carries: ten thousand full lights. */
+        const val MOST = 1_000_000
 
         val SUNLIGHT = Light(FULL, RimeColour.WHITE)
 

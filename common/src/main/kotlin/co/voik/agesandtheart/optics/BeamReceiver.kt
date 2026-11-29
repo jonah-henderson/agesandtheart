@@ -136,8 +136,8 @@ class BeamReceiverBlockEntity(pos: BlockPos, state: BlockState) :
         reaching.take(source, travelling, light, diffuse, until)
     }
 
-    /** The light of the beams reaching it, or null where none is. */
-    fun beamLight(level: Level): Light? = reaching.lightAt(level.gameTime)
+    /** The light of the beams reaching it, or null where none is, leaving out any beam already focused by one of [refusing]. */
+    fun beamLight(level: Level, refusing: Set<BlockPos> = emptySet()): Light? = reaching.lightAt(level.gameTime, refusing)
 
     /** Whether its conduit side has been settled since it was loaded. Never saved. */
     private var conduitSettled = false
