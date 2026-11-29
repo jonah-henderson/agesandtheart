@@ -58,7 +58,7 @@ object LightNetworks {
     private fun networkAt(level: ServerLevel, endpoint: BlockPos): Network? {
         val side = OpticalConduitBlock.joiningSide(level.getBlockState(endpoint)) ?: return null
         val conduit = endpoint.relative(side)
-        return if (level.getBlockState(conduit).block is OpticalConduitBlock) networkFrom(level, conduit) else null
+        return if (OpticalConduitBlock.carriesLight(level.getBlockState(conduit))) networkFrom(level, conduit) else null
     }
 
     private fun networkFrom(level: ServerLevel, start: BlockPos): Network {
@@ -74,6 +74,7 @@ object LightNetworks {
                 val nextState = level.getBlockState(next)
                 when {
                     !OpticalConduitBlock.joins(state, direction, nextState) -> {}
+                    nextState.block is OpticalConduitBlock && !OpticalConduitBlock.carriesLight(nextState) -> {}
                     nextState.block is OpticalConduitBlock -> {
                         conduits += next
                         waiting += next

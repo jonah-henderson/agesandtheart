@@ -21,8 +21,10 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.PipeBlock
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
+import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.level.block.state.properties.BooleanProperty
 import net.minecraft.world.level.block.state.properties.EnumProperty
+import net.minecraft.world.level.redstone.Orientation
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.shapes.CollisionContext
 import net.minecraft.world.phys.shapes.Shapes
@@ -62,23 +64,40 @@ enum class ConduitStripe(val dye: DyeColor?) : StringRepresentable {
 /**
  * An optical conduit: fibre optics, carrying light at once to everything joined to it ([LightNetworks]). It joins
  * conduits whose stripe it shares, or any where either is unstriped, and the emitters, receivers and collectors
- * facing it ([joinsEndpoint]). Dye used on it restripes it.
+ * facing it ([joinsEndpoint]). Dye used on it restripes it. A redstone signal blocks it: a powered conduit carries no
+ * light, and a network is followed to it but not through it. A receiver's own signal does not count, or a receiver lit
+ * by a beam would block the conduit it puts that light into.
  */
 class OpticalConduitBlock(properties: Properties) : Block(properties) {
 
     init {
         registerDefaultState(
             PipeBlock.PROPERTY_BY_DIRECTION.values.fold(stateDefinition.any()) { state, joined -> state.setValue(joined, false) }
-                .setValue(STRIPE, ConduitStripe.NONE),
+                .setValue(STRIPE, ConduitStripe.NONE)
+                .setValue(POWERED, false),
         )
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(STRIPE, *PipeBlock.PROPERTY_BY_DIRECTION.values.toTypedArray())
+        builder.add(STRIPE, POWERED, *PipeBlock.PROPERTY_BY_DIRECTION.values.toTypedArray())
     }
 
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
         joinedAround(defaultBlockState(), context.level, context.clickedPos)
+            .setValue(POWERED, isBlockedAt(context.level, context.clickedPos))
+
+    override fun neighborChanged(
+        state: BlockState,
+        level: Level,
+        pos: BlockPos,
+        neighbour: Block,
+        orientation: Orientation?,
+        movedByPiston: Boolean,
+    ) {
+        if (level.isClientSide) return
+        val isPowered = isBlockedAt(level, pos)
+        if (state.getValue(POWERED) != isPowered) level.setBlock(pos, state.setValue(POWERED, isPowered), UPDATE_CLIENTS)
+    }
 
     override fun updateShape(
         state: BlockState,
@@ -117,6 +136,20 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
 
     companion object {
         val STRIPE: EnumProperty<ConduitStripe> = EnumProperty.create("stripe", ConduitStripe::class.java)
+
+        /** Whether a redstone signal reaches it, which blocks it. */
+        val POWERED: BooleanProperty = BlockStateProperties.POWERED
+
+        /** Whether a redstone signal from anything but a receiver reaches [pos]. */
+        private fun isBlockedAt(level: Level, pos: BlockPos): Boolean = Direction.entries.any { direction ->
+            val neighbour = pos.relative(direction)
+            val isAReceiver = level.getBlockState(neighbour).block is BeamReceiverBlock
+            val signals = level.getSignal(neighbour, direction) > 0
+            signals && !isAReceiver
+        }
+
+        /** Whether [state] is a conduit light can pass through: a conduit with no redstone signal. */
+        fun carriesLight(state: BlockState): Boolean = state.block is OpticalConduitBlock && !state.getValue(POWERED)
 
         private const val NEAR = 5.0
         private const val FAR = 11.0

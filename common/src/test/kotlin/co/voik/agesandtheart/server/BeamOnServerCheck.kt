@@ -7,10 +7,10 @@ import io.kotest.core.spec.style.FunSpec
 /**
  * Astrite's optics at noon (`optics/`): a collector's diffuse light focused by an emitter into a laser, taken only at a
  * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network and carried
- * by one of its collectors, colours mixed in one, stripes keeping conduits apart, a receiver turning to the conduit
- * beside it and an emitter joining one by its side, redstone putting an emitter out, a laser refracted by a rime
- * crystal, lasers armed by arc crystal hurting and burning, and a dispersion lens laying light, mixing colours where
- * two meet, and burning what it lights.
+ * by one of its collectors, colours mixed in one, stripes keeping conduits apart and redstone blocking one, a receiver
+ * turning to the conduit beside it and an emitter joining one by its side, redstone putting an emitter out, a laser
+ * refracted by a rime crystal, lasers armed by arc crystal hurting and burning, and a dispersion lens laying light,
+ * mixing colours where two meet, and burning what it lights.
  */
 @Tags(NEEDS_SERVER)
 class BeamOnServerCheck : FunSpec({
@@ -205,6 +205,23 @@ class BeamOnServerCheck : FunSpec({
         check(lit(x + 1, Z + 5)) { "the emitter joined by its side did not focus the network's light" }
     }
 
+    test("a redstone signal on a conduit blocks the light through it, and taking it away lets it through again") {
+        val x = BLOCKED_X
+        bench(x)
+        set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
+        for (along in 0..3) set(x + along, Z, "agesandtheart:optical_conduit")
+        set(x + 3, Z + 1, "agesandtheart:astrite_emitter[facing=south]")
+        set(x + 3, Z + 5, "agesandtheart:beam_receiver")
+        server.sprint(SETTLING_TICKS)
+        check(lit(x + 3, Z + 5)) { "the network did not light the receiver before any signal" }
+        setAt(x + 1, Y + 1, Z, "minecraft:redstone_block")
+        server.sprint(SETTLING_TICKS)
+        check(!lit(x + 3, Z + 5)) { "light passed a conduit with a redstone signal on it" }
+        setAt(x + 1, Y + 1, Z, "minecraft:air")
+        server.sprint(SETTLING_TICKS)
+        check(lit(x + 3, Z + 5)) { "light did not pass the conduit once its signal was gone" }
+    }
+
     test("a laser hurts a pig standing in it once arc crystal is set beside its emitter") {
         val x = HARMING_X
         bench(x)
@@ -326,6 +343,7 @@ private const val REFRACTED_X = -10600
 private const val TURNED_X = -10700
 private const val FACED_X = -10800
 private const val SIDED_X = -10900
+private const val BLOCKED_X = -11000
 
 /** Sixteen stone at a full laser's thirty ticks apiece, and room to spare. */
 private const val BURNING_SIXTEEN_STONE_TICKS = 560
