@@ -203,6 +203,7 @@ class CompounderBlock(properties: Properties) : BaseEntityBlock(properties) {
         MachineNeed.COLD -> ParticleTypes.SNOWFLAKE
         MachineNeed.GRINDSTONE -> ParticleTypes.ASH
         MachineNeed.WATER -> ParticleTypes.SPLASH
+        MachineNeed.LIGHT -> ParticleTypes.END_ROD
     }
 
     companion object {

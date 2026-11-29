@@ -3,19 +3,25 @@ package co.voik.agesandtheart.optics
 import co.voik.agesandtheart.client.LaserHums
 import co.voik.agesandtheart.content.Arcs
 import co.voik.agesandtheart.content.RimeColour
+import co.voik.agesandtheart.station.MachineNeed
+import co.voik.agesandtheart.station.NeedMet
+import co.voik.agesandtheart.station.NeedReadings
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.Packet
 import net.minecraft.network.protocol.game.ClientGamePacketListener
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.util.RandomSource
-import net.minecraft.world.InteractionHand
+import net.minecraft.world.Container
 import net.minecraft.world.InteractionResult
+import net.minecraft.world.MenuProvider
+import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.entity.player.Player
-import net.minecraft.world.item.ItemStack
+import net.minecraft.world.inventory.AbstractContainerMenu
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.LevelReader
@@ -36,7 +42,8 @@ import net.minecraft.world.phys.BlockHitResult
 /**
  * An astrite emitter: light reaching it, by a beam at its back or through the conduit on its conduit side
  * ([ConduitSides]), is focused through its lens into a laser out of its front, in the colour it was fed or that of a
- * rime crystal slotted in, and armed by arc crystal joined to it ([ArmedBeams]). A redstone signal puts it out.
+ * rime crystal slotted in on its screen ([AstriteEmitterMenu]), and armed by arc crystal joined to it ([ArmedBeams]). A
+ * redstone signal puts it out.
  *
  * With a conduit at its front it fires nothing and puts what it is fed into that conduit's network instead, in its
  * crystal's colour and never armed, which conduits do not carry. It passes on light from its own network only where no
@@ -79,23 +86,11 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
         }
         else createTickerHelper(type, Optics.EMITTER_ENTITY) { tickedIn, _, _, emitter -> emitter.tick(tickedIn as ServerLevel) }
 
-    override fun useItemOn(
-        itemStack: ItemStack,
-        state: BlockState,
-        level: Level,
-        pos: BlockPos,
-        player: Player,
-        hand: InteractionHand,
-        hitResult: BlockHitResult,
-    ): InteractionResult {
-        val emitter = level.getBlockEntity(pos) ?: return InteractionResult.TRY_WITH_EMPTY_HAND
-        val used = CrystalHolder.use(emitter, itemStack, player, level, pos)
-        return if (used == InteractionResult.PASS) InteractionResult.TRY_WITH_EMPTY_HAND else used
-    }
-
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hitResult: BlockHitResult): InteractionResult {
-        val emitter = level.getBlockEntity(pos) ?: return InteractionResult.PASS
-        return CrystalHolder.use(emitter, ItemStack.EMPTY, player, level, pos)
+        if (level.isClientSide) return InteractionResult.SUCCESS
+        val emitter = level.getBlockEntity(pos) as? AstriteEmitterBlockEntity ?: return InteractionResult.PASS
+        player.openMenu(emitter)
+        return InteractionResult.CONSUME
     }
 
     companion object {
@@ -107,7 +102,7 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
 }
 
 class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(Optics.EMITTER_ENTITY, pos, state), CrystalHolder, ShinesABeam, TakesBeams, CarriesLight {
+    BlockEntity(Optics.EMITTER_ENTITY, pos, state), CrystalHolder, ShinesABeam, TakesBeams, CarriesLight, MenuProvider {
 
     override var crystal: RimeColour? = null
 
@@ -192,6 +187,31 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         Arcs.spendACharge(level, ArmedBeams.crystalsBeside(level, worldPosition))
         arc = ArmedBeams.arcFrom(level, worldPosition)
     }
+
+    override fun getDisplayName(): Component = blockState.block.name
+
+    override fun createMenu(containerId: Int, inventory: Inventory, player: Player): AbstractContainerMenu =
+        AstriteEmitterMenu(containerId, inventory, lens, needReadings)
+
+    private val lens = CrystalSlotContainer(this, { Container.stillValidBlockEntity(this, it) }) {
+        setChanged()
+        level?.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
+    }
+
+    /** Light, which it reads itself, and the power arming it. Read live, so it needs no syncing of its own. */
+    private val needReadings = NeedReadings { need ->
+        val level = level as? ServerLevel
+        when {
+            level == null -> null
+            need == MachineNeed.LIGHT -> if (isFed(level)) NeedMet.MET else NeedMet.MISSING
+            need == MachineNeed.POWER -> need.howMetAround(level, listOf(worldPosition))
+            else -> null
+        }
+    }
+
+    /** Whether light reaches it now, by a beam at its back or its network, whether or not a signal puts it out. */
+    private fun isFed(level: ServerLevel): Boolean =
+        atItsBack.lightAt(level.gameTime) != null || LightNetworks.lightFor(level, worldPosition) != null
 
     override fun preRemoveSideEffects(pos: BlockPos, state: BlockState) {
         level?.let {

@@ -4,6 +4,8 @@ import co.voik.agesandtheart.location
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
+import net.minecraft.world.flag.FeatureFlags
+import net.minecraft.world.inventory.MenuType
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.Item
 import net.minecraft.world.level.block.Block
@@ -102,6 +104,11 @@ object Optics {
     val CONDUIT_ITEM: Item = itemFor(CONDUIT, CONDUIT_ID)
     val DISPERSION_LENS_ITEM: Item = itemFor(DISPERSION_LENS, DISPERSION_LENS_ID)
     val CAPACITOR_ITEM: Item = itemFor(CAPACITOR, CAPACITOR_ID)
+
+    val EMITTER_MENU: MenuType<AstriteEmitterMenu> = MenuType(
+        { containerId, inventory -> AstriteEmitterMenu(containerId, inventory) },
+        FeatureFlags.VANILLA_SET,
+    )
 
     val EMITTER_ENTITY: BlockEntityType<AstriteEmitterBlockEntity> =
         BlockEntityType({ pos, state -> AstriteEmitterBlockEntity(pos, state) }, setOf(EMITTER))

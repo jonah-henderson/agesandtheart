@@ -56,6 +56,12 @@ enum class MachineNeed(private val key: String, private val metBy: TagKey<Block>
 
     /** The pulper's water, a level drained each run. */
     WATER("water", null, null),
+
+    /**
+     * Light reaching an astrite emitter, by a beam at its back or through its conduit. It arrives by the optics rather
+     * than standing beside the machine, so no block meets it and the emitter reads it for itself.
+     */
+    LIGHT("light", null, null),
     ;
 
     override fun getSerializedName(): String = key
@@ -66,6 +72,7 @@ enum class MachineNeed(private val key: String, private val metBy: TagKey<Block>
         GRINDSTONE -> state.`is`(Blocks.GRINDSTONE)
         WATER -> state.`is`(Blocks.WATER_CAULDRON)
         HEAT, COLD -> metBy?.let(state::`is`) == true
+        LIGHT -> false
     }
 
     /** Whether a block beside any of [machine]'s blocks meets this need: the cheap half of [howMetAround]. */
@@ -91,7 +98,7 @@ enum class MachineNeed(private val key: String, private val metBy: TagKey<Block>
         when (this) {
             GRINDSTONE -> GrindstoneWear.wearDown(level, at)
             WATER -> LayeredCauldronBlock.lowerFillLevel(level.getBlockState(at), level, at)
-            POWER, HEAT, COLD -> Unit
+            POWER, HEAT, COLD, LIGHT -> Unit
         }
     }
 

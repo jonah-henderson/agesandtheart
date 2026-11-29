@@ -2287,6 +2287,7 @@ object AgeContent {
         STATION_ID to STATION_MENU,
         Compounder.ID to Compounder.MENU,
         Bookbinder.ID to Bookbinder.MENU,
+        Optics.EMITTER_ID to Optics.EMITTER_MENU,
     )
 
     val recipeSerializers: List<Pair<Identifier, RecipeSerializer<*>>> =
