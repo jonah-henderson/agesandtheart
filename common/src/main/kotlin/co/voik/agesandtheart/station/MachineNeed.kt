@@ -13,6 +13,7 @@ import net.minecraft.network.codec.StreamCodec
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.tags.TagKey
 import net.minecraft.util.StringRepresentable
+import net.minecraft.world.inventory.ContainerData
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
@@ -111,3 +112,25 @@ enum class MachineNeed(private val key: String, private val metBy: TagKey<Block>
 }
 
 private fun tag(name: String): TagKey<Block> = TagKey.create(Registries.BLOCK, name.location())
+
+/**
+ * How each of a machine's needs stands, as data slots for its screen: one slot a [MachineNeed], holding nothing for a
+ * need the machine does not ask for and [NeedMet]'s ordinal after one otherwise.
+ */
+class NeedReadings(private val reading: (MachineNeed) -> NeedMet?) : ContainerData {
+    override fun get(index: Int): Int = reading(MachineNeed.entries[index])?.let { it.ordinal + 1 } ?: NOT_ASKED
+
+    override fun set(index: Int, value: Int) = Unit
+
+    override fun getCount(): Int = MachineNeed.entries.size
+
+    companion object {
+        private const val NOT_ASKED = 0
+
+        /** The needs [data] says the machine asks for, in order, each with how it stands. */
+        fun readFrom(data: ContainerData): List<Pair<MachineNeed, NeedMet>> = MachineNeed.entries.mapNotNull { need ->
+            val stored = data.get(need.ordinal)
+            if (stored == NOT_ASKED) null else need to NeedMet.entries[stored - 1]
+        }
+    }
+}

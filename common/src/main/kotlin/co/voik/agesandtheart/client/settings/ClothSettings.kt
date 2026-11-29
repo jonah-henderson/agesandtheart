@@ -96,6 +96,7 @@ object ClothSettings {
         "villagers" to Page.BALANCE,
         "fusion_compounder" to Page.BALANCE,
         "drying_rack" to Page.BALANCE,
+        "arc_crystal" to Page.BALANCE,
         "plasma" to Page.BALANCE,
         "age_save_data" to Page.STORAGE,
         "easter_eggs" to Page.TWEAKS,

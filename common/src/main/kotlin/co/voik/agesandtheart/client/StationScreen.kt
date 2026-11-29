@@ -4,6 +4,7 @@ import co.voik.agesandtheart.client.ui.DecorationWidget
 import co.voik.agesandtheart.client.ui.PanelSurface
 import co.voik.agesandtheart.client.ui.PlayerInventoryView
 import co.voik.agesandtheart.client.ui.ProgressArrow
+import co.voik.agesandtheart.client.ui.RequirementsPanel
 import co.voik.agesandtheart.client.ui.SlotView
 import co.voik.agesandtheart.desk.DeskSlots
 import co.voik.agesandtheart.station.StationMenu
@@ -11,7 +12,7 @@ import co.voik.agesandtheart.station.StationSlots
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Inventory
 
-/** A grinder's or a pulper's screen: an input, the arrow, the result, and the player's inventory. */
+/** A grinder's or a pulper's screen: what it needs, an input, the arrow, the result, and the player's inventory. */
 class StationScreen(menu: StationMenu, inventory: Inventory, title: Component) :
     RecipeListingScreen<StationMenu>(menu, inventory, title) {
 
@@ -25,6 +26,7 @@ class StationScreen(menu: StationMenu, inventory: Inventory, title: Component) :
                 it.setSize(DeskSlots.PANEL_WIDTH, DeskSlots.WING_PANEL_HEIGHT)
             },
         )
+        addRenderableWidget(RequirementsPanel(leftPos + DeskSlots.INVENTORY_X, topPos + RequirementsPanel.TOP) { menu.needs })
         addRenderableWidget(SlotView(leftPos + StationSlots.INPUT_X, topPos + StationSlots.INPUT_Y))
         addRenderableWidget(SlotView(leftPos + StationSlots.OUTPUT_X, topPos + StationSlots.OUTPUT_Y))
         addRenderableWidget(ProgressArrow(leftPos + StationSlots.ARROW_X, topPos + StationSlots.ARROW_Y) { menu.share })

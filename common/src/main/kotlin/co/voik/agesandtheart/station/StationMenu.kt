@@ -17,13 +17,14 @@ import net.minecraft.world.item.ItemStack
  * A station's screen, laid out as a furnace's without the fuel: an input, an arrow, a result.
  *
  * The slots are the block entity's own container, so a hopper and a hand see one set of stacks. How far
- * the run is travels on two data slots, as a furnace's does.
+ * the run is travels on two data slots, as a furnace's does, and how each need stands on one more a need.
  */
 class StationMenu(
     containerId: Int,
     playerInventory: Inventory,
     private val station: Container,
     private val progress: ContainerData,
+    private val needReadings: ContainerData,
 ) : AbstractContainerMenu(AgeContent.STATION_MENU, containerId), ListsItsRecipes {
 
     override var listed: List<ListedRecipe> = emptyList()
@@ -35,7 +36,7 @@ class StationMenu(
 
     /** The client's, which vanilla's data syncing fills in. */
     constructor(containerId: Int, playerInventory: Inventory) :
-        this(containerId, playerInventory, SimpleContainer(StationBlockEntity.SLOT_COUNT), SimpleContainerData(DATA_COUNT))
+        this(containerId, playerInventory, SimpleContainer(StationBlockEntity.SLOT_COUNT), SimpleContainerData(DATA_COUNT), SimpleContainerData(MachineNeed.entries.size))
 
     init {
         addSlot(object : Slot(station, StationBlockEntity.INPUT, StationSlots.INPUT_X, StationSlots.INPUT_Y) {
@@ -46,7 +47,11 @@ class StationMenu(
         })
         addStandardInventorySlots(playerInventory, DeskSlots.INVENTORY_X, DeskSlots.WING_INVENTORY_Y)
         addDataSlots(progress)
+        addDataSlots(needReadings)
     }
+
+    /** The station's needs, and how each stands beside it. */
+    val needs: List<Pair<MachineNeed, NeedMet>> get() = NeedReadings.readFrom(needReadings)
 
     /** How far through its run the station is, from nothing to done. */
     val share: Float get() {

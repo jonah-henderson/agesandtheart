@@ -106,7 +106,7 @@ class StationBlockEntity(pos: BlockPos, state: BlockState) :
     override fun getDisplayName(): Component = blockState.block.name
 
     override fun createMenu(containerId: Int, inventory: Inventory, player: Player): AbstractContainerMenu =
-        StationMenu(containerId, inventory, this, runSoFar)
+        StationMenu(containerId, inventory, this, runSoFar, needReadings)
 
     /** What the screen's arrow is drawn from. Read live, so it needs no syncing of its own. */
     private val runSoFar = object : ContainerData {
@@ -120,6 +120,13 @@ class StationBlockEntity(pos: BlockPos, state: BlockState) :
         }
 
         override fun getCount(): Int = StationMenu.DATA_COUNT
+    }
+
+    /** How each need stands, for the screen's panel. Read live, as [runSoFar] is. */
+    private val needReadings = NeedReadings { need ->
+        val level = level
+        val isAsked = need in station.needs
+        if (level == null || !isAsked) null else need.howMetAround(level, listOf(blockPos))
     }
 
     override fun stillValid(player: Player): Boolean = Container.stillValidBlockEntity(this, player)
