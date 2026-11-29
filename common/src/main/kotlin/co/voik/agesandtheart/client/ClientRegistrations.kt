@@ -167,6 +167,7 @@ object ClientRegistrations {
         ScreenForMenu(Compounder.MENU, ::CompounderScreen),
         ScreenForMenu(Bookbinder.MENU, ::BookbinderScreen),
         ScreenForMenu(Optics.EMITTER_MENU, ::AstriteEmitterScreen),
+        ScreenForMenu(BookLifts.MENU, ::BookLiftScreen),
         // Vanilla's own container screen: a toolbox is a chest's grid with a fence on what may go in it, and
         // the fence lives in the menu rather than in the drawing.
         ScreenForMenu(AgeContent.TOOLBOX_MENU, ::ContainerScreen),

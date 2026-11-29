@@ -2,6 +2,16 @@ package co.voik.agesandtheart.book
 
 import co.voik.agesandtheart.location
 import co.voik.agesandtheart.station.MachineNeed
+import co.voik.agesandtheart.content.Arcs
+import co.voik.agesandtheart.station.NeedMet
+import co.voik.agesandtheart.station.NeedReadings
+import net.minecraft.network.chat.Component
+import net.minecraft.world.Container
+import net.minecraft.world.MenuProvider
+import net.minecraft.world.entity.player.Inventory
+import net.minecraft.world.flag.FeatureFlags
+import net.minecraft.world.inventory.AbstractContainerMenu
+import net.minecraft.world.inventory.MenuType
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.phys.Vec3
 import kotlin.math.cos
@@ -276,17 +286,22 @@ class BookLiftFrameBlock(properties: Properties) : BaseEntityBlock(properties) {
         hitResult: BlockHitResult,
     ): InteractionResult = InteractionResult.TRY_WITH_EMPTY_HAND
 
-    /** A button on the front of the frame running a lift pressed; anywhere else does nothing. */
+    /** On the frame running a lift, a button on its front pressed, and anywhere else its screen opened. */
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hitResult: BlockHitResult): InteractionResult {
+        val lift = (level.getBlockEntity(pos) as? BookLiftBlockEntity)?.takeIf { it.isStanding } ?: return InteractionResult.PASS
+        if (level.isClientSide) return InteractionResult.SUCCESS
+        val button = buttonPressedBy(state, pos, hitResult)
+        if (button != null) lift.press(button) else player.openMenu(lift)
+        return InteractionResult.SUCCESS
+    }
+
+    /** The button [hitResult] lands on, where the frame has buttons and they are not locked. */
+    private fun buttonPressedBy(state: BlockState, pos: BlockPos, hitResult: BlockHitResult): LiftButton? {
         val facing = state.getValue(FACING)
         val isLocked = !state.getValue(BUTTONS) || !state.getValue(POWERED)
-        if (isLocked || hitResult.direction != facing) return InteractionResult.PASS
+        if (isLocked || hitResult.direction != facing) return null
         val inTheBlock = hitResult.location.subtract(Vec3.atLowerCornerOf(pos))
-        val button = LiftButtonLayout.buttonAt(LiftButtonLayout.acrossOf(facing, inTheBlock), inTheBlock.y * PIXELS)
-            ?: return InteractionResult.PASS
-        val lift = (level.getBlockEntity(pos) as? BookLiftBlockEntity)?.takeIf { it.isStanding } ?: return InteractionResult.PASS
-        if (!level.isClientSide) lift.press(button)
-        return InteractionResult.SUCCESS
+        return LiftButtonLayout.buttonAt(LiftButtonLayout.acrossOf(facing, inTheBlock), inTheBlock.y * PIXELS)
     }
 
     override fun rotate(state: BlockState, rotation: Rotation): BlockState = state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
@@ -608,7 +623,7 @@ class BookLiftShelfBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(B
  * **Its shelves are high-capacity lecterns** ([BookStand]) (Jonah, 2026-11-19): a book opened on one stays open as the
  * lift runs, carried round open.
  */
-class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLifts.ENTITY, pos, state), BookStand {
+class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLifts.ENTITY, pos, state), BookStand, MenuProvider {
 
     private val books: NonNullList<ItemStack> = NonNullList.withSize(BookLiftLoop.MOST_SHELVES, ItemStack.EMPTY)
 
@@ -639,7 +654,20 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
     var ticksIntoStep = 0
         private set
 
-    private var isPowered = false
+    /** How its power stands, read whenever it looks. */
+    private var power = NeedMet.MISSING
+
+    private val isPowered: Boolean get() = power.isMet
+
+    /** Whether the step under way is supercharged, and so takes [FAST_STEP_TICKS]. On a client, told with each step. */
+    private var isFastStep = false
+
+    /** How many ticks the step under way takes. */
+    val stepTicks: Int get() = if (isFastStep) FAST_STEP_TICKS else STEP_TICKS
+
+    /** Supercharged steps still paid for by the last charge taken ([STEPS_FOR_A_CHARGE] a charge). */
+    private var paidSteps = 0
+
     private var shouldLookAgain = true
 
     /** On the frame running a lift: from it toward the far column. */
@@ -801,7 +829,7 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
     fun tick() {
         val level = level ?: return
         if (level.isClientSide) {
-            if (direction != 0 && ticksIntoStep < STEP_TICKS) ticksIntoStep++
+            if (direction != 0 && ticksIntoStep < stepTicks) ticksIntoStep++
             return
         }
         if (shouldLookAgain || level.gameTime % LOOK_EVERY == 0L) {
@@ -823,7 +851,7 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
             return
         }
         ticksIntoStep++
-        if (ticksIntoStep < STEP_TICKS) return
+        if (ticksIntoStep < stepTicks) return
         shift = Math.floorMod(shift + direction, loop.shelves)
         val way = wayOfTheNextStep()
         startStep(way)
@@ -833,16 +861,32 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
     private fun startStep(way: Int) {
         direction = way
         ticksIntoStep = 0
+        isFastStep = way != 0 && power == NeedMet.SUPERCHARGED
         if (way != 0) play(SoundEvents.CHAIN_STEP, STEP_VOLUME)
+        if (isFastStep) payForASuperchargedStep()
         setChanged()
-        level?.blockEvent(blockPos, blockState.block, MOVED, shift * MOVED_SHIFT_STRIDE + (direction + 1))
+        val fastFlag = if (isFastStep) MOVED_FAST else 0
+        level?.blockEvent(blockPos, blockState.block, MOVED, shift * MOVED_SHIFT_STRIDE + (direction + 1) + fastFlag)
     }
 
-    /** A client told where the loop is and which way it goes; the step's ticks start over. */
+    /** A charge is taken on the first supercharged step it pays for, so breaking the lift never skips one. */
+    private fun payForASuperchargedStep() {
+        val level = level ?: return
+        val standing = loop ?: return
+        if (paidSteps == 0) {
+            Arcs.spendACharge(level, MachineNeed.POWER.meetingAround(level, bottomFrames(standing)))
+            paidSteps = STEPS_FOR_A_CHARGE
+        }
+        paidSteps--
+    }
+
+    /** A client told where the loop is, which way it goes and how fast; the step's ticks start over. */
     override fun triggerEvent(id: Int, param: Int): Boolean {
         if (id != MOVED) return super.triggerEvent(id, param)
         shift = param / MOVED_SHIFT_STRIDE
-        direction = param % MOVED_SHIFT_STRIDE - 1
+        val rest = param % MOVED_SHIFT_STRIDE
+        direction = rest % MOVED_FAST - 1
+        isFastStep = rest >= MOVED_FAST
         ticksIntoStep = 0
         return true
     }
@@ -882,7 +926,7 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
             comeDown(level, alsoTheFrames = false)
             return
         }
-        isPowered = hasPower(level, standing)
+        power = powerOf(level, standing)
         showOnTheFrames(level)
     }
 
@@ -940,7 +984,7 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
         direction = 0
         asked = 0
         books.clear()
-        isPowered = hasPower(level, standing)
+        power = powerOf(level, standing)
         showOnTheFrames(level)
         play(SoundEvents.CHAIN_PLACE)
         changed()
@@ -958,9 +1002,18 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
 
     private fun isChain(state: BlockState): Boolean = state.`is`(BlockTags.CHAINS) && state.getValue(ChainBlock.AXIS) == Direction.Axis.Y
 
-    /** Whether arc crystal powers the lift, against its bottom frames or wired to them through copper. */
-    private fun hasPower(level: Level, standing: BookLiftLoop): Boolean =
-        MachineNeed.POWER.isMetAround(level, (0..standing.span).map { cellAt(it, 0) })
+    /** How the lift's power stands: arc crystal against its bottom frames, or wired to them through copper. */
+    private fun powerOf(level: Level, standing: BookLiftLoop): NeedMet = MachineNeed.POWER.howMetAround(level, bottomFrames(standing))
+
+    private fun bottomFrames(standing: BookLiftLoop): List<BlockPos> = (0..standing.span).map { cellAt(it, 0) }
+
+    override fun getDisplayName(): Component = Component.translatable(TITLE)
+
+    override fun createMenu(containerId: Int, inventory: Inventory, player: Player): AbstractContainerMenu =
+        BookLiftMenu(containerId, needReadings) { isStanding && Container.stillValidBlockEntity(this, it) }
+
+    /** Power, as it stood when the lift last looked. */
+    private val needReadings = NeedReadings { need -> if (need in BookLiftMenu.NEEDS && isStanding) power else null }
 
     /** Its books dropped where their shelves are and the whole chain broken, and with [alsoTheFrames], its other frames. */
     private fun comeDown(level: Level, alsoTheFrames: Boolean) {
@@ -1035,6 +1088,8 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
         isContinuous = input.getBooleanOr(CONTINUOUS_KEY, false)
         hasStepped = input.getBooleanOr(STEPPED_KEY, false)
         ticksIntoStep = input.getIntOr(TICKS_KEY, 0)
+        isFastStep = input.getBooleanOr(FAST_STEP_KEY, false)
+        paidSteps = input.getIntOr(PAID_STEPS_KEY, 0).coerceIn(0, STEPS_FOR_A_CHARGE)
     }
 
     override fun saveAdditional(output: ValueOutput) {
@@ -1052,6 +1107,8 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
         output.putBoolean(CONTINUOUS_KEY, isContinuous)
         output.putBoolean(STEPPED_KEY, hasStepped)
         output.putInt(TICKS_KEY, ticksIntoStep)
+        output.putBoolean(FAST_STEP_KEY, isFastStep)
+        output.putInt(PAID_STEPS_KEY, paidSteps)
     }
 
     override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
@@ -1062,14 +1119,23 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
         /** Half a second from one shelf to the next: one standard speed, whatever the height (Jonah). */
         const val STEP_TICKS = 10
 
+        /** A supercharged step, twice as fast (design §7.1.2). */
+        const val FAST_STEP_TICKS = STEP_TICKS / 2
+
+        /** How many supercharged steps one charge pays for. */
+        const val STEPS_FOR_A_CHARGE = 64
+
+        private const val TITLE = "container.agesandtheart.book_lift"
+
         private const val LOOK_EVERY = 10L
         private const val HALF = 0.5
         private const val BUTTON_VOLUME = 0.6f
         private const val STEP_VOLUME = 0.5f
 
-        /** The block event a step is sent as: the shift and the direction packed into its parameter. */
+        /** The block event a step is sent as: the shift, the direction and whether it is fast packed into its parameter. */
         private const val MOVED = 1
-        private const val MOVED_SHIFT_STRIDE = 4
+        private const val MOVED_FAST = 4
+        private const val MOVED_SHIFT_STRIDE = 8
 
         private const val CHAIN_KEY = "chain"
         private const val SPAN_KEY = "span"
@@ -1086,6 +1152,8 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
         private const val CONTINUOUS_KEY = "continuous"
         private const val STEPPED_KEY = "stepped"
         private const val TICKS_KEY = "ticks_into_step"
+        private const val FAST_STEP_KEY = "fast_step"
+        private const val PAID_STEPS_KEY = "paid_steps"
     }
 }
 
@@ -1126,4 +1194,6 @@ object BookLifts {
 
     val SHELF_ENTITY: BlockEntityType<BookLiftShelfBlockEntity> =
         BlockEntityType({ pos, state -> BookLiftShelfBlockEntity(pos, state) }, setOf(SHELF))
+
+    val MENU: MenuType<BookLiftMenu> = MenuType({ containerId, _ -> BookLiftMenu(containerId) }, FeatureFlags.VANILLA_SET)
 }

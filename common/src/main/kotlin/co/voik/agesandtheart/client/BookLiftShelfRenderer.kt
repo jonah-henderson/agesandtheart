@@ -100,7 +100,7 @@ class BookLiftShelfRenderer(context: BlockEntityRendererProvider.Context) :
     private fun chainMovedOf(shelf: BookLiftShelfBlockEntity, partialTicks: Float): Float {
         val lift = shelf.base() ?: return 0.0f
         if (lift.direction == 0) return 0.0f
-        val step = ((lift.ticksIntoStep + partialTicks) / BookLiftBlockEntity.STEP_TICKS).coerceIn(0.0f, 1.0f)
+        val step = ((lift.ticksIntoStep + partialTicks) / lift.stepTicks).coerceIn(0.0f, 1.0f)
         // On is up the first column and down the second.
         val upThisColumn = if (shelf.column == 0) lift.direction else -lift.direction
         val moved = upThisColumn * step
@@ -122,7 +122,7 @@ class BookLiftShelfRenderer(context: BlockEntityRendererProvider.Context) :
         val here = loop.positionOf(shelf.column, shelf.row)
         val way = lift.direction
         if (way == 0) return listOf(piece(0.0f, here - lift.shift, withThePlatform = false))
-        val step = ((lift.ticksIntoStep + partialTicks) / BookLiftBlockEntity.STEP_TICKS).coerceIn(0.0f, 1.0f)
+        val step = ((lift.ticksIntoStep + partialTicks) / lift.stepTicks).coerceIn(0.0f, 1.0f)
         // Positions run along a column, so the block before and the block after are the ones below and above it.
         val cameFrom = loop.cellOf(here - way).row
         val entering = piece((cameFrom - shelf.row) * (1.0f - step), here - way - lift.shift, withThePlatform = true)
