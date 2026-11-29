@@ -71,16 +71,35 @@ object LightNetworks {
     /**
      * What the network joined to [endpoint] carries, where [endpoint] puts light into it and comes first by position of
      * every endpoint that does, so each lit network is drawn once; null otherwise. A capacitor is asked of the network at
-     * its discharge face.
+     * its discharge face, and an emitter of the one at its front.
      */
     fun carriedFrom(level: ServerLevel, endpoint: BlockPos): CarriedLight? {
         val state = level.getBlockState(endpoint)
-        val side = if (state.block is CapacitorBlock) CapacitorBlock.dischargeFace(state)
-        else OpticalConduitBlock.joiningSide(state) ?: return null
+        val side = when (state.block) {
+            is CapacitorBlock -> CapacitorBlock.dischargeFace(state)
+            is AstriteEmitterBlock -> state.getValue(AstriteEmitterBlock.FACING)
+            else -> OpticalConduitBlock.joiningSide(state) ?: return null
+        }
         val settled = settledAt(level, endpoint.relative(side)) ?: return null
         if (settled.drawnBy != endpoint) return null
         val light = settled.carried ?: return null
         return CarriedLight(settled.network.conduits, ARGB.opaque(light.colour.tint))
+    }
+
+    /**
+     * Whether an emitter puts light into the network the emitter at [emitter] takes light from, itself included, in
+     * which case that emitter passes none of it on.
+     */
+    fun isFedByAnEmitter(level: ServerLevel, emitter: BlockPos): Boolean {
+        val side = OpticalConduitBlock.joiningSide(level.getBlockState(emitter)) ?: return false
+        val network = settledAt(level, emitter.relative(side))?.network ?: return false
+        return network.endpoints.any { feedsOn(level, it) }
+    }
+
+    /** Whether [endpoint] is an emitter's front, where it feeds a conduit. */
+    private fun feedsOn(level: ServerLevel, endpoint: Endpoint): Boolean {
+        val state = level.getBlockState(endpoint.pos)
+        return state.block is AstriteEmitterBlock && endpoint.face == state.getValue(AstriteEmitterBlock.FACING)
     }
 
     /** Settles the capacitor cluster at [capacitor] this tick, with every network joined to it, if nothing has yet. */
@@ -224,14 +243,16 @@ object LightNetworks {
         return Network(conduits, endpoints)
     }
 
+    /** The light [endpoint] puts in: a collector's, a lit receiver's, or what an emitter fed on at its front last tick. */
     private fun lightPutIn(level: ServerLevel, endpoint: Endpoint): Light? = when (val entity = level.getBlockEntity(endpoint.pos)) {
         is SunlightCollectorBlockEntity -> entity.gathered(level)
         is BeamReceiverBlockEntity -> entity.beamLight(level)
+        is AstriteEmitterBlockEntity -> entity.fedOn.takeIf { feedsOn(level, endpoint) }
         else -> null
     }
 
     private fun takesLightOut(level: ServerLevel, endpoint: Endpoint): Boolean = when (val entity = level.getBlockEntity(endpoint.pos)) {
-        is AstriteEmitterBlockEntity -> true
+        is AstriteEmitterBlockEntity -> !feedsOn(level, endpoint)
         is DispersionLensBlockEntity -> true
         is BeamReceiverBlockEntity -> entity.beamLight(level) == null
         else -> false

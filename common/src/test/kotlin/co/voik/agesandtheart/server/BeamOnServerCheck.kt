@@ -268,6 +268,19 @@ class BeamOnServerCheck : FunSpec({
         check(passes("if block ${x + 2} $Y ${Z + 1} minecraft:comparator[powered=true]")) { "a comparator on the unfed capacitor did not read the shared store" }
     }
 
+    test("an emitter with a conduit at its front feeds that network in its crystal's colour instead of firing") {
+        val x = FEEDING_X
+        bench(x)
+        set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
+        set(x, Z, "agesandtheart:optical_conduit")
+        set(x, Z + 1, "agesandtheart:astrite_emitter[facing=south]{crystal:\"red\"}")
+        set(x, Z + 2, "agesandtheart:optical_conduit")
+        set(x, Z + 3, "agesandtheart:beam_receiver[facing=south,conduit=north]{crystal:\"red\"}")
+        server.sprint(SETTLING_TICKS)
+        check(passes("if data block $x $Y ${Z + 1} {beam:[]}") || passes("unless data block $x $Y ${Z + 1} beam")) { "an emitter feeding a conduit still fired" }
+        check(lit(x, Z + 3)) { "the network an emitter fed did not light a receiver asking its crystal's colour" }
+    }
+
     test("a laser hurts a pig standing in it once arc crystal is set beside its emitter") {
         val x = HARMING_X
         bench(x)
@@ -392,6 +405,7 @@ private const val SIDED_X = -10900
 private const val BLOCKED_X = -11000
 private const val CAPACITOR_X = -11100
 private const val CLUSTER_X = -11200
+private const val FEEDING_X = -11300
 
 /** Sixteen stone at a full laser's thirty ticks apiece, and room to spare. */
 private const val BURNING_SIXTEEN_STONE_TICKS = 560

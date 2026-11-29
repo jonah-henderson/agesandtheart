@@ -181,10 +181,15 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
         /** Whether a conduit joins [endpoint], the block toward [towardEndpoint]: only on one of the endpoint's [joiningSides]. */
         fun joinsEndpoint(towardEndpoint: Direction, endpoint: BlockState): Boolean = towardEndpoint.opposite in joiningSides(endpoint)
 
-        /** Every side of an optical block a conduit joins: a capacitor's charge and discharge faces, or the one [joiningSide]. */
-        fun joiningSides(endpoint: BlockState): Set<Direction> =
-            if (endpoint.block is CapacitorBlock) setOf(CapacitorBlock.chargeFace(endpoint), CapacitorBlock.dischargeFace(endpoint))
-            else setOfNotNull(joiningSide(endpoint))
+        /**
+         * Every side of an optical block a conduit joins: a capacitor's charge and discharge faces, an emitter's conduit
+         * side and its front, or the one [joiningSide].
+         */
+        fun joiningSides(endpoint: BlockState): Set<Direction> = when (endpoint.block) {
+            is CapacitorBlock -> setOf(CapacitorBlock.chargeFace(endpoint), CapacitorBlock.dischargeFace(endpoint))
+            is AstriteEmitterBlock -> setOfNotNull(joiningSide(endpoint), endpoint.getValue(AstriteEmitterBlock.FACING))
+            else -> setOfNotNull(joiningSide(endpoint))
+        }
 
         /**
          * The one side of an optical block a conduit joins: the face a collector's light leaves by, and the conduit side

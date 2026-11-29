@@ -470,10 +470,12 @@ class BeamRenderer<T> : BlockEntityRenderer<T, BeamRenderState> where T : BlockE
     ) {
         super.extractRenderState(shining, state, partialTicks, cameraPosition, breakProgress)
         BeamDrawing.extract(shining, shining.level, state, partialTicks)
+        if (shining is CarriesLight) BeamDrawing.extractCarried(shining, shining.level, state, partialTicks)
     }
 
     override fun submit(state: BeamRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         BeamDrawing.submit(state, poseStack, collector, camera.pos)
+        BeamDrawing.submitCarried(state, poseStack, collector, camera.pos)
     }
 
     /** A beam reaches well past its block, so it is drawn whether or not that block is in view. */

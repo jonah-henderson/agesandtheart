@@ -37,6 +37,10 @@ import net.minecraft.world.phys.BlockHitResult
  * An astrite emitter: light reaching it, by a beam at its back or through the conduit on its conduit side
  * ([ConduitSides]), is focused through its lens into a laser out of its front, in the colour it was fed or that of a
  * rime crystal slotted in, and armed by arc crystal joined to it ([ArmedBeams]). A redstone signal puts it out.
+ *
+ * With a conduit at its front it fires nothing and puts what it is fed into that conduit's network instead, in its
+ * crystal's colour and never armed, which conduits do not carry. It passes on light from its own network only where no
+ * emitter feeds that network, so emitters can never pass light round a loop and multiply it.
  */
 class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) {
 
@@ -103,7 +107,7 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
 }
 
 class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(Optics.EMITTER_ENTITY, pos, state), CrystalHolder, ShinesABeam, TakesBeams {
+    BlockEntity(Optics.EMITTER_ENTITY, pos, state), CrystalHolder, ShinesABeam, TakesBeams, CarriesLight {
 
     override var crystal: RimeColour? = null
 
@@ -120,6 +124,13 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
     /** What the crystal joined to it arms its laser with, as last counted. */
     private var arc: Arc? = null
 
+    /** What it put into the conduit at its front last tick, or null while it feeds none. Never saved. */
+    var fedOn: Light? = null
+        private set
+
+    override var carried: CarriedLight? = null
+        private set
+
     /** A beam travelling the way it faces has come in at its back. */
     override fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long) {
         if (travelling == blockState.getValue(AstriteEmitterBlock.FACING)) atItsBack.take(source, travelling, light, diffuse, until)
@@ -133,7 +144,10 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
             conduitSettled = true
             ConduitSides.settleIn(level, worldPosition, blockState, blockState.getValue(AstriteEmitterBlock.FACING))
         }
-        val traced = traced(level)
+        val feedsAConduit = level.getBlockState(worldPosition.relative(blockState.getValue(AstriteEmitterBlock.FACING))).block is OpticalConduitBlock
+        fedOn = if (feedsAConduit) fed(level, fromItsNetwork = !LightNetworks.isFedByAnEmitter(level, worldPosition))?.copy(arc = null) else null
+        carry(level, if (feedsAConduit) LightNetworks.carriedFrom(level, worldPosition) else null)
+        val traced = if (feedsAConduit) BeamPath.DARK else traced(level)
         Beam.deliver(level, worldPosition, traced)
         ArmedBeams.harm(level, traced)
         burning.tick(level, traced)
@@ -144,12 +158,25 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     private fun traced(level: ServerLevel): BeamPath {
-        val fed = Light.together(listOfNotNull(atItsBack.lightAt(level.gameTime), LightNetworks.lightFor(level, worldPosition)))
-        val isPutOut = level.hasNeighborSignal(worldPosition)
-        if (fed == null || isPutOut) return BeamPath.DARK
-        if (level.gameTime % ArmedBeams.COUNTED_EVERY == 0L) arc = ArmedBeams.arcFrom(level, worldPosition)
-        val laser = fed.copy(colour = crystal ?: fed.colour, arc = arc)
+        val laser = fed(level, fromItsNetwork = true) ?: return BeamPath.DARK
         return Beam.trace(level, worldPosition, blockState.getValue(AstriteEmitterBlock.FACING), laser, RANGE, diffuse = false)
+    }
+
+    /** The light it gives this tick, by a beam at its back and from its own network where [fromItsNetwork], or null while dark or put out. */
+    private fun fed(level: ServerLevel, fromItsNetwork: Boolean): Light? {
+        val fromTheNetwork = if (fromItsNetwork) LightNetworks.lightFor(level, worldPosition) else null
+        val fed = Light.together(listOfNotNull(atItsBack.lightAt(level.gameTime), fromTheNetwork))
+        val isPutOut = level.hasNeighborSignal(worldPosition)
+        if (fed == null || isPutOut) return null
+        if (level.gameTime % ArmedBeams.COUNTED_EVERY == 0L) arc = ArmedBeams.arcFrom(level, worldPosition)
+        return fed.copy(colour = crystal ?: fed.colour, arc = arc)
+    }
+
+    private fun carry(level: ServerLevel, carriedNow: CarriedLight?) {
+        if (carriedNow == carried) return
+        carried = carriedNow
+        setChanged()
+        level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
     }
 
     /** A block its light burnt through, paid for with a charge from the crystal beside it every so many. */
@@ -178,6 +205,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         crystal = CrystalHolder.load(input)
         burntSincePaid = input.getIntOr(BURNT_KEY, 0)
         path = BeamPath(input.read(SEGMENTS_KEY, BeamSegment.CODEC.listOf()).orElse(emptyList()), emptyList())
+        carried = input.read(CARRIED_KEY, CarriedLight.CODEC).orElse(null)
     }
 
     override fun saveAdditional(output: ValueOutput) {
@@ -185,6 +213,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         CrystalHolder.save(this, output)
         if (burntSincePaid > 0) output.putInt(BURNT_KEY, burntSincePaid)
         if (path.segments.isNotEmpty()) output.store(SEGMENTS_KEY, BeamSegment.CODEC.listOf(), path.segments)
+        carried?.let { output.store(CARRIED_KEY, CarriedLight.CODEC, it) }
     }
 
     override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
@@ -194,6 +223,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
     private companion object {
         const val SEGMENTS_KEY = "beam"
         const val BURNT_KEY = "burnt_since_paid"
+        const val CARRIED_KEY = "carried"
         const val RANGE = 32
     }
 }
