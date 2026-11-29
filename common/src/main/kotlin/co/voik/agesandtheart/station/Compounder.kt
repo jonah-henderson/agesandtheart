@@ -163,6 +163,9 @@ class CompounderBlock(properties: Properties) : BaseEntityBlock(properties) {
             return InteractionResult.CONSUME
         }
         val entity = level.getBlockEntity(pos) as? CompounderBlockEntity ?: return InteractionResult.FAIL
+        // Crystal wired through copper changes nothing beside it, so what it shows is read again here too.
+        val shown = showingWhatStandsBeside(state, level, pos)
+        if (shown != state) level.setBlock(pos, shown, UPDATE_CLIENTS)
         (player as? ServerPlayer)?.let { teachWhatItStandsReadyFor(it, pos) }
         player.openMenu(entity)
         return InteractionResult.CONSUME

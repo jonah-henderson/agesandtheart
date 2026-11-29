@@ -174,7 +174,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
     }
 
-    /** A block its light burnt through, paid for with a charge from the crystal beside it every so many. */
+    /** A block its light burnt through, paid for with a charge from the crystal powering it every so many. */
     fun burntThrough(level: ServerLevel) {
         burntSincePaid++
         if (burntSincePaid < ArmedBeams.BURNT_FOR_A_CHARGE) return
@@ -182,9 +182,9 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         spendACharge(level)
     }
 
-    /** One charge from the crystal beside it, for burning done — and the arc it gives counted again. */
+    /** One charge from the crystal powering it, for burning done — and the arc it gives counted again. */
     fun spendACharge(level: ServerLevel) {
-        Arcs.spendACharge(level, ArmedBeams.crystalsBeside(level, worldPosition))
+        Arcs.spendACharge(level, MachineNeed.POWER.meetingAround(level, listOf(worldPosition)))
         arc = ArmedBeams.arcFrom(level, worldPosition)
     }
 

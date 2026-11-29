@@ -38,13 +38,17 @@ enum class NeedMet {
 }
 
 /**
- * Something a machine run by what stands beside it must have against one of its faces (design §7.1.2): the stations,
+ * Something a machine run by what stands beside it must have against one of its faces, or for power, wired to one
+ * through bare copper (design §7.1.2): the stations,
  * the fusion compounder, the book lift and the astrite emitter all read their needs here, so each is met the same way
  * on every machine. Named for the compounder's recipes, which ask for them by name.
  */
 enum class MachineNeed(private val key: String, private val metBy: TagKey<Block>?, private val nearlyMetBy: TagKey<Block>?) :
     StringRepresentable {
-    /** A block of arc crystal; a redstone signal is the near miss, and crystal with a charge in it supercharges. */
+    /**
+     * A block of arc crystal beside the machine or wired to it through bare copper ([Arcs.crystalWiredTo]); a redstone
+     * signal is the near miss, and crystal with a charge in it supercharges.
+     */
     POWER("power", null, null),
 
     HEAT("heat", tag("gives_heat"), tag("nearly_gives_heat")),
@@ -66,8 +70,8 @@ enum class MachineNeed(private val key: String, private val metBy: TagKey<Block>
 
     override fun getSerializedName(): String = key
 
-    /** Whether [state] meets this need. */
-    fun isMetBy(state: BlockState): Boolean = when (this) {
+    /** Whether [state] meets this need, standing where the need is looked for. */
+    private fun isMetBy(state: BlockState): Boolean = when (this) {
         POWER -> state.`is`(AgeContent.ARC_CRYSTAL_BLOCK_BLOCK)
         GRINDSTONE -> state.`is`(Blocks.GRINDSTONE)
         WATER -> state.`is`(Blocks.WATER_CAULDRON)
@@ -89,9 +93,11 @@ enum class MachineNeed(private val key: String, private val metBy: TagKey<Block>
         }
     }
 
-    /** The blocks beside [machine] that meet this need. */
-    fun meetingAround(level: BlockGetter, machine: Collection<BlockPos>): List<BlockPos> =
-        besides(machine).filter { isMetBy(level.getBlockState(it)) }
+    /** The blocks meeting this need for [machine]: beside it, or for power, wired to it. */
+    fun meetingAround(level: BlockGetter, machine: Collection<BlockPos>): List<BlockPos> = when (this) {
+        POWER -> Arcs.crystalWiredTo(level, machine).toList()
+        HEAT, COLD, GRINDSTONE, WATER, LIGHT -> besides(machine).filter { isMetBy(level.getBlockState(it)) }
+    }
 
     /** Takes what a finished run costs the block meeting this need at [at]: wear on a grindstone, a level of water. */
     fun spend(level: ServerLevel, at: BlockPos) {

@@ -253,11 +253,22 @@ object Arcs {
      * At most [MOST_IN_A_PILE] of the pile's own blocks, crystal and conductor, are taken; the air looked at beside
      * them does not count toward it, or a pile of a hundred would be cut short.
      */
-    fun pileConnectedTo(level: BlockGetter, at: BlockPos): Set<BlockPos> {
+    fun pileConnectedTo(level: BlockGetter, at: BlockPos): Set<BlockPos> =
+        crystalWiredFrom(level, listOf(at) + Direction.entries.map(at::relative), passedOver = emptySet())
+
+    /**
+     * The arc crystal powering the machine made of [machine]'s blocks (design §7.1.2): touching one of them, or wired to
+     * one through crystal and bare copper, up to [MOST_IN_A_PILE] blocks of crystal and copper. The machine's own blocks
+     * are passed over, so the walk never runs through the machine.
+     */
+    fun crystalWiredTo(level: BlockGetter, machine: Collection<BlockPos>): Set<BlockPos> =
+        crystalWiredFrom(level, machine.flatMap { block -> Direction.entries.map(block::relative) }, passedOver = machine.toSet())
+
+    private fun crystalWiredFrom(level: BlockGetter, starts: List<BlockPos>, passedOver: Set<BlockPos>): Set<BlockPos> {
         val crystal = LinkedHashSet<BlockPos>()
-        val walked = HashSet<BlockPos>()
+        val walked = HashSet(passedOver)
         var members = 0
-        val queue = ArrayDeque(listOf(at) + Direction.entries.map { at.relative(it) })
+        val queue = ArrayDeque(starts)
         while (queue.isNotEmpty() && members < MOST_IN_A_PILE) {
             val next = queue.removeFirst()
             if (!walked.add(next)) continue

@@ -48,12 +48,17 @@ enum class Station(
         const val RUNS_FOR_A_CHARGE = 9
     }
 
-    /** Whether every need stands beside the station at [pos]. */
-    fun hasItsNeeds(level: BlockGetter, pos: BlockPos): Boolean = needs.all { it.isMetAround(level, listOf(pos)) }
+    private val needsBesidesPower: List<MachineNeed> get() = needs - MachineNeed.POWER
 
-    /** Takes whatever a finished run costs its neighbours: the grindstone's wear, a level of the pulper's cauldron. */
+    /** Whether every need but power stands beside the station at [pos]; the block entity reads power less often. */
+    fun hasItsOtherNeeds(level: BlockGetter, pos: BlockPos): Boolean = needsBesidesPower.all { it.isMetAround(level, listOf(pos)) }
+
+    /**
+     * Takes whatever a finished run costs its neighbours: the grindstone's wear, a level of the pulper's cauldron. Power
+     * is paid for in charges, by the block entity.
+     */
     fun spendNeeds(level: ServerLevel, pos: BlockPos) {
-        for (need in needs) {
+        for (need in needsBesidesPower) {
             val meeting = need.meetingAround(level, listOf(pos)).firstOrNull() ?: continue
             need.spend(level, meeting)
         }

@@ -1,6 +1,5 @@
 package co.voik.agesandtheart.optics
 
-import co.voik.agesandtheart.content.AgeContent
 import co.voik.agesandtheart.content.Arcs
 import co.voik.agesandtheart.location
 import net.minecraft.core.BlockPos
@@ -23,7 +22,7 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 /**
- * Lasers armed by arc crystal (design §7.4): a pile of arc crystal joined to an emitter arms its laser to hurt every
+ * Lasers armed by arc crystal (design §7.4): a pile of arc crystal powering an emitter arms its laser to hurt every
  * creature it passes through, by how much crystal is in it ([hurtFor]), and a charged pile to burn through the blocks
  * it ends against as well, dropping what a pickaxe would. Either needs the light at full strength or more, so half a
  * split laser is harmless.
@@ -74,9 +73,12 @@ object ArmedBeams {
     private const val BURNING_SPARKS_A_BLOCK_A_TICK = 0.14f
     private const val HALF = 0.5
 
-    /** The arc the pile of crystal joined to the emitter at [pos] gives its laser, or null where there is none. */
+    /**
+     * The arc the crystal powering the emitter at [pos] gives its laser, beside it or wired to it through copper
+     * ([Arcs.crystalWiredTo]), or null where there is none.
+     */
     fun arcFrom(level: Level, pos: BlockPos): Arc? {
-        val pile = Arcs.supplyingCrystal(level, listOf(pos))
+        val pile = Arcs.crystalWiredTo(level, listOf(pos))
         if (pile.isEmpty()) return null
         val worth = Arcs.supplyOf(level, pile)
         val isCharged = worth > pile.size
@@ -97,10 +99,6 @@ object ArmedBeams {
         val counted = if (isCharged) worth.coerceIn(PLAIN_COUNTS_TO, CHARGED_COUNTS_TO) else worth.coerceAtMost(PLAIN_COUNTS_TO)
         return HURTS_A_CRYSTAL * counted
     }
-
-    /** The blocks of arc crystal beside the emitter at [pos], which pay for what its laser burns. */
-    fun crystalsBeside(level: Level, pos: BlockPos): List<BlockPos> =
-        Direction.entries.map(pos::relative).filter { level.getBlockState(it).`is`(AgeContent.ARC_CRYSTAL_BLOCK_BLOCK) }
 
     /** Hurts every creature standing in an armed run of [path], by the crystal arming it. */
     fun harm(level: ServerLevel, path: BeamPath) {

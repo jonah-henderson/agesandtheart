@@ -1,7 +1,7 @@
 package co.voik.agesandtheart.book
 
-import co.voik.agesandtheart.content.AgeContent
 import co.voik.agesandtheart.location
+import co.voik.agesandtheart.station.MachineNeed
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.phys.Vec3
 import kotlin.math.cos
@@ -882,7 +882,7 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
             comeDown(level, alsoTheFrames = false)
             return
         }
-        isPowered = hasArcCrystalBeside(level, standing)
+        isPowered = hasPower(level, standing)
         showOnTheFrames(level)
     }
 
@@ -940,7 +940,7 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
         direction = 0
         asked = 0
         books.clear()
-        isPowered = hasArcCrystalBeside(level, standing)
+        isPowered = hasPower(level, standing)
         showOnTheFrames(level)
         play(SoundEvents.CHAIN_PLACE)
         changed()
@@ -958,11 +958,9 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
 
     private fun isChain(state: BlockState): Boolean = state.`is`(BlockTags.CHAINS) && state.getValue(ChainBlock.AXIS) == Direction.Axis.Y
 
-    /** A block of arc crystal against any bottom frame, on any side but its top. */
-    private fun hasArcCrystalBeside(level: Level, standing: BookLiftLoop): Boolean = (0..standing.span).any { across ->
-        val frame = cellAt(across, 0)
-        Direction.entries.filter { it != Direction.UP }.any { level.getBlockState(frame.relative(it)).`is`(AgeContent.ARC_CRYSTAL_BLOCK_BLOCK) }
-    }
+    /** Whether arc crystal powers the lift, against its bottom frames or wired to them through copper. */
+    private fun hasPower(level: Level, standing: BookLiftLoop): Boolean =
+        MachineNeed.POWER.isMetAround(level, (0..standing.span).map { cellAt(it, 0) })
 
     /** Its books dropped where their shelves are and the whole chain broken, and with [alsoTheFrames], its other frames. */
     private fun comeDown(level: Level, alsoTheFrames: Boolean) {

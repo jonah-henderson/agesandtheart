@@ -92,6 +92,20 @@ class StationOnServerCheck : FunSpec({
         check(spent.startsWith("Test passed")) { "the crystal did not give up exactly one charge: $spent" }
     }
 
+    test("crystal wired to a grinder through bare copper supercharges it and pays for it; through weathered copper it does nothing") {
+        val supercharged = "agesandtheart:arc_crystal_block[charge=$FULL_CHARGE]"
+        build(WIRED_GRINDER_X, "grinder", 1 to "minecraft:copper_block", 2 to supercharged, -1 to "minecraft:grindstone")
+        build(WEATHERED_GRINDER_X, "grinder", 1 to "minecraft:weathered_copper", 2 to supercharged, -1 to "minecraft:grindstone")
+        load(WIRED_GRINDER_X, "agesandtheart:pitchstone", count = 2)
+        load(WEATHERED_GRINDER_X, "agesandtheart:pitchstone", count = 2)
+        server.sprint(PAST_TWO_FAST_RUNS)
+        val wired = contents(WIRED_GRINDER_X)
+        check("count: ${2 * DUST_A_RUN}" in wired) { "the grinder wired through copper did not finish two runs: $wired" }
+        val spent = server.run("execute if block $WIRED_GRINDER_X $STATION_Y 2 agesandtheart:arc_crystal_block[charge=${FULL_CHARGE - 1}]")
+        check(spent.startsWith("Test passed")) { "the wired crystal did not give up exactly one charge: $spent" }
+        check(isInState(WEATHERED_GRINDER_X, "grinder", "stalled")) { "the grinder behind weathered copper is not stalled" }
+    }
+
     test("a hopper feeds a station only what it can work, and a hopper under it takes the result") {
         build(HOPPERED_X, "grinder", 1 to "agesandtheart:arc_crystal_block", -1 to "minecraft:grindstone")
         val above = "$HOPPERED_X ${STATION_Y + 1} 0"
@@ -157,6 +171,8 @@ class StationOnServerCheck : FunSpec({
         const val LOOT_CHEST_X = 30
         const val SUPERCHARGED_GRINDER_X = 33
         const val PLAIN_GRINDER_X = 36
+        const val WIRED_GRINDER_X = 39
+        const val WEATHERED_GRINDER_X = 42
 
         const val FULL_CHARGE = 9
         const val DUST_A_RUN = 9

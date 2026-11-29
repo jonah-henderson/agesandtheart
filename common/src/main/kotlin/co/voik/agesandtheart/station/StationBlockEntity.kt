@@ -40,8 +40,13 @@ class StationBlockEntity(pos: BlockPos, state: BlockState) :
 
     private var progress = 0
 
-    /** Whether the crystal powering it has a charge to spend, read every [SUPERCHARGE_READ_EVERY] ticks. */
-    private var isSupercharged = false
+    /**
+     * How its power stands, read every [POWER_READ_EVERY] ticks while it has work, since the crystal may be wired to it
+     * through copper and reading it is a walk. Null when it must be read before the next tick's work.
+     */
+    private var power: NeedMet? = null
+
+    private val isSupercharged: Boolean get() = power == NeedMet.SUPERCHARGED
 
     /** Supercharged runs still paid for by the last charge taken ([Station.RUNS_FOR_A_CHARGE] a charge). */
     private var paidRuns = 0
@@ -62,14 +67,13 @@ class StationBlockEntity(pos: BlockPos, state: BlockState) :
         val recipe = if (inputStack.isEmpty) null else recipeFor(inputStack, level)
         if (recipe == null) {
             progress = 0
+            power = null
             return StationActivity.IDLE
         }
         val result = recipe.value().assemble(SingleRecipeInput(inputStack))
-        val isMissingANeed = !station.hasItsNeeds(level, blockPos)
+        val powerStands = readPower(level)
+        val isMissingANeed = !powerStands.isMet || !station.hasItsOtherNeeds(level, blockPos)
         if (isMissingANeed || !outputHasRoomFor(result)) return StationActivity.STALLED
-        if (level.gameTime % SUPERCHARGE_READ_EVERY == 0L) {
-            isSupercharged = MachineNeed.POWER.howMetAround(level, listOf(blockPos)) == NeedMet.SUPERCHARGED
-        }
         progress += if (isSupercharged) Station.SUPERCHARGED_PACE else 1
         if (progress >= station.workTicks) finishRun(level, result)
         setChanged()
@@ -89,6 +93,13 @@ class StationBlockEntity(pos: BlockPos, state: BlockState) :
         station.spendNeeds(level, blockPos)
         if (isSupercharged) payForASuperchargedRun(level)
         level.playSound(null, blockPos, station.finishSound, SoundSource.BLOCKS, FINISH_VOLUME, FINISH_PITCH)
+    }
+
+    private fun readPower(level: ServerLevel): NeedMet {
+        val stood = power
+        val read = if (stood == null || level.gameTime % POWER_READ_EVERY == 0L) MachineNeed.POWER.howMetAround(level, listOf(blockPos)) else stood
+        power = read
+        return read
     }
 
     /** A charge is taken on the first supercharged run it pays for, so breaking the station never skips one. */
@@ -196,7 +207,7 @@ class StationBlockEntity(pos: BlockPos, state: BlockState) :
         private const val PAID_RUNS_KEY = "paid_runs"
 
         /** As often as an emitter counts its crystal: reading it walks the pile. */
-        private const val SUPERCHARGE_READ_EVERY = 10L
+        private const val POWER_READ_EVERY = 10L
         private const val FINISH_VOLUME = 0.6f
         private const val FINISH_PITCH = 1.0f
     }
