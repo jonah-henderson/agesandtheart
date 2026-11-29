@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.client.panel
 
+import net.minecraft.client.renderer.state.level.ParticlesRenderState
 import co.voik.ephemeris.client.OffscreenLevelRender
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator
@@ -179,10 +180,11 @@ class PreviewPainter {
         world.renderState.sectionUpdateRenderStates.removeIf { update ->
             viewArea?.getRenderSectionAt(SectionPos.of(update.sectionNode()).center()) == null
         }
-        // Discarded rather than prevented: `extractLevel` takes particles from the global engine, so these are the
-        // player's, gathered into our render state. The list only, never `reset()`: a group's render state is a field
-        // of the group itself, so clearing it would empty the player's own particles rather than ours.
+        // `extractLevel` takes particles from the global engine, and each group adds them to a render state that is a
+        // field of the group itself, shared with the player's frame. So this camera's particles are added to the
+        // player's, which the world is drawn with after this: dropped from our list, and the player's gathered again.
         world.renderState.particlesRenderState.particles.clear()
+        gatherThePlayersParticlesAgain(delta)
         if (!showsNames) {
             world.renderState.entityRenderStates.forEach { entity ->
                 entity.nameTag = null
@@ -219,5 +221,17 @@ class PreviewPainter {
          * "something is already here, right against the eye". Every depth clear in vanilla is 0.
          */
         const val FURTHEST_DEPTH = 0.0
+    }
+
+    /** Empties every particle group's render state, and fills it again from the player's camera alone. */
+    private fun gatherThePlayersParticlesAgain(delta: DeltaTracker) {
+        val minecraft = Minecraft.getInstance()
+        if (minecraft.level == null) return
+        val camera = minecraft.gameRenderer.mainCamera()
+        val partial = delta.getGameTimeDeltaPartialTick(false)
+        val shared = ParticlesRenderState()
+        minecraft.particleEngine.extract(shared, camera.cullFrustum, camera, partial)
+        shared.reset()
+        minecraft.particleEngine.extract(ParticlesRenderState(), camera.cullFrustum, camera, partial)
     }
 }
