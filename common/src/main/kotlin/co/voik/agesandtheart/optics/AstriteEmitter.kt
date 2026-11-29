@@ -17,11 +17,13 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.util.RandomSource
 import net.minecraft.world.Container
+import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.MenuProvider
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.AbstractContainerMenu
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.LevelReader
@@ -85,6 +87,23 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
             LaserHums.tick(emitter)
         }
         else createTickerHelper(type, Optics.EMITTER_ENTITY) { tickedIn, _, _, emitter -> emitter.tick(tickedIn as ServerLevel) }
+
+    /** A rime crystal used on it goes straight in, handing back the one it held; anything else opens its screen. */
+    override fun useItemOn(
+        itemStack: ItemStack,
+        state: BlockState,
+        level: Level,
+        pos: BlockPos,
+        player: Player,
+        hand: InteractionHand,
+        hitResult: BlockHitResult,
+    ): InteractionResult {
+        if (CrystalHolder.colourOf(itemStack) == null) return InteractionResult.TRY_WITH_EMPTY_HAND
+        val emitter = level.getBlockEntity(pos) ?: return InteractionResult.TRY_WITH_EMPTY_HAND
+        val used = CrystalHolder.use(emitter, itemStack, player, level, pos)
+        if (!level.isClientSide) level.sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS)
+        return used
+    }
 
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hitResult: BlockHitResult): InteractionResult {
         if (level.isClientSide) return InteractionResult.SUCCESS
