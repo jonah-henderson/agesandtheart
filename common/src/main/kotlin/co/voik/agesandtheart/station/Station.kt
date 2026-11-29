@@ -40,6 +40,14 @@ enum class Station(
     ),
     ;
 
+    companion object {
+        /** How many ticks of a run each tick does while supercharged: twice as fast (design §7.1.2). */
+        const val SUPERCHARGED_PACE = 2
+
+        /** How many supercharged runs one charge pays for. */
+        const val RUNS_FOR_A_CHARGE = 9
+    }
+
     /** Whether every need stands beside the station at [pos]. */
     fun hasItsNeeds(level: BlockGetter, pos: BlockPos): Boolean = needs.all { it.isMetAround(level, listOf(pos)) }
 

@@ -233,6 +233,7 @@
   "need.agesandtheart.power": "[AI] Power",
   "need.agesandtheart.power.counts": "[AI] A block of arc crystal against any face",
   "need.agesandtheart.power.wrongly": "[AI] A redstone signal is not power",
+  "need.agesandtheart.power.supercharged.station": "[AI] Works twice as fast, a charge for every nine runs",
   "need.agesandtheart.heat": "[AI] Heat",
   "need.agesandtheart.heat.counts": "[AI] Lava, plasma or magma against any face",
   "need.agesandtheart.heat.wrongly": "[AI] Fire is not heat enough",

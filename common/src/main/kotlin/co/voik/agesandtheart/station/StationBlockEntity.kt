@@ -6,6 +6,7 @@ import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.MenuProvider
 import net.minecraft.network.chat.Component
 import co.voik.agesandtheart.content.AgeContent
+import co.voik.agesandtheart.content.Arcs
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.NonNullList
@@ -39,6 +40,12 @@ class StationBlockEntity(pos: BlockPos, state: BlockState) :
 
     private var progress = 0
 
+    /** Whether the crystal powering it has a charge to spend, read every [SUPERCHARGE_READ_EVERY] ticks. */
+    private var isSupercharged = false
+
+    /** Supercharged runs still paid for by the last charge taken ([Station.RUNS_FOR_A_CHARGE] a charge). */
+    private var paidRuns = 0
+
     private val recipes: RecipeManager.CachedCheck<SingleRecipeInput, StationRecipe> =
         RecipeManager.createCheck(StationRecipes.typeFor(station))
 
@@ -60,7 +67,10 @@ class StationBlockEntity(pos: BlockPos, state: BlockState) :
         val result = recipe.value().assemble(SingleRecipeInput(inputStack))
         val isMissingANeed = !station.hasItsNeeds(level, blockPos)
         if (isMissingANeed || !outputHasRoomFor(result)) return StationActivity.STALLED
-        progress++
+        if (level.gameTime % SUPERCHARGE_READ_EVERY == 0L) {
+            isSupercharged = MachineNeed.POWER.howMetAround(level, listOf(blockPos)) == NeedMet.SUPERCHARGED
+        }
+        progress += if (isSupercharged) Station.SUPERCHARGED_PACE else 1
         if (progress >= station.workTicks) finishRun(level, result)
         setChanged()
         return StationActivity.WORKING
@@ -77,7 +87,17 @@ class StationBlockEntity(pos: BlockPos, state: BlockState) :
         inputStack.shrink(1)
         if (outputStack.isEmpty) items[OUTPUT] = result else outputStack.grow(result.count)
         station.spendNeeds(level, blockPos)
+        if (isSupercharged) payForASuperchargedRun(level)
         level.playSound(null, blockPos, station.finishSound, SoundSource.BLOCKS, FINISH_VOLUME, FINISH_PITCH)
+    }
+
+    /** A charge is taken on the first supercharged run it pays for, so breaking the station never skips one. */
+    private fun payForASuperchargedRun(level: ServerLevel) {
+        if (paidRuns == 0) {
+            Arcs.spendACharge(level, MachineNeed.POWER.meetingAround(level, listOf(blockPos)))
+            paidRuns = Station.RUNS_FOR_A_CHARGE
+        }
+        paidRuns--
     }
 
     private fun recipeFor(stack: ItemStack, level: ServerLevel): RecipeHolder<StationRecipe>? =
@@ -154,12 +174,14 @@ class StationBlockEntity(pos: BlockPos, state: BlockState) :
         items.clear()
         ContainerHelper.loadAllItems(input, items)
         progress = input.getIntOr(PROGRESS_KEY, 0)
+        paidRuns = input.getIntOr(PAID_RUNS_KEY, 0)
     }
 
     override fun saveAdditional(output: ValueOutput) {
         super.saveAdditional(output)
         ContainerHelper.saveAllItems(output, items)
         output.putInt(PROGRESS_KEY, progress)
+        output.putInt(PAID_RUNS_KEY, paidRuns)
     }
 
     companion object {
@@ -171,6 +193,10 @@ class StationBlockEntity(pos: BlockPos, state: BlockState) :
         private val SLOTS_FOR_TOP_AND_SIDES = intArrayOf(INPUT)
 
         private const val PROGRESS_KEY = "progress"
+        private const val PAID_RUNS_KEY = "paid_runs"
+
+        /** As often as an emitter counts its crystal: reading it walks the pile. */
+        private const val SUPERCHARGE_READ_EVERY = 10L
         private const val FINISH_VOLUME = 0.6f
         private const val FINISH_PITCH = 1.0f
     }

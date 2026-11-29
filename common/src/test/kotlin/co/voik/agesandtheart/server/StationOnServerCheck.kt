@@ -77,6 +77,21 @@ class StationOnServerCheck : FunSpec({
         }
     }
 
+    test("a supercharged grinder works twice as fast, and its first run takes one charge for nine") {
+        val supercharged = "agesandtheart:arc_crystal_block[charge=$FULL_CHARGE]"
+        build(SUPERCHARGED_GRINDER_X, "grinder", 1 to supercharged, -1 to "minecraft:grindstone")
+        build(PLAIN_GRINDER_X, "grinder", 1 to "agesandtheart:arc_crystal_block", -1 to "minecraft:grindstone")
+        load(SUPERCHARGED_GRINDER_X, "agesandtheart:pitchstone", count = 2)
+        load(PLAIN_GRINDER_X, "agesandtheart:pitchstone", count = 2)
+        server.sprint(PAST_TWO_FAST_RUNS)
+        val fast = contents(SUPERCHARGED_GRINDER_X)
+        val plain = contents(PLAIN_GRINDER_X)
+        check("count: ${2 * DUST_A_RUN}" in fast) { "the supercharged grinder did not finish two runs: $fast" }
+        check("count: $DUST_A_RUN" in plain) { "the plain grinder did not finish exactly one run: $plain" }
+        val spent = server.run("execute if block $SUPERCHARGED_GRINDER_X $STATION_Y 1 agesandtheart:arc_crystal_block[charge=${FULL_CHARGE - 1}]")
+        check(spent.startsWith("Test passed")) { "the crystal did not give up exactly one charge: $spent" }
+    }
+
     test("a hopper feeds a station only what it can work, and a hopper under it takes the result") {
         build(HOPPERED_X, "grinder", 1 to "agesandtheart:arc_crystal_block", -1 to "minecraft:grindstone")
         val above = "$HOPPERED_X ${STATION_Y + 1} 0"
@@ -140,6 +155,14 @@ class StationOnServerCheck : FunSpec({
         const val BROKEN_GRINDSTONE_X = 26
         const val UNWORN_GRINDSTONE_X = 28
         const val LOOT_CHEST_X = 30
+        const val SUPERCHARGED_GRINDER_X = 33
+        const val PLAIN_GRINDER_X = 36
+
+        const val FULL_CHARGE = 9
+        const val DUST_A_RUN = 9
+
+        /** Two of a grinder's 200-tick runs at double pace, with the ten ticks it may take to notice the charge. */
+        const val PAST_TWO_FAST_RUNS = 230
 
         /** Two short of a grindstone's 128 runs, and one short. */
         const val PART_WORN = 126

@@ -26,12 +26,18 @@ class StationScreen(menu: StationMenu, inventory: Inventory, title: Component) :
                 it.setSize(DeskSlots.PANEL_WIDTH, DeskSlots.WING_PANEL_HEIGHT)
             },
         )
-        addRenderableWidget(RequirementsPanel(leftPos + DeskSlots.INVENTORY_X, topPos + RequirementsPanel.TOP) { menu.needs })
+        addRenderableWidget(
+            RequirementsPanel(leftPos + DeskSlots.INVENTORY_X, topPos + RequirementsPanel.TOP, SUPERCHARGED_DOES) { menu.needs },
+        )
         addRenderableWidget(SlotView(leftPos + StationSlots.INPUT_X, topPos + StationSlots.INPUT_Y))
         addRenderableWidget(SlotView(leftPos + StationSlots.OUTPUT_X, topPos + StationSlots.OUTPUT_Y))
         addRenderableWidget(ProgressArrow(leftPos + StationSlots.ARROW_X, topPos + StationSlots.ARROW_Y) { menu.share })
         addRenderableWidget(
             PlayerInventoryView(leftPos + DeskSlots.INVENTORY_X, topPos + DeskSlots.WING_INVENTORY_Y, DeskSlots.HOTBAR_DROP),
         )
+    }
+
+    private companion object {
+        val SUPERCHARGED_DOES: Component = Component.translatable("need.agesandtheart.power.supercharged.station")
     }
 }
