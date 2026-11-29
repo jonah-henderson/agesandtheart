@@ -149,12 +149,12 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
         fun joinsEndpoint(towardEndpoint: Direction, endpoint: BlockState): Boolean = joiningSide(endpoint) == towardEndpoint.opposite
 
         /**
-         * The one side of an optical block a conduit joins: an emitter's back, the face a collector's light leaves by,
-         * and a receiver's conduit side. Null for any other block.
+         * The one side of an optical block a conduit joins: the face a collector's light leaves by, and the conduit side
+         * of a receiver, emitter or dispersion lens ([ConduitSides]). Null for any other block.
          */
         fun joiningSide(endpoint: BlockState): Direction? = when (endpoint.block) {
-            is AstriteEmitterBlock -> endpoint.getValue(AstriteEmitterBlock.FACING).opposite
-            is DispersionLensBlock -> endpoint.getValue(DispersionLensBlock.FACING).opposite
+            is AstriteEmitterBlock -> ConduitSides.of(endpoint, endpoint.getValue(AstriteEmitterBlock.FACING))
+            is DispersionLensBlock -> ConduitSides.of(endpoint, endpoint.getValue(DispersionLensBlock.FACING))
             is SunlightCollectorBlock -> endpoint.getValue(SunlightCollectorBlock.FACING)
             is BeamReceiverBlock -> BeamReceiverBlock.conduitSide(endpoint)
             else -> null

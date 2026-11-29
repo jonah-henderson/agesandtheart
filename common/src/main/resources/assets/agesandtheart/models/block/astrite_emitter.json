@@ -1,10 +1,10 @@
 {
-  "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). The front is where the laser leaves, the back where light is fed in.",
+  "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). The front is where the laser leaves, the back where a beam comes in; the blockstate marks its conduit side with the conduit port.",
   "parent": "minecraft:block/cube",
   "textures": {
     "particle": "agesandtheart:block/astrite_block",
     "north": "minecraft:block/copper_bulb",
-    "south": "minecraft:block/daylight_detector_top",
+    "south": "minecraft:block/target_top",
     "east": "agesandtheart:block/astrite_block",
     "west": "agesandtheart:block/astrite_block",
     "up": "agesandtheart:block/astrite_block",

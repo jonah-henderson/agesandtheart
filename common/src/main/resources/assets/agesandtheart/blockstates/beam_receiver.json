@@ -74,7 +74,7 @@
         "conduit": "north"
       },
       "apply": {
-        "model": "agesandtheart:block/beam_receiver_conduit_side"
+        "model": "agesandtheart:block/conduit_port"
       }
     },
     {
@@ -82,7 +82,7 @@
         "conduit": "east"
       },
       "apply": {
-        "model": "agesandtheart:block/beam_receiver_conduit_side",
+        "model": "agesandtheart:block/conduit_port",
         "y": 90
       }
     },
@@ -91,7 +91,7 @@
         "conduit": "south"
       },
       "apply": {
-        "model": "agesandtheart:block/beam_receiver_conduit_side",
+        "model": "agesandtheart:block/conduit_port",
         "y": 180
       }
     },
@@ -100,7 +100,7 @@
         "conduit": "west"
       },
       "apply": {
-        "model": "agesandtheart:block/beam_receiver_conduit_side",
+        "model": "agesandtheart:block/conduit_port",
         "y": 270
       }
     },
@@ -109,7 +109,7 @@
         "conduit": "up"
       },
       "apply": {
-        "model": "agesandtheart:block/beam_receiver_conduit_side",
+        "model": "agesandtheart:block/conduit_port",
         "x": 270
       }
     },
@@ -118,7 +118,7 @@
         "conduit": "down"
       },
       "apply": {
-        "model": "agesandtheart:block/beam_receiver_conduit_side",
+        "model": "agesandtheart:block/conduit_port",
         "x": 90
       }
     }

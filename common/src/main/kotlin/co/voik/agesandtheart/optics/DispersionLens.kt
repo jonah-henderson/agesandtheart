@@ -1,15 +1,20 @@
 package co.voik.agesandtheart.optics
 
 import co.voik.agesandtheart.content.RimeColour
+import java.util.WeakHashMap
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.pow
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.core.HolderLookup
+import net.minecraft.core.registries.Registries
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.Packet
 import net.minecraft.network.protocol.game.ClientGamePacketListener
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
-import net.minecraft.core.Direction
-import net.minecraft.core.registries.Registries
-import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
@@ -22,6 +27,8 @@ import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.level.Level
+import net.minecraft.world.level.LevelReader
+import net.minecraft.world.level.ScheduledTickAccess
 import net.minecraft.world.level.block.BaseEntityBlock
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.DirectionalBlock
@@ -41,18 +48,14 @@ import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.CollisionContext
 import net.minecraft.world.phys.shapes.Shapes
 import net.minecraft.world.phys.shapes.VoxelShape
-import java.util.WeakHashMap
-import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.pow
 
 /**
- * An astrite dispersion lens: light reaching its back, by a beam or through the conduit there, spread out of its front
- * over a cone as real light, laid in the air before every surface the cone reaches ([DispersedLightBlock]). Spreading
- * costs half the light ([Dispersion.dispersed]), and how far the cone reaches follows what is left and how wide its
- * aperture is, which an empty hand turns. An armed laser hurts what stands in the cone and a burning one burns every
- * surface it lights, each more gently than the laser would. A redstone signal puts it out.
+ * An astrite dispersion lens: light reaching it, by a beam at its back or through the conduit on its conduit side
+ * ([ConduitSides]), spread out of its front over a cone as real light, laid in the air before every surface the cone
+ * reaches ([DispersedLightBlock]). Spreading costs half the light ([Dispersion.dispersed]), and how far the cone
+ * reaches follows what is left and how wide its aperture is, which an empty hand turns. An armed laser hurts what
+ * stands in the cone and a burning one burns every surface it lights, each more gently than the laser would. A redstone
+ * signal puts it out.
  *
  * Set ahead of a slide carousel as its lens, its aperture counts as that many layers of glass, and the distance from the
  * carousel sizes the picture as glass's does; that is the carousel's light, drawn on the client, and lays no light of
@@ -61,16 +64,31 @@ import kotlin.math.pow
 class DispersionLensBlock(properties: Properties) : BaseEntityBlock(properties) {
 
     init {
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(APERTURE, 0))
+        registerDefaultState(
+            stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(APERTURE, 0).setValue(CONDUIT, Direction.SOUTH),
+        )
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(FACING, APERTURE)
+        builder.add(FACING, APERTURE, CONDUIT)
     }
 
-    /** Shining away from its placer, so its back is toward them. */
-    override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
-        defaultBlockState().setValue(FACING, context.nearestLookingDirection)
+    /** Shining away from its placer, so its back is toward them, and joining a conduit as [ConduitSides] does. */
+    override fun getStateForPlacement(context: BlockPlaceContext): BlockState {
+        val facing = context.nearestLookingDirection
+        return defaultBlockState().setValue(FACING, facing).setValue(CONDUIT, ConduitSides.forPlacement(context.level, context.clickedPos, facing))
+    }
+
+    override fun updateShape(
+        state: BlockState,
+        level: LevelReader,
+        ticks: ScheduledTickAccess,
+        pos: BlockPos,
+        directionToNeighbour: Direction,
+        neighbourPos: BlockPos,
+        neighbourState: BlockState,
+        random: RandomSource,
+    ): BlockState = ConduitSides.settled(state, level, pos, state.getValue(FACING))
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = DispersionLensBlockEntity(pos, state)
 
@@ -94,6 +112,9 @@ class DispersionLensBlock(properties: Properties) : BaseEntityBlock(properties) 
 
         /** How far it is open, from nought, the narrowest. */
         val APERTURE: IntegerProperty = IntegerProperty.create("aperture", 0, Dispersion.APERTURES - 1)
+
+        /** Its conduit side, which is never its front. */
+        val CONDUIT: EnumProperty<Direction> = ConduitSides.CONDUIT
 
         private const val APERTURE_MESSAGE = "block.agesandtheart.dispersion_lens.aperture"
     }
@@ -123,7 +144,14 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
         if (travelling == blockState.getValue(DispersionLensBlock.FACING)) atItsBack.take(source, travelling, light, diffuse, until)
     }
 
+    /** Whether its conduit side has been settled since it was loaded. Never saved. */
+    private var conduitSettled = false
+
     fun tick(level: ServerLevel) {
+        if (!conduitSettled) {
+            conduitSettled = true
+            ConduitSides.settleIn(level, worldPosition, blockState, blockState.getValue(DispersionLensBlock.FACING))
+        }
         val fed = Light.together(listOfNotNull(atItsBack.lightAt(level.gameTime), LightNetworks.lightFor(level, worldPosition)))
         if (fed == null || level.hasNeighborSignal(worldPosition)) return putOut(level)
         val isDue = !isShining || (level.gameTime + worldPosition.asLong()) % Dispersion.CAST_EVERY == 0L

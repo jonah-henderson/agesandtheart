@@ -1,10 +1,10 @@
 {
-  "_comment": "[AI] Vanilla textures stand in until Jonah's model. The front, where the light spreads out, is glass; the back, where light is fed in, is the emitter's.",
+  "_comment": "[AI] Vanilla textures stand in until Jonah's model. The front, where the light spreads out, is glass; the back, where a beam comes in, is the emitter's; the blockstate marks its conduit side with the conduit port.",
   "parent": "minecraft:block/cube",
   "textures": {
     "particle": "agesandtheart:block/astrite_block",
     "north": "minecraft:block/glass",
-    "south": "minecraft:block/daylight_detector_top",
+    "south": "minecraft:block/target_top",
     "east": "agesandtheart:block/astrite_block",
     "west": "agesandtheart:block/astrite_block",
     "up": "agesandtheart:block/astrite_block",

@@ -6,10 +6,11 @@ import io.kotest.core.spec.style.FunSpec
 
 /**
  * Astrite's optics at noon (`optics/`): a collector's diffuse light focused by an emitter into a laser, taken only at a
- * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network and carried by
- * one of its collectors, colours mixed in one, stripes keeping conduits apart, a receiver turning to the conduit beside
- * it, redstone putting an emitter out, a laser refracted by a rime crystal, lasers armed by arc crystal hurting and
- * burning, and a dispersion lens laying light, mixing colours where two meet, and burning what it lights.
+ * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network and carried
+ * by one of its collectors, colours mixed in one, stripes keeping conduits apart, a receiver turning to the conduit
+ * beside it and an emitter joining one by its side, redstone putting an emitter out, a laser refracted by a rime
+ * crystal, lasers armed by arc crystal hurting and burning, and a dispersion lens laying light, mixing colours where
+ * two meet, and burning what it lights.
  */
 @Tags(NEEDS_SERVER)
 class BeamOnServerCheck : FunSpec({
@@ -192,6 +193,18 @@ class BeamOnServerCheck : FunSpec({
         check(lit(x + 2, Z)) { "the turned receiver was not lit by the network" }
     }
 
+    test("an emitter joins a conduit beside it rather than at its back, and focuses the network's light") {
+        val x = SIDED_X
+        bench(x)
+        set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
+        for (along in 0..1) set(x, Z + along, "agesandtheart:optical_conduit")
+        set(x + 1, Z + 1, "agesandtheart:astrite_emitter[facing=south]")
+        set(x + 1, Z + 5, "agesandtheart:beam_receiver")
+        server.sprint(SETTLING_TICKS)
+        check(passes("if block ${x + 1} $Y ${Z + 1} agesandtheart:astrite_emitter[conduit=west]")) { "the emitter did not turn to the conduit beside it" }
+        check(lit(x + 1, Z + 5)) { "the emitter joined by its side did not focus the network's light" }
+    }
+
     test("a laser hurts a pig standing in it once arc crystal is set beside its emitter") {
         val x = HARMING_X
         bench(x)
@@ -312,6 +325,7 @@ private const val COOKING_X = -10500
 private const val REFRACTED_X = -10600
 private const val TURNED_X = -10700
 private const val FACED_X = -10800
+private const val SIDED_X = -10900
 
 /** Sixteen stone at a full laser's thirty ticks apiece, and room to spare. */
 private const val BURNING_SIXTEEN_STONE_TICKS = 560

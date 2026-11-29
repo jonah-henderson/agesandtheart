@@ -11,12 +11,15 @@ import net.minecraft.network.protocol.Packet
 import net.minecraft.network.protocol.game.ClientGamePacketListener
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.util.RandomSource
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.Level
+import net.minecraft.world.level.LevelReader
+import net.minecraft.world.level.ScheduledTickAccess
 import net.minecraft.world.level.block.BaseEntityBlock
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.DirectionalBlock
@@ -25,28 +28,42 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker
 import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
+import net.minecraft.world.level.block.state.properties.EnumProperty
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.phys.BlockHitResult
 
 /**
- * An astrite emitter: light reaching its back, from a conduit or a beam, is focused through its lens into a laser out
- * of its front, in the colour it was fed or that of a rime crystal slotted in, and armed by arc crystal joined to it
- * ([ArmedBeams]). A redstone signal puts it out.
+ * An astrite emitter: light reaching it, by a beam at its back or through the conduit on its conduit side
+ * ([ConduitSides]), is focused through its lens into a laser out of its front, in the colour it was fed or that of a
+ * rime crystal slotted in, and armed by arc crystal joined to it ([ArmedBeams]). A redstone signal puts it out.
  */
 class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) {
 
     init {
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH))
+        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(CONDUIT, Direction.SOUTH))
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(FACING)
+        builder.add(FACING, CONDUIT)
     }
 
-    /** Shining away from its placer, so its back is toward them. */
-    override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
-        defaultBlockState().setValue(FACING, context.nearestLookingDirection)
+    /** Shining away from its placer, so its back is toward them, and joining a conduit as [ConduitSides] does. */
+    override fun getStateForPlacement(context: BlockPlaceContext): BlockState {
+        val facing = context.nearestLookingDirection
+        return defaultBlockState().setValue(FACING, facing).setValue(CONDUIT, ConduitSides.forPlacement(context.level, context.clickedPos, facing))
+    }
+
+    override fun updateShape(
+        state: BlockState,
+        level: LevelReader,
+        ticks: ScheduledTickAccess,
+        pos: BlockPos,
+        directionToNeighbour: Direction,
+        neighbourPos: BlockPos,
+        neighbourState: BlockState,
+        random: RandomSource,
+    ): BlockState = ConduitSides.settled(state, level, pos, state.getValue(FACING))
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = AstriteEmitterBlockEntity(pos, state)
 
@@ -78,7 +95,10 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
     }
 
     companion object {
-        val FACING = DirectionalBlock.FACING
+        val FACING: EnumProperty<Direction> = DirectionalBlock.FACING
+
+        /** Its conduit side, which is never its front. */
+        val CONDUIT: EnumProperty<Direction> = ConduitSides.CONDUIT
     }
 }
 
@@ -105,7 +125,14 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         if (travelling == blockState.getValue(AstriteEmitterBlock.FACING)) atItsBack.take(source, travelling, light, diffuse, until)
     }
 
+    /** Whether its conduit side has been settled since it was loaded. Never saved. */
+    private var conduitSettled = false
+
     fun tick(level: ServerLevel) {
+        if (!conduitSettled) {
+            conduitSettled = true
+            ConduitSides.settleIn(level, worldPosition, blockState, blockState.getValue(AstriteEmitterBlock.FACING))
+        }
         val traced = traced(level)
         Beam.deliver(level, worldPosition, traced)
         ArmedBeams.harm(level, traced)
