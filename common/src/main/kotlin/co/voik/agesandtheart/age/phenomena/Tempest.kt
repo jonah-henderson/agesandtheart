@@ -172,8 +172,8 @@ object Tempest {
     /** A weak storm sets nothing alight, and never fewer than nothing. */
     private const val NO_ATTEMPTS = 0
 
-    /** How often a tempest's tick draws a bolt to the arc crystal near somebody: about every ten seconds. */
-    private const val CRYSTAL_DRAWS_A_BOLT = 1.0 / 200.0
+    /** How often a tempest's tick draws a bolt to the arc crystal near somebody: about every two minutes. */
+    private const val CRYSTAL_DRAWS_A_BOLT = 1.0 / 2400.0
 
     /** How far from somebody a body is drawn to, in blocks across the ground. */
     private const val DRAWN_WITHIN = 96.0
