@@ -29,6 +29,9 @@ interface HoldsAMirror {
     /** Whether it is half-silvered, and so shows which face is its straight one. */
     val isHalfSilvered: Boolean
 
+    /** Whether what turns with the mirror is end for end along the pivot, as a reflector hung from a ceiling is. */
+    val isInverted: Boolean get() = false
+
     /** The client's record of the mirror turning. Never saved. */
     val turning: MirrorTurning
 }
@@ -66,6 +69,7 @@ class MirrorTurning {
 
     companion object {
         private const val TURN_NANOS = 350_000_000.0
+        private const val HALF_ROOT_TWO = 0.70710677f
 
         /** Slow at either end, as a mirror swung on a pivot moves. */
         private fun eased(progress: Float): Float = progress * progress * (3f - 2f * progress)
@@ -86,6 +90,12 @@ class MirrorTurning {
             val across = Vector3f(facing).cross(about)
             return Matrix3f(about, facing, across)
         }
+
+        /**
+         * The modelled plane turned end for end about the way its face looks, out between the north and east faces: its
+         * pivot reversed, and the plane where it was.
+         */
+        val END_FOR_END: Quaternionf = Quaternionf().rotationAxis(Math.PI.toFloat(), HALF_ROOT_TWO, 0f, -HALF_ROOT_TWO)
 
         /** How the lens modelled on the north face is turned onto [face]. */
         fun lensOrientationOf(face: Direction): Quaternionf =

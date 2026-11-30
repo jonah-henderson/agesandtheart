@@ -14,30 +14,46 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
+import net.minecraft.world.level.block.state.properties.BooleanProperty
 import net.minecraft.world.level.block.state.properties.EnumProperty
 import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.Vec3
+import kotlin.math.abs
 
 /**
  * Two open faces at right angles, joined by a mirror: a beam entering by one leaves by the other, and a beam meeting
- * any other face stops. Its [plane] says which faces it is placed joining. Using it turns the mirror a quarter turn
- * about its pivot, and back while sneaking.
+ * any other face stops. Its [plane] says which faces it is placed joining. Using it pushes the mirror a quarter turn
+ * about its pivot, the way the player's look would turn it, as a book wheel is pushed. Its base stands at one end of
+ * the pivot and its handle at the other, the base against what it was placed on where that lies along the pivot.
  */
 class ReflectorBlock(properties: Properties, val plane: OpticPlane) : BaseEntityBlock(properties) {
 
     init {
-        registerDefaultState(stateDefinition.any().setValue(MIRROR, OpticPlane.resting(plane)).setValue(PIECE, OpticPiece.STAND))
+        registerDefaultState(
+            stateDefinition.any()
+                .setValue(MIRROR, OpticPlane.resting(plane))
+                .setValue(PIECE, OpticPiece.STAND)
+                .setValue(INVERTED, false),
+        )
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(MIRROR, PIECE)
+        builder.add(MIRROR, PIECE, INVERTED)
     }
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = ReflectorBlockEntity(pos, state)
 
-    override fun getStateForPlacement(context: BlockPlaceContext): BlockState = defaultBlockState().setValue(MIRROR, plane.placed(context))
+    override fun getStateForPlacement(context: BlockPlaceContext): BlockState {
+        val mirror = plane.placed(context)
+        val inverted = isPlacedInverted(context, mirror.pivot)
+        return defaultBlockState().setValue(MIRROR, mirror).setValue(INVERTED, inverted)
+    }
 
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hitResult: BlockHitResult): InteractionResult {
-        val turned = state.getValue(MIRROR).turned(back = player.isSecondaryUseActive)
+        val mirror = state.getValue(MIRROR)
+        val turnsBack = pushTurnsBack(mirror.pivot, Vec3.atCenterOf(pos), player.eyePosition, hitResult.location)
+            ?: return InteractionResult.PASS
+        val turned = mirror.turned(back = turnsBack)
         if (!level.isClientSide) {
             level.setBlock(pos, state.setValue(MIRROR, turned), UPDATE_ALL)
             level.playSound(null, pos, SoundEvents.SPYGLASS_USE, SoundSource.BLOCKS, 1f, 1f)
@@ -97,6 +113,32 @@ class ReflectorBlock(properties: Properties, val plane: OpticPlane) : BaseEntity
         val MIRROR: EnumProperty<Mirror> = EnumProperty.create("mirror", Mirror::class.java)
         val PIECE: EnumProperty<OpticPiece> = EnumProperty.create("piece", OpticPiece::class.java)
 
+        /** Whether its handle is at its pivot's negative end (down, north or west) and its base at the positive. */
+        val INVERTED: BooleanProperty = BooleanProperty.create("inverted")
+
+        /**
+         * Whether a housed optic pivoting about [pivot] is placed [INVERTED]: where what it was placed against lies
+         * along its pivot, its base stands against that, and its handle at the other end.
+         */
+        fun isPlacedInverted(context: BlockPlaceContext, pivot: Direction.Axis): Boolean {
+            val handle = context.clickedFace
+            val placedAgainstAnEnd = handle.axis == pivot
+            return placedAgainstAnEnd && handle.axisDirection == Direction.AxisDirection.NEGATIVE
+        }
+
+        /**
+         * Whether a push at [point], looked at from [eye], turns a mirror pivoting about [pivot] through [middle] back
+         * ([Mirror.turned]): its turn about the pivot taken the positive way, which is back, since a turn clockwise
+         * about an axis is a negative one. None where the look meets the pivot.
+         */
+        fun pushTurnsBack(pivot: Direction.Axis, middle: Vec3, eye: Vec3, point: Vec3): Boolean? {
+            val positiveEnd = Direction.fromAxisAndDirection(pivot, Direction.AxisDirection.POSITIVE).unitVec3
+            val turn = point.subtract(middle).cross(point.subtract(eye).normalize()).dot(positiveEnd)
+            return if (abs(turn) < EDGE_ON) null else turn > 0.0
+        }
+
+        private const val EDGE_ON = 1e-6
+
         /** Where a beam travelling [direction] into a reflector in [state] leaves it, or none where it stops. */
         fun turn(state: BlockState, direction: Direction): Direction? {
             val mirror = state.getValue(MIRROR)
@@ -114,5 +156,6 @@ class ReflectorBlock(properties: Properties, val plane: OpticPlane) : BaseEntity
 class ReflectorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optics.REFLECTOR_ENTITY, pos, state), HoldsAMirror {
     override val faces: ReflectorBlock.Mirror get() = blockState.getValue(ReflectorBlock.MIRROR)
     override val isHalfSilvered: Boolean get() = false
+    override val isInverted: Boolean get() = blockState.getValue(ReflectorBlock.INVERTED)
     override val turning = MirrorTurning()
 }

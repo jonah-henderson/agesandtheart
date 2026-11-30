@@ -3,20 +3,69 @@
     {
       "when": {
         "piece": "stand",
-        "mirror": "north_up|north_down|south_up|south_down|up_north|down_north|up_south|down_south"
+        "mirror": "down_north|down_south|up_north|up_south|north_down|north_up|south_down|south_up",
+        "inverted": "false"
       },
       "apply": {
-        "model": "agesandtheart:block/vertical_reflector_stand"
+        "model": "agesandtheart:block/reflector",
+        "x": 90,
+        "y": 90
       }
     },
     {
       "when": {
         "piece": "stand",
-        "mirror": "east_up|east_down|west_up|west_down|up_east|down_east|up_west|down_west"
+        "mirror": "down_north|down_south|up_north|up_south|north_down|north_up|south_down|south_up",
+        "inverted": "true"
       },
       "apply": {
-        "model": "agesandtheart:block/vertical_reflector_stand",
-        "y": 90
+        "model": "agesandtheart:block/reflector",
+        "x": 90,
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "piece": "stand",
+        "mirror": "north_west|north_east|south_west|south_east|west_north|west_south|east_north|east_south",
+        "inverted": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/reflector"
+      }
+    },
+    {
+      "when": {
+        "piece": "stand",
+        "mirror": "north_west|north_east|south_west|south_east|west_north|west_south|east_north|east_south",
+        "inverted": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/reflector",
+        "x": 180
+      }
+    },
+    {
+      "when": {
+        "piece": "stand",
+        "mirror": "down_west|down_east|up_west|up_east|west_down|west_up|east_down|east_up",
+        "inverted": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/reflector",
+        "x": 90,
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "piece": "stand",
+        "mirror": "down_west|down_east|up_west|up_east|west_down|west_up|east_down|east_up",
+        "inverted": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/reflector",
+        "x": 90
       }
     },
     {
@@ -24,7 +73,7 @@
         "piece": "mirror"
       },
       "apply": {
-        "model": "agesandtheart:block/reflector_pane"
+        "model": "agesandtheart:block/reflector_mirror"
       }
     },
     {

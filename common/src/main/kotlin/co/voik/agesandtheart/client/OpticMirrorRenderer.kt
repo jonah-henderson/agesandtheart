@@ -53,7 +53,8 @@ class OpticMirrorRenderer<T>(context: BlockEntityRendererProvider.Context) :
         blockModels.update(state.mirror, blockState.setValue(ReflectorBlock.PIECE, OpticPiece.MIRROR), MIRROR)
         blockModels.update(state.lens, blockState.setValue(ReflectorBlock.PIECE, OpticPiece.LENS), LENS)
         val faces = holder.faces
-        state.mirrorTurn = holder.turning.orientationNow(faces, System.nanoTime())
+        val turn = holder.turning.orientationNow(faces, System.nanoTime())
+        state.mirrorTurn = if (holder.isInverted) turn.mul(MirrorTurning.END_FOR_END) else turn
         state.lensTurn = if (holder.isHalfSilvered) MirrorTurning.lensOrientationOf(faces.first) else null
         state.ports = OpticPorts.of(blockState)
     }
