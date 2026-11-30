@@ -25,6 +25,7 @@
     "FireBlockInvoker",
     "GrindstoneBarMixin",
     "ItemRemainderAccessor",
+    "MobSunProtectionInvoker",
     "FlowingFluidMixin",
     "IncongruousResidentsMixin",
     "JigsawPlacementMixin",

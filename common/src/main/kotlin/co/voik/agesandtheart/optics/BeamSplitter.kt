@@ -143,6 +143,7 @@ class BeamMergerBlockEntity(pos: BlockPos, state: BlockState) :
         val traced = traced(level)
         Beam.deliver(level, worldPosition, traced)
         ArmedBeams.harm(level, traced)
+        Daylight.burnAlong(level, traced)
         burning.tick(level, traced)
         if (traced.segments == path.segments) return
         path = traced

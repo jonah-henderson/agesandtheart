@@ -106,7 +106,7 @@ object ArmedBeams {
         if (armed.isEmpty()) return
         val source = DamageSource(level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(LASER))
         for (segment in armed) {
-            val (start, end) = endsOf(segment)
+            val (start, end) = segment.ends()
             val struck = level.getEntitiesOfClass(LivingEntity::class.java, AABB(start, end).inflate(REACHES_PAST_ITS_LINE))
             for (creature in struck) hurt(level, creature, source, segment.harm)
         }
@@ -129,19 +129,13 @@ object ArmedBeams {
             val expected = segment.length * if (segment.burns) BURNING_SPARKS_A_BLOCK_A_TICK else SPARKS_A_BLOCK_A_TICK
             val sparks = expected.toInt() + if (random.nextFloat() < expected % 1f) 1 else 0
             if (sparks == 0) continue
-            val (start, end) = endsOf(segment)
+            val (start, end) = segment.ends()
             repeat(sparks) {
                 val at = start.lerp(end, random.nextDouble())
                 val leap = Vec3(random.nextDouble() - HALF, random.nextDouble() - HALF, random.nextDouble() - HALF).scale(0.1)
                 level.addParticle(ParticleTypes.ELECTRIC_SPARK, at.x, at.y, at.z, leap.x, leap.y, leap.z)
             }
         }
-    }
-
-    private fun endsOf(segment: BeamSegment): Pair<Vec3, Vec3> {
-        val along = segment.direction.unitVec3
-        val start = Vec3.atCenterOf(segment.from).add(along.scale(segment.shiftedStart.toDouble()))
-        return start to start.add(along.scale(segment.length.toDouble()))
     }
 
     /**

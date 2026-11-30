@@ -25,7 +25,8 @@ import net.minecraft.world.phys.Vec3
 /**
  * One straight run of a beam, in one colour: from [shiftedStart] blocks along [direction] past the centre of [from],
  * for [length] blocks. A [diffuse] one is a collector's unfocused light rather than a laser; an armed one carries what
- * it hurts a hit as [harm], which is 0 where it hurts nothing ([Light.harms]).
+ * it hurts a hit as [harm], which is 0 where it hurts nothing ([Light.harms]); a [daylight] one burns what daylight
+ * burns ([Daylight]).
  */
 data class BeamSegment(
     val from: BlockPos,
@@ -37,7 +38,15 @@ data class BeamSegment(
     val harm: Float = 0f,
     /** Whether it burns through what it ends against: armed by charged crystal. */
     val burns: Boolean = false,
+    val daylight: Boolean = false,
 ) {
+    /** Where it starts and ends in the world. */
+    fun ends(): Pair<Vec3, Vec3> {
+        val along = direction.unitVec3
+        val start = Vec3.atCenterOf(from).add(along.scale(shiftedStart.toDouble()))
+        return start to start.add(along.scale(length.toDouble()))
+    }
+
     companion object {
         val CODEC: Codec<BeamSegment> = RecordCodecBuilder.create { instance ->
             instance.group(
@@ -49,6 +58,7 @@ data class BeamSegment(
                 Codec.BOOL.optionalFieldOf("diffuse", false).forGetter(BeamSegment::diffuse),
                 Codec.FLOAT.optionalFieldOf("harm", 0f).forGetter(BeamSegment::harm),
                 Codec.BOOL.optionalFieldOf("burns", false).forGetter(BeamSegment::burns),
+                Codec.BOOL.optionalFieldOf("daylight", false).forGetter(BeamSegment::daylight),
             ).apply(instance, ::BeamSegment)
         }
     }
@@ -175,6 +185,7 @@ object Beam {
                     diffuse,
                     lightNow.arc?.takeIf { lightNow.harms }?.hurts ?: 0f,
                     lightNow.burns,
+                    Daylight.isDaylight(lightNow),
                 )
                 return stoppedAfter != null
             }

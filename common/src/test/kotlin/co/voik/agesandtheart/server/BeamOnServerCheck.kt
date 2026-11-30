@@ -9,7 +9,7 @@ import io.kotest.core.spec.style.FunSpec
  * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network and carried
  * by one of its collectors, colours mixed in one, stripes keeping conduits apart and redstone blocking one, a capacitor
  * storing light and a cluster sharing its store, a receiver turning to the conduit beside it and an emitter joining one
- * by its side, redstone putting an emitter out, a creature in a beam's way stopping it, a laser brought back into its own network adding nothing, emitters
+ * by its side, redstone putting an emitter out, a creature in a beam's way stopping it, white light burning a zombie out of the sky as daylight does, a laser brought back into its own network adding nothing, emitters
  * chained network to network and a ring of them carrying only what is given, a laser refracted by a rime crystal,
  * lasers armed by arc crystal hurting and burning, and a dispersion lens laying light, mixing colours where two meet,
  * and burning what it lights.
@@ -364,6 +364,30 @@ class BeamOnServerCheck : FunSpec({
         inWorld("kill @e[tag=behind]")
     }
 
+    /**
+     * A collector's light focused east at a zombie under a roof, so only the laser reaches it, through [between] where it
+     * is not air, with [wearing] on its head; and whether the zombie was hurt over [DAYLIGHT_TICKS].
+     */
+    fun zombieBurnt(x: Int, tag: String, between: String = "air", wearing: String? = null): Boolean {
+        bench(x)
+        set(x, Z, "agesandtheart:sunlight_collector[facing=east]")
+        set(x + 2, Z, "agesandtheart:astrite_emitter[facing=east]")
+        set(x + 4, Z, between)
+        setAt(x + 6, Y + 2, Z, "minecraft:stone")
+        val helmet = wearing?.let { ",equipment:{head:{id:\"$it\",count:1}}" } ?: ""
+        inWorld("summon minecraft:zombie ${x + 6} $Y $Z {NoAI:1b,NoGravity:1b,Tags:[\"$tag\"]$helmet}")
+        server.sprint(DAYLIGHT_TICKS)
+        val burnt = !passes("if entity @e[tag=$tag,nbt={Health:20.0f}]")
+        inWorld("kill @e[tag=$tag]")
+        return burnt
+    }
+
+    test("a laser of sunlight burns a zombie out of the sky, unless it wears a helmet or the light is coloured") {
+        check(zombieBurnt(DAYLIGHT_X, "in_daylight")) { "a white laser did not burn a zombie under a roof" }
+        check(!zombieBurnt(HELMETED_X, "helmeted", wearing = "minecraft:leather_helmet")) { "a white laser burnt a zombie wearing a helmet" }
+        check(!zombieBurnt(STAINED_X, "in_red_light", between = "minecraft:red_stained_glass")) { "a red laser burnt a zombie" }
+    }
+
     test("a laser hurts a pig standing in it once arc crystal is set beside its emitter") {
         val x = HARMING_X
         bench(x)
@@ -494,6 +518,12 @@ private const val CHAINED_X = -11500
 private const val RING_X = -11600
 private const val STOPPED_X = -11700
 private const val SHIELDED_X = -11800
+private const val DAYLIGHT_X = -11900
+private const val HELMETED_X = -12000
+private const val STAINED_X = -12100
+
+/** Long enough that daylight's one chance in twenty-five a tick all but surely catches. */
+private const val DAYLIGHT_TICKS = 200
 
 /** Sixteen stone at a full laser's thirty ticks apiece, and room to spare. */
 private const val BURNING_SIXTEEN_STONE_TICKS = 560

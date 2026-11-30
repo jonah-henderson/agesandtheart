@@ -98,6 +98,7 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
         val traced = if (light == null || feedsAConduit) BeamPath.DARK
         else Beam.trace(level, worldPosition, facing, light, DIFFUSE_RANGE, diffuse = true)
         Beam.deliver(level, worldPosition, traced)
+        Daylight.burnAlong(level, traced)
         val carriedNow = if (light != null && feedsAConduit) LightNetworks.carriedFrom(level, worldPosition) else null
         if (traced.segments == path.segments && carriedNow == carried) return
         path = traced

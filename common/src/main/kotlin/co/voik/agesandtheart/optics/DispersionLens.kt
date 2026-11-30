@@ -54,8 +54,8 @@ import net.minecraft.world.phys.shapes.VoxelShape
  * ([ConduitSides]), spread out of its front over a cone as real light, laid in the air before every surface the cone
  * reaches ([DispersedLightBlock]). Spreading costs half the light ([Dispersion.dispersed]), and how far the cone
  * reaches follows what is left and how wide its aperture is, which an empty hand turns. An armed laser hurts what
- * stands in the cone and a burning one burns every surface it lights, each more gently than the laser would. A redstone
- * signal puts it out.
+ * stands in the cone and a burning one burns every surface it lights, each more gently than the laser would, and
+ * daylight still at full strength once spread burns what daylight burns ([Daylight]). A redstone signal puts it out.
  *
  * Set ahead of a slide carousel as its lens, its aperture counts as that many layers of glass, and the distance from the
  * carousel sizes the picture as glass's does; that is the carousel's light, drawn on the client, and lays no light of
@@ -169,6 +169,9 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
         lit = cast.surfaces
         show(level, ShownCone(fed.colour, cast.throwLength.toFloat()))
         if (fed.harms) harm(level, cone, fed)
+        if (Daylight.isDaylight(Dispersion.dispersed(fed))) {
+            Daylight.burnIn(level, cone.bounds, Dispersion.CAST_EVERY) { creature -> isLitBy(level, cone, creature) }
+        }
     }
 
     private fun show(level: ServerLevel, cone: ShownCone?) {
@@ -182,9 +185,13 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
         val arc = fed.arc ?: return
         val source = DamageSource(level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(ArmedBeams.LASER))
         for (creature in level.getEntitiesOfClass(LivingEntity::class.java, cone.bounds)) {
-            val middle = creature.boundingBox.center
-            if (cone.contains(middle) && isInSight(level, cone, middle)) ArmedBeams.hurt(level, creature, source, Dispersion.hurtFor(arc))
+            if (isLitBy(level, cone, creature)) ArmedBeams.hurt(level, creature, source, Dispersion.hurtFor(arc))
         }
+    }
+
+    private fun isLitBy(level: ServerLevel, cone: Cone, creature: LivingEntity): Boolean {
+        val middle = creature.boundingBox.center
+        return cone.contains(middle) && isInSight(level, cone, middle)
     }
 
     private fun isInSight(level: ServerLevel, cone: Cone, point: Vec3): Boolean {
