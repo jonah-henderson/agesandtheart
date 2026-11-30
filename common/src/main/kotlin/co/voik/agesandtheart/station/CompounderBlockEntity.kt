@@ -114,17 +114,11 @@ class CompounderBlockEntity(pos: BlockPos, state: BlockState) :
         level.levelEvent(LevelEvent.PARTICLES_SHOOT_WHITE_SMOKE, blockPos, front.get3DDataValue())
     }
 
-    /**
-     * The needs the panel shows: power always, and heat and cold where the inputs' recipe asks for them or something
-     * stands beside the machine for them, so a player who has set them up sees it.
-     */
+    /** The needs the panel shows: every need the machine has, whatever is in it, so none comes as a surprise. */
     private fun shownNeed(need: MachineNeed): NeedMet? {
         val level = level ?: return null
         if (need !in CompounderBlock.NEEDS) return null
-        val met = need.howMetAround(level, listOf(blockPos))
-        val recipe = (level as? ServerLevel)?.let(::recipeForTheInputs)?.value()
-        val isAsked = need == MachineNeed.POWER || recipe?.needs?.contains(need) == true
-        return if (isAsked || met != NeedMet.MISSING) met else null
+        return need.howMetAround(level, listOf(blockPos))
     }
 
     override fun getContainerSize(): Int = SLOT_COUNT
