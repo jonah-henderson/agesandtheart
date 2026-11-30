@@ -9,7 +9,7 @@ import io.kotest.core.spec.style.FunSpec
  * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network and carried
  * by one of its collectors, colours mixed in one, stripes keeping conduits apart and redstone blocking one, a capacitor
  * storing light and a cluster sharing its store, a receiver turning to the conduit beside it and an emitter joining one
- * by its side, redstone putting an emitter out, a laser brought back into its own network adding nothing, emitters
+ * by its side, redstone putting an emitter out, a creature in a beam's way stopping it, a laser brought back into its own network adding nothing, emitters
  * chained network to network and a ring of them carrying only what is given, a laser refracted by a rime crystal,
  * lasers armed by arc crystal hurting and burning, and a dispersion lens laying light, mixing colours where two meet,
  * and burning what it lights.
@@ -338,6 +338,32 @@ class BeamOnServerCheck : FunSpec({
         }
     }
 
+    test("a creature in a beam's way stops it short, and the beam reaches past once it has gone") {
+        val x = STOPPED_X
+        focusedBench(x)
+        inWorld("summon minecraft:pig ${x + 5} $Y $Z {NoAI:1b,NoGravity:1b,Tags:[\"in_the_way\"]}")
+        server.sprint(SETTLING_TICKS)
+        check(!lit(x + 7, Z + 4)) { "a receiver was lit through a pig standing in the laser" }
+        inWorld("kill @e[tag=in_the_way]")
+        server.sprint(SETTLING_TICKS)
+        check(lit(x + 7, Z + 4)) { "the receiver was not lit again once the pig had gone" }
+    }
+
+    test("an armed laser hurts the first creature in its way and not one behind it") {
+        val x = SHIELDED_X
+        bench(x)
+        set(x, Z, "agesandtheart:sunlight_collector[facing=east]")
+        set(x + 2, Z, "agesandtheart:astrite_emitter[facing=east]")
+        set(x + 2, Z + 1, "agesandtheart:arc_crystal_block")
+        inWorld("summon minecraft:pig ${x + 5} $Y $Z {NoAI:1b,NoGravity:1b,Tags:[\"in_front\"]}")
+        inWorld("summon minecraft:pig ${x + 8} $Y $Z {NoAI:1b,NoGravity:1b,Tags:[\"behind\"]}")
+        server.sprint(SETTLING_TICKS + ArmedBeams.COUNTED_EVERY.toInt())
+        check(!passes("if entity @e[tag=in_front,nbt={Health:10.0f}]")) { "an armed laser did not hurt the pig in front" }
+        check(passes("if entity @e[tag=behind,nbt={Health:10.0f}]")) { "an armed laser hurt a pig behind another" }
+        inWorld("kill @e[tag=in_front]")
+        inWorld("kill @e[tag=behind]")
+    }
+
     test("a laser hurts a pig standing in it once arc crystal is set beside its emitter") {
         val x = HARMING_X
         bench(x)
@@ -466,6 +492,8 @@ private const val FEEDING_X = -11300
 private const val LOOPED_X = -11400
 private const val CHAINED_X = -11500
 private const val RING_X = -11600
+private const val STOPPED_X = -11700
+private const val SHIELDED_X = -11800
 
 /** Sixteen stone at a full laser's thirty ticks apiece, and room to spare. */
 private const val BURNING_SIXTEEN_STONE_TICKS = 560

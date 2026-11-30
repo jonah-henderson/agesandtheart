@@ -10,11 +10,17 @@ import net.minecraft.core.registries.Registries
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.tags.TagKey
 import net.minecraft.util.ARGB
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.EntitySelector
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.vehicle.VehicleEntity
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.BeaconBeamBlock
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 
 /**
  * One straight run of a beam, in one colour: from [shiftedStart] blocks along [direction] past the centre of [from],
@@ -75,7 +81,8 @@ interface TakesBeams {
 /**
  * Following a beam: on through air, what has no collision and glass, set to the colour of stained glass it passes,
  * turned by reflectors, divided by splitters, a laser refracted every way by a rime crystal, and stopped by anything
- * else, which it gives its light to if that block takes beams.
+ * else, which it gives its light to if that block takes beams. A creature, a player, an armour stand, a boat or a
+ * minecart in the way stops it short, and nothing past it is reached.
  */
 object Beam {
     /** What a beam passes as it passes glass, besides what has no collision at all. */
@@ -95,6 +102,12 @@ object Beam {
     /** How many times one beam may divide, however its splitters are laid, loops among them included. */
     private const val MOST_BRANCHES = 64
     private const val HALF = 0.5f
+
+    /**
+     * Where a beam stops at something in its way is rounded down to this fraction of a block, so a creature moving in
+     * it changes the beam, and what clients are sent, less often.
+     */
+    private const val STOPS_TO_A = 16f
 
     /** The beam leaving [source] toward [facing] as [light], reaching [range] blocks along each of its branches. */
     fun trace(level: Level, source: BlockPos, facing: Direction, light: Light, range: Int, diffuse: Boolean): BeamPath {
@@ -118,6 +131,19 @@ object Beam {
         private var branchesLeft = MOST_BRANCHES
 
         /**
+         * How far along a run of [length] blocks, from [shiftedStart] past the centre of [from] toward [direction], the
+         * first thing in its way stands, or null where nothing is.
+         */
+        fun firstInTheWay(from: BlockPos, direction: Direction, shiftedStart: Float, length: Float): Float? {
+            val along = direction.unitVec3
+            val start = Vec3.atCenterOf(from).add(along.scale(shiftedStart.toDouble()))
+            val end = start.add(along.scale(length.toDouble()))
+            val inTheWay = level.getEntities(null as Entity?, AABB(start, end)) { stopsBeams(it) }
+            val nearest = inTheWay.mapNotNull { distanceInto(it.boundingBox, start, end) }.minOrNull() ?: return null
+            return (nearest.toFloat() * STOPS_TO_A).toInt() / STOPS_TO_A
+        }
+
+        /**
          * One branch, from [shiftedStart] blocks past the centre of [from] toward [facing], until it ends, runs out of
          * [range], or divides at a splitter into two that are followed in turn.
          */
@@ -129,26 +155,32 @@ object Beam {
             var at = from
             var turnsLeft = turns
 
-            fun close(endBlock: BlockPos, endShift: Float) {
+            /**
+             * Lays the run so far down to [endShift] past the centre of [endBlock], or only as far as the first thing in
+             * its way, and whether something was.
+             */
+            fun close(endBlock: BlockPos, endShift: Float): Boolean {
                 val blocksBetween = (endBlock.x - segmentFrom.x) * direction.stepX +
                     (endBlock.y - segmentFrom.y) * direction.stepY +
                     (endBlock.z - segmentFrom.z) * direction.stepZ
                 val length = blocksBetween + endShift - segmentShift
-                if (length > 0f) segments += BeamSegment(
+                if (length <= 0f) return false
+                val stoppedAfter = firstInTheWay(segmentFrom, direction, segmentShift, length)
+                segments += BeamSegment(
                     segmentFrom,
                     direction,
                     segmentShift,
-                    length,
+                    stoppedAfter ?: length,
                     ARGB.opaque(lightNow.colour.tint),
                     diffuse,
                     lightNow.arc?.takeIf { lightNow.harms }?.hurts ?: 0f,
                     lightNow.burns,
                 )
+                return stoppedAfter != null
             }
 
             fun endAgainst(block: BlockPos) {
-                close(block, -HALF)
-                hits += BeamHit(block, direction, lightNow, diffuse)
+                if (!close(block, -HALF)) hits += BeamHit(block, direction, lightNow, diffuse)
             }
 
             for (step in 1..range) {
@@ -160,7 +192,7 @@ object Beam {
                     block is ReflectorBlock -> {
                         val turnedTo = ReflectorBlock.turn(state, direction)
                         if (turnedTo == null || turnsLeft <= 0) return endAgainst(next)
-                        close(next, 0f)
+                        if (close(next, 0f)) return
                         turnsLeft--
                         direction = turnedTo
                         segmentFrom = next
@@ -169,7 +201,7 @@ object Beam {
                     block is BeamSplitterBlock -> {
                         val turnedTo = BeamSplitterBlock.turnedOut(state, direction)
                         if (turnedTo == null || turnsLeft <= 0 || branchesLeft <= 0) return endAgainst(next)
-                        close(next, 0f)
+                        if (close(next, 0f)) return
                         branchesLeft--
                         val half = lightNow.sharedBetween(2)
                         if (half.intensity <= 0) return
@@ -180,7 +212,7 @@ object Beam {
                     block is RimeCrystalBlock && !diffuse -> {
                         val waysOut = refractedOutOf(state, direction)
                         if (waysOut.isEmpty() || turnsLeft <= 0 || branchesLeft <= 0) return endAgainst(next)
-                        close(next, 0f)
+                        if (close(next, 0f)) return
                         branchesLeft--
                         val each = lightNow.refractedInto(waysOut.size, block.colour)
                         for (way in waysOut) follow(next, way, 0f, each, range - step, turnsLeft - 1)
@@ -189,7 +221,7 @@ object Beam {
                     block is BeaconBeamBlock && passes(state, level, next) -> {
                         val stained = Light.nearestRimeColour(block.color.textureDiffuseColor)
                         if (stained != lightNow.colour) {
-                            close(next, -HALF)
+                            if (close(next, -HALF)) return
                             lightNow = lightNow.copy(colour = stained)
                             segmentFrom = next
                             segmentShift = -HALF
@@ -211,6 +243,16 @@ object Beam {
         val intoItsBase = state.getValue(BlockStateProperties.FACING).opposite
         return Direction.entries.filter { it != travelling.opposite && it != intoItsBase }
     }
+
+    /** Whether [entity] stands in a beam's way: anything solid that moves, but never a spectator. */
+    private fun stopsBeams(entity: Entity): Boolean {
+        val isSolid = entity is LivingEntity || entity is VehicleEntity
+        return isSolid && entity.isAlive && EntitySelector.NO_SPECTATORS.test(entity)
+    }
+
+    /** How far from [start] toward [end] the line enters [box], none at all where it starts inside, or null if it misses. */
+    private fun distanceInto(box: AABB, start: Vec3, end: Vec3): Double? =
+        if (box.contains(start)) 0.0 else box.clip(start, end).map { it.distanceTo(start) }.orElse(null)
 
     /** Whether light goes on through [state]: what has no collision and glass, but never tinted glass. */
     fun passes(state: BlockState, level: Level, pos: BlockPos): Boolean {
