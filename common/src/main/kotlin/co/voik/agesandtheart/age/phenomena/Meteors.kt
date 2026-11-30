@@ -110,7 +110,10 @@ object Meteors {
         )
     }
 
-    /** Where on the Age's rings a body breaks away from, drawn afresh; null where its meteors are written. */
+    /**
+     * Where on the Age's rings a body breaks away from, drawn afresh; null where it has none, or its meteors were written
+     * everywhere.
+     */
     private fun breakAwayIn(level: ServerLevel): RingBreakAway? =
         Happenings.ringsSheddingIn(level)?.let { RingShedding.breakAwayFrom(it, level.random) }
 

@@ -125,15 +125,20 @@ object Happenings {
         return claimsIn(composition).firstOrNull { it.value == phenomenon.key }
     }
 
-    /**
-     * The rings [level]'s meteors break away from: its own, wherever it has rings and its book did not write meteors,
-     * since then they come of the rings (or of its instability) rather than from anywhere at all.
-     */
+    /** The rings [level]'s meteors break away from ([ringsShedding]). */
     fun ringsSheddingIn(level: ServerLevel): PlanetaryRings? {
         val recipe = Ages.recipeOf(level) ?: return null
         val composition = recipe.composition ?: return null
-        val meteorsAreWritten = claimsIn(composition).any { it.value == Phenomenon.METEORS.key }
-        return if (meteorsAreWritten) null else PlanetaryRingsAspect.ringsIn(composition, recipe.seed)
+        return ringsShedding(composition, recipe.seed)
+    }
+
+    /**
+     * The rings an Age's meteors break away from: its own, wherever it has rings, whatever brought the meteors, but for
+     * meteors its book wrote `everywhere`, which fall from anywhere in the sky (Jonah, 2026-11-29).
+     */
+    fun ringsShedding(composition: AgeComposition, seed: Long): PlanetaryRings? {
+        val writtenEverywhere = claimsIn(composition).any { it.value == Phenomenon.METEORS.key && it.everywhere }
+        return if (writtenEverywhere) null else PlanetaryRingsAspect.ringsIn(composition, seed)
     }
 
     /**

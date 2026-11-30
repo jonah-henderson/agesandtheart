@@ -178,6 +178,7 @@ private fun Resolving.claimForMember(
         confinedTo = ground,
         onlyWhereItGrows = described,
         introducedIfAbsent = described && namedOutright,
+        everywhere = widened && aspect == Aspect.PHENOMENA,
     )
 }
 

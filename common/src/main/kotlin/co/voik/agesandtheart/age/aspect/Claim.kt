@@ -111,6 +111,11 @@ data class Claim(
      * by a book: a landform's own features ([Terrain.carriedFeatures]) are carried to its territory alone.
      */
     val territory: Int? = null,
+    /**
+     * Whether a phenomenon was asked for in every place — `meteors everywhere`, which fall from anywhere in the sky
+     * rather than from the Age's rings. Set on phenomena alone.
+     */
+    val everywhere: Boolean = false,
 ) {
     /**
      * Whether this could not bring its member about — a **description** ([onlyWhereItGrows]) asking for no
@@ -180,6 +185,7 @@ data class Claim(
             confinedTo?.let { add("$IN$SETS$it") }
             territory?.let { add("$ON$SETS$it") }
             if (members.isNotEmpty()) add("$FOR$SETS${members.joinToString(AMONG.toString())}")
+            if (everywhere) add(EVERYWHERE)
         }
         if (parts.isEmpty()) return value
         return "$value$OPEN${parts.joinToString(BETWEEN.toString())}$CLOSE"
@@ -215,6 +221,7 @@ data class Claim(
         const val POROSITY = "porosity"
         const val TOPPLED = "toppled"
         const val FOR = "for"
+        const val EVERYWHERE = "everywhere"
 
         /** Between the members one value is said of: `for=minecraft:zombie|minecraft:husk`. */
         const val AMONG = '|'
@@ -259,6 +266,7 @@ data class Claim(
                 toppled = parts.any { it == TOPPLED },
                 members = valueOf(parts, FOR)?.split(AMONG)?.filter(String::isNotEmpty).orEmpty(),
                 territory = valueOf(parts, ON)?.toIntOrNull(),
+                everywhere = parts.any { it == EVERYWHERE },
             )
         }
 
