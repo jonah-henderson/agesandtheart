@@ -32,7 +32,8 @@ object SunLight {
         return (sun.appearance as? Appearance.Sprite)?.tint
     }
 
-    private fun isBlack(tint: Rgba): Boolean {
+    /** Whether a sun of [tint] burns black, and so gives no light. */
+    fun isBlack(tint: Rgba): Boolean {
         val brightness = tint.red * SEEN_AS_RED + tint.green * SEEN_AS_GREEN + tint.blue * SEEN_AS_BLUE
         return brightness <= DARKEST_A_SUN_MAY_BE_AND_STILL_SHINE
     }

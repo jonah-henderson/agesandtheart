@@ -37,8 +37,9 @@ enum class CollectorPiece(private val serializedName: String) : StringRepresenta
 }
 
 /**
- * A sunlight collector: full white light in bright sky light, sent out of the face away from whoever placed it, into
- * a conduit there or else as a diffuse beam, which is not focused enough to be a laser until an emitter focuses it.
+ * A sunlight collector: the light of the suns over it ([GatheredSunlight]), sent out of the face away from whoever placed
+ * it, into a conduit there or else as a diffuse beam, which is not focused enough to be a laser until an emitter focuses
+ * it.
  */
 class SunlightCollectorBlock(properties: Properties) : BaseEntityBlock(properties) {
 
@@ -85,11 +86,8 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
     var dishFacing: Vector3f = Vector3f(0f, 1f, 0f)
     var dishLastTurnedNanos: Long = 0L
 
-    /** Full white light while the sky light here is bright enough, or null. */
-    fun gathered(level: Level): Light? {
-        val skyLight = maxOf(level.getEffectiveSkyBrightness(worldPosition), level.getEffectiveSkyBrightness(worldPosition.above()))
-        return if (skyLight >= BRIGHT_ENOUGH) Light.SUNLIGHT else null
-    }
+    /** What it gathers from the sky now, or null. */
+    fun gathered(level: Level): Light? = GatheredSunlight.at(level, worldPosition)
 
     fun tick(level: ServerLevel) {
         val facing = blockState.getValue(SunlightCollectorBlock.FACING)
@@ -127,8 +125,5 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
         const val SEGMENTS_KEY = "beam"
         const val CARRIED_KEY = "carried"
         const val DIFFUSE_RANGE = 16
-
-        /** Sky light, of 15, at which a collector gathers: noon under rain still is, four blocks into a cave is not. */
-        const val BRIGHT_ENOUGH = 12
     }
 }
