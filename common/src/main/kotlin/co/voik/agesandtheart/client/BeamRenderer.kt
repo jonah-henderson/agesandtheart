@@ -35,6 +35,7 @@ open class BeamRenderState : BlockEntityRenderState() {
     /** The arms of the conduits carrying light this block draws, each from a conduit's centre to a side it joins. */
     var carriedArms: List<Pair<Vec3, Vec3>> = emptyList()
     var carriedColour: Int = 0
+    var carriedStrength: Int = 1
 }
 
 /**
@@ -55,7 +56,8 @@ class DiffuseCone(
  * throws an arc off its side; burning, it wavers more in a wider, whiter glow and arcs often. A collector's diffuse light
  * is a faint cone, as a slide carousel's throw is: spreading and fading where it reaches nothing that takes it, drawn in
  * onto what does, and a straight shaft where it is turned on its way. Light carried through conduits is a plain laser down
- * each, however it was armed, drawn before the conduits' glass so the glass lies over it.
+ * each, however it was armed, drawn before the conduits' glass so the glass lies over it; a network's conduits flicker
+ * together.
  *
  * How strong a beam is shows too ([Strength]): below a full light it is faint and flickers, and each full light more,
  * up to five, draws it wider, brighter and whiter.
@@ -177,6 +179,7 @@ object BeamDrawing {
         state.gameTime = gameTime
         val carried = carrying.carried
         state.carriedColour = carried?.colour ?: 0
+        state.carriedStrength = carried?.strength ?: 1
         state.carriedArms = if (carried == null || level == null) emptyList() else carriedArmsOf(carried, level, state.blockPos)
     }
 
@@ -196,10 +199,15 @@ object BeamDrawing {
         if (state.carriedArms.isEmpty()) return
         val cameraFromOrigin = cameraPosition.subtract(Vec3.atLowerCornerOf(state.blockPos))
         val colour = Rgba.of(state.carriedColour)
-        val shimmer = shimmerAt(state.animationTime, Temper.PLAIN, state.gameTime)
+        val strength = Strength.of(state.carriedStrength)
+        val flicker = strength.flickerAt(state.gameTime, state.blockPos.asLong())
+        val shimmer = shimmerAt(state.animationTime, Temper.PLAIN, state.gameTime) - flicker
         collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFog) { pose, buffer ->
             for ((from, to) in state.carriedArms) {
-                laserBody(pose.pose(), buffer, from, to, colour, shimmer, Temper.PLAIN, wavering = 0L, state.gameTime, cameraFromOrigin)
+                laserBody(
+                    pose.pose(), buffer, from, to, colour, shimmer, Temper.PLAIN, wavering = 0L, state.gameTime, cameraFromOrigin,
+                    strength,
+                )
             }
         }
     }
@@ -278,8 +286,9 @@ object BeamDrawing {
 
             val FULL: Strength = STAGES.first()
 
-            fun of(segment: BeamSegment): Strength =
-                if (segment.strength <= 0) WEAK else STAGES[segment.strength.coerceAtMost(STAGES.size) - 1]
+            fun of(segment: BeamSegment): Strength = of(segment.strength)
+
+            fun of(fullLights: Int): Strength = if (fullLights <= 0) WEAK else STAGES[fullLights.coerceAtMost(STAGES.size) - 1]
 
             private const val WIDER_A_STAGE = 0.25
             private const val BRIGHTER_A_STAGE = 0.15f

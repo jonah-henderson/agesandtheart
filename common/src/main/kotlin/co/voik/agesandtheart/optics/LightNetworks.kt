@@ -9,13 +9,17 @@ import net.minecraft.util.ARGB
 import net.minecraft.world.level.block.state.BlockState
 import java.util.WeakHashMap
 
-/** The light a network of conduits carries: every conduit in it, and the colour of all the light put in. */
-data class CarriedLight(val conduits: Set<BlockPos>, val colour: Int) {
+/**
+ * The light a network of conduits carries: every conduit in it, the colour of all the light put in, and its [strength]
+ * as a beam's is drawn ([BeamSegment.strength]).
+ */
+data class CarriedLight(val conduits: Set<BlockPos>, val colour: Int, val strength: Int = 1) {
     companion object {
         val CODEC: Codec<CarriedLight> = RecordCodecBuilder.create { instance ->
             instance.group(
                 BlockPos.CODEC.listOf().xmap({ it.toSet() }, { it.toList() }).fieldOf("conduits").forGetter(CarriedLight::conduits),
                 Codec.INT.fieldOf("colour").forGetter(CarriedLight::colour),
+                Codec.INT.optionalFieldOf("strength", 1).forGetter(CarriedLight::strength),
             ).apply(instance, ::CarriedLight)
         }
     }
@@ -91,7 +95,7 @@ object LightNetworks {
         val settled = settledAt(level, endpoint.relative(side)) ?: return null
         if (settled.drawnBy != endpoint) return null
         val light = settled.carried ?: return null
-        return CarriedLight(settled.network.conduits, ARGB.opaque(light.colour.tint))
+        return CarriedLight(settled.network.conduits, ARGB.opaque(light.colour.tint), BeamSegment.strengthOf(light))
     }
 
     /** Whether [endpoint] is an emitter's front, where it feeds a conduit. */
