@@ -37,8 +37,14 @@ open class BeamRenderState : BlockEntityRenderState() {
     var carriedColour: Int = 0
 }
 
-/** A run of diffuse light as a cone: from [from] to [to], from block corner it is drawn at, its radii and how it fades. */
-class DiffuseCone(val from: Vec3, val to: Vec3, val radiusFrom: Double, val radiusTo: Double, val lightAtTheEnd: Float, val tint: Int)
+/**
+ * A run of diffuse light as a cone: from [from] to [to], from block corner it is drawn at, its radii, how it fades, and
+ * how [bright] it is for the light it carries.
+ */
+class DiffuseCone(
+    val from: Vec3, val to: Vec3, val radiusFrom: Double, val radiusTo: Double, val lightAtTheEnd: Float, val tint: Int,
+    val bright: Float = 1f,
+)
 
 /**
  * A beam, segment by segment, as light added over what is behind it ([AgeRenderTypes.lightThroughFogOverWater]).
@@ -50,6 +56,9 @@ class DiffuseCone(val from: Vec3, val to: Vec3, val radiusFrom: Double, val radi
  * is a faint cone, as a slide carousel's throw is: spreading and fading where it reaches nothing that takes it, drawn in
  * onto what does, and a straight shaft where it is turned on its way. Light carried through conduits is a plain laser down
  * each, however it was armed, drawn before the conduits' glass so the glass lies over it.
+ *
+ * How strong a beam is shows too ([Strength]): below a full light it is faint and flickers, and each full light more,
+ * up to five, draws it wider, brighter and whiter.
  */
 object BeamDrawing {
     private const val MIDDLE = 0.5
@@ -85,14 +94,16 @@ object BeamDrawing {
         val gameTime = level?.gameTime ?: 0L
         state.animationTime = Math.floorMod(gameTime, ANIMATION_CYCLE).toFloat() + partialTicks
         state.gameTime = gameTime
-        state.diffuseCones = level?.let { diffuseConesOf(state.segments, it, state.blockPos) }.orEmpty()
+        state.diffuseCones = level?.let { diffuseConesOf(state.segments, it, state.blockPos, gameTime) }.orEmpty()
     }
 
     /**
      * Each diffuse run as a cone. A run that another carries on from is a straight shaft; the last spreads and fades where
      * what it ends against takes no light, and is drawn in onto what does.
      */
-    private fun diffuseConesOf(segments: List<BeamSegment>, level: Level, drawnAt: BlockPos): List<DiffuseCone> {
+    private fun diffuseConesOf(
+        segments: List<BeamSegment>, level: Level, drawnAt: BlockPos, gameTime: Long,
+    ): List<DiffuseCone> {
         val origin = Vec3.atLowerCornerOf(drawnAt)
         val diffuse = segments.filter { it.diffuse }
         val starts = diffuse.map { endsOf(it, origin).first }
@@ -101,13 +112,18 @@ object BeamDrawing {
             val isCarriedOn = starts.any { it.distanceToSqr(end) < END_ON }
             val beyond = BlockPos.containing(origin.add(end).add(Vec3.atLowerCornerOf(segment.direction.unitVec3i).scale(MIDDLE)))
             val endsAtATaker = level.getBlockEntity(beyond) is TakesBeams
+            val strength = Strength.of(segment)
+            val bright = strength.brightness * (1f - strength.flickerAt(gameTime, segmentSeed(segment)))
+            val leavesAt = DIFFUSE_LEAVES_AT * strength.widthScale
             when {
-                isCarriedOn -> DiffuseCone(start, end, DIFFUSE_LEAVES_AT, DIFFUSE_LEAVES_AT, 1f, segment.colour)
-                endsAtATaker -> DiffuseCone(start, end, DIFFUSE_LEAVES_AT, DIFFUSE_DRAWN_IN_TO, DIFFUSE_KEPT_AT_A_TAKER, segment.colour)
+                isCarriedOn -> DiffuseCone(start, end, leavesAt, leavesAt, 1f, segment.colour, bright)
+                endsAtATaker -> DiffuseCone(
+                    start, end, leavesAt, DIFFUSE_DRAWN_IN_TO, DIFFUSE_KEPT_AT_A_TAKER, segment.colour, bright,
+                )
                 else -> {
-                    val spread = DIFFUSE_LEAVES_AT + segment.length * DIFFUSE_SPREADS
+                    val spread = leavesAt + segment.length * DIFFUSE_SPREADS
                     val fading = (1.0 - segment.length / DIFFUSE_REACH).coerceAtLeast(0.0).toFloat()
-                    DiffuseCone(start, end, DIFFUSE_LEAVES_AT, spread, fading, segment.colour)
+                    DiffuseCone(start, end, leavesAt, spread, fading, segment.colour, bright)
                 }
             }
         }
@@ -123,9 +139,14 @@ object BeamDrawing {
                 val colour = Rgba.of(segment.colour)
                 if (!segment.diffuse) {
                     val temper = Temper.of(segment)
-                    val shimmer = shimmerAt(state.animationTime, temper, state.gameTime)
+                    val strength = Strength.of(segment)
                     val wavering = segmentSeed(segment)
-                    laserBody(pose.pose(), buffer, start, end, colour, shimmer, temper, wavering, state.gameTime, cameraFromOrigin)
+                    val flicker = strength.flickerAt(state.gameTime, wavering)
+                    val shimmer = shimmerAt(state.animationTime, temper, state.gameTime) - flicker
+                    laserBody(
+                        pose.pose(), buffer, start, end, colour, shimmer, temper, wavering, state.gameTime, cameraFromOrigin,
+                        strength,
+                    )
                     arcs(pose.pose(), buffer, start, end, colour, temper, wavering, state.gameTime, cameraFromOrigin)
                 }
             }
@@ -133,18 +154,20 @@ object BeamDrawing {
         for (cone in state.diffuseCones) {
             LightCones.submit(
                 poseStack, collector, cone.from, cone.to, cone.radiusFrom, cone.radiusTo, cone.tint,
-                DIFFUSE_BRIGHTNESS, cone.lightAtTheEnd,
+                DIFFUSE_BRIGHTNESS * cone.bright, cone.lightAtTheEnd,
             )
         }
         for (segment in state.segments.filterNot { it.diffuse }) {
             val (start, end) = endsOf(segment, origin)
             val travelling = Vec3.atLowerCornerOf(segment.direction.unitVec3i)
-            val shimmer = shimmerAt(state.animationTime, Temper.of(segment), state.gameTime)
+            val strength = Strength.of(segment)
+            val flicker = strength.flickerAt(state.gameTime, segmentSeed(segment))
+            val shimmer = shimmerAt(state.animationTime, Temper.of(segment), state.gameTime) - flicker
             val ends = listOf(
                 LaserEnd(start, travelling.takeIf { liesOnAFace(start, segment.direction) }),
                 LaserEnd(end, travelling.reverse().takeIf { liesOnAFace(end, segment.direction) }),
             )
-            endGlows(poseStack, collector, ends, Rgba.of(segment.colour), shimmer, cameraFromOrigin)
+            endGlows(poseStack, collector, ends, Rgba.of(segment.colour), shimmer, cameraFromOrigin, strength)
         }
     }
 
@@ -223,6 +246,50 @@ object BeamDrawing {
     }
 
     /**
+     * How strong a beam shows: drawn [widthScale] as wide, [brightness] as bright, [extraWhiteness] nearer white at its
+     * core, and dimming by up to [flicker] at random.
+     */
+    private class Strength(
+        val widthScale: Double,
+        val brightness: Float,
+        val extraWhiteness: Float,
+        val flicker: Float,
+    ) {
+        /** How far it dims at [gameTime], held for [FLICKERS_EVERY] ticks, apart from other beams by [seed]. */
+        fun flickerAt(gameTime: Long, seed: Long): Float {
+            if (flicker == 0f) return 0f
+            return flicker * Random(seed xor (gameTime / FLICKERS_EVERY) * WEAK_FLICKER_MIXER).nextFloat()
+        }
+
+        companion object {
+            /** Below a full light: faint, thin, and flickering. */
+            private val WEAK = Strength(widthScale = 0.75, brightness = 0.45f, extraWhiteness = 0f, flicker = 0.35f)
+
+            /** One for each full light, from one to [BeamSegment.MOST_STRENGTH_SHOWN]. */
+            private val STAGES = (1..BeamSegment.MOST_STRENGTH_SHOWN).map { fullLights ->
+                val above = fullLights - 1
+                Strength(
+                    widthScale = 1.0 + WIDER_A_STAGE * above,
+                    brightness = 1f + BRIGHTER_A_STAGE * above,
+                    extraWhiteness = WHITER_A_STAGE * above,
+                    flicker = 0f,
+                )
+            }
+
+            val FULL: Strength = STAGES.first()
+
+            fun of(segment: BeamSegment): Strength =
+                if (segment.strength <= 0) WEAK else STAGES[segment.strength.coerceAtMost(STAGES.size) - 1]
+
+            private const val WIDER_A_STAGE = 0.25
+            private const val BRIGHTER_A_STAGE = 0.15f
+            private const val WHITER_A_STAGE = 0.06f
+            private const val FLICKERS_EVERY = 2L
+            private const val WEAK_FLICKER_MIXER = 0x2545_f491_4f6c_dd1dL
+        }
+    }
+
+    /**
      * One laser from [start] to [end], neither on a block's axis: both measured from the pose's origin, with
      * [cameraFromOrigin] the camera from there.
      */
@@ -267,10 +334,14 @@ object BeamDrawing {
      */
     private fun laserBody(
         pose: Matrix4fc, buffer: VertexConsumer, start: Vec3, end: Vec3, colour: Rgba, shimmer: Float,
-        temper: Temper, wavering: Long, gameTime: Long, cameraFromOrigin: Vec3,
+        temper: Temper, wavering: Long, gameTime: Long, cameraFromOrigin: Vec3, strength: Strength = Strength.FULL,
     ) {
         val (right, up) = acrossOf(end.subtract(start).normalize())
-        val core = colour.lerp(WHITE, temper.coreWhiteness)
+        val core = colour.lerp(WHITE, (temper.coreWhiteness + strength.extraWhiteness).coerceAtMost(MOST_WHITENESS))
+        val glowHalfWidth = temper.glowHalfWidth * strength.widthScale
+        val coreHalfWidth = LASER_CORE_HALF_WIDTH * strength.widthScale
+        val glowAlpha = (LASER_GLOW_ALPHA * shimmer * strength.brightness).coerceIn(0f, 1f)
+        val coreAlpha = (LASER_CORE_ALPHA * strength.brightness).coerceAtMost(1f)
         val joints = if (temper.waver == 0.0) listOf(start, end) else {
             val pieces = ceil(start.distanceTo(end) / WAVER_PIECE).toInt().coerceAtLeast(1)
             val random = Random(wavering xor (gameTime / WAVERS_EVERY) * WAVER_MIXER)
@@ -282,8 +353,8 @@ object BeamDrawing {
             }
         }
         for ((from, to) in joints.zipWithNext()) {
-            tube(pose, buffer, from, to, right, up, temper.glowHalfWidth, colour, LASER_GLOW_ALPHA * shimmer, cameraFromOrigin)
-            tube(pose, buffer, from, to, right, up, LASER_CORE_HALF_WIDTH, core, LASER_CORE_ALPHA, cameraFromOrigin)
+            tube(pose, buffer, from, to, right, up, glowHalfWidth, colour, glowAlpha, cameraFromOrigin)
+            tube(pose, buffer, from, to, right, up, coreHalfWidth, core, coreAlpha, cameraFromOrigin)
         }
     }
 
@@ -368,9 +439,14 @@ object BeamDrawing {
         colour: Rgba,
         shimmer: Float,
         cameraFromOrigin: Vec3,
+        strength: Strength = Strength.FULL,
     ) {
-        val flare = colour.lerp(WHITE, CORE_WHITENESS).let { Rgba(it.red, it.green, it.blue, FLARE_ALPHA * shimmer) }
-        val spread = colour.lerp(WHITE, SPLASH_WHITENESS).let { Rgba(it.red, it.green, it.blue, SPLASH_ALPHA * shimmer) }
+        fun lit(alpha: Float) = (alpha * shimmer * strength.brightness).coerceIn(0f, 1f)
+        fun toward(whiteness: Float, alpha: Float) =
+            colour.lerp(WHITE, whiteness + strength.extraWhiteness).let { Rgba(it.red, it.green, it.blue, lit(alpha)) }
+        val flare = toward(CORE_WHITENESS, FLARE_ALPHA)
+        val spread = toward(SPLASH_WHITENESS, SPLASH_ALPHA)
+        val sized = strength.widthScale
         fun haloAt(point: Vec3, facing: Vec3, light: Rgba, radius: Double) {
             poseStack.pushPose()
             poseStack.translate(point.x, point.y, point.z)
@@ -380,11 +456,11 @@ object BeamDrawing {
         for (end in ends) {
             val outOfTheFace = end.outOfTheFace
             if (outOfTheFace == null) {
-                haloAt(end.at, cameraFromOrigin.subtract(end.at), flare, FLARE_RADIUS)
+                haloAt(end.at, cameraFromOrigin.subtract(end.at), flare, FLARE_RADIUS * sized)
             } else {
-                haloAt(end.at.add(outOfTheFace.scale(OFF_THE_FACE)), outOfTheFace, spread, SPLASH_RADIUS)
-                val lifted = end.at.add(outOfTheFace.scale(LIFTED_FLARE_RADIUS))
-                haloAt(lifted, cameraFromOrigin.subtract(lifted), flare, LIFTED_FLARE_RADIUS)
+                haloAt(end.at.add(outOfTheFace.scale(OFF_THE_FACE)), outOfTheFace, spread, SPLASH_RADIUS * sized)
+                val lifted = end.at.add(outOfTheFace.scale(LIFTED_FLARE_RADIUS * sized))
+                haloAt(lifted, cameraFromOrigin.subtract(lifted), flare, LIFTED_FLARE_RADIUS * sized)
             }
         }
     }
@@ -416,6 +492,9 @@ object BeamDrawing {
     }
 
     private val WHITE = Rgba(1f, 1f, 1f)
+
+    /** The whitest a laser's core gets, so even the strongest keeps a trace of its colour. */
+    private const val MOST_WHITENESS = 0.95f
     private const val TURN = 2.0 * Math.PI
 
     /** A laser's tube: its sides, each wall's share of its light, and what a wall edge-on to the camera keeps. */

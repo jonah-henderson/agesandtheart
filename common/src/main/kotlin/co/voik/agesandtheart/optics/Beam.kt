@@ -26,7 +26,8 @@ import net.minecraft.world.phys.Vec3
  * One straight run of a beam, in one colour: from [shiftedStart] blocks along [direction] past the centre of [from],
  * for [length] blocks. A [diffuse] one is a collector's unfocused light rather than a laser; an armed one carries what
  * it hurts a hit as [harm], which is 0 where it hurts nothing ([Light.harms]); a [daylight] one burns what daylight
- * burns ([Daylight]).
+ * burns ([Daylight]). [strength] is how many full lights it carries as it is drawn: 0 below one, and never more than
+ * [MOST_STRENGTH_SHOWN], however much more it carries.
  */
 data class BeamSegment(
     val from: BlockPos,
@@ -39,6 +40,7 @@ data class BeamSegment(
     /** Whether it burns through what it ends against: armed by charged crystal. */
     val burns: Boolean = false,
     val daylight: Boolean = false,
+    val strength: Int = 1,
 ) {
     /** Where it starts and ends in the world. */
     fun ends(): Pair<Vec3, Vec3> {
@@ -48,6 +50,11 @@ data class BeamSegment(
     }
 
     companion object {
+        const val MOST_STRENGTH_SHOWN = 5
+
+        /** How many full lights [light] is drawn as. */
+        fun strengthOf(light: Light): Int = (light.intensity / Light.FULL).coerceIn(0, MOST_STRENGTH_SHOWN)
+
         val CODEC: Codec<BeamSegment> = RecordCodecBuilder.create { instance ->
             instance.group(
                 BlockPos.CODEC.fieldOf("from").forGetter(BeamSegment::from),
@@ -59,6 +66,7 @@ data class BeamSegment(
                 Codec.FLOAT.optionalFieldOf("harm", 0f).forGetter(BeamSegment::harm),
                 Codec.BOOL.optionalFieldOf("burns", false).forGetter(BeamSegment::burns),
                 Codec.BOOL.optionalFieldOf("daylight", false).forGetter(BeamSegment::daylight),
+                Codec.INT.optionalFieldOf("strength", 1).forGetter(BeamSegment::strength),
             ).apply(instance, ::BeamSegment)
         }
     }
@@ -186,6 +194,7 @@ object Beam {
                     lightNow.arc?.takeIf { lightNow.harms }?.hurts ?: 0f,
                     lightNow.burns,
                     Daylight.isDaylight(lightNow),
+                    BeamSegment.strengthOf(lightNow),
                 )
                 return stoppedAfter != null
             }
