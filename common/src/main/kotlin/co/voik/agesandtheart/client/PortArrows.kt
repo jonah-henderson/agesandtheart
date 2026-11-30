@@ -9,10 +9,10 @@ import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4fc
 
 /**
- * Small arrows at the faces of a splitter or merger that light works through ([OpticPorts]), just outside each at the
- * height a beam runs: pale blue and pointing in where it takes light, amber and pointing out where it sends it. Each lies
- * in the plane the block turns light in, so a level one's arrows lie flat and a vertical one's stand up, and is drawn
- * as faint added light seen from either side.
+ * Small arrows at the faces of a splitter that light works through ([OpticPorts]), just outside each at the height
+ * a beam runs: pale blue and pointing in where it takes light, amber and pointing out where it sends it. Each lies in
+ * the plane the block turns light in, so a level one's arrows lie flat and a vertical one's stand up, and is drawn as
+ * faint added light seen from either side.
  */
 object PortArrows {
 

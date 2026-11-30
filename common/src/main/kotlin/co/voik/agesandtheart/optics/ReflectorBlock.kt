@@ -126,6 +126,12 @@ class ReflectorBlock(properties: Properties, val plane: OpticPlane) : BaseEntity
             return placedAgainstAnEnd && handle.axisDirection == Direction.AxisDirection.NEGATIVE
         }
 
+        /** The end of [pivot] a housed optic's handle is at. */
+        fun handleAt(pivot: Direction.Axis, inverted: Boolean): Direction {
+            val end = if (inverted) Direction.AxisDirection.NEGATIVE else Direction.AxisDirection.POSITIVE
+            return Direction.fromAxisAndDirection(pivot, end)
+        }
+
         /**
          * Whether a push at [point], looked at from [eye], turns a mirror pivoting about [pivot] through [middle] back
          * ([Mirror.turned]): its turn about the pivot taken the positive way, which is back, since a turn clockwise

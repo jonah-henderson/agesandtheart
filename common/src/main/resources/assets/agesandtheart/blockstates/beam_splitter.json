@@ -1,13 +1,28 @@
 {
-  "variants": {
-    "piece=stand": {
-      "model": "agesandtheart:block/beam_splitter_stand"
+  "multipart": [
+    {
+      "when": {
+        "piece": "stand"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_splitter_stand"
+      }
     },
-    "piece=mirror": {
-      "model": "agesandtheart:block/beam_splitter_pane"
+    {
+      "when": {
+        "piece": "mirror"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_splitter_pane"
+      }
     },
-    "piece=lens": {
-      "model": "agesandtheart:block/optic_lens"
+    {
+      "when": {
+        "piece": "lens"
+      },
+      "apply": {
+        "model": "agesandtheart:block/optic_lens"
+      }
     }
-  }
+  ]
 }

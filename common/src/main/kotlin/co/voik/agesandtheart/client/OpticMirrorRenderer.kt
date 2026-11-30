@@ -5,7 +5,6 @@ import co.voik.agesandtheart.optics.HoldsAMirror
 import co.voik.agesandtheart.optics.MirrorTurning
 import co.voik.agesandtheart.optics.OpticPiece
 import co.voik.agesandtheart.optics.ReflectorBlock
-import co.voik.agesandtheart.optics.ShinesABeam
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.block.BlockModelRenderState
@@ -13,6 +12,7 @@ import net.minecraft.client.renderer.block.BlockModelResolver
 import net.minecraft.client.renderer.block.model.BlockDisplayContext
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer
 import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.client.renderer.texture.OverlayTexture
@@ -20,7 +20,7 @@ import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
 
-class OpticMirrorRenderState : BeamRenderState() {
+class OpticMirrorRenderState : BlockEntityRenderState() {
     val mirror = BlockModelRenderState()
     val lens = BlockModelRenderState()
     var mirrorTurn: Quaternionf = Quaternionf()
@@ -29,9 +29,9 @@ class OpticMirrorRenderState : BeamRenderState() {
 }
 
 /**
- * A reflector, splitter or merger's mirror plane, standing at 45 degrees between its two faces above the stand the
- * block's own model is, and easing round when they change ([MirrorTurning]); on a splitter or merger, the lens on its
- * straight face, and arrows at the faces it takes light in and sends it out by ([PortArrows]); and a merger's beam.
+ * A reflector or splitter's mirror plane, standing at 45 degrees between its two faces above the stand the block's own
+ * model is, and easing round when they change ([MirrorTurning]); and on a splitter, the lens on its straight face and
+ * arrows at the faces it takes light in and sends it out by ([PortArrows]).
  */
 class OpticMirrorRenderer<T>(context: BlockEntityRendererProvider.Context) :
     BlockEntityRenderer<T, OpticMirrorRenderState> where T : BlockEntity, T : HoldsAMirror {
@@ -48,7 +48,6 @@ class OpticMirrorRenderer<T>(context: BlockEntityRendererProvider.Context) :
         breakProgress: ModelFeatureRenderer.CrumblingOverlay?,
     ) {
         super.extractRenderState(holder, state, partialTicks, cameraPosition, breakProgress)
-        if (holder is ShinesABeam) BeamDrawing.extract(holder, holder.level, state, partialTicks) else state.segments = emptyList()
         val blockState = holder.blockState
         blockModels.update(state.mirror, blockState.setValue(ReflectorBlock.PIECE, OpticPiece.MIRROR), MIRROR)
         blockModels.update(state.lens, blockState.setValue(ReflectorBlock.PIECE, OpticPiece.LENS), LENS)
@@ -60,7 +59,6 @@ class OpticMirrorRenderer<T>(context: BlockEntityRendererProvider.Context) :
     }
 
     override fun submit(state: OpticMirrorRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
-        BeamDrawing.submit(state, poseStack, collector, camera.pos)
         submitTurned(state.mirror, state.mirrorTurn, state, poseStack, collector)
         state.lensTurn?.let { submitTurned(state.lens, it, state, poseStack, collector) }
         PortArrows.submit(poseStack, collector, state.ports)
@@ -80,9 +78,6 @@ class OpticMirrorRenderer<T>(context: BlockEntityRendererProvider.Context) :
         model.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, NO_OUTLINE)
         poseStack.popPose()
     }
-
-    /** A merger's beam reaches well past its block. */
-    override fun shouldRenderOffScreen(): Boolean = true
 
     private companion object {
         const val MIDDLE = 0.5f

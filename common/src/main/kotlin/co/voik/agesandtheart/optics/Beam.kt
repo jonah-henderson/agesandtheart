@@ -127,10 +127,21 @@ object Beam {
      */
     private const val STOPS_TO_A = 16f
 
-    /** The beam leaving [source] toward [facing] as [light], reaching [range] blocks along each of its branches. */
-    fun trace(level: Level, source: BlockPos, facing: Direction, light: Light, range: Int, diffuse: Boolean): BeamPath {
+    /**
+     * The beam leaving [source] toward [facing] as [light], reaching [range] blocks along each of its branches, from its
+     * face, or from its middle where it [startsInTheMiddle].
+     */
+    fun trace(
+        level: Level,
+        source: BlockPos,
+        facing: Direction,
+        light: Light,
+        range: Int,
+        diffuse: Boolean,
+        startsInTheMiddle: Boolean = false,
+    ): BeamPath {
         val tracing = Tracing(level, diffuse)
-        tracing.follow(source, facing, HALF, light, range, MOST_TURNS)
+        tracing.follow(source, facing, if (startsInTheMiddle) 0f else HALF, light, range, MOST_TURNS)
         return BeamPath(tracing.segments, tracing.hits)
     }
 
@@ -199,8 +210,8 @@ object Beam {
                 return stoppedAfter != null
             }
 
-            fun endAgainst(block: BlockPos) {
-                if (!close(block, -HALF)) hits += BeamHit(block, direction, lightNow, diffuse)
+            fun endAgainst(block: BlockPos, endShift: Float = -HALF) {
+                if (!close(block, endShift)) hits += BeamHit(block, direction, lightNow, diffuse)
             }
 
             for (step in 1..range) {
@@ -238,6 +249,7 @@ object Beam {
                         for (way in waysOut) follow(next, way, 0f, each, range - step, turnsLeft - 1)
                         return
                     }
+                    block is BeamMergerBlock && !OpticPorts.refuses(state, direction) -> return endAgainst(next, 0f)
                     block is BeaconBeamBlock && passes(state, level, next) -> {
                         val stained = Light.nearestRimeColour(block.color.textureDiffuseColor)
                         if (stained != lightNow.colour) {

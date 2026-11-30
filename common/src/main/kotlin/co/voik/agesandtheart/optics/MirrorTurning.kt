@@ -9,13 +9,15 @@ import org.joml.Vector3f
 import kotlin.math.abs
 
 /**
- * Which of a reflector, splitter or merger's models: the stand the world draws, or the mirror plane and the lens on the
- * straight face, which its renderer turns.
+ * Which of a reflector, splitter or merger's models: the stand the world draws, or what its renderer turns: the mirror
+ * plane, the lens on the straight face, and a merger's two input focusers.
  */
 enum class OpticPiece(private val serializedName: String) : StringRepresentable {
     STAND("stand"),
     MIRROR("mirror"),
     LENS("lens"),
+    LEFT_FOCUSER("left_focuser"),
+    RIGHT_FOCUSER("right_focuser"),
     ;
 
     override fun getSerializedName(): String = serializedName
@@ -68,11 +70,11 @@ class MirrorTurning {
     }
 
     companion object {
-        private const val TURN_NANOS = 350_000_000.0
+        const val TURN_NANOS = 350_000_000.0
         private const val HALF_ROOT_TWO = 0.70710677f
 
         /** Slow at either end, as a mirror swung on a pivot moves. */
-        private fun eased(progress: Float): Float = progress * progress * (3f - 2f * progress)
+        fun eased(progress: Float): Float = progress * progress * (3f - 2f * progress)
 
         private val MODELLED: Matrix3f = frameOf(Direction.NORTH, Direction.EAST)
 

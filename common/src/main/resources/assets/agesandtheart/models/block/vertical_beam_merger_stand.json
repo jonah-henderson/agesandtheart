@@ -1,6 +1,0 @@
-{
-  "parent": "agesandtheart:block/optic_stand_vertical",
-  "textures": {
-    "stand": "minecraft:block/weathered_cut_copper"
-  }
-}

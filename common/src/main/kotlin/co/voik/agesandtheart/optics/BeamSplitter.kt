@@ -31,9 +31,9 @@ import net.minecraft.world.phys.BlockHitResult
 
 /**
  * The faces of a splitter or merger, which are a half-silvered reflector: the straight face (`first`), on the axis a
- * beam carries straight along, and the turned face (`second`), at right angles to it. Placed and turned as a reflector of
- * the same plane is, but using the straight face, where its lens is, flips the pane across it: the lens stays, and the
- * turned face goes across to the opposite one.
+ * beam carries straight along, and the turned face (`second`), at right angles to it. A splitter is placed and turned
+ * as a reflector of the same plane is, but using the straight face, where its lens is, flips the pane across it: the
+ * lens stays, and the turned face goes across to the opposite one.
  */
 object HalfSilvered {
     val FACES: EnumProperty<Mirror> = EnumProperty.create("faces", Mirror::class.java)
@@ -82,25 +82,49 @@ class BeamSplitterBlock(properties: Properties, val plane: OpticPlane) : BaseEnt
 }
 
 /**
- * A beam merger, in the horizontal or the vertical [plane]: a beam coming in at the face opposite its straight face, and one coming in at its turned face, leave
- * together by the straight face, their intensities added and their colours mixed. Unfocused only where everything
- * reaching it is.
+ * A beam merger, in the horizontal or the vertical [plane]: beams coming in at its two inputs leave together by its
+ * output, its straight face, their intensities added and their colours mixed. Unfocused only where everything
+ * reaching it is. Placed with its output away from the player, one input toward them and the other at their left;
+ * its output never moves, and using it goes round where its inputs stand ([TurningFocusers]), sneaking back. Housed as
+ * a reflector is, its handle at one end of its pivot and its base at the other.
  */
 class BeamMergerBlock(properties: Properties, val plane: OpticPlane) : BaseEntityBlock(properties) {
 
     init {
-        registerDefaultState(stateDefinition.any().setValue(HalfSilvered.FACES, OpticPlane.resting(plane)).setValue(ReflectorBlock.PIECE, OpticPiece.STAND))
+        registerDefaultState(
+            stateDefinition.any()
+                .setValue(HalfSilvered.FACES, OpticPlane.resting(plane))
+                .setValue(ReflectorBlock.PIECE, OpticPiece.STAND)
+                .setValue(ReflectorBlock.INVERTED, false)
+                .setValue(TurningFocusers.ACROSS, false),
+        )
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(HalfSilvered.FACES, ReflectorBlock.PIECE)
+        builder.add(HalfSilvered.FACES, ReflectorBlock.PIECE, ReflectorBlock.INVERTED, TurningFocusers.ACROSS)
     }
 
-    override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
-        defaultBlockState().setValue(HalfSilvered.FACES, plane.placed(context))
+    override fun getStateForPlacement(context: BlockPlaceContext): BlockState {
+        val faces = TurningFocusers.placed(plane, context, fixedFacesAway = true)
+        val inverted = ReflectorBlock.isPlacedInverted(context, faces.pivot)
+        val placed = defaultBlockState().setValue(HalfSilvered.FACES, faces).setValue(ReflectorBlock.INVERTED, inverted)
+        return focused(placed, Focusing.LEFT)
+    }
 
-    override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hitResult: BlockHitResult): InteractionResult =
-        HalfSilvered.use(state, level, pos, player, hitResult)
+    override fun useWithoutItem(
+        state: BlockState,
+        level: Level,
+        pos: BlockPos,
+        player: Player,
+        hitResult: BlockHitResult,
+    ): InteractionResult {
+        val next = focusing(state).next(back = player.isSecondaryUseActive)
+        if (!level.isClientSide) {
+            level.setBlock(pos, focused(state, next), Block.UPDATE_ALL)
+            level.playSound(null, pos, SoundEvents.SPYGLASS_USE, SoundSource.BLOCKS, 1f, 1f)
+        }
+        return InteractionResult.SUCCESS
+    }
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = BeamMergerBlockEntity(pos, state)
 
@@ -111,6 +135,33 @@ class BeamMergerBlock(properties: Properties, val plane: OpticPlane) : BaseEntit
             LaserHums.tick(merger)
         }
         else createTickerHelper(type, Optics.MERGER_ENTITY) { tickedIn, _, _, merger -> merger.tick(tickedIn as ServerLevel) }
+
+    companion object {
+        fun focusing(state: BlockState): Focusing {
+            val faces = state.getValue(HalfSilvered.FACES)
+            return focusingOf(faces, state.getValue(ReflectorBlock.INVERTED), state.getValue(TurningFocusers.ACROSS))
+        }
+
+        /** [state] with its inputs where [focusing] puts them. */
+        fun focused(state: BlockState, focusing: Focusing): BlockState {
+            val faces = state.getValue(HalfSilvered.FACES)
+            return TurningFocusers.focused(state, faces, leftOf(faces, state.getValue(ReflectorBlock.INVERTED)), focusing)
+        }
+
+        /** Its left, looking out along its output, the [first][Mirror.first] of its [faces], with its handle up. */
+        fun leftOf(faces: Mirror, inverted: Boolean): Direction =
+            leftLookingAlong(faces.first, ReflectorBlock.handleAt(faces.pivot, inverted))
+
+        fun focusingOf(faces: Mirror, inverted: Boolean, across: Boolean): Focusing =
+            TurningFocusers.focusingOf(faces, leftOf(faces, inverted), across)
+
+        fun facesFor(faces: Mirror, inverted: Boolean, focusing: Focusing): Mirror =
+            TurningFocusers.facesFor(faces, leftOf(faces, inverted), focusing)
+
+        /** The faces it takes light in at. */
+        fun inputsOf(faces: Mirror, inverted: Boolean, focusing: Focusing): List<Direction> =
+            TurningFocusers.facesOf(faces, leftOf(faces, inverted), focusing)
+    }
 }
 
 /** Only so the client can draw a splitter's mirror turning; it keeps nothing. */
@@ -121,10 +172,10 @@ class BeamSplitterBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Op
 }
 
 class BeamMergerBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(Optics.MERGER_ENTITY, pos, state), ShinesABeam, TakesBeams, HoldsAMirror {
+    BlockEntity(Optics.MERGER_ENTITY, pos, state), ShinesABeam, TakesBeams {
 
-    override val isHalfSilvered: Boolean get() = true
-    override val turning = MirrorTurning()
+    /** The client's record of its input focusers turning. Never saved. */
+    val focuserTurning = FocuserTurning(leftTurn = FocuserTurning.QUARTER_TURN)
 
     override var path: BeamPath = BeamPath.DARK
         private set
@@ -133,7 +184,9 @@ class BeamMergerBlockEntity(pos: BlockPos, state: BlockState) :
 
     private val burning = ArmedBeams.Burning()
 
-    override val faces: Mirror get() = blockState.getValue(HalfSilvered.FACES)
+    val faces: Mirror get() = blockState.getValue(HalfSilvered.FACES)
+
+    val isInverted: Boolean get() = blockState.getValue(ReflectorBlock.INVERTED)
 
     /** A beam coming in at either of the faces it takes light by ([OpticPorts]). */
     override fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long) {
@@ -157,7 +210,7 @@ class BeamMergerBlockEntity(pos: BlockPos, state: BlockState) :
         val merged = coming.lightAt(level.gameTime) ?: return BeamPath.DARK
         val diffuse = coming.isAllDiffuseAt(level.gameTime)
         val range = if (diffuse) DIFFUSE_RANGE else LASER_RANGE
-        return Beam.trace(level, worldPosition, faces.first, merged, range, diffuse)
+        return Beam.trace(level, worldPosition, faces.first, merged, range, diffuse, startsInTheMiddle = true)
     }
 
     override fun preRemoveSideEffects(pos: BlockPos, state: BlockState) {

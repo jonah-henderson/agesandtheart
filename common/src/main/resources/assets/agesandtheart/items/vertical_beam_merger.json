@@ -1,6 +1,30 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "agesandtheart:item/vertical_beam_merger"
+    "model": "agesandtheart:item/beam_merger",
+    "transformation": {
+      "translation": [
+        0,
+        1,
+        0
+      ],
+      "left_rotation": [
+        0,
+        0,
+        -0.70710677,
+        0.70710677
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "right_rotation": [
+        0,
+        0,
+        0,
+        1
+      ]
+    }
   }
 }

@@ -143,7 +143,7 @@ object ClientRegistrations {
         RendererForBlockEntity(Optics.RECEIVER_ENTITY) { CarriedLightRenderer() },
         RendererForBlockEntity(Optics.CAPACITOR_ENTITY) { CarriedLightRenderer() },
         RendererForBlockEntity(Optics.MIRROR_ENTITY) { AstriteMirrorRenderer() },
-        RendererForBlockEntity(Optics.MERGER_ENTITY) { OpticMirrorRenderer(it) },
+        RendererForBlockEntity(Optics.MERGER_ENTITY) { BeamMergerRenderer(it) },
         RendererForBlockEntity(Optics.REFLECTOR_ENTITY) { OpticMirrorRenderer(it) },
         RendererForBlockEntity(Optics.SPLITTER_ENTITY) { OpticMirrorRenderer(it) },
         RendererForBlockEntity(Optics.DISPERSION_LENS_ENTITY) { DispersionLensRenderer() },

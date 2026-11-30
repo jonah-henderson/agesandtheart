@@ -11,11 +11,11 @@ import net.minecraft.world.phys.Vec3
 
 /**
  * Which faces of a splitter or merger take light in and which send it out: the one rule a merger takes light by, the
- * arrows drawn at those faces, and the fizzle where light meets a face of an optical block that takes none.
+ * arrows drawn at a splitter's, and the fizzle where light meets a face of an optical block that takes none.
  *
  * A splitter takes light in at its straight face, where its lens is, and sends it out of the face opposite and its
- * turned face; a merger takes light in at the face opposite its straight face and at its turned face, and sends it out of
- * its straight face.
+ * turned face; a merger takes light in at the two inputs its [Focusing] puts about its straight face, and sends it out
+ * of its straight face.
  */
 object OpticPorts {
 
@@ -25,13 +25,18 @@ object OpticPorts {
     fun ofSplitter(faces: Mirror): List<Port> =
         listOf(Port(faces.first, takesIn = true), Port(faces.first.opposite, takesIn = false), Port(faces.second, takesIn = false))
 
-    fun ofMerger(faces: Mirror): List<Port> =
-        listOf(Port(faces.first.opposite, takesIn = true), Port(faces.second, takesIn = true), Port(faces.first, takesIn = false))
+    fun ofMerger(faces: Mirror, inverted: Boolean, focusing: Focusing): List<Port> {
+        val inputs = BeamMergerBlock.inputsOf(faces, inverted, focusing).map { Port(it, takesIn = true) }
+        return inputs + Port(faces.first, takesIn = false)
+    }
 
     /** The ports of the splitter or merger [state] is, or none for any other block. */
     fun of(state: BlockState): List<Port> = when (state.block) {
         is BeamSplitterBlock -> ofSplitter(state.getValue(HalfSilvered.FACES))
-        is BeamMergerBlock -> ofMerger(state.getValue(HalfSilvered.FACES))
+        is BeamMergerBlock -> {
+            val faces = state.getValue(HalfSilvered.FACES)
+            ofMerger(faces, state.getValue(ReflectorBlock.INVERTED), BeamMergerBlock.focusing(state))
+        }
         else -> emptyList()
     }
 
@@ -58,7 +63,7 @@ object OpticPorts {
         for (segment in path.segments) {
             val along = Vec3.atLowerCornerOf(segment.direction.unitVec3i)
             val end = Vec3.atCenterOf(segment.from).add(along.scale((segment.shiftedStart + segment.length).toDouble()))
-            val met = BlockPos.containing(end.add(along.scale(HALF)))
+            val met = BlockPos.containing(end.add(along.scale(INTO_WHAT_IT_MEETS)))
             if (!refuses(level.getBlockState(met), segment.direction)) continue
             val at = end.subtract(along.scale(OFF_THE_FACE))
             repeat(SMOKE_PUFFS) {
@@ -76,4 +81,7 @@ object OpticPorts {
     private const val DRIFT = 0.04
     private const val OFF_THE_FACE = 0.1
     private const val HALF = 0.5
+
+    /** Far enough past a beam's end to be inside what it met, whether it ends at a face or in a block's middle. */
+    private const val INTO_WHAT_IT_MEETS = 0.25
 }

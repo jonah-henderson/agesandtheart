@@ -1,13 +1,96 @@
 {
-  "variants": {
-    "piece=stand": {
-      "model": "agesandtheart:block/beam_merger_stand"
+  "multipart": [
+    {
+      "when": {
+        "piece": "stand",
+        "faces": "down_north|down_south|up_north|up_south|north_down|north_up|south_down|south_up",
+        "inverted": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_merger",
+        "x": 90,
+        "y": 90
+      }
     },
-    "piece=mirror": {
-      "model": "agesandtheart:block/beam_merger_pane"
+    {
+      "when": {
+        "piece": "stand",
+        "faces": "down_north|down_south|up_north|up_south|north_down|north_up|south_down|south_up",
+        "inverted": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_merger",
+        "x": 90,
+        "y": 270
+      }
     },
-    "piece=lens": {
-      "model": "agesandtheart:block/optic_lens"
+    {
+      "when": {
+        "piece": "stand",
+        "faces": "north_west|north_east|south_west|south_east|west_north|west_south|east_north|east_south",
+        "inverted": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_merger"
+      }
+    },
+    {
+      "when": {
+        "piece": "stand",
+        "faces": "north_west|north_east|south_west|south_east|west_north|west_south|east_north|east_south",
+        "inverted": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_merger",
+        "x": 180
+      }
+    },
+    {
+      "when": {
+        "piece": "stand",
+        "faces": "down_west|down_east|up_west|up_east|west_down|west_up|east_down|east_up",
+        "inverted": "false"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_merger",
+        "x": 90,
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "piece": "stand",
+        "faces": "down_west|down_east|up_west|up_east|west_down|west_up|east_down|east_up",
+        "inverted": "true"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_merger",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "piece": "mirror"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_merger_mirror"
+      }
+    },
+    {
+      "when": {
+        "piece": "left_focuser"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_merger_left_focuser"
+      }
+    },
+    {
+      "when": {
+        "piece": "right_focuser"
+      },
+      "apply": {
+        "model": "agesandtheart:block/beam_merger_right_focuser"
+      }
     }
-  }
+  ]
 }
