@@ -130,10 +130,10 @@ class CompounderMenu(
 /** Where the compounder's slots and arrow sit — stated once for the menu and the screen. */
 object CompounderSlots {
     const val INPUT_COLUMNS = 2
-    const val INPUT_X = 56
+    const val INPUT_X = 38
     const val INPUT_Y = 17
-    const val ARROW_X = 101
+    const val ARROW_X = 83
     const val ARROW_Y = 25
-    const val RESULT_X = 138
+    const val RESULT_X = 120
     const val RESULT_Y = 26
 }

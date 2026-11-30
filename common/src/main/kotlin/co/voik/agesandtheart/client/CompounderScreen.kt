@@ -18,9 +18,8 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Inventory
 
 /**
- * The compounder's screen, with vanilla's recipe book beside it: what it needs down the left, then the book's
- * button, the inputs, an arrow that is full while there is a result to take, since compounding is instant, and the
- * result.
+ * The compounder's screen, with vanilla's recipe book beside it and what it needs on a strip above: the book's button,
+ * the inputs, an arrow that is full while there is a result to take, since compounding is instant, and the result.
  *
  * **The panel is drawn as vanilla draws a furnace's texture**, from [extractBackground], so the book and
  * its button land on top of it. Its pieces are still `client/ui` widgets, held apart from the screen's own
@@ -36,12 +35,14 @@ class CompounderScreen(menu: CompounderMenu, inventory: Inventory, title: Compon
 
     private val panel = mutableListOf<Placed>()
 
+    private var requirements: RequirementsPanel? = null
+
     override fun init() {
         super.init()
         inventoryLabelY = DeskSlots.WING_INVENTORY_LABEL_Y
         panel.clear()
         place(DecorationWidget(PanelSurface.RAISED).also { it.setSize(imageWidth, imageHeight) }, 0, 0)
-        place(RequirementsPanel(0, 0, SUPERCHARGED_DOES) { menu.needs }, DeskSlots.INVENTORY_X, RequirementsPanel.TOP)
+        requirements = RequirementsPanel(0, 0, SUPERCHARGED_DOES) { menu.needs }.also { place(it, 0, -RequirementsPanel.ABOVE) }
         for (slot in 0..<CompounderBlockEntity.INPUT_SLOTS) {
             val column = slot % CompounderSlots.INPUT_COLUMNS
             val row = slot / CompounderSlots.INPUT_COLUMNS
@@ -67,7 +68,7 @@ class CompounderScreen(menu: CompounderMenu, inventory: Inventory, title: Compon
 
     private fun laidOut() = panel.forEach { it.widget.setPosition(leftPos + it.x, topPos + it.y) }
 
-    /** Vanilla's green book, at the left of the inputs where a furnace keeps it, between them and the needs. */
+    /** Vanilla's green book, at the left of the inputs where a furnace keeps it. */
     override fun getRecipeBookButtonPosition(): ScreenPosition =
         ScreenPosition(leftPos + BOOK_BUTTON_X, topPos + BOOK_BUTTON_Y)
 
@@ -78,13 +79,16 @@ class CompounderScreen(menu: CompounderMenu, inventory: Inventory, title: Compon
         panel.forEach { it.widget.extractRenderState(graphics, mouseX, mouseY, a) }
     }
 
+    override fun hasClickedOutside(mouseX: Double, mouseY: Double, left: Int, top: Int): Boolean =
+        super.hasClickedOutside(mouseX, mouseY, left, top) && requirements?.covers(mouseX, mouseY) != true
+
     /** The compounder's result slot is an ordinary one, unlike a furnace's. */
     override fun isBiggerResultSlot(): Boolean = false
 
     private companion object {
         const val SLOT_PITCH = 18
 
-        const val BOOK_BUTTON_X = 32
+        const val BOOK_BUTTON_X = 10
         const val BOOK_BUTTON_Y = 26
 
         val SUPERCHARGED_DOES: Component = Component.translatable("need.agesandtheart.power.supercharged.compounder")
