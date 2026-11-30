@@ -75,14 +75,6 @@
       "apply": {
         "model": "agesandtheart:block/reflector_mirror"
       }
-    },
-    {
-      "when": {
-        "piece": "lens"
-      },
-      "apply": {
-        "model": "agesandtheart:block/optic_lens"
-      }
     }
   ]
 }

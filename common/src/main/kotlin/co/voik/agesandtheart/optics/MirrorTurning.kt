@@ -10,12 +10,11 @@ import kotlin.math.abs
 
 /**
  * Which of a reflector, splitter or merger's models: the stand the world draws, or what its renderer turns: the mirror
- * plane, the lens on the straight face, and a merger's two input focusers.
+ * plane, with a splitter's or merger's fixed focuser, and a splitter's or merger's two turning focusers.
  */
 enum class OpticPiece(private val serializedName: String) : StringRepresentable {
     STAND("stand"),
     MIRROR("mirror"),
-    LENS("lens"),
     LEFT_FOCUSER("left_focuser"),
     RIGHT_FOCUSER("right_focuser"),
     ;
@@ -25,11 +24,8 @@ enum class OpticPiece(private val serializedName: String) : StringRepresentable 
 
 /** A block whose renderer shows a mirror plane between two of its faces, turning when they change. */
 interface HoldsAMirror {
-    /** The two faces the mirror stands between: for a splitter or merger, its straight face and its turned one. */
+    /** The two faces the mirror stands between. */
     val faces: Mirror
-
-    /** Whether it is half-silvered, and so shows which face is its straight one. */
-    val isHalfSilvered: Boolean
 
     /** Whether what turns with the mirror is end for end along the pivot, as a reflector hung from a ceiling is. */
     val isInverted: Boolean get() = false
@@ -98,9 +94,5 @@ class MirrorTurning {
          * pivot reversed, and the plane where it was.
          */
         val END_FOR_END: Quaternionf = Quaternionf().rotationAxis(Math.PI.toFloat(), HALF_ROOT_TWO, 0f, -HALF_ROOT_TWO)
-
-        /** How the lens modelled on the north face is turned onto [face]. */
-        fun lensOrientationOf(face: Direction): Quaternionf =
-            Quaternionf().rotationTo(Direction.NORTH.unitVec3f, face.unitVec3f)
     }
 }

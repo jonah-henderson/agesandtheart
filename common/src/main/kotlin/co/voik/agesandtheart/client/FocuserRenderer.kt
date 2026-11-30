@@ -1,9 +1,11 @@
 package co.voik.agesandtheart.client
 
-import co.voik.agesandtheart.optics.BeamMergerBlock
-import co.voik.agesandtheart.optics.BeamMergerBlockEntity
+import co.voik.agesandtheart.optics.FocusedOpticBlock
+import co.voik.agesandtheart.optics.HalfSilvered
 import co.voik.agesandtheart.optics.OpticPiece
 import co.voik.agesandtheart.optics.ReflectorBlock
+import co.voik.agesandtheart.optics.ShinesABeam
+import co.voik.agesandtheart.optics.TurnsFocusers
 import co.voik.agesandtheart.optics.housedOrientation
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.renderer.SubmitNodeCollector
@@ -15,10 +17,11 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer
 import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.client.renderer.texture.OverlayTexture
+import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
 
-class BeamMergerRenderState : BeamRenderState() {
+class FocuserRenderState : BeamRenderState() {
     val mirror = BlockModelRenderState()
     val leftFocuser = BlockModelRenderState()
     val rightFocuser = BlockModelRenderState()
@@ -28,40 +31,42 @@ class BeamMergerRenderState : BeamRenderState() {
 }
 
 /**
- * A beam merger's mirror and output focuser, turned to its output above the housing the block's own model is; its two
- * input focusers, easing round when they move ([BeamMergerBlock.focusing]); and its beam.
+ * A splitter's or merger's mirror and fixed focuser, turned to its straight face above the housing the block's own
+ * model is; its two turning focusers, easing round when they move ([FocusedOpticBlock.focusing]); and a merger's beam.
  */
-class BeamMergerRenderer(context: BlockEntityRendererProvider.Context) :
-    BlockEntityRenderer<BeamMergerBlockEntity, BeamMergerRenderState> {
+class FocuserRenderer<T>(context: BlockEntityRendererProvider.Context) :
+    BlockEntityRenderer<T, FocuserRenderState> where T : BlockEntity, T : TurnsFocusers {
 
     private val blockModels: BlockModelResolver = context.blockModelResolver()
 
-    override fun createRenderState(): BeamMergerRenderState = BeamMergerRenderState()
+    override fun createRenderState(): FocuserRenderState = FocuserRenderState()
 
     override fun extractRenderState(
-        merger: BeamMergerBlockEntity,
-        state: BeamMergerRenderState,
+        holder: T,
+        state: FocuserRenderState,
         partialTicks: Float,
         cameraPosition: Vec3,
         breakProgress: ModelFeatureRenderer.CrumblingOverlay?,
     ) {
-        super.extractRenderState(merger, state, partialTicks, cameraPosition, breakProgress)
-        BeamDrawing.extract(merger, merger.level, state, partialTicks)
-        val blockState = merger.blockState
+        super.extractRenderState(holder, state, partialTicks, cameraPosition, breakProgress)
+        if (holder is ShinesABeam) BeamDrawing.extract(holder, holder.level, state, partialTicks)
+        else state.segments = emptyList()
+        val blockState = holder.blockState
+        val block = blockState.block as? FocusedOpticBlock ?: return
         fun piece(piece: OpticPiece) = blockState.setValue(ReflectorBlock.PIECE, piece)
         blockModels.update(state.mirror, piece(OpticPiece.MIRROR), MIRROR)
         blockModels.update(state.leftFocuser, piece(OpticPiece.LEFT_FOCUSER), LEFT)
         blockModels.update(state.rightFocuser, piece(OpticPiece.RIGHT_FOCUSER), RIGHT)
-        val faces = merger.faces
-        state.orientation = housedOrientation(faces.first, ReflectorBlock.handleAt(faces.pivot, merger.isInverted))
-        val focusing = BeamMergerBlock.focusing(blockState)
-        val (leftTurn, rightTurn) = merger.focuserTurning.turnsNow(focusing, System.nanoTime())
+        val faces = blockState.getValue(HalfSilvered.FACES)
+        val handle = ReflectorBlock.handleAt(faces.pivot, blockState.getValue(ReflectorBlock.INVERTED))
+        state.orientation = housedOrientation(faces.first, handle)
+        val (leftTurn, rightTurn) = holder.focuserTurning.turnsNow(block.focusing(blockState), System.nanoTime())
         state.leftTurn = leftTurn
         state.rightTurn = rightTurn
     }
 
     override fun submit(
-        state: BeamMergerRenderState,
+        state: FocuserRenderState,
         poseStack: PoseStack,
         collector: SubmitNodeCollector,
         camera: CameraRenderState,
@@ -76,7 +81,7 @@ class BeamMergerRenderer(context: BlockEntityRendererProvider.Context) :
     private fun submitTurned(
         model: BlockModelRenderState,
         turn: Quaternionf,
-        state: BeamMergerRenderState,
+        state: FocuserRenderState,
         poseStack: PoseStack,
         collector: SubmitNodeCollector,
     ) {
@@ -88,7 +93,7 @@ class BeamMergerRenderer(context: BlockEntityRendererProvider.Context) :
         poseStack.popPose()
     }
 
-    /** Its beam reaches well past its block. */
+    /** A merger's beam reaches well past its block. */
     override fun shouldRenderOffScreen(): Boolean = true
 
     private companion object {

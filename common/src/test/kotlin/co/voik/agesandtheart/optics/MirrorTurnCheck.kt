@@ -5,7 +5,7 @@ import io.kotest.core.spec.style.FunSpec
 import net.minecraft.core.Direction
 import net.minecraft.world.phys.Vec3
 
-/** How a reflector, splitter or merger's mirror turns when used (`optics/ReflectorBlock`). */
+/** How a reflector's mirror turns when used (`optics/ReflectorBlock`). */
 class MirrorTurnCheck : FunSpec({
     fun turnedTimes(mirror: Mirror, times: Int, back: Boolean = false) =
         generateSequence(mirror) { it.turned(back) }.take(times + 1).toList()
@@ -45,15 +45,9 @@ class MirrorTurnCheck : FunSpec({
     test("no use takes any form out of its plane") {
         fun isLevel(mirror: Mirror) = mirror.first.axis.isHorizontal && mirror.second.axis.isHorizontal
         for (start in Mirror.entries) {
-            for (used in listOf(start.turned(back = false), start.turned(back = true), start.flipped())) {
+            for (used in listOf(start.turned(back = false), start.turned(back = true))) {
                 check(isLevel(used) == isLevel(start) && used.pivot == start.pivot) { "$start became $used" }
             }
         }
-    }
-
-    test("flipping keeps the straight face and the plane, and turns the pane toward the opposite face") {
-        check(Mirror.NORTH_EAST.flipped() == Mirror.NORTH_WEST)
-        check(Mirror.NORTH_EAST.flipped().pivot == Mirror.NORTH_EAST.pivot)
-        check(Mirror.entries.all { it.flipped().flipped() == it }) { "flipping twice did not come back" }
     }
 })

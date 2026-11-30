@@ -4,24 +4,34 @@ import io.kotest.core.spec.style.FunSpec
 import net.minecraft.core.Direction
 import org.joml.Vector3f
 
-/** That the faces a splitter or merger is drawn and fizzles by are the ones light goes through ([OpticPorts]). */
+/** That the faces a splitter or merger fizzles by are the ones light goes through ([OpticPorts], [TurningFocusers]). */
 class OpticPortsCheck : FunSpec({
     val faceSets = ReflectorBlock.Mirror.entries
+    val bothWays = listOf(false, true)
 
-    test("a splitter takes light only at its straight face, and sends it out of the face opposite and its turned face") {
-        for (faces in faceSets) {
-            val ports = OpticPorts.ofSplitter(faces)
+    fun turningFaces(faces: ReflectorBlock.Mirror, inverted: Boolean, fixedFacesAway: Boolean, focusing: Focusing) =
+        TurningFocusers.facesOf(faces, TurningFocusers.leftOf(faces, inverted, fixedFacesAway), focusing)
+
+    fun focusingSaved(faces: ReflectorBlock.Mirror, fixedFacesAway: Boolean, across: Boolean): Focusing =
+        TurningFocusers.focusingOf(faces, TurningFocusers.leftOf(faces, inverted = false, fixedFacesAway), across)
+
+    test("a splitter takes light only at its straight face, and sends it out of two faces in its plane") {
+        for (faces in faceSets) for (inverted in bothWays) for (focusing in Focusing.entries) {
+            val ports = OpticPorts.ofSplitter(faces, turningFaces(faces, inverted, fixedFacesAway = false, focusing))
             for (travelling in Direction.entries) {
-                val turnsOut = travelling.opposite == faces.first
-                check(OpticPorts.takesLightFrom(ports, travelling) == turnsOut) { "$faces travelling $travelling" }
+                val cameInByTheInput = travelling.opposite == faces.first
+                val takes = OpticPorts.takesLightFrom(ports, travelling)
+                check(takes == cameInByTheInput) { "$faces travelling $travelling" }
             }
-            check(ports.filterNot { it.takesIn }.map { it.face }.toSet() == setOf(faces.first.opposite, faces.second)) { "$faces sends out of ${ports}" }
+            val outputs = ports.filterNot { it.takesIn }.map { it.face }
+            check(outputs.distinct().size == 2 && faces.first !in outputs) { "$faces $focusing sends out of $outputs" }
+            check(outputs.none { it.axis == faces.pivot }) { "$faces $focusing sends light off its plane at $outputs" }
         }
     }
 
     test("a merger sends light out of its straight face, and takes it at two inputs in its plane") {
-        for (faces in faceSets) for (inverted in listOf(false, true)) for (focusing in Focusing.entries) {
-            val ports = OpticPorts.ofMerger(faces, inverted, focusing)
+        for (faces in faceSets) for (inverted in bothWays) for (focusing in Focusing.entries) {
+            val ports = OpticPorts.ofMerger(faces, turningFaces(faces, inverted, fixedFacesAway = true, focusing))
             val inputs = ports.filter { it.takesIn }.map { it.face }
             val outputs = ports.filterNot { it.takesIn }.map { it.face }
             check(outputs == listOf(faces.first)) { "$faces sends out of $ports" }
@@ -30,39 +40,48 @@ class OpticPortsCheck : FunSpec({
         }
     }
 
-    test("a merger saved before it had a T takes light where it did: opposite its straight face, and its turned face") {
-        for (faces in faceSets) {
-            val focusing = BeamMergerBlock.focusingOf(faces, inverted = false, across = false)
-            val inputs = BeamMergerBlock.inputsOf(faces, inverted = false, focusing).toSet()
-            check(inputs == setOf(faces.first.opposite, faces.second)) { "$faces now takes light at $inputs" }
+    test("a splitter or merger saved before it had a T works where it did, opposite its straight face and its side") {
+        for (faces in faceSets) for (fixedFacesAway in bothWays) {
+            val focusing = focusingSaved(faces, fixedFacesAway, across = false)
+            val turning = turningFaces(faces, inverted = false, fixedFacesAway, focusing).toSet()
+            check(turning == setOf(faces.first.opposite, faces.second)) { "$faces now works at $turning" }
         }
     }
 
-    test("using a merger goes from the T to the left L, the right L and round, and its output stays") {
+    test("using a splitter or merger goes from the T to the left L, the right L and round, its straight face staying") {
         val round = listOf(Focusing.ACROSS, Focusing.LEFT, Focusing.RIGHT, Focusing.ACROSS)
         check(round.zipWithNext().all { (from, to) -> from.next(back = false) == to && to.next(back = true) == from })
-        for (faces in faceSets) for (inverted in listOf(false, true)) for (focusing in Focusing.entries) {
-            val set = BeamMergerBlock.facesFor(faces, inverted, focusing)
-            val readBack = BeamMergerBlock.focusingOf(set, inverted, across = focusing == Focusing.ACROSS)
-            check(set.first == faces.first && readBack == focusing) { "$faces set to $focusing reads as $readBack" }
+        for (faces in faceSets) for (inverted in bothWays) for (fixedFacesAway in bothWays) {
+            val left = TurningFocusers.leftOf(faces, inverted, fixedFacesAway)
+            for (focusing in Focusing.entries) {
+                val set = TurningFocusers.facesFor(faces, left, focusing)
+                val readBack = TurningFocusers.focusingOf(set, left, across = focusing == Focusing.ACROSS)
+                check(set.first == faces.first && readBack == focusing) { "$faces set to $focusing reads as $readBack" }
+            }
         }
     }
 
-    test("a merger's left is the placer's, looking out along its output with the handle up") {
-        check(BeamMergerBlock.leftOf(ReflectorBlock.Mirror.SOUTH_EAST, inverted = false) == Direction.EAST)
-        check(BeamMergerBlock.leftOf(ReflectorBlock.Mirror.SOUTH_EAST, inverted = true) == Direction.WEST)
-        val left = BeamMergerBlock.inputsOf(ReflectorBlock.Mirror.SOUTH_EAST, inverted = false, Focusing.LEFT).toSet()
-        check(left == setOf(Direction.NORTH, Direction.EAST)) { "a left L facing south takes light at $left" }
+    test("the left of a splitter or merger is the placer's, with the handle up") {
+        val outputSouth = ReflectorBlock.Mirror.SOUTH_EAST
+        check(TurningFocusers.leftOf(outputSouth, inverted = false, fixedFacesAway = true) == Direction.EAST)
+        check(TurningFocusers.leftOf(outputSouth, inverted = true, fixedFacesAway = true) == Direction.WEST)
+        val mergerL = turningFaces(outputSouth, inverted = false, fixedFacesAway = true, Focusing.LEFT).toSet()
+        check(mergerL == setOf(Direction.NORTH, Direction.EAST)) { "a left L merger facing south takes at $mergerL" }
+        val inputSouth = ReflectorBlock.Mirror.SOUTH_EAST
+        check(TurningFocusers.leftOf(inputSouth, inverted = false, fixedFacesAway = false) == Direction.WEST)
+        val splitterL = turningFaces(inputSouth, inverted = false, fixedFacesAway = false, Focusing.LEFT).toSet()
+        check(splitterL == setOf(Direction.NORTH, Direction.WEST)) { "a left L splitter fed from south: $splitterL" }
     }
 
-    test("a housed optic's handle and output are drawn where its faces put them") {
+    test("a housed optic's handle and straight face are drawn where its faces put them") {
         fun nearest(vector: Vector3f) = Direction.getApproximateNearest(vector.x, vector.y, vector.z)
-        for (faces in faceSets) for (inverted in listOf(false, true)) {
+        for (faces in faceSets) for (inverted in bothWays) {
             val handle = ReflectorBlock.handleAt(faces.pivot, inverted)
             val turn = housedOrientation(faces.first, handle)
             val drawnHandle = nearest(turn.transform(Vector3f(Direction.UP.unitVec3f)))
-            val drawnOutput = nearest(turn.transform(Vector3f(Direction.SOUTH.unitVec3f)))
-            check(drawnHandle == handle && drawnOutput == faces.first) { "$faces drew $drawnHandle and $drawnOutput" }
+            val drawnStraight = nearest(turn.transform(Vector3f(Direction.SOUTH.unitVec3f)))
+            val drawnRight = drawnHandle == handle && drawnStraight == faces.first
+            check(drawnRight) { "$faces drew $drawnHandle and $drawnStraight" }
         }
     }
 })

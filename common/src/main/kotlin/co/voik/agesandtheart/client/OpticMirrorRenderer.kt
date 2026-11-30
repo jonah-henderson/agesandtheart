@@ -1,6 +1,5 @@
 package co.voik.agesandtheart.client
 
-import co.voik.agesandtheart.optics.OpticPorts
 import co.voik.agesandtheart.optics.HoldsAMirror
 import co.voik.agesandtheart.optics.MirrorTurning
 import co.voik.agesandtheart.optics.OpticPiece
@@ -22,16 +21,12 @@ import org.joml.Quaternionf
 
 class OpticMirrorRenderState : BlockEntityRenderState() {
     val mirror = BlockModelRenderState()
-    val lens = BlockModelRenderState()
     var mirrorTurn: Quaternionf = Quaternionf()
-    var lensTurn: Quaternionf? = null
-    var ports: List<OpticPorts.Port> = emptyList()
 }
 
 /**
- * A reflector or splitter's mirror plane, standing at 45 degrees between its two faces above the stand the block's own
- * model is, and easing round when they change ([MirrorTurning]); and on a splitter, the lens on its straight face and
- * arrows at the faces it takes light in and sends it out by ([PortArrows]).
+ * A reflector's mirror plane, standing at 45 degrees between its two faces in the housing the block's own model is, and
+ * easing round when they change ([MirrorTurning]).
  */
 class OpticMirrorRenderer<T>(context: BlockEntityRendererProvider.Context) :
     BlockEntityRenderer<T, OpticMirrorRenderState> where T : BlockEntity, T : HoldsAMirror {
@@ -50,32 +45,21 @@ class OpticMirrorRenderer<T>(context: BlockEntityRendererProvider.Context) :
         super.extractRenderState(holder, state, partialTicks, cameraPosition, breakProgress)
         val blockState = holder.blockState
         blockModels.update(state.mirror, blockState.setValue(ReflectorBlock.PIECE, OpticPiece.MIRROR), MIRROR)
-        blockModels.update(state.lens, blockState.setValue(ReflectorBlock.PIECE, OpticPiece.LENS), LENS)
-        val faces = holder.faces
-        val turn = holder.turning.orientationNow(faces, System.nanoTime())
+        val turn = holder.turning.orientationNow(holder.faces, System.nanoTime())
         state.mirrorTurn = if (holder.isInverted) turn.mul(MirrorTurning.END_FOR_END) else turn
-        state.lensTurn = if (holder.isHalfSilvered) MirrorTurning.lensOrientationOf(faces.first) else null
-        state.ports = OpticPorts.of(blockState)
     }
 
-    override fun submit(state: OpticMirrorRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
-        submitTurned(state.mirror, state.mirrorTurn, state, poseStack, collector)
-        state.lensTurn?.let { submitTurned(state.lens, it, state, poseStack, collector) }
-        PortArrows.submit(poseStack, collector, state.ports)
-    }
-
-    private fun submitTurned(
-        model: BlockModelRenderState,
-        turn: Quaternionf,
+    override fun submit(
         state: OpticMirrorRenderState,
         poseStack: PoseStack,
         collector: SubmitNodeCollector,
+        camera: CameraRenderState,
     ) {
         poseStack.pushPose()
         poseStack.translate(MIDDLE, MIDDLE, MIDDLE)
-        poseStack.rotate(turn)
+        poseStack.rotate(state.mirrorTurn)
         poseStack.translate(-MIDDLE, -MIDDLE, -MIDDLE)
-        model.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, NO_OUTLINE)
+        state.mirror.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, NO_OUTLINE)
         poseStack.popPose()
     }
 
@@ -83,6 +67,5 @@ class OpticMirrorRenderer<T>(context: BlockEntityRendererProvider.Context) :
         const val MIDDLE = 0.5f
         const val NO_OUTLINE = 0
         val MIRROR: BlockDisplayContext = BlockDisplayContext.create()
-        val LENS: BlockDisplayContext = BlockDisplayContext.create()
     }
 }

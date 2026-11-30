@@ -230,14 +230,13 @@ object Beam {
                         segmentShift = 0f
                     }
                     block is BeamSplitterBlock -> {
-                        val turnedTo = BeamSplitterBlock.turnedOut(state, direction)
-                        if (turnedTo == null || turnsLeft <= 0 || branchesLeft <= 0) return endAgainst(next)
+                        val waysOut = BeamSplitterBlock.waysOut(state, direction)
+                        if (waysOut == null || turnsLeft <= 0 || branchesLeft <= 0) return endAgainst(next)
                         if (close(next, 0f)) return
                         branchesLeft--
-                        val half = lightNow.sharedBetween(2)
+                        val half = lightNow.sharedBetween(waysOut.size)
                         if (half.intensity <= 0) return
-                        follow(next, direction, 0f, half, range - step, turnsLeft - 1)
-                        follow(next, turnedTo, 0f, half, range - step, turnsLeft - 1)
+                        for (way in waysOut) follow(next, way, 0f, half, range - step, turnsLeft - 1)
                         return
                     }
                     block is RimeCrystalBlock && !diffuse -> {

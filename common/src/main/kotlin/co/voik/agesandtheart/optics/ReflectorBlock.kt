@@ -100,9 +100,6 @@ class ReflectorBlock(properties: Properties, val plane: OpticPlane) : BaseEntity
             return of(turn(first), turn(second))
         }
 
-        /** The same straight face, the pane flipped across it so it turns toward the opposite face. */
-        fun flipped(): Mirror = of(first, second.opposite)
-
         companion object {
             fun of(first: Direction, second: Direction): Mirror =
                 entries.first { it.first == first && it.second == second }
@@ -161,7 +158,6 @@ class ReflectorBlock(properties: Properties, val plane: OpticPlane) : BaseEntity
 /** Only so the client can draw a reflector's mirror turning; it keeps nothing. */
 class ReflectorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optics.REFLECTOR_ENTITY, pos, state), HoldsAMirror {
     override val faces: ReflectorBlock.Mirror get() = blockState.getValue(ReflectorBlock.MIRROR)
-    override val isHalfSilvered: Boolean get() = false
     override val isInverted: Boolean get() = blockState.getValue(ReflectorBlock.INVERTED)
     override val turning = MirrorTurning()
 }

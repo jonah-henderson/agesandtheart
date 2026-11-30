@@ -32,6 +32,15 @@ object TurningFocusers {
     /** Whether its turning focusers stand across from each other at its sides, the T. */
     val ACROSS: BooleanProperty = BooleanProperty.create("across")
 
+    /**
+     * The left of a splitter or merger of [faces], [inverted] or not, as the player placing it sees it: looking along
+     * the way light goes at its fixed focuser, away from them where it [fixedFacesAway], with its handle up.
+     */
+    fun leftOf(faces: Mirror, inverted: Boolean, fixedFacesAway: Boolean): Direction {
+        val lookingAlong = if (fixedFacesAway) faces.first else faces.first.opposite
+        return leftLookingAlong(lookingAlong, ReflectorBlock.handleAt(faces.pivot, inverted))
+    }
+
     fun focusingOf(faces: Mirror, left: Direction, across: Boolean): Focusing = when {
         across -> Focusing.ACROSS
         faces.second == left -> Focusing.LEFT

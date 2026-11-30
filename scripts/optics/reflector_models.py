@@ -24,11 +24,10 @@ COMMENT = comment("reflector_models.py")
 
 
 def blockstate():
-    """Both reflectors': the housing turned along its mirror's pivot, the mirror piece, and the lens it never shows."""
+    """Both reflectors': the housing turned along its mirror's pivot, and the mirror piece."""
     return {
         "multipart": housing_parts("mirror", "agesandtheart:block/reflector") + [
             piece("mirror", "agesandtheart:block/reflector_mirror"),
-            piece("lens", "agesandtheart:block/optic_lens"),
         ]
     }
 

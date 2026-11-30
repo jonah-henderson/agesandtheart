@@ -10,33 +10,29 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.Vec3
 
 /**
- * Which faces of a splitter or merger take light in and which send it out: the one rule a merger takes light by, the
- * arrows drawn at a splitter's, and the fizzle where light meets a face of an optical block that takes none.
+ * Which faces of a splitter or merger take light in and which send it out: the one rule a merger takes light by, and
+ * the fizzle where light meets a face of an optical block that takes none.
  *
- * A splitter takes light in at its straight face, where its lens is, and sends it out of the face opposite and its
- * turned face; a merger takes light in at the two inputs its [Focusing] puts about its straight face, and sends it out
- * of its straight face.
+ * A splitter takes light in at its fixed focuser, its straight face, and sends it out of its two turning focusers; a
+ * merger takes light in at its two turning focusers and sends it out of its fixed one ([TurningFocusers]).
  */
 object OpticPorts {
 
     /** A face that takes light in, or sends it out. */
     data class Port(val face: Direction, val takesIn: Boolean)
 
-    fun ofSplitter(faces: Mirror): List<Port> =
-        listOf(Port(faces.first, takesIn = true), Port(faces.first.opposite, takesIn = false), Port(faces.second, takesIn = false))
+    /** A splitter's, its straight face the first of [faces] and its turning focusers at [turning]. */
+    fun ofSplitter(faces: Mirror, turning: List<Direction>): List<Port> =
+        listOf(Port(faces.first, takesIn = true)) + turning.map { Port(it, takesIn = false) }
 
-    fun ofMerger(faces: Mirror, inverted: Boolean, focusing: Focusing): List<Port> {
-        val inputs = BeamMergerBlock.inputsOf(faces, inverted, focusing).map { Port(it, takesIn = true) }
-        return inputs + Port(faces.first, takesIn = false)
-    }
+    /** A merger's, its straight face the first of [faces] and its turning focusers at [turning]. */
+    fun ofMerger(faces: Mirror, turning: List<Direction>): List<Port> =
+        turning.map { Port(it, takesIn = true) } + Port(faces.first, takesIn = false)
 
     /** The ports of the splitter or merger [state] is, or none for any other block. */
-    fun of(state: BlockState): List<Port> = when (state.block) {
-        is BeamSplitterBlock -> ofSplitter(state.getValue(HalfSilvered.FACES))
-        is BeamMergerBlock -> {
-            val faces = state.getValue(HalfSilvered.FACES)
-            ofMerger(faces, state.getValue(ReflectorBlock.INVERTED), BeamMergerBlock.focusing(state))
-        }
+    fun of(state: BlockState): List<Port> = when (val block = state.block) {
+        is BeamSplitterBlock -> ofSplitter(state.getValue(HalfSilvered.FACES), block.turningFaces(state))
+        is BeamMergerBlock -> ofMerger(state.getValue(HalfSilvered.FACES), block.turningFaces(state))
         else -> emptyList()
     }
 
