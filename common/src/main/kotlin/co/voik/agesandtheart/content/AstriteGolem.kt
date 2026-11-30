@@ -2,6 +2,9 @@ package co.voik.agesandtheart.content
 
 import co.voik.agesandtheart.location
 import co.voik.agesandtheart.optics.ArmedBeams
+import co.voik.agesandtheart.optics.Beam
+import co.voik.agesandtheart.optics.BeamPath
+import co.voik.agesandtheart.optics.Light
 import co.voik.ephemeris.sky.LevelLooks
 import co.voik.ephemeris.sky.SkyReading
 import co.voik.ephemeris.sky.SkySpec
@@ -9,6 +12,7 @@ import java.util.EnumSet
 import net.minecraft.core.BlockPos
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.particles.DustParticleOptions
+import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.core.registries.Registries
 import net.minecraft.network.syncher.EntityDataAccessor
 import net.minecraft.network.syncher.EntityDataSerializers
@@ -43,10 +47,13 @@ import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal
 import net.minecraft.world.entity.ai.goal.target.OwnerHurtByTargetGoal
 import net.minecraft.world.entity.ai.goal.target.OwnerHurtTargetGoal
+import net.minecraft.world.entity.ai.targeting.TargetingConditions
 import net.minecraft.world.entity.monster.Monster
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.Level
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 
 /**
  * A golem assembled out of astrite, which follows the one who assembled it (design §7.1.2).
@@ -65,27 +72,138 @@ import net.minecraft.world.level.Level
  *
  * The breeding is inherited and unwanted: [getBreedOffspring] answers nothing and no breeding goal is
  * registered, which is the price of the branch that had everything else.
+ *
+ * **A beam ending on it charges it in the beam's colour** ([chargeColour]): an unfocused beam at sunlight's pace, and a
+ * laser full in ten seconds. A beam of another colour than its charge's turns the charge over to it no sooner than it
+ * would fill it from empty, the old charge firing meanwhile, and then the golem is full in the new colour; out of the
+ * beam the turning waits, and a beam of a third colour starts it afresh. Sunlight and lamplight top it up without
+ * changing its colour; spent, it is plain again, and the next beam on it charges it in its colour at once. Each shot
+ * costs one charge however many it reaches, and every shot hurts as a plain one does, but for green's:
+ * - red fires twice as fast and holds twice as much;
+ * - orange reaches up to two more hostile creatures near what it aims at;
+ * - yellow bounces on, three times in four, to the nearest hostile creature not yet hit, each bounce once the beam
+ *   before it has faded, while the golem fires on as it would;
+ * - green, while its owner is hurt and in sight, mends them half a heart a shot instead;
+ * - cyan freezes what it hits ([Frozen]), and turns from a frozen creature to one that is not;
+ * - blue fires only within five blocks, reaches every hostile creature in sight there, and holds on to each,
+ *   shoving it away, until it is out of sight or of the simulated world, has stood still a second, or ten seconds
+ *   have passed;
+ * - magenta turns what it hits on its neighbours ([Muddled]), and turns from a muddled creature to one that is not.
+ *
+ * **It sees as its shots go** ([GolemLight.sees]): through clear glass and whatever else a beam passes, but not stained
+ * glass, both to fire and to find something to fight.
  */
 class AstriteGolem(type: EntityType<out AstriteGolem>, level: Level) : TamableAnimal(type, level) {
 
-    /** Shots left in it, out of [FULL_CHARGE]. Synced so it can be drawn dimming as it empties. */
+    /** Shots left in it, out of [capacity]. Synced so it can be drawn dimming as it empties. */
     var charge: Int
         get() = entityData.get(CHARGE)
-        private set(value) = entityData.set(CHARGE, value.coerceIn(0, FULL_CHARGE))
+        private set(value) = entityData.set(CHARGE, value.coerceIn(0, capacity))
 
-    /** The creature it last fired at, while the shot is still shown, or null. */
-    val shownLaserTarget: Entity? get() = entityData.get(LASER_TARGET).takeIf { it != NO_TARGET }?.let(level()::getEntity)
+    /** The colour of its charge: the last beam's on it, and white while plain. Synced so its shots are drawn in it. */
+    var chargeColour: RimeColour
+        get() = RimeColour.entries.getOrElse(entityData.get(CHARGE_COLOUR)) { RimeColour.WHITE }
+        private set(value) = entityData.set(CHARGE_COLOUR, value.ordinal)
+
+    /** The most charge it holds: twice as much red. */
+    val capacity: Int get() = capacityOf(chargeColour)
+
+    private fun capacityOf(colour: RimeColour): Int =
+        if (colour == RimeColour.RED) FULL_CHARGE * RED_TIMES else FULL_CHARGE
+
+    /** Each shot shown, from the creature it left to the one it reached, while it is. */
+    val shownShots: List<Pair<Entity, Entity>>
+        get() = entityData.get(SHOTS).split(SHOT_BETWEEN).mapNotNull { shot ->
+            val (from, to) = shot.split(SHOT_TO).takeIf { it.size == 2 } ?: return@mapNotNull null
+            val leaving = from.toIntOrNull()?.let(level()::getEntity) ?: return@mapNotNull null
+            val reaching = to.toIntOrNull()?.let(level()::getEntity) ?: return@mapNotNull null
+            leaving to reaching
+        }
 
     /** How far toward the next shot the light around it has brought it, never saved. */
     private var refilled = 0f
     private var refillRate = 0f
     private var laserReadyIn = 0
-    private var laserShownFor = 0
+
+    /** The shots shown now, each with the bounces still to come after it. */
+    private var shotsShown: List<Shown> = emptyList()
+
+    /**
+     * One shot shown, from [from] to [to], for [ticksLeft] more, and the yellow bounces to follow it once it fades; a
+     * blue one that [punts] fades as soon as its punting ends.
+     */
+    private class Shown(
+        val from: LivingEntity,
+        val to: LivingEntity,
+        var ticksLeft: Int,
+        val then: List<Pair<LivingEntity, LivingEntity>> = emptyList(),
+        val punts: Boolean = false,
+    )
+
+    /** How fast the beams on it charge it, and until when, never saved. */
+    private var beamRate = 0f
+    private var beamLitUntil = Long.MIN_VALUE
+
+    /** The colour a beam is turning its charge over to, how far it has come in shots, and how fast, never saved. */
+    private var turningTo: RimeColour? = null
+    private var turned = 0f
+    private var turnRate = 0f
+    private var turnLitUntil = Long.MIN_VALUE
+
+    /** What a blue shot is punting, by entity id. */
+    private val punting = HashMap<Int, Punt>()
+
+    /** One creature punted: for how many ticks more at most, where it last was, and for how long it has not moved. */
+    private class Punt(var ticksLeft: Int, var lastAt: Vec3, var stillFor: Int = 0)
+
+    private val firesEvery: Int get() = if (chargeColour == RimeColour.RED) FIRES_EVERY / RED_TIMES else FIRES_EVERY
 
     override fun defineSynchedData(builder: SynchedEntityData.Builder) {
         super.defineSynchedData(builder)
         builder.define(CHARGE, FULL_CHARGE)
-        builder.define(LASER_TARGET, NO_TARGET)
+        builder.define(CHARGE_COLOUR, RimeColour.WHITE.ordinal)
+        builder.define(SHOTS, NO_SHOTS)
+    }
+
+    /** A beam of [colour] ends on it this tick: an unfocused one, or a laser where [focused]. */
+    fun takeLight(colour: RimeColour, focused: Boolean) {
+        if (colour != chargeColour && charge <= 0) chargeColour = colour
+        val rate = if (focused) capacityOf(colour).toFloat() / LASER_FILLS_IN else 1f / TICKS_A_SHOT_IN_SUNLIGHT
+        val now = level().gameTime
+        if (colour == chargeColour) {
+            beamRate = if (beamLitUntil >= now) maxOf(beamRate, rate) else rate
+            beamLitUntil = now + Beam.HELD_FOR
+            return
+        }
+        if (colour != turningTo) {
+            turningTo = colour
+            turned = 0f
+        }
+        turnRate = if (turnLitUntil >= now) maxOf(turnRate, rate) else rate
+        turnLitUntil = now + Beam.HELD_FOR
+    }
+
+    /** Turns its charge a tick further toward the colour a beam on it is turning it to, and over once all is turned. */
+    private fun turnOver(level: ServerLevel) {
+        val colour = turningTo ?: return
+        if (colour == chargeColour) {
+            turningTo = null
+            return
+        }
+        if (turnLitUntil < level.gameTime) return
+        turned += turnRate
+        if (tickCount % TURNING_SHOWN_EVERY == 0) {
+            val across = bbWidth * MENDING_SPREAD
+            val up = bbHeight * MENDING_SPREAD
+            val motes = DustParticleOptions(colour.tint, 1.0f)
+            val atTheBody = y + bbHeight * MENDED_UP_THE_BODY
+            level.sendParticles(motes, x, atTheBody, z, TURNING_MOTES, across, up, across, MENDING_DRIFT)
+        }
+        if (turned < capacityOf(colour)) return
+        chargeColour = colour
+        charge = capacity
+        turningTo = null
+        turned = 0f
     }
 
     override fun registerGoals() {
@@ -110,17 +228,32 @@ class AstriteGolem(type: EntityType<out AstriteGolem>, level: Level) : TamableAn
         targetSelector.addGoal(FOR_ITS_OWNER, OwnerHurtByTargetGoal(this))
         targetSelector.addGoal(FOR_ITS_OWNER, OwnerHurtTargetGoal(this))
         targetSelector.addGoal(FOR_ITSELF, HurtByTargetGoal(this))
-        targetSelector.addGoal(ON_PATROL, NearestAttackableTargetGoal(this, Monster::class.java, true))
+        // Seen as its shots see, through clear glass, rather than by vanilla's sight, which glass blocks: the goal's own
+        // conditions check vanilla's sight whatever it is told, so they are told to leave it to the selector.
+        val seenAsItsShotsSee = TargetingConditions.Selector { found, _ -> GolemLight.sees(this, found) }
+        targetSelector.addGoal(
+            ON_PATROL,
+            object : NearestAttackableTargetGoal<Monster>(
+                this, Monster::class.java, LOOKS_ABOUT_EVERY, false, false, seenAsItsShotsSee,
+            ) {
+                init {
+                    targetConditions.ignoreLineOfSight()
+                }
+            },
+        )
     }
 
     /**
-     * Right-clicking it puts it to sleep and wakes it again, which is a dog's contract and reads the same.
+     * Right-clicking it puts it to sleep and wakes it again, which is a dog's contract and reads the same. A shard in
+     * hand never does: it mends a hurt golem, and does nothing to a whole one.
      *
      * Only for whoever assembled it — a golem that anybody could switch off is not a companion.
      */
     override fun mobInteract(player: Player, hand: InteractionHand): InteractionResult {
         val holding = player.getItemInHand(hand)
-        if (holding.`is`(AgeContent.ASTRITE_SHARD) && health < maxHealth) return mendWith(player, holding)
+        if (holding.`is`(AgeContent.ASTRITE_SHARD)) {
+            return if (health < maxHealth) mendWith(player, holding) else InteractionResult.CONSUME
+        }
         if (!isOwnedBy(player)) return super.mobInteract(player, hand)
         if (level().isClientSide) return InteractionResult.SUCCESS
         val isAWeaponOrTool = holding.has(DataComponents.WEAPON) || holding.has(DataComponents.TOOL)
@@ -184,21 +317,25 @@ class AstriteGolem(type: EntityType<out AstriteGolem>, level: Level) : TamableAn
         super.tick()
         val level = level() as? ServerLevel ?: return
         if (tickCount % LIGHT_READ_EVERY == 0) refillRate = refillRateIn(level)
-        refillFromLight()
+        refillFromLight(if (beamLitUntil >= level.gameTime) maxOf(refillRate, beamRate) else refillRate)
+        turnOver(level)
         if (laserReadyIn > 0) laserReadyIn--
-        if (laserShownFor > 0 && --laserShownFor == 0) entityData.set(LASER_TARGET, NO_TARGET)
+        shoot(level)
+        fadeShots(level)
+        punt(level)
         slowWhenDrained()
     }
 
-    private fun refillFromLight() {
-        if (charge >= FULL_CHARGE) {
+    private fun refillFromLight(rate: Float) {
+        if (charge >= capacity) {
             refilled = 0f
             return
         }
-        refilled += refillRate
-        if (refilled < 1f) return
-        refilled -= 1f
-        charge++
+        refilled += rate
+        while (refilled >= 1f && charge < capacity) {
+            refilled -= 1f
+            charge++
+        }
     }
 
     /**
@@ -232,30 +369,207 @@ class AstriteGolem(type: EntityType<out AstriteGolem>, level: Level) : TamableAn
         }
     }
 
+    /** Whether it can shoot [aim]: charged, and [aim] alive, within its laser's [reach] and in sight, near or far. */
     private fun canFireAt(aim: LivingEntity?): Boolean {
         if (aim == null || !aim.isAlive || charge <= 0) return false
-        val distance = distanceTo(aim)
-        val isInRange = distance > MELEE_REACH && distance <= LASER_REACH
-        return isInRange && hasLineOfSight(aim)
+        return distanceTo(aim) <= reach && GolemLight.sees(this, aim)
+    }
+
+    /** How far it fires: a blue charge only close by, to fling what comes near. */
+    private val reach: Double get() = if (chargeColour == RimeColour.BLUE) BLUE_REACH else LASER_REACH
+
+    /**
+     * A shot, when one is ready: mending its owner where it would, or else at what it fights, at arm's reach as well,
+     * where it swings too. Asleep or without a mind it holds its fire.
+     */
+    private fun shoot(level: ServerLevel) {
+        if (laserReadyIn > 0 || isOrderedToSit || isNoAi) return
+        val owner = owner
+        if (owner != null && canMendOwner()) return mend(level, owner)
+        val aim = unaffectedInstead(level, target ?: return)
+        if (canFireAt(aim)) fireAt(level, aim)
+    }
+
+    /**
+     * What a cyan or magenta golem turns to from [aim] while its colour's effect is on [aim] (frozen or thawing, or
+     * muddled): the nearest hostile creature in sight it is not on and that does not shrug it off, now its target. Any
+     * other golem, or one with none such, keeps to [aim].
+     */
+    private fun unaffectedInstead(level: ServerLevel, aim: LivingEntity): LivingEntity {
+        val effect = when (chargeColour) {
+            RimeColour.CYAN -> Frozen.EFFECT
+            RimeColour.MAGENTA -> Muddled.EFFECT
+            else -> return aim
+        }
+        if (!aim.hasEffect(effect)) return aim
+        val unaffected = hostilesInSight(level)
+            .filter { !it.hasEffect(effect) && !GolemLight.shrugsOff(it) }
+            .minByOrNull { distanceToSqr(it) } ?: return aim
+        target = unaffected
+        return unaffected
     }
 
     private fun fireAt(level: ServerLevel, aim: LivingEntity) {
-        val laser = level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(ArmedBeams.LASER)
-        aim.hurtServer(level, DamageSource(laser, this), LASER_DAMAGE)
-        charge--
-        laserReadyIn = FIRES_EVERY
-        laserShownFor = LASER_SHOWN_FOR
-        entityData.set(LASER_TARGET, aim.id)
+        val colour = chargeColour
+        val shots: List<Pair<LivingEntity, LivingEntity>> = when (colour) {
+            RimeColour.ORANGE -> listOf(aim) + spreadFrom(level, aim)
+            RimeColour.BLUE -> listOf(aim) + hostilesInSight(level).filter { it !== aim }
+            else -> listOf(aim)
+        }.map { this to it }
+        for ((_, hit) in shots) strike(level, hit, colour)
+        spend()
+        val bounces = if (colour == RimeColour.YELLOW) bouncesFrom(level, aim) else emptyList()
+        show(shots.map { (from, to) ->
+            val punts = to.id in punting
+            Shown(from, to, if (punts) PUNTED_FOR else LASER_SHOWN_FOR, bounces, punts)
+        })
         playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, LASER_VOLUME, LASER_PITCH)
     }
 
-    /** Standing to fire at what it fights from past arm's reach, while it has charge and sees it. */
+    /** Each shot shown a tick nearer fading, and a faded yellow one's next bounce struck and shown in its place. */
+    private fun fadeShots(level: ServerLevel) {
+        if (shotsShown.isEmpty()) return
+        val still = mutableListOf<Shown>()
+        for (shot in shotsShown) {
+            if (shot.punts && shot.to.id !in punting) continue
+            if (--shot.ticksLeft > 0) {
+                still += shot
+                continue
+            }
+            val (from, to) = shot.then.firstOrNull() ?: continue
+            if (to.isAlive) strike(level, to, RimeColour.YELLOW)
+            still += Shown(from, to, LASER_SHOWN_FOR, shot.then.drop(1))
+        }
+        shotsShown = still
+        publishShots()
+    }
+
+    /** One shot reaching [hit], and what its [colour] does besides. */
+    private fun strike(level: ServerLevel, hit: LivingEntity, colour: RimeColour) {
+        val laser = level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(ArmedBeams.LASER)
+        hit.hurtServer(level, DamageSource(laser, this), LASER_DAMAGE)
+        when (colour) {
+            RimeColour.CYAN -> {
+                GolemLight.freeze(hit)
+                val across = hit.bbWidth / 2.0
+                val up = hit.bbHeight / 2.0
+                level.sendParticles(ParticleTypes.SNOWFLAKE, hit.x, hit.y + up, hit.z, FLAKES, across, up, across, 0.0)
+            }
+            RimeColour.MAGENTA -> GolemLight.muddle(hit)
+            RimeColour.BLUE -> if (!GolemLight.shrugsOff(hit)) punting[hit.id] = Punt(PUNTED_FOR, hit.position())
+            else -> {}
+        }
+    }
+
+    /** Up to [ORANGE_ALSO_REACHES] hostile creatures near [aim] besides it, nearest first, each in its own sight. */
+    private fun spreadFrom(level: ServerLevel, aim: LivingEntity): List<LivingEntity> =
+        level.getEntitiesOfClass(LivingEntity::class.java, aim.boundingBox.inflate(SPREADS_THIS_FAR)) {
+            val isHostileOther = it !== aim && it !== this && GolemLight.isHostile(it)
+            isHostileOther && distanceTo(it) <= LASER_REACH && GolemLight.sees(this, it)
+        }.sortedBy { it.distanceToSqr(aim) }.take(ORANGE_ALSO_REACHES)
+
+    /** A shot at [aim]'s bounces on, each from the last creature hit to the nearest hostile one not yet hit. */
+    private fun bouncesFrom(level: ServerLevel, aim: LivingEntity): List<Pair<LivingEntity, LivingEntity>> {
+        val shots = mutableListOf<Pair<LivingEntity, LivingEntity>>()
+        val hit = mutableSetOf(aim)
+        var from = aim
+        while (shots.size < MOST_BOUNCES && random.nextFloat() < BOUNCES) {
+            val bouncingFrom = from
+            val next = level.getEntitiesOfClass(LivingEntity::class.java, from.boundingBox.inflate(BOUNCES_THIS_FAR)) {
+                it !in hit && it !== this && GolemLight.isHostile(it) && GolemLight.sees(bouncingFrom, it)
+            }.minByOrNull { it.distanceToSqr(bouncingFrom) } ?: break
+            shots += from to next
+            hit += next
+            from = next
+        }
+        return shots
+    }
+
+    /** Every hostile creature within its laser's [reach] that it can see. */
+    private fun hostilesInSight(level: ServerLevel): List<LivingEntity> {
+        val reach = reach
+        return level.getEntitiesOfClass(LivingEntity::class.java, boundingBox.inflate(reach)) {
+            it !== this && GolemLight.isHostile(it) && distanceTo(it) <= reach && GolemLight.sees(this, it)
+        }
+    }
+
+    /**
+     * Pushes away, a tick more, everything a blue shot is punting: lifted at first, then shoved hard until it is out of
+     * sight or of the simulated world, gone, has stood still for [STILL_LETS_GO] ticks, or [PUNTED_FOR] has passed.
+     */
+    private fun punt(level: ServerLevel) {
+        val each = punting.entries.iterator()
+        while (each.hasNext()) {
+            val (id, punted) = each.next()
+            val body = level.getEntity(id) as? LivingEntity
+            val isOutOfReach = body == null || body.isRemoved || !level.isPositionEntityTicking(body.blockPosition())
+            if (isOutOfReach || !body.isAlive || punted.ticksLeft <= 0 || !GolemLight.sees(this, body)) {
+                each.remove()
+                continue
+            }
+            val at = body.position()
+            punted.stillFor = if (at.distanceToSqr(punted.lastAt) < STILL * STILL) punted.stillFor + 1 else 0
+            punted.lastAt = at
+            if (punted.stillFor >= STILL_LETS_GO) {
+                each.remove()
+                continue
+            }
+            val ticksLeft = punted.ticksLeft--
+            val giving = PUNTS_A_TICK * (1.0 - body.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE))
+            val away = Vec3(body.x - x, 0.0, body.z - z)
+            if (giving <= 0.0 || away.lengthSqr() < 1.0e-6) continue
+            val shoved = away.normalize().scale(giving)
+            val moving = body.deltaMovement
+            val rising = if (ticksLeft == PUNTED_FOR) PUNT_LIFT else moving.y
+            body.setDeltaMovement(moving.x * HALF + shoved.x, rising, moving.z * HALF + shoved.z)
+            body.needsSync = true
+        }
+    }
+
+    /** Whether it would mend its owner now: green, charged, and its owner hurt and in sight. */
+    private fun canMendOwner(): Boolean {
+        if (chargeColour != RimeColour.GREEN || charge <= 0) return false
+        val owner = owner ?: return false
+        val isHurt = owner.isAlive && owner.health < owner.maxHealth
+        return isHurt && owner.level() === level() && distanceTo(owner) <= LASER_REACH && GolemLight.sees(this, owner)
+    }
+
+    private fun mend(level: ServerLevel, owner: LivingEntity) {
+        owner.heal(MENDS_BY)
+        spend()
+        show(listOf(Shown(this, owner, LASER_SHOWN_FOR)))
+        level.sendParticles(ParticleTypes.HEART, owner.x, owner.y + owner.bbHeight, owner.z, 1, 0.2, 0.1, 0.2, 0.0)
+        playSound(SoundEvents.AMETHYST_BLOCK_CHIME, LASER_VOLUME, LASER_PITCH)
+    }
+
+    /** One shot's charge spent; spent to nothing, it is plain again. */
+    private fun spend() {
+        charge--
+        laserReadyIn = firesEvery
+        if (charge <= 0) chargeColour = RimeColour.WHITE
+    }
+
+    /** [shots] shown besides those still showing. */
+    private fun show(shots: List<Shown>) {
+        shotsShown = shotsShown + shots
+        publishShots()
+    }
+
+    private fun publishShots() {
+        val shown = shotsShown.joinToString(SHOT_BETWEEN) { "${it.from.id}$SHOT_TO${it.to.id}" }
+        if (shown != entityData.get(SHOTS)) entityData.set(SHOTS, shown)
+    }
+
+    /** Standing to fire at what it fights from past arm's reach, or to mend its owner; [shoot] fires. */
     private inner class FiringGoal : Goal() {
         init {
             flags = EnumSet.of(Flag.MOVE, Flag.LOOK)
         }
 
-        override fun canUse(): Boolean = canFireAt(target)
+        override fun canUse(): Boolean {
+            val aim = target
+            return canMendOwner() || (aim != null && canFireAt(aim) && distanceTo(aim) > MELEE_REACH)
+        }
 
         override fun requiresUpdateEveryTick(): Boolean = true
 
@@ -264,20 +578,22 @@ class AstriteGolem(type: EntityType<out AstriteGolem>, level: Level) : TamableAn
         }
 
         override fun tick() {
-            val aim = target ?: return
-            lookControl.setLookAt(aim, TURNS_TO_AIM, TURNS_TO_AIM)
-            val level = level() as? ServerLevel ?: return
-            if (laserReadyIn <= 0) fireAt(level, aim)
+            val owner = owner
+            val facing = if (owner != null && canMendOwner()) owner else target ?: return
+            lookControl.setLookAt(facing, TURNS_TO_AIM, TURNS_TO_AIM)
         }
     }
 
     override fun addAdditionalSaveData(output: ValueOutput) {
         super.addAdditionalSaveData(output)
         output.putInt(CHARGE_KEY, charge)
+        output.putString(CHARGE_COLOUR_KEY, chargeColour.key)
     }
 
     override fun readAdditionalSaveData(input: ValueInput) {
         super.readAdditionalSaveData(input)
+        val colourKey = input.getStringOr(CHARGE_COLOUR_KEY, RimeColour.WHITE.key)
+        chargeColour = RimeColour.entries.firstOrNull { it.key == colourKey } ?: RimeColour.WHITE
         charge = input.getIntOr(CHARGE_KEY, FULL_CHARGE)
     }
 
@@ -289,17 +605,78 @@ class AstriteGolem(type: EntityType<out AstriteGolem>, level: Level) : TamableAn
     companion object {
         private val CHARGE: EntityDataAccessor<Int> =
             SynchedEntityData.defineId(AstriteGolem::class.java, EntityDataSerializers.INT)
-        private val LASER_TARGET: EntityDataAccessor<Int> =
+        private val CHARGE_COLOUR: EntityDataAccessor<Int> =
             SynchedEntityData.defineId(AstriteGolem::class.java, EntityDataSerializers.INT)
-        private const val NO_TARGET = -1
+        private val SHOTS: EntityDataAccessor<String> =
+            SynchedEntityData.defineId(AstriteGolem::class.java, EntityDataSerializers.STRING)
+        private const val NO_SHOTS = ""
+        private const val SHOT_BETWEEN = ";"
+        private const val SHOT_TO = ">"
         private const val CHARGE_KEY = "laser_charge"
+        private const val CHARGE_COLOUR_KEY = "laser_colour"
 
         const val FULL_CHARGE = 48
 
-        /** Its laser: what a shot hurts, how often, and how far, in blocks; closer than [MELEE_REACH] it swings. */
+        /** How many ticks a laser on it takes to fill it, whatever it holds. */
+        private const val LASER_FILLS_IN = 200f
+
+        /** How often a golem being turned to a new colour shows it, in ticks, and with how many motes. */
+        private const val TURNING_SHOWN_EVERY = 10
+        private const val TURNING_MOTES = 6
+
+        /** Red: how many times as fast it fires and as much as it holds. */
+        private const val RED_TIMES = 2
+
+        /** Orange: how many more it reaches, and how far from what it aims at it looks for them. */
+        private const val ORANGE_ALSO_REACHES = 2
+        private const val SPREADS_THIS_FAR = 8.0
+
+        /**
+         * Yellow: the chance a shot bounces on from each it hits, how far from that one it looks for the next, and the
+         * most bounces one shot makes.
+         */
+        private const val BOUNCES = 0.75f
+        private const val BOUNCES_THIS_FAR = 16.0
+        private const val MOST_BOUNCES = 16
+
+        /** Green: what a shot mends, half a heart. */
+        private const val MENDS_BY = 1.0f
+
+        /** Blue: the longest a shot punts what it reaches, how hard a tick, and how high it lifts it at first. */
+        private const val PUNTED_FOR = 200
+        private const val PUNTS_A_TICK = 1.2
+        private const val PUNT_LIFT = 0.6
+
+        /** Blue: less than this far in a tick counts as standing still, and this many ticks of it lets go. */
+        private const val STILL = 0.05
+        private const val STILL_LETS_GO = 20
+        private const val HALF = 0.5
+
+        /** Cyan: the snowflakes about what it freezes. */
+        private const val FLAKES = 12
+
+        /** How far either side of a beam's line it charges a golem standing in it. */
+        private const val REACHES_PAST_ITS_LINE = 0.25
+
+        /** Charges every golem a run of [path] ends on, in that run's colour, for one tick. */
+        fun chargeAlong(level: ServerLevel, path: BeamPath) {
+            for (segment in path.segments) {
+                val (start, end) = segment.ends()
+                val colour = Light.nearestRimeColour(segment.colour)
+                val along = AABB(start, end).inflate(REACHES_PAST_ITS_LINE)
+                for (golem in level.getEntitiesOfClass(AstriteGolem::class.java, along)) {
+                    golem.takeLight(colour, focused = !segment.diffuse)
+                }
+            }
+        }
+
+        /** Its laser: what a shot hurts, how often, and how far, in blocks; within [MELEE_REACH] it swings as well. */
         private const val LASER_DAMAGE = 6f
         private const val FIRES_EVERY = 20
         private const val LASER_REACH = 24.0
+
+        /** Blue: how close it fires. */
+        private const val BLUE_REACH = 5.0
         private const val MELEE_REACH = 3.0
         private const val LASER_SHOWN_FOR = 6
         private const val TURNS_TO_AIM = 30f
@@ -394,6 +771,9 @@ class AstriteGolem(type: EntityType<out AstriteGolem>, level: Level) : TamableAn
         private const val KEEPING_UP = 4
         private const val IDLING = 5
         private const val LOOKING = 6
+
+        /** How often, about, it looks for something hostile to fight on its own account: vanilla's. */
+        private const val LOOKS_ABOUT_EVERY = 10
 
         private const val FOR_ITS_OWNER = 1
         private const val FOR_ITSELF = 2

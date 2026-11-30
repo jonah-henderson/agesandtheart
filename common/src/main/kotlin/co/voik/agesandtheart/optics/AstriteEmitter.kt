@@ -2,6 +2,7 @@ package co.voik.agesandtheart.optics
 
 import co.voik.agesandtheart.client.LaserHums
 import co.voik.agesandtheart.content.Arcs
+import co.voik.agesandtheart.content.AstriteGolem
 import co.voik.agesandtheart.content.RimeColour
 import co.voik.agesandtheart.station.MachineNeed
 import co.voik.agesandtheart.station.NeedMet
@@ -165,6 +166,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         Beam.deliver(level, worldPosition, traced)
         ArmedBeams.harm(level, traced)
         Daylight.burnAlong(level, traced)
+        AstriteGolem.chargeAlong(level, traced)
         burning.tick(level, traced)
         if (traced.segments == path.segments) return
         path = traced

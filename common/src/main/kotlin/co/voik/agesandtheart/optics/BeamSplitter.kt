@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.optics
 
 import co.voik.agesandtheart.client.LaserHums
+import co.voik.agesandtheart.content.AstriteGolem
 import co.voik.agesandtheart.optics.ReflectorBlock.Mirror
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
@@ -144,6 +145,7 @@ class BeamMergerBlockEntity(pos: BlockPos, state: BlockState) :
         Beam.deliver(level, worldPosition, traced)
         ArmedBeams.harm(level, traced)
         Daylight.burnAlong(level, traced)
+        AstriteGolem.chargeAlong(level, traced)
         burning.tick(level, traced)
         if (traced.segments == path.segments) return
         path = traced

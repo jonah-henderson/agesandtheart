@@ -1,0 +1,9 @@
+{
+  "_comment": "[AI] What an astrite golem's coloured shots only slow: cyan slows rather than freezes them, magenta does not confuse them, and blue does not punt them.",
+  "values": [
+    "minecraft:wither",
+    "minecraft:ender_dragon",
+    "minecraft:warden",
+    "minecraft:elder_guardian"
+  ]
+}

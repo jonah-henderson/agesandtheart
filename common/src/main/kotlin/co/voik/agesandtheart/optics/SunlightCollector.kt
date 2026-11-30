@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.optics
 
+import co.voik.agesandtheart.content.AstriteGolem
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.HolderLookup
@@ -97,6 +98,7 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
         else Beam.trace(level, worldPosition, facing, light, DIFFUSE_RANGE, diffuse = true)
         Beam.deliver(level, worldPosition, traced)
         Daylight.burnAlong(level, traced)
+        AstriteGolem.chargeAlong(level, traced)
         val carriedNow = if (light != null && feedsAConduit) LightNetworks.carriedFrom(level, worldPosition) else null
         if (traced.segments == path.segments && carriedNow == carried) return
         path = traced

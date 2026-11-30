@@ -2531,6 +2531,8 @@ object AgeContent {
         PRESSURE_EFFECT_ID to PRESSURE_EFFECT_INSTANCE,
         CrushingResistance.EFFECT_ID to CrushingResistance.EFFECT_INSTANCE,
         Dazzled.EFFECT_ID to Dazzled.EFFECT_INSTANCE,
+        Frozen.EFFECT_ID to Frozen.EFFECT_INSTANCE,
+        Muddled.EFFECT_ID to Muddled.EFFECT_INSTANCE,
     )
 
     /** Registered after [mobEffects], whose holders they carry. */

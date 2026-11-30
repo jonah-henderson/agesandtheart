@@ -1,11 +1,12 @@
 package co.voik.agesandtheart.content
 
+import co.voik.agesandtheart.optics.DispersedLightBlock
 import net.minecraft.core.BlockPos
 import net.minecraft.world.entity.EntitySpawnReason
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
-import net.minecraft.world.level.block.state.BlockBehaviour
+import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.pattern.BlockInWorld
 import net.minecraft.world.level.block.state.pattern.BlockPattern
 import net.minecraft.world.level.block.state.pattern.BlockPatternBuilder
@@ -68,8 +69,11 @@ object AstriteGolems {
         .aisle(HEAD, ARMS, BODY)
         .where(PUMPKIN, BlockInWorld.hasState(BlockStatePredicate.forBlock(Blocks.CARVED_PUMPKIN)))
         .where(ASTRITE, BlockInWorld.hasState(BlockStatePredicate.forBlock(AgeContent.ASTRITE_BLOCK_BLOCK)))
-        .where(EMPTY, BlockInWorld.hasState(BlockBehaviour.BlockStateBase::isAir))
+        .where(EMPTY, BlockInWorld.hasState(::isEmpty))
         .build()
+
+    /** Air, or a dispersion lens's light, which is invisible and built over as air is. */
+    private fun isEmpty(state: BlockState): Boolean = state.isAir || state.block is DispersedLightBlock
 
     /** Read downwards: the head, the arms and the block it stands on. */
     private const val HEAD = "~^~"
