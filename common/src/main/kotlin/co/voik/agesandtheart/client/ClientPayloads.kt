@@ -5,6 +5,7 @@ import co.voik.agesandtheart.age.consequence.GravityPayload
 import co.voik.agesandtheart.age.consequence.StrangeGravity
 import co.voik.agesandtheart.age.consequence.TearsPayload
 import co.voik.agesandtheart.age.cataclysm.CataclysmPayload
+import co.voik.agesandtheart.age.cataclysm.SupernovaTrialPayload
 import co.voik.agesandtheart.age.phenomena.BlizzardPayload
 import co.voik.agesandtheart.age.phenomena.DelugePayload
 import co.voik.agesandtheart.age.phenomena.FogPayload
@@ -57,6 +58,7 @@ object ClientPayloads {
         Receiver(MotesPayload.TYPE) { StrangeMotes.remember(it) },
         Receiver(MeteorSplashPayload.TYPE) { MeteorSplashes.splash(it) },
         Receiver(StormSightingsPayload.TYPE) { MeteorSky.remember(it) },
+        Receiver(SupernovaTrialPayload.TYPE) { SupernovaSky.remember(it) },
         Receiver(TearsPayload.TYPE) { TornSky.remember(it) },
         Receiver(CataclysmPayload.TYPE) { Impacts.remember(it) },
         Receiver(GravityPayload.TYPE) { StrangeGravity.remember(it) },

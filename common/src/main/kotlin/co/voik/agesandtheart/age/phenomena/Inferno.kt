@@ -34,11 +34,17 @@ import java.util.WeakHashMap
 object Inferno {
 
     /** One tick of it, at whatever strength the claim's rung asked for and the [dials] instability bought. */
-    fun burn(level: ServerLevel, density: Double, dials: InfernoDials) {
+    fun burn(level: ServerLevel, density: Double, dials: InfernoDials) =
+        burnUnder(level, density, sunStrength(level, dials.lightIntensity), dials.burnDamage)
+
+    /**
+     * One tick of it under a sky burning at [strength], `0..1`, whatever is doing the burning — the sun, or a supernova's
+     * front coming: what can see the sky catches light, and what stands in the open burns by [burnDamage].
+     */
+    fun burnUnder(level: ServerLevel, density: Double, strength: Double, burnDamage: Double) {
         val intensity = Intensity.of(level.server)
-        val sun = sunStrength(level, dials.lightIntensity)
-        scourTheSurface(level, intensity, density, sun)
-        scorchTheOpen(level, intensity, sun, dials.burnDamage)
+        scourTheSurface(level, intensity, density, strength)
+        scorchTheOpen(level, intensity, strength, burnDamage)
     }
 
     /**

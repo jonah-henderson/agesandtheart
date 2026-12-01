@@ -3,6 +3,7 @@ package co.voik.agesandtheart
 import co.voik.agesandtheart.platform.Services
 import co.voik.agesandtheart.station.MachineCatalogPayload
 import co.voik.agesandtheart.worldgen.fissure.HomeLanding
+import co.voik.agesandtheart.age.cataclysm.SupernovaTrials
 import co.voik.agesandtheart.age.cataclysm.AwayForTheEnd
 import co.voik.agesandtheart.age.consequence.FallingRubble
 import co.voik.agesandtheart.age.consequence.Dispositions
@@ -134,6 +135,8 @@ object CommonSetup {
         RubbleArrivals.letDown(server)
         // And the maps structures hang of the ground around them, kept drawn while anybody is near.
         LocalMaps.tick(server)
+        // And the fires a supernova shown by hand lights as its front comes.
+        SupernovaTrials.tick(server)
     }
 
     /**
@@ -146,6 +149,7 @@ object CommonSetup {
         LocalMaps.serverStopped()
         PhenomenaCeiling.serverStopped()
         StormSightings.serverStopped()
+        SupernovaTrials.serverStopped()
         StormFootprints.serverStopped()
         StrangeGravity.serverStopped()
         Ages.serverStopped()

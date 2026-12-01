@@ -30,6 +30,7 @@ object AgeInstruments {
         PhenomenonInstruments.addTo(age)
         ConsequenceInstruments.addTo(age)
         CataclysmInstruments.addTo(age)
+        SupernovaInstruments.addTo(age)
         PlayerInstruments.addTo(age)
         RewardInstruments.addTo(age)
         LootInstruments.addTo(age)

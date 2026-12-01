@@ -107,6 +107,7 @@ object ClientSetup {
         StrangeMotes.forget()
         MeteorSplashes.forget()
         MeteorSky.forget()
+        SupernovaSky.forget()
         TornSky.forget()
         Impacts.forget()
         StrangeGravity.disconnected()

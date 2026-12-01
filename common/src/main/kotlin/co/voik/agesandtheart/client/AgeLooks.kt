@@ -31,6 +31,7 @@ object AgeLooks {
         TornSky.register()
         // An asteroid's end, likewise — see [ImpactSky] — and the ground and air shaking under it.
         ImpactSky.register()
+        SupernovaSky.register()
         CameraShake.shakenBy(Impacts::shake)
 
         // A creature its Age wrote charged, wrapped in a charged creeper's swirl — see [ChargedCreaturesSeen].

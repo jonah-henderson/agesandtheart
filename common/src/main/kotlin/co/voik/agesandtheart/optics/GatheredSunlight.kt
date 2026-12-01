@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.optics
 
+import co.voik.agesandtheart.age.cataclysm.SupernovaTrials
 import co.voik.agesandtheart.age.aspect.SunLight
 import co.voik.agesandtheart.content.RimeColour
 import co.voik.ephemeris.Rgba
@@ -31,7 +32,15 @@ object GatheredSunlight {
         val skyLight = maxOf(level.getBrightness(LightLayer.SKY, pos), level.getBrightness(LightLayer.SKY, pos.above()))
         if (skyLight < SEES_THE_SKY) return null
         val sky = LevelLooks.anywhere(level)?.sky ?: SkySpec.VANILLA
-        return under(sky, level.defaultClockTime, weatherAt(level, pos.above()))
+        val light = under(sky, level.defaultClockTime, weatherAt(level, pos.above())) ?: return null
+        return underASupernova(light, SupernovaTrials.sunlightIn(level))
+    }
+
+    /** [light] as a supernova shown in the level makes it, [times] its ordinary strength; none where that is nothing. */
+    private fun underASupernova(light: Light, times: Double): Light? {
+        if (times == 1.0) return light
+        val intensity = (light.intensity * times).roundToInt()
+        return if (intensity <= 0) null else light.copy(intensity = intensity.coerceAtMost(Light.MOST))
     }
 
     /** What a collector open to [sky] gathers at [dayTime] in [weather], or null where it gathers nothing. */

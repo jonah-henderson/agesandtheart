@@ -32,6 +32,7 @@ import net.minecraft.world.level.block.entity.BlockEntity
 import fuzs.forgeconfigapiport.fabric.api.v5.client.ConfigScreenFactoryRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
 import co.voik.agesandtheart.client.DazzledView
+import co.voik.agesandtheart.client.SupernovaSky
 import co.voik.agesandtheart.client.settings.ClothPresence
 import co.voik.agesandtheart.client.settings.ClothSettings
 import net.neoforged.neoforge.client.gui.ConfigurationScreen
@@ -52,6 +53,7 @@ fun initClient() {
     // A flash bomb's dazzle: its fog, and the white and afterimage over everything else on the screen.
     DazzledView.install()
     HudElementRegistry.addLast(DazzledView.HUD_LAYER, DazzledView::draw)
+    HudElementRegistry.addLast(SupernovaSky.HUD_LAYER, SupernovaSky::drawTheWhiteOut)
 
     for ((tier, identity) in AgeFluids.INKS) {
         FluidRenderingRegistry.register(FabricInkFluids.still(tier), FabricInkFluids.flowing(tier), AgeFluidLooks.ink(identity))
