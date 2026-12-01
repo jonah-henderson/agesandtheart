@@ -254,6 +254,8 @@
   "subtitles.agesandtheart.book_finder.travel": "Book finder works",
   "subtitles.agesandtheart.book_finder.junction": "Book finder travels",
   "subtitles.agesandtheart.book_finder.extractor": "Book finder manipulates a book",
+  "subtitles.agesandtheart.sunlight_collector.servo": "Collector leaves whir",
+  "subtitles.agesandtheart.sunlight_collector.lock": "Collector leaves lock",
   "subtitles.agesandtheart.book_finder.surface": "Book finder adjusts lectern",
   "container.agesandtheart.book_finder.search": "Search",
   "container.agesandtheart.book_finder.empty": "No books found",

@@ -1,8 +1,10 @@
 package co.voik.agesandtheart.server
 
 import co.voik.agesandtheart.optics.ArmedBeams
+import co.voik.agesandtheart.optics.CollectorMotion
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
+import kotlin.math.ceil
 
 /**
  * Astrite's optics at noon (`optics/`): a collector's diffuse light focused by an emitter into a laser, taken only at a
@@ -48,6 +50,21 @@ class BeamOnServerCheck : FunSpec({
         focusedBench(FOCUSED_X)
         server.sprint(SETTLING_TICKS)
         check(lit(FOCUSED_X + 7, Z + 4)) { "the receiver past the reflector was not lit" }
+    }
+
+    test("a collector stops giving light once anything stands where its dish would sweep, and gives it again only once unfolded") {
+        val x = CROWDED_X
+        focusedBench(x)
+        server.sprint(SETTLING_TICKS)
+        check(lit(x + 7, Z + 4)) { "the receiver was not lit before the collector was crowded" }
+        setAt(x + 1, Y + 2, Z + 1, "minecraft:stone")
+        server.sprint(ROOM_SETTLING_TICKS)
+        check(!lit(x + 7, Z + 4)) { "a collector with stone where its dish would sweep still gave light" }
+        setAt(x + 1, Y + 2, Z + 1, "minecraft:air")
+        server.sprint(ROOM_SETTLING_TICKS)
+        check(!lit(x + 7, Z + 4)) { "the collector gave light while its dish was still unfolding" }
+        server.sprint(UNFOLDING_TICKS)
+        check(lit(x + 7, Z + 4)) { "the collector gave no light once its dish had unfolded" }
     }
 
     test("a receiver takes a beam only at its receiving face") {
@@ -216,10 +233,10 @@ class BeamOnServerCheck : FunSpec({
         set(x + 3, Z + 5, "agesandtheart:beam_receiver")
         server.sprint(SETTLING_TICKS)
         check(lit(x + 3, Z + 5)) { "the network did not light the receiver before any signal" }
-        setAt(x + 1, Y + 1, Z, "minecraft:redstone_block")
+        setAt(x + 2, Y + 1, Z, "minecraft:redstone_block")
         server.sprint(SETTLING_TICKS)
         check(!lit(x + 3, Z + 5)) { "light passed a conduit with a redstone signal on it" }
-        setAt(x + 1, Y + 1, Z, "minecraft:air")
+        setAt(x + 2, Y + 1, Z, "minecraft:air")
         server.sprint(SETTLING_TICKS)
         check(lit(x + 3, Z + 5)) { "light did not pass the conduit once its signal was gone" }
     }
@@ -521,6 +538,7 @@ private const val SHIELDED_X = -11800
 private const val DAYLIGHT_X = -11900
 private const val HELMETED_X = -12000
 private const val STAINED_X = -12100
+private const val CROWDED_X = -12200
 
 /** Long enough that daylight's one chance in twenty-five a tick all but surely catches. */
 private const val DAYLIGHT_TICKS = 200
@@ -534,6 +552,12 @@ private const val SPREAD_BURNING_STONE_TICKS = 120
 
 /** Light is passed on every tick, and this is room to spare for a chain of three. */
 private const val SETTLING_TICKS = 10
+
+/** Long enough for a collector to look at its room again, which it does once a second, and its light to settle. */
+private const val ROOM_SETTLING_TICKS = 30
+
+/** As long as a collector's dish takes to unfold, and a little more for its light to settle. */
+private val UNFOLDING_TICKS: Int = ceil(CollectorMotion.UNFOLDING_SECONDS * 20).toInt() + SETTLING_TICKS
 
 /** How many times, a few ticks apart, a ring of emitters is looked at for light that comes and goes. */
 private const val RING_LOOKS = 8

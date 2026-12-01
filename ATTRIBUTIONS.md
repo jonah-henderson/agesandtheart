@@ -19,5 +19,6 @@ Some sound effects have been sourced from Freesound.org. The sounds used are in 
 - `blizzard_sheltered.ogg`: derived from Burlingame howling wind.wav by Andron827 -- https://freesound.org/s/646874/ -- License: Creative Commons 0
 - `tornado.ogg`: derived from Inside a Tornado.wav by RogerBoyX69 -- https://freesound.org/s/338721/ -- License: Attribution 4.0
 - `finder_clicks.ogg`: derived from Running Gear by Vurca -- https://freesound.org/s/315753/ -- License: Creative Commons 0
-- `finder_extractor.ogg` and `finder_lectern.ogg`: derived from Robot arm, drill machine .wav by misjoc -- https://freesound.org/s/401968/ -- License: Creative Commons 0
+- `finder_extractor.ogg`, `finder_lectern.ogg` and `collector_servo.ogg`: derived from Robot arm, drill machine .wav by misjoc -- https://freesound.org/s/401968/ -- License: Creative Commons 0
 - `finder_working.ogg`: derived from Standing Drill Press by SoundDesigner0101 -- https://freesound.org/s/765985/ -- License: Creative Commons 0
+- `solar_collector_lock.ogg`: derived from LightClunk1.wav by BMacZero -- https://freesound.org/s/94129/ -- License: Creative Commons 0

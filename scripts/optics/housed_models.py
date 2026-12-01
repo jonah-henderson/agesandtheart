@@ -82,11 +82,15 @@ class Project:
         assert elements, f"{name} has elements"
         return elements
 
-    def written(self, name):
+    def written(self, name, texture="#0", untextured_too=False):
         """The group [name] as Java model elements."""
-        return [self.element_of(e) for e in self.group(name)]
+        return [self.element_of(e, texture, untextured_too) for e in self.group(name)]
 
-    def element_of(self, e):
+    def element_of(self, e, texture="#0", untextured_too=False):
+        """
+        [e] as a Java model element, its faces drawn with [texture]; a face given no texture in Blockbench is left out,
+        unless [untextured_too], for a project not yet textured.
+        """
         assert e.get("stretch", [1, 1, 1]) == [1, 1, 1], (
             f"{e.get('name')} is stretched in Blockbench, which a Java model cannot say: set its size instead"
         )
@@ -101,11 +105,12 @@ class Project:
         flat = flat_faces(e)
         faces = {}
         for name, face in e["faces"].items():
-            if face.get("texture") is None or name in flat:
+            is_untextured = face.get("texture") is None
+            if (is_untextured and not untextured_too) or name in flat:
                 continue
             u1, v1, u2, v2 = face["uv"]
             uv = [u1 * 16 / self.width, v1 * 16 / self.height, u2 * 16 / self.width, v2 * 16 / self.height]
-            f = {"uv": uv, "texture": "#0"}
+            f = {"uv": uv, "texture": texture}
             if face.get("rotation"):
                 f["rotation"] = face["rotation"]
             faces[name] = f

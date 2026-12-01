@@ -1,31 +1,19 @@
 {
   "variants": {
-    "facing=north,piece=base": {
+    "piece=base": {
       "model": "agesandtheart:block/sunlight_collector"
     },
-    "facing=north,piece=dish": {
-      "model": "agesandtheart:block/sunlight_collector_dish"
+    "piece=focuser": {
+      "model": "agesandtheart:block/sunlight_collector_focuser"
     },
-    "facing=east,piece=base": {
-      "model": "agesandtheart:block/sunlight_collector",
-      "y": 90
+    "piece=neck": {
+      "model": "agesandtheart:block/sunlight_collector_neck"
     },
-    "facing=east,piece=dish": {
-      "model": "agesandtheart:block/sunlight_collector_dish"
+    "piece=centre": {
+      "model": "agesandtheart:block/sunlight_collector_centre"
     },
-    "facing=south,piece=base": {
-      "model": "agesandtheart:block/sunlight_collector",
-      "y": 180
-    },
-    "facing=south,piece=dish": {
-      "model": "agesandtheart:block/sunlight_collector_dish"
-    },
-    "facing=west,piece=base": {
-      "model": "agesandtheart:block/sunlight_collector",
-      "y": 270
-    },
-    "facing=west,piece=dish": {
-      "model": "agesandtheart:block/sunlight_collector_dish"
+    "piece=leaf": {
+      "model": "agesandtheart:block/sunlight_collector_leaf"
     }
   }
 }

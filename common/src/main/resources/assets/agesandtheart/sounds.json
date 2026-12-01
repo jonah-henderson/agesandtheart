@@ -349,5 +349,20 @@
         "pitch": 1.6
       }
     ]
+  },
+  "block.sunlight_collector.servo": {
+    "subtitle": "subtitles.agesandtheart.sunlight_collector.servo",
+    "sounds": [
+      "agesandtheart:collector_servo"
+    ]
+  },
+  "block.sunlight_collector.lock": {
+    "subtitle": "subtitles.agesandtheart.sunlight_collector.lock",
+    "sounds": [
+      {
+        "name": "agesandtheart:solar_collector_lock",
+        "volume": 0.4
+      }
+    ]
   }
 }

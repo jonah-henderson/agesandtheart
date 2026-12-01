@@ -4,6 +4,7 @@ import co.voik.agesandtheart.location
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
+import net.minecraft.sounds.SoundEvent
 import net.minecraft.world.flag.FeatureFlags
 import net.minecraft.world.inventory.MenuType
 import net.minecraft.world.item.BlockItem
@@ -161,6 +162,17 @@ object Optics {
         VERTICAL_MERGER_ID to VERTICAL_MERGER_ITEM,
         DISPERSION_LENS_ID to DISPERSION_LENS_ITEM,
         CAPACITOR_ID to CAPACITOR_ITEM,
+    )
+    private val COLLECTOR_SERVO_SOUND_ID: Identifier = "block.sunlight_collector.servo".location()
+    private val COLLECTOR_LOCK_SOUND_ID: Identifier = "block.sunlight_collector.lock".location()
+
+    /** A collector's servo, driving its neck and leaves out or in, and each leaf locking as it comes fully out. */
+    val COLLECTOR_SERVO_SOUND: SoundEvent = SoundEvent.createVariableRangeEvent(COLLECTOR_SERVO_SOUND_ID)
+    val COLLECTOR_LOCK_SOUND: SoundEvent = SoundEvent.createVariableRangeEvent(COLLECTOR_LOCK_SOUND_ID)
+
+    val soundEvents: List<Pair<Identifier, SoundEvent>> = listOf(
+        COLLECTOR_SERVO_SOUND_ID to COLLECTOR_SERVO_SOUND,
+        COLLECTOR_LOCK_SOUND_ID to COLLECTOR_LOCK_SOUND,
     )
     val BLOCK_ENTITIES: List<Pair<Identifier, BlockEntityType<*>>> = listOf(
         EMITTER_ID to EMITTER_ENTITY,
