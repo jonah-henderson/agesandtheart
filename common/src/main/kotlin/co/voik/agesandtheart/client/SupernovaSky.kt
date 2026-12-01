@@ -38,6 +38,7 @@ import org.joml.Vector4f
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -74,8 +75,61 @@ object SupernovaSky {
     private fun looksFor(level: ClientLevel, spec: SkySpec): Map<Int, BodyLook> {
         val partialTick = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)
         val seconds = secondsIn(level, partialTick) ?: return emptyMap()
-        val look = sunLookAt(seconds) ?: return emptyMap()
-        return mapOf(explodingSunOf(spec) to look)
+        val exploding = explodingSunOf(spec)
+        val sun = sunLookAt(seconds)?.let { mapOf(exploding to it) } ?: emptyMap()
+        val others = spec.bodies.withIndex()
+            .filter { (index, _) -> index != exploding }
+            .mapNotNull { (index, body) -> otherLookAt(index, body, seconds)?.let { index to it } }
+        return sun + others
+    }
+
+    /**
+     * Another body at [seconds]: a moon shrinking away as it is consumed and gone after; a sun swelling and brightening
+     * as it is stripped, and gone from where it was once it is flung, drawn from there by [castOffOf].
+     */
+    private fun otherLookAt(index: Int, body: CelestialBody, seconds: Float): BodyLook? {
+        if (seconds < 0f) return null
+        if (body.phase != null) {
+            val consuming = consumingAt(index, seconds)
+            return when {
+                consuming <= 0f -> null
+                consuming >= 1f -> BodyLook.HIDDEN
+                else -> BodyLook(sizeScale = 1f - smoothstep(0f, 1f, consuming))
+            }
+        }
+        val (stripping, flinging) = castingOffAt(index, seconds)
+        if (flinging > 0f) return BodyLook.HIDDEN
+        if (stripping <= 0f) return null
+        val own = (body.appearance as? Appearance.Sprite)?.tint ?: Rgba(1f, 1f, 1f)
+        val swelling = smoothstep(0f, 1f, stripping)
+        return BodyLook(sizeScale = lerp(1f, STRIPPED_SWELLS_TO, swelling), tint = own.lerp(STRIPPED_GLARE, swelling * STRIPPED_WHITENS))
+    }
+
+    // ---- When each other body meets the front --------------------------------------------------------------
+
+    /** A share `0..1` that scatters [index] across its range, the same every time, so the bodies go in no order but always the same one. */
+    private fun scattered(index: Int, salt: Int): Float {
+        val mixed = (index * 374761393 + salt * 668265263).let { (it xor (it ushr 13)) * 1274126177 }
+        return ((mixed xor (mixed ushr 16)) and 0xffff) / 65535f
+    }
+
+    /** The second at which the front has come [come] of the way. */
+    private fun secondsWhenCome(come: Float): Float = FRONT_SETS_OUT_SECONDS + come * (FRONT_ARRIVES_SECONDS - FRONT_SETS_OUT_SECONDS)
+
+    /** How far through being consumed body [index] is at [seconds], `0..1`, each at its own point in the front's approach. */
+    private fun consumingAt(index: Int, seconds: Float): Float =
+        ((seconds - consumedFromAt(index)) / CONSUMING_SECONDS).coerceIn(0f, 1f)
+
+    /** The second body [index] begins to be consumed. */
+    private fun consumedFromAt(index: Int): Float =
+        secondsWhenCome(CONSUMED_FROM + (CONSUMED_BY - CONSUMED_FROM) * scattered(index, CONSUMING_SALT))
+
+    /** How far through being stripped, and then through being flung, sun [index] is at [seconds], each `0..1`. */
+    private fun castingOffAt(index: Int, seconds: Float): Pair<Float, Float> {
+        val strippedFrom = secondsWhenCome(STRIPPED_FROM + STRIPPED_SPREAD * scattered(index, CASTING_OFF_SALT))
+        val stripping = ((seconds - strippedFrom) / STRIPPING_SECONDS).coerceIn(0f, 1f)
+        val flinging = ((seconds - strippedFrom - STRIPPING_SECONDS) / FLINGING_SECONDS).coerceIn(0f, 1f)
+        return stripping to flinging
     }
 
     /**
@@ -136,10 +190,21 @@ object SupernovaSky {
         }
         val come = comeAt(seconds)
         val glowing = smoothstep(GLOW_BEGINS, GLOW_FULL, come)
+        val castOff = sky.others.filter { it.isSun }
+        // Once the white is total there is nothing left behind it but the suns the front cast off.
+        val isWhitedOut = seconds >= whitedOutAt()
+        for (body in castOff) drawCastOff(body, sky.sun.direction, glowing, seconds, isWhitedOut)
+        if (isWhitedOut) return
 
-        for (body in sky.others) {
-            Blaze3dSkyCanvas.drawShapes(silhouetteOf(body, glowing), SkyBlend.SHADE)
-            Blaze3dSkyCanvas.drawShapes(outlineOf(body, sky.sun.direction, glowing), SkyBlend.LIGHT)
+        for (body in sky.others.filter { !it.isSun && it.isUp }) {
+            val sinceConsumed = seconds - consumedFromAt(body.index)
+            if (sinceConsumed > 0f) Blaze3dSkyCanvas.drawShapes(burstOf(body, sinceConsumed), SkyBlend.LIGHT)
+            val consuming = (sinceConsumed / CONSUMING_SECONDS).coerceIn(0f, 1f)
+            if (consuming >= 1f) continue
+            val shrunk = 1f - smoothstep(0f, 1f, consuming)
+            val flaring = 1f + CONSUMED_FLARE * sin(consuming * PI_F)
+            Blaze3dSkyCanvas.drawShapes(silhouetteOf(body, glowing, shrunk), SkyBlend.SHADE)
+            Blaze3dSkyCanvas.drawShapes(outlineOf(body, sky.sun.direction, glowing, shrunk, flaring), SkyBlend.LIGHT)
         }
         Blaze3dSkyCanvas.drawShapes(globulesOf(sky.sun.direction, seconds), SkyBlend.LIGHT)
         Blaze3dSkyCanvas.drawShapes(frontOf(sky.sun.direction, come, seconds), SkyBlend.LIGHT)
@@ -158,26 +223,40 @@ object SupernovaSky {
 
     // ---- The sky, read as Ephemeris draws it -------------------------------------------------------------------
 
-    /** One body as it is drawn: its facing, how far off, and the half-width of its disc (a vanilla sun's is a quarter of its picture). */
-    private class Placed(val facing: Quaternionf, val distance: Float, val discHalf: Float) {
+    /**
+     * One body as it is drawn: which it is in the sky and whether a sun, its facing, how far off, the half-width of its
+     * disc (a vanilla sun's is a quarter of its picture) and of its whole sprite, its first shape and its tint.
+     */
+    private class Placed(
+        val index: Int,
+        val isSun: Boolean,
+        val facing: Quaternionf,
+        val distance: Float,
+        val discHalf: Float,
+        val spriteHalf: Float,
+        val shape: Identifier,
+        val tint: Rgba,
+    ) {
         val direction: Vector3f get() = facing.transform(Vector3f(UP))
+        val isUp: Boolean get() = direction.y > BELOW_THE_HORIZON
     }
 
-    /** The sun that explodes, the first in the level's sky, and every other body showing a sprite above the horizon. */
+    /** The sun that explodes, the first in the level's sky, and every other body showing a sprite. */
     private class Sky(val sun: Placed, val others: List<Placed>) {
         companion object {
             fun of(moment: SkyMoment): Sky {
                 val spec = LevelLooks.of(moment.level.dimension())?.sky ?: SkySpec.VANILLA
                 val clock = moment.level.defaultClockTime
-                fun placed(body: CelestialBody): Placed? {
+                fun placed(index: Int, body: CelestialBody): Placed? {
                     val sprite = body.appearance as? Appearance.Sprite ?: return null
                     val facing = SkyPainter.facingOf(body, clock, moment.sunAngle, moment.moonAngle)
                     val discHalf = sprite.angularSize * sprite.discShare
-                    return Placed(facing, body.path.distanceAt(clock), discHalf)
+                    val isSun = body.phase == null
+                    return Placed(index, isSun, facing, body.path.distanceAt(clock), discHalf, sprite.angularSize, sprite.shapes.first(), sprite.tint)
                 }
-                val sunBody = spec.bodies[explodingSunOf(spec)]
-                val sun = placed(sunBody) ?: error("the level's first sun shows no sprite")
-                val others = spec.bodies.filter { it !== sunBody }.mapNotNull(::placed).filter { it.direction.y > BELOW_THE_HORIZON }
+                val exploding = explodingSunOf(spec)
+                val sun = placed(exploding, spec.bodies[exploding]) ?: error("the level's first sun shows no sprite")
+                val others = spec.bodies.withIndex().filter { (index, _) -> index != exploding }.mapNotNull { (index, body) -> placed(index, body) }
                 return Sky(sun, others)
             }
         }
@@ -579,16 +658,19 @@ object SupernovaSky {
 
     // ---- The other bodies ------------------------------------------------------------------------------------
 
-    /** The body's disc gone dark against the front's light. */
-    private fun silhouetteOf(body: Placed, glowing: Float): List<SkyQuad> =
-        squareAround(body.facing, body.distance, body.discHalf, THE_DARK.copy(alpha = glowing * SILHOUETTE))
+    /** The body's disc gone dark against the front's light, [shrunk] to that share of itself as it is consumed. */
+    private fun silhouetteOf(body: Placed, glowing: Float, shrunk: Float = 1f): List<SkyQuad> =
+        squareAround(body.facing, body.distance, body.discHalf * shrunk, THE_DARK.copy(alpha = glowing * SILHOUETTE))
 
     /**
      * A glowing outline of the body's square, bright where it hugs the disc and fading outward, and brightest on the
      * side facing [sun], where the front comes from.
      */
-    private fun outlineOf(body: Placed, sun: Vector3f, glowing: Float): List<SkyQuad> {
+    private fun outlineOf(body: Placed, sun: Vector3f, glowing: Float, shrunk: Float = 1f, flaring: Float = 1f): List<SkyQuad> {
         if (glowing <= 0f) return emptyList()
+        val half = body.discHalf * shrunk
+        val whitened = ((flaring - 1f) / CONSUMED_FLARE).coerceIn(0f, 1f)
+        val colour = OUTLINE.lerp(BLINDING, whitened)
         val towardTheSun = Vector3f(sun).sub(body.direction)
         fun facingTheFront(direction: Vector3f): Float {
             val out = Vector3f(direction).sub(body.direction)
@@ -597,11 +679,124 @@ object SupernovaSky {
             return LEE_SIDE + (1f - LEE_SIDE) * (0.5f + 0.5f * alignment)
         }
         fun ring(width: Float, brightness: Float): List<SkyQuad> =
-            squareRing(body.facing, body.distance, body.discHalf, body.discHalf * (1f + width)) { direction, isInner ->
-                if (isInner) OUTLINE.dimmed(glowing * brightness * facingTheFront(direction)) else NOTHING
+            squareRing(body.facing, body.distance, half, half * (1f + width)) { direction, isInner ->
+                if (isInner) colour.dimmed(glowing * brightness * flaring * facingTheFront(direction)).limited() else NOTHING
             }
         return ring(OUTLINE_TIGHT, OUTLINE_TIGHT_BRIGHTNESS) + ring(OUTLINE_SOFT, OUTLINE_SOFT_BRIGHTNESS)
     }
+
+    // ---- Bodies met by the front ---------------------------------------------------------------------------
+
+    private val BURST: List<Speck> by lazy { cloudOf(BURST_SPECKS, BURST_CLUMPS, BURST_SEED, BURST_PACE_SPREAD) }
+
+    /** The plasma a consumed body throws off, [since] seconds after it began to go: specks flung out all round it, thinning. */
+    private fun burstOf(body: Placed, since: Float): List<SkyQuad> {
+        if (since >= BURST_SECONDS * LONGEST_BURST) return emptyList()
+        val around = basisAround(body.direction)
+        val rim = atan(body.discHalf / body.distance)
+        return BURST.flatMap { speck ->
+            val showing = showingOf(speck, since, BURST_SECONDS)
+            if (showing <= 0f) return@flatMap emptyList()
+            val out = rim + BURST_REACH * speck.pace * (since / BURST_SECONDS) * (BURST_INNER + speck.outThrough)
+            speckAt(around, out, speck, showing)
+        }
+    }
+
+    /**
+     * A sun the front casts off: its outline glowing as the others do; then stripped, a sheath of its plasma streaming
+     * away from the exploding sun as it swells and brightens ([otherLookAt]); then flung along the line away from the
+     * exploding sun, shrinking to a star's size as it goes, its sheath trailing; and left there as a bright star, through
+     * the white-out and after.
+     */
+    private fun drawCastOff(body: Placed, sun: Vector3f, glowing: Float, seconds: Float, isWhitedOut: Boolean) {
+        val (stripping, flinging) = castingOffAt(body.index, seconds)
+        val flung = flungTo(body.direction, sun, FLUNG_DEGREES * DEGREES * easedOut(flinging))
+        if (flinging >= 1f) {
+            if (flung.y > BELOW_THE_HORIZON) Blaze3dSkyCanvas.drawGlow(facingToward(body, flung), body.distance, STAR_SIZE, LINGERING_STAR)
+            return
+        }
+        if (isWhitedOut || !body.isUp) return
+        if (flinging <= 0f) {
+            Blaze3dSkyCanvas.drawShapes(outlineOf(body, sun, glowing), SkyBlend.LIGHT)
+            if (stripping > 0f) Blaze3dSkyCanvas.drawShapes(sheathOff(body.direction, body.discHalf * lerp(1f, STRIPPED_SWELLS_TO, stripping), body.distance, sun, stripping, seconds), SkyBlend.LIGHT)
+            return
+        }
+        val shrinking = easedOut(flinging)
+        val half = lerp(body.spriteHalf * STRIPPED_SWELLS_TO, STAR_SIZE / body.discHalf * body.spriteHalf, shrinking)
+        Blaze3dSkyCanvas.drawBody(
+            shape = body.shape,
+            orientation = facingToward(body, flung),
+            distance = body.distance,
+            angularSize = half,
+            tint = body.tint.lerp(STRIPPED_GLARE, STRIPPED_WHITENS),
+            veil = Rgba.CLEAR,
+            emitsOwnLight = true,
+            palette = null,
+            glowStrength = 1f,
+        )
+        val trailing = 1f - flinging
+        Blaze3dSkyCanvas.drawShapes(sheathOff(flung, half * body.discHalf / body.spriteHalf, body.distance, sun, trailing, seconds), SkyBlend.LIGHT)
+    }
+
+    /** Where [body] has been flung to, [angle] radians on from where it was along the great circle away from [sun]. */
+    private fun flungTo(body: Vector3f, sun: Vector3f, angle: Float): Vector3f {
+        if (angle <= 0f) return Vector3f(body)
+        val axis = Vector3f(sun).cross(body)
+        if (axis.lengthSquared() < 1e-8f) axis.set(basisAround(body).second)
+        return Quaternionf().rotationAxis(angle, axis.normalize()).transform(Vector3f(body))
+    }
+
+    /** [body]'s own facing carried round to stand at [to], so its square keeps the roll it had. */
+    private fun facingToward(body: Placed, to: Vector3f): Quaternionf =
+        Quaternionf().rotationTo(body.direction, to).mul(body.facing)
+
+    /**
+     * A sun's sheath streaming off it away from [sun]: ribbons of plasma from its rim at [at], [discHalf] across its
+     * disc, most of them on the side away from the exploding sun, as long and as bright as [strength] has them.
+     */
+    private fun sheathOff(at: Vector3f, discHalf: Float, distance: Float, sun: Vector3f, strength: Float, seconds: Float): List<SkyQuad> {
+        if (strength <= 0f) return emptyList()
+        val (_, across, along) = basisAround(at)
+        val awayFromTheSun = Vector3f(at).mul(at.dot(sun)).sub(sun)
+        val awayBearing = if (awayFromTheSun.lengthSquared() < 1e-8f) 0f else atan2(awayFromTheSun.dot(along), awayFromTheSun.dot(across))
+        val rim = atan(discHalf / distance)
+        return SHEATH_RIBBONS.flatMap { ribbon ->
+            val bearing = awayBearing + ribbon.spread
+            val length = rim * SHEATH_LENGTH * ribbon.length * strength
+            val flicker = 1f - SHEATH_FLICKER * noiseRound(0f, 1, 0f, seconds * SHEATH_FLICKER_PACE + ribbon.phase)
+            val sideways = Vector3f(along).mul(cos(bearing)).sub(Vector3f(across).mul(sin(bearing)))
+            val points = (0..SHEATH_POINTS).map { step ->
+                val share = step.toFloat() / SHEATH_POINTS
+                val middle = directionAround(at, rim + share * length, bearing)
+                val brightness = strength * ribbon.brightness * flicker * (1f - share) * (1f - share)
+                Triple(middle, Vector3f(sideways).mul(SHEATH_WIDTH * (1f - share * 0.6f)), FRONT_RIM.lerp(BLINDING, 1f - share).dimmed(brightness).limited())
+            }
+            points.zipWithNext().map { (from, to) ->
+                SkyQuad(
+                    SkyCorner(Vector3f(from.first).sub(from.second), from.third),
+                    SkyCorner(Vector3f(to.first).sub(to.second), to.third),
+                    SkyCorner(Vector3f(to.first).add(to.second), to.third),
+                    SkyCorner(Vector3f(from.first).add(from.second), from.third),
+                )
+            }
+        }
+    }
+
+    /** One ribbon of a stripped sun's sheath: how far round from straight away from the sun, how long, how bright, its flicker. */
+    private class SheathRibbon(val spread: Float, val length: Float, val brightness: Float, val phase: Float)
+
+    private val SHEATH_RIBBONS: List<SheathRibbon> by lazy {
+        val random = java.util.Random(SHEATH_SEED)
+        List(SHEATH_RIBBON_COUNT) {
+            val spread = random.nextGaussian().toFloat() * SHEATH_SPREAD
+            SheathRibbon(spread, 0.4f + 0.6f * random.nextFloat(), 0.5f + 0.5f * random.nextFloat(), random.nextFloat() * 100f)
+        }
+    }
+
+    private fun easedOut(t: Float): Float = 1f - (1f - t) * (1f - t)
+
+    /** When the white-out has whitened the whole view, a second after the first shell passes through the eye. */
+    private fun whitedOutAt(): Float = SHELLS_PASS_AT.min() + WHITE_RISES_SECONDS
 
     // ---- The Age's own magnetosphere ---------------------------------------------------------------------------
 
@@ -1000,6 +1195,51 @@ object SupernovaSky {
     private const val FLASH_ROUND = 0.7f
 
     private const val SILHOUETTE = 0.9f
+
+    /** Where in the front's approach the other bodies are consumed, each at its own point, and how long each takes to go. */
+    private const val CONSUMED_FROM = 0.55f
+    private const val CONSUMED_BY = 0.85f
+    private const val CONSUMING_SECONDS = 1.5f
+    private const val CONSUMING_SALT = 11
+
+    /** How much brighter a consumed body's outline flares at its height, toward white. */
+    private const val CONSUMED_FLARE = 2.5f
+
+    private const val BURST_SPECKS = 60
+    private const val BURST_CLUMPS = 6
+    private const val BURST_SEED = 0x5eed_b057L
+    private const val BURST_PACE_SPREAD = 0.4f
+    private const val BURST_SECONDS = 2.5f
+    private const val LONGEST_BURST = 1f
+    private const val BURST_REACH = 6f * DEGREES
+    private const val BURST_INNER = 0.3f
+
+    /** Where in the front's approach the other suns begin to be stripped, each at its own point, and how long each part takes. */
+    private const val STRIPPED_FROM = 0.35f
+    private const val STRIPPED_SPREAD = 0.2f
+    private const val STRIPPING_SECONDS = 8f
+    private const val FLINGING_SECONDS = 10f
+    private const val CASTING_OFF_SALT = 23
+
+    /** How far a stripped sun swells, how far toward white it brightens, and how far it is flung across the sky. */
+    private const val STRIPPED_SWELLS_TO = 1.8f
+    private const val STRIPPED_WHITENS = 0.6f
+    private val STRIPPED_GLARE = Rgba(1f, 1f, 1f)
+    private const val FLUNG_DEGREES = 25f
+
+    /** A cast-off sun at the end, a bright star: how big, and how bright. */
+    private const val STAR_SIZE = 0.6f
+    private val LINGERING_STAR = Rgba(0.95f, 0.97f, 1f)
+
+    /** A stripped sun's sheath: how many ribbons, how far round they spread, how long against its rim, how wide, their flicker. */
+    private const val SHEATH_RIBBON_COUNT = 28
+    private const val SHEATH_SEED = 0x5eed_5ea7L
+    private const val SHEATH_SPREAD = 0.7f
+    private const val SHEATH_LENGTH = 7f
+    private const val SHEATH_WIDTH = 0.12f * DEGREES
+    private const val SHEATH_POINTS = 6
+    private const val SHEATH_FLICKER = 0.35f
+    private const val SHEATH_FLICKER_PACE = 3f
     private val OUTLINE = Rgba(0.62f, 1.00f, 0.99f)
     private const val OUTLINE_TIGHT = 0.12f
     private const val OUTLINE_TIGHT_BRIGHTNESS = 0.9f
