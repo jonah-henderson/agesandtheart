@@ -168,7 +168,7 @@ object AgeTints {
         companion object {
             // The item's glass is this grey too, in `items/dispersion_lens.json`, which lens_models.py writes.
             const val DARK_GLASS = 0x3C3C3C
-            const val RIM_TINT_STRENGTH = 0.4f
+            const val RIM_TINT_STRENGTH = 0.2f
             val LENS_GLASS = listOf(LensGlassTint(isRim = true), LensGlassTint(isRim = false))
         }
     }

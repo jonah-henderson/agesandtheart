@@ -146,7 +146,7 @@ object ClientRegistrations {
         RendererForBlockEntity(Optics.MERGER_ENTITY) { FocuserRenderer(it) },
         RendererForBlockEntity(Optics.REFLECTOR_ENTITY) { OpticMirrorRenderer(it) },
         RendererForBlockEntity(Optics.SPLITTER_ENTITY) { FocuserRenderer(it) },
-        RendererForBlockEntity(Optics.DISPERSION_LENS_ENTITY) { DispersionLensRenderer() },
+        RendererForBlockEntity(Optics.DISPERSION_LENS_ENTITY) { DispersionLensRenderer(it) },
     )
 
     val MENU_SCREENS: List<ScreenForMenu<*, *>> = listOf(

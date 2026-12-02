@@ -2,7 +2,8 @@
   "multipart": [
     {
       "when": {
-        "facing": "north"
+        "facing": "north",
+        "piece": "housing"
       },
       "apply": {
         "model": "agesandtheart:block/dispersion_lens"
@@ -10,7 +11,8 @@
     },
     {
       "when": {
-        "facing": "east"
+        "facing": "east",
+        "piece": "housing"
       },
       "apply": {
         "model": "agesandtheart:block/dispersion_lens",
@@ -19,7 +21,8 @@
     },
     {
       "when": {
-        "facing": "south"
+        "facing": "south",
+        "piece": "housing"
       },
       "apply": {
         "model": "agesandtheart:block/dispersion_lens",
@@ -28,7 +31,8 @@
     },
     {
       "when": {
-        "facing": "west"
+        "facing": "west",
+        "piece": "housing"
       },
       "apply": {
         "model": "agesandtheart:block/dispersion_lens",
@@ -37,7 +41,8 @@
     },
     {
       "when": {
-        "facing": "up"
+        "facing": "up",
+        "piece": "housing"
       },
       "apply": {
         "model": "agesandtheart:block/dispersion_lens",
@@ -46,7 +51,8 @@
     },
     {
       "when": {
-        "facing": "down"
+        "facing": "down",
+        "piece": "housing"
       },
       "apply": {
         "model": "agesandtheart:block/dispersion_lens",
@@ -56,6 +62,7 @@
     {
       "when": {
         "facing": "north",
+        "piece": "housing",
         "shining": "none"
       },
       "apply": {
@@ -65,6 +72,7 @@
     {
       "when": {
         "facing": "east",
+        "piece": "housing",
         "shining": "none"
       },
       "apply": {
@@ -75,6 +83,7 @@
     {
       "when": {
         "facing": "south",
+        "piece": "housing",
         "shining": "none"
       },
       "apply": {
@@ -85,6 +94,7 @@
     {
       "when": {
         "facing": "west",
+        "piece": "housing",
         "shining": "none"
       },
       "apply": {
@@ -95,6 +105,7 @@
     {
       "when": {
         "facing": "up",
+        "piece": "housing",
         "shining": "none"
       },
       "apply": {
@@ -105,6 +116,7 @@
     {
       "when": {
         "facing": "down",
+        "piece": "housing",
         "shining": "none"
       },
       "apply": {
@@ -115,6 +127,7 @@
     {
       "when": {
         "facing": "north",
+        "piece": "housing",
         "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
@@ -124,6 +137,7 @@
     {
       "when": {
         "facing": "east",
+        "piece": "housing",
         "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
@@ -134,6 +148,7 @@
     {
       "when": {
         "facing": "south",
+        "piece": "housing",
         "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
@@ -144,6 +159,7 @@
     {
       "when": {
         "facing": "west",
+        "piece": "housing",
         "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
@@ -154,6 +170,7 @@
     {
       "when": {
         "facing": "up",
+        "piece": "housing",
         "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
@@ -164,10 +181,578 @@
     {
       "when": {
         "facing": "down",
+        "piece": "housing",
         "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
         "model": "agesandtheart:block/dispersion_lens_glass_lit",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "piece": "side_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "piece": "side_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "piece": "side_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "piece": "side_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "piece": "side_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "piece": "side_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "piece": "side_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals_glass"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "piece": "side_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals_glass",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "piece": "side_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals_glass",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "piece": "side_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals_glass",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "piece": "side_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals_glass",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "piece": "side_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals_glass",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "piece": "side_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals_glass_lit"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "piece": "side_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals_glass_lit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "piece": "side_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals_glass_lit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "piece": "side_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals_glass_lit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "piece": "side_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals_glass_lit",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "piece": "side_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_side_petals_glass_lit",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "piece": "upright_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "piece": "upright_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "piece": "upright_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "piece": "upright_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "piece": "upright_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "piece": "upright_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "piece": "upright_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals_glass"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "piece": "upright_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals_glass",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "piece": "upright_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals_glass",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "piece": "upright_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals_glass",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "piece": "upright_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals_glass",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "piece": "upright_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals_glass",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "piece": "upright_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals_glass_lit"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "piece": "upright_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals_glass_lit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "piece": "upright_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals_glass_lit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "piece": "upright_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals_glass_lit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "piece": "upright_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals_glass_lit",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "piece": "upright_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_upright_petals_glass_lit",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "piece": "diagonal_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "piece": "diagonal_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "piece": "diagonal_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "piece": "diagonal_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "piece": "diagonal_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "piece": "diagonal_petals"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "piece": "diagonal_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals_glass"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "piece": "diagonal_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals_glass",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "piece": "diagonal_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals_glass",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "piece": "diagonal_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals_glass",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "piece": "diagonal_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals_glass",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "piece": "diagonal_petals",
+        "shining": "none"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals_glass",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "piece": "diagonal_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals_glass_lit"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "piece": "diagonal_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals_glass_lit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "piece": "diagonal_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals_glass_lit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "piece": "diagonal_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals_glass_lit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "piece": "diagonal_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals_glass_lit",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "piece": "diagonal_petals",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_diagonal_petals_glass_lit",
         "x": 90
       }
     }

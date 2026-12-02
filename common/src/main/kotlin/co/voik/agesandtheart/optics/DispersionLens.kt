@@ -11,7 +11,6 @@ import net.minecraft.core.Direction
 import net.minecraft.core.HolderLookup
 import net.minecraft.core.registries.Registries
 import net.minecraft.nbt.CompoundTag
-import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.Packet
 import net.minecraft.network.protocol.game.ClientGamePacketListener
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
@@ -19,6 +18,7 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.util.RandomSource
+import net.minecraft.util.StringRepresentable
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.LivingEntity
@@ -48,6 +48,50 @@ import net.minecraft.world.phys.shapes.Shapes
 import net.minecraft.world.phys.shapes.VoxelShape
 
 /**
+ * Which of a dispersion lens's models: the housing and its middle lens, which the world draws, or a set of petals its
+ * renderer slides out once the aperture reaches [opensAt] and back in below it ([PetalMotion]).
+ */
+enum class LensPiece(private val serializedName: String, val opensAt: Int) : StringRepresentable {
+    HOUSING("housing", 0),
+    SIDE_PETALS("side_petals", 1),
+    UPRIGHT_PETALS("upright_petals", 2),
+    DIAGONAL_PETALS("diagonal_petals", 3),
+    ;
+
+    override fun getSerializedName(): String = serializedName
+
+    companion object {
+        val PETALS: List<LensPiece> = entries - HOUSING
+    }
+}
+
+/**
+ * How far each set of a lens's petals is slid out, from 0, all inside it, to 1, where modelled: each moves at a steady
+ * pace toward what its aperture opens, taking [SLIDE_NANOS] from one to the other. Kept on the client; the first look
+ * shows them where they are, without sliding.
+ */
+class PetalMotion {
+    private val slidOut = mutableMapOf<LensPiece, Float>()
+    private var lastNanos: Long? = null
+
+    /** How far each of [LensPiece.PETALS] is slid out now, for [aperture]. */
+    fun slidOutNow(aperture: Int, nowNanos: Long): Map<LensPiece, Float> {
+        val step = lastNanos?.let { ((nowNanos - it) / SLIDE_NANOS).toFloat() } ?: Float.POSITIVE_INFINITY
+        lastNanos = nowNanos
+        for (petals in LensPiece.PETALS) {
+            val target = if (aperture >= petals.opensAt) 1f else 0f
+            val shown = slidOut[petals] ?: target
+            slidOut[petals] = if (shown < target) (shown + step).coerceAtMost(target) else (shown - step).coerceAtLeast(target)
+        }
+        return slidOut.toMap()
+    }
+
+    private companion object {
+        const val SLIDE_NANOS = 500_000_000.0
+    }
+}
+
+/**
  * An astrite dispersion lens: light reaching it at its back, by a beam or through a conduit, spread out of its front
  * over a cone as real light, laid in the air before every surface the cone
  * reaches ([DispersedLightBlock]). Spreading costs half the light ([Dispersion.dispersed]), and how far the cone
@@ -63,12 +107,16 @@ class DispersionLensBlock(properties: Properties) : BaseEntityBlock(properties) 
 
     init {
         registerDefaultState(
-            stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(APERTURE, 0).setValue(SHINING, SlottedCrystal.NONE),
+            stateDefinition.any()
+                .setValue(FACING, Direction.NORTH)
+                .setValue(APERTURE, 0)
+                .setValue(SHINING, SlottedCrystal.NONE)
+                .setValue(PIECE, LensPiece.HOUSING),
         )
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(FACING, APERTURE, SHINING)
+        builder.add(FACING, APERTURE, SHINING, PIECE)
     }
 
     /** Shining away from its placer, so its back is toward them. */
@@ -91,23 +139,23 @@ class DispersionLensBlock(properties: Properties) : BaseEntityBlock(properties) 
         val turnedTo = Dispersion.nextAperture(state.getValue(APERTURE), wider = !player.isSecondaryUseActive)
         level.setBlock(pos, state.setValue(APERTURE, turnedTo), UPDATE_ALL)
         level.playSound(null, pos, SoundEvents.SPYGLASS_USE, SoundSource.BLOCKS, 1f, 1f)
-        player.sendOverlayMessage(Component.translatable(APERTURE_MESSAGE, turnedTo + 1, Dispersion.APERTURES))
         return InteractionResult.SUCCESS
     }
 
     companion object {
         val FACING: EnumProperty<Direction> = DirectionalBlock.FACING
 
-        /** How far it is open, from nought, the narrowest. */
+        /** How far it is open, from nought, the narrowest: how many sets of petals it has slid out ([LensPiece]). */
         val APERTURE: IntegerProperty = IntegerProperty.create("aperture", 0, Dispersion.APERTURES - 1)
 
         /** The colour of the light it is shining, which its glass shows, or none while it is dark. */
         val SHINING: EnumProperty<SlottedCrystal> = EnumProperty.create("shining", SlottedCrystal::class.java)
 
+        /** Which of its models: the housing the world draws, or a set of petals its renderer slides. */
+        val PIECE: EnumProperty<LensPiece> = EnumProperty.create("piece", LensPiece::class.java)
+
         /** The one side a conduit joins it by: its back. */
         fun conduitSide(state: BlockState): Direction = state.getValue(FACING).opposite
-
-        private const val APERTURE_MESSAGE = "block.agesandtheart.dispersion_lens.aperture"
 
         /**
          * Its shape facing north, in pixels from the north face: the glass across its front, the housing behind it, and
@@ -161,6 +209,9 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
     private var lit: List<LitSurface> = emptyList()
 
     private var isShining = false
+
+    /** How far its petals are slid out, as clients draw them. */
+    val petals = PetalMotion()
 
     /** What clients draw of its cone: its colour and how far it runs, or null while it is dark. Never saved. */
     var shown: ShownCone? = null
