@@ -35,6 +35,7 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker
 import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
+import net.minecraft.world.level.block.state.properties.BooleanProperty
 import net.minecraft.world.level.block.state.properties.EnumProperty
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
@@ -57,11 +58,11 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
 
     init {
         val facingNorth = stateDefinition.any().setValue(FACING, Direction.NORTH)
-        registerDefaultState(facingNorth.setValue(CRYSTAL, SlottedCrystal.NONE))
+        registerDefaultState(facingNorth.setValue(CRYSTAL, SlottedCrystal.NONE).setValue(CONDUIT_AT_FRONT, false))
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(FACING, CRYSTAL)
+        builder.add(FACING, CRYSTAL, CONDUIT_AT_FRONT)
     }
 
     override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape =
@@ -110,6 +111,9 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
 
         /** The crystal it shows slotted in, kept in step with the one it holds. */
         val CRYSTAL: EnumProperty<SlottedCrystal> = SlottedCrystal.CRYSTAL
+
+        /** Whether a conduit is at its front, which its model meets with a joint. */
+        val CONDUIT_AT_FRONT: BooleanProperty = BooleanProperty.create("conduit_at_front")
 
         /** The sides conduits draw light into it by: all but its front. */
         fun drawingSides(state: BlockState): List<Direction> = Direction.entries.filter { it != state.getValue(FACING) }
@@ -180,8 +184,8 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     fun tick(level: ServerLevel) {
-        showCrystal(level)
         val feedsAConduit = level.getBlockState(worldPosition.relative(blockState.getValue(AstriteEmitterBlock.FACING))).block is OpticalConduitBlock
+        showInState(level, feedsAConduit)
         fedOn = if (feedsAConduit) fed(level)?.copy(arc = null) else null
         carry(level, if (feedsAConduit) LightNetworks.carriedFrom(level, worldPosition) else null)
         val traced = if (feedsAConduit) BeamPath.DARK else traced(level)
@@ -215,11 +219,15 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         return fed.copy(colour = crystal ?: fed.colour, arc = arc, focusedBy = fed.focusedBy + worldPosition)
     }
 
-    /** Shows the crystal it holds in its state, however it was slotted in or taken out. */
-    private fun showCrystal(level: ServerLevel) {
-        val shown = SlottedCrystal.of(crystal)
-        if (blockState.getValue(AstriteEmitterBlock.CRYSTAL) == shown) return
-        level.setBlock(worldPosition, blockState.setValue(AstriteEmitterBlock.CRYSTAL, shown), Block.UPDATE_ALL)
+    /**
+     * Shows in its state the crystal it holds, however it was slotted in or taken out, and whether a conduit is at its
+     * front, however it came or went.
+     */
+    private fun showInState(level: ServerLevel, conduitAtFront: Boolean) {
+        val shown = blockState
+            .setValue(AstriteEmitterBlock.CRYSTAL, SlottedCrystal.of(crystal))
+            .setValue(AstriteEmitterBlock.CONDUIT_AT_FRONT, conduitAtFront)
+        if (shown != blockState) level.setBlock(worldPosition, shown, Block.UPDATE_ALL)
     }
 
     private fun carry(level: ServerLevel, carriedNow: CarriedLight?) {
