@@ -55,60 +55,60 @@
     },
     {
       "when": {
-        "conduit": "north",
-        "facing": "east|south|west|up|down"
+        "facing": "north",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port"
+        "model": "agesandtheart:block/astrite_emitter_crystal"
       }
     },
     {
       "when": {
-        "conduit": "east",
-        "facing": "north|south|west|up|down"
+        "facing": "east",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/astrite_emitter_crystal",
         "y": 90
       }
     },
     {
       "when": {
-        "conduit": "south",
-        "facing": "north|east|west|up|down"
+        "facing": "south",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/astrite_emitter_crystal",
         "y": 180
       }
     },
     {
       "when": {
-        "conduit": "west",
-        "facing": "north|east|south|up|down"
+        "facing": "west",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/astrite_emitter_crystal",
         "y": 270
       }
     },
     {
       "when": {
-        "conduit": "up",
-        "facing": "north|east|south|west|down"
+        "facing": "up",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/astrite_emitter_crystal",
         "x": 270
       }
     },
     {
       "when": {
-        "conduit": "down",
-        "facing": "north|east|south|west|up"
+        "facing": "down",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/astrite_emitter_crystal",
         "x": 90
       }
     }

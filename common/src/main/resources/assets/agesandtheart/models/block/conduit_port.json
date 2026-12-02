@@ -1,5 +1,5 @@
 {
-  "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). Where a conduit joins a receiver, emitter or dispersion lens: a hair off the north face, turned to its side by the blockstate.",
+  "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). Where a conduit joins a receiver or dispersion lens: a hair off the north face, turned to its side by the blockstate.",
   "textures": {
     "particle": "minecraft:block/daylight_detector_top",
     "face": "minecraft:block/daylight_detector_top"

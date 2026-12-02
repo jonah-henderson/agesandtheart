@@ -16,7 +16,6 @@ import net.minecraft.network.protocol.Packet
 import net.minecraft.network.protocol.game.ClientGamePacketListener
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
 import net.minecraft.server.level.ServerLevel
-import net.minecraft.util.RandomSource
 import net.minecraft.world.Container
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
@@ -26,9 +25,8 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.AbstractContainerMenu
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.context.BlockPlaceContext
+import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
-import net.minecraft.world.level.LevelReader
-import net.minecraft.world.level.ScheduledTickAccess
 import net.minecraft.world.level.block.BaseEntityBlock
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.DirectionalBlock
@@ -41,12 +39,15 @@ import net.minecraft.world.level.block.state.properties.EnumProperty
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.shapes.CollisionContext
+import net.minecraft.world.phys.shapes.Shapes
+import net.minecraft.world.phys.shapes.VoxelShape
 
 /**
- * An astrite emitter: light reaching it, by a beam at its back or through the conduit on its conduit side
- * ([ConduitSides]), is focused through its lens into a laser out of its front, in the colour it was fed or that of a
- * rime crystal slotted in on its screen ([AstriteEmitterMenu]), and armed by arc crystal joined to it ([ArmedBeams]). A
- * redstone signal puts it out.
+ * An astrite emitter: light reaching it, by a beam at its back or through conduits joined to any of its other sides, is
+ * focused through its lens into a laser out of its front, in the colour it was fed or that of a rime crystal slotted in
+ * on its screen ([AstriteEmitterMenu]), and armed by arc crystal joined to it ([ArmedBeams]). A redstone signal puts it
+ * out.
  *
  * With a conduit at its front it fires nothing and puts what it is fed into that conduit's network instead, in its
  * crystal's colour and never armed, which conduits do not carry. It passes on light from its own network only where no
@@ -55,29 +56,20 @@ import net.minecraft.world.phys.BlockHitResult
 class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) {
 
     init {
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(CONDUIT, Direction.SOUTH))
+        val facingNorth = stateDefinition.any().setValue(FACING, Direction.NORTH)
+        registerDefaultState(facingNorth.setValue(CRYSTAL, SlottedCrystal.NONE))
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(FACING, CONDUIT)
+        builder.add(FACING, CRYSTAL)
     }
 
-    /** Shining away from its placer, so its back is toward them, and joining a conduit as [ConduitSides] does. */
-    override fun getStateForPlacement(context: BlockPlaceContext): BlockState {
-        val facing = context.nearestLookingDirection
-        return defaultBlockState().setValue(FACING, facing).setValue(CONDUIT, ConduitSides.forPlacement(context.level, context.clickedPos, facing))
-    }
+    override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape =
+        SHAPES.getValue(state.getValue(FACING))
 
-    override fun updateShape(
-        state: BlockState,
-        level: LevelReader,
-        ticks: ScheduledTickAccess,
-        pos: BlockPos,
-        directionToNeighbour: Direction,
-        neighbourPos: BlockPos,
-        neighbourState: BlockState,
-        random: RandomSource,
-    ): BlockState = ConduitSides.settled(state, level, pos, state.getValue(FACING))
+    /** Shining away from its placer, so its back is toward them. */
+    override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
+        defaultBlockState().setValue(FACING, context.nearestLookingDirection)
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = AstriteEmitterBlockEntity(pos, state)
 
@@ -116,8 +108,44 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
     companion object {
         val FACING: EnumProperty<Direction> = DirectionalBlock.FACING
 
-        /** Its conduit side, which is never its front. */
-        val CONDUIT: EnumProperty<Direction> = ConduitSides.CONDUIT
+        /** The crystal it shows slotted in, kept in step with the one it holds. */
+        val CRYSTAL: EnumProperty<SlottedCrystal> = SlottedCrystal.CRYSTAL
+
+        /** The sides conduits draw light into it by: all but its front. */
+        fun drawingSides(state: BlockState): List<Direction> = Direction.entries.filter { it != state.getValue(FACING) }
+
+        private const val MIDDLE = 8.0
+        private const val EDGE = 16.0
+        private val CAGE: VoxelShape = box(4.0, 4.0, 4.0, 12.0, 12.0, 12.0)
+
+        /**
+         * A box on the line through the middle of [side], [halfWidth] about it, from [near] to [far] in from that side,
+         * in pixels.
+         */
+        private fun inFrom(side: Direction, near: Double, far: Double, halfWidth: Double): VoxelShape {
+            fun along(axis: Direction.Axis): Pair<Double, Double> = when {
+                axis != side.axis -> MIDDLE - halfWidth to MIDDLE + halfWidth
+                side.axisDirection == Direction.AxisDirection.POSITIVE -> EDGE - far to EDGE - near
+                else -> near to far
+            }
+            val (x1, x2) = along(Direction.Axis.X)
+            val (y1, y2) = along(Direction.Axis.Y)
+            val (z1, z2) = along(Direction.Axis.Z)
+            return box(x1, y1, z1, x2, y2, z2)
+        }
+
+        /** Its cage, its lens at its front, and an arm out to a conduit port on each other side. */
+        private fun shapeFacing(front: Direction): VoxelShape {
+            val lens = inFrom(front, near = 0.0, far = 4.0, halfWidth = 3.0)
+            val armsAndPorts = Direction.entries.filter { it != front }.map { side ->
+                val port = inFrom(side, near = 0.0, far = 1.0, halfWidth = 4.0)
+                val arm = inFrom(side, near = 1.0, far = 4.0, halfWidth = 2.0)
+                Shapes.or(port, arm)
+            }
+            return armsAndPorts.fold(Shapes.or(CAGE, lens), Shapes::or)
+        }
+
+        private val SHAPES: Map<Direction, VoxelShape> = Direction.entries.associateWith(::shapeFacing)
     }
 }
 
@@ -151,14 +179,8 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         if (travelling == blockState.getValue(AstriteEmitterBlock.FACING)) atItsBack.take(source, travelling, light, diffuse, until)
     }
 
-    /** Whether its conduit side has been settled since it was loaded. Never saved. */
-    private var conduitSettled = false
-
     fun tick(level: ServerLevel) {
-        if (!conduitSettled) {
-            conduitSettled = true
-            ConduitSides.settleIn(level, worldPosition, blockState, blockState.getValue(AstriteEmitterBlock.FACING))
-        }
+        showCrystal(level)
         val feedsAConduit = level.getBlockState(worldPosition.relative(blockState.getValue(AstriteEmitterBlock.FACING))).block is OpticalConduitBlock
         fedOn = if (feedsAConduit) fed(level)?.copy(arc = null) else null
         carry(level, if (feedsAConduit) LightNetworks.carriedFrom(level, worldPosition) else null)
@@ -191,6 +213,13 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         if (fed == null || isPutOut) return null
         if (level.gameTime % ArmedBeams.COUNTED_EVERY == 0L) arc = ArmedBeams.arcFrom(level, worldPosition)
         return fed.copy(colour = crystal ?: fed.colour, arc = arc, focusedBy = fed.focusedBy + worldPosition)
+    }
+
+    /** Shows the crystal it holds in its state, however it was slotted in or taken out. */
+    private fun showCrystal(level: ServerLevel) {
+        val shown = SlottedCrystal.of(crystal)
+        if (blockState.getValue(AstriteEmitterBlock.CRYSTAL) == shown) return
+        level.setBlock(worldPosition, blockState.setValue(AstriteEmitterBlock.CRYSTAL, shown), Block.UPDATE_ALL)
     }
 
     private fun carry(level: ServerLevel, carriedNow: CarriedLight?) {

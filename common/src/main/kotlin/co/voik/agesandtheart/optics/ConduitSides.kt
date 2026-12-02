@@ -9,7 +9,7 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.properties.EnumProperty
 
 /**
- * The one side of a receiver, emitter or dispersion lens a conduit joins: any face but its own facing one, opposite that
+ * The one side of a receiver or dispersion lens a conduit joins: any face but its own facing one, opposite that
  * unless placed beside a conduit elsewhere, and turned toward a conduit beside it whenever none is on it, so the block
  * joins one network at most and joins one wherever it can.
  */

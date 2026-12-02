@@ -5,6 +5,7 @@ import co.voik.agesandtheart.content.RimeColour
 import net.minecraft.core.BlockPos
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
+import net.minecraft.util.StringRepresentable
 import net.minecraft.util.Prediction
 import net.minecraft.world.Containers
 import net.minecraft.world.InteractionResult
@@ -12,6 +13,7 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.level.block.state.properties.EnumProperty
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
 
@@ -53,5 +55,27 @@ interface CrystalHolder {
         fun save(holder: CrystalHolder, output: ValueOutput) {
             holder.crystal?.let { output.putString(KEY, it.key) }
         }
+    }
+}
+
+/** The crystal a block shows slotted into it, as its state: none, or one of the rime colours. */
+enum class SlottedCrystal(val colour: RimeColour?) : StringRepresentable {
+    NONE(null),
+    RED(RimeColour.RED),
+    ORANGE(RimeColour.ORANGE),
+    YELLOW(RimeColour.YELLOW),
+    GREEN(RimeColour.GREEN),
+    CYAN(RimeColour.CYAN),
+    BLUE(RimeColour.BLUE),
+    MAGENTA(RimeColour.MAGENTA),
+    WHITE(RimeColour.WHITE),
+    ;
+
+    override fun getSerializedName(): String = colour?.key ?: "none"
+
+    companion object {
+        val CRYSTAL: EnumProperty<SlottedCrystal> = EnumProperty.create("crystal", SlottedCrystal::class.java)
+
+        fun of(colour: RimeColour?): SlottedCrystal = entries.first { it.colour == colour }
     }
 }

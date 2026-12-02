@@ -182,22 +182,21 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
         fun joinsEndpoint(towardEndpoint: Direction, endpoint: BlockState): Boolean = towardEndpoint.opposite in joiningSides(endpoint)
 
         /**
-         * Every side of an optical block a conduit joins: a capacitor's charge and discharge faces, an emitter's conduit
-         * side and its front, or the one [joiningSide].
+         * Every side of an optical block a conduit joins: a capacitor's charge and discharge faces, every side of an
+         * emitter, or the one [joiningSide].
          */
         fun joiningSides(endpoint: BlockState): Set<Direction> = when (endpoint.block) {
             is CapacitorBlock -> setOf(CapacitorBlock.chargeFace(endpoint), CapacitorBlock.dischargeFace(endpoint))
-            is AstriteEmitterBlock -> setOfNotNull(joiningSide(endpoint), endpoint.getValue(AstriteEmitterBlock.FACING))
+            is AstriteEmitterBlock -> Direction.entries.toSet()
             else -> setOfNotNull(joiningSide(endpoint))
         }
 
         /**
          * The one side of an optical block a conduit joins: the face a collector's light leaves by, and the conduit side
-         * of a receiver, emitter or dispersion lens ([ConduitSides]). Null for any other block, a capacitor among them,
-         * which has two ([joiningSides]).
+         * of a receiver or dispersion lens ([ConduitSides]). Null for any other block, a capacitor or an emitter among
+         * them, which have more ([joiningSides]).
          */
         fun joiningSide(endpoint: BlockState): Direction? = when (endpoint.block) {
-            is AstriteEmitterBlock -> ConduitSides.of(endpoint, endpoint.getValue(AstriteEmitterBlock.FACING))
             is DispersionLensBlock -> ConduitSides.of(endpoint, endpoint.getValue(DispersionLensBlock.FACING))
             is SunlightCollectorBlock -> endpoint.getValue(SunlightCollectorBlock.FACING)
             is BeamReceiverBlock -> BeamReceiverBlock.conduitSide(endpoint)

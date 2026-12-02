@@ -14,6 +14,7 @@ import co.voik.agesandtheart.client.light.TintedLights
 import co.voik.agesandtheart.optics.DispersedLightBlock
 import co.voik.agesandtheart.optics.OpticalConduitBlock
 import co.voik.agesandtheart.optics.Optics
+import co.voik.agesandtheart.optics.SlottedCrystal
 import co.voik.ephemeris.sky.LevelLooks
 import co.voik.ephemeris.client.GroundTints
 import net.minecraft.core.BlockPos
@@ -80,6 +81,7 @@ object AgeTints {
         registrar(listOf(AlgaeTint), AgeContent.ALGAE_BLOCK)
         // A conduit's junction overlay in its stripe's dye, and its own greys where it has none.
         registrar(listOf(ConduitStripeTint), Optics.CONDUIT)
+        registrar(listOf(SlottedCrystalTint), Optics.EMITTER)
         registrar(
             listOf(BlockTintSources.constant(opaque(AgeContent.GLOOMGRIT_TINT))),
             AgeContent.GLOOMGRIT_CLUSTER,
@@ -134,6 +136,12 @@ object AgeTints {
     private object ConduitStripeTint : BlockTintSource {
         override fun color(state: BlockState): Int =
             state.getValue(OpticalConduitBlock.STRIPE).dye?.let { opaque(it.textureDiffuseColor) } ?: UNTINTED
+    }
+
+    /** The crystal slotted into an emitter, in its colour. */
+    private object SlottedCrystalTint : BlockTintSource {
+        override fun color(state: BlockState): Int =
+            state.getValue(SlottedCrystal.CRYSTAL).colour?.let { opaque(it.tint) } ?: UNTINTED
     }
 
     private object AlgaeTint : BlockTintSource {

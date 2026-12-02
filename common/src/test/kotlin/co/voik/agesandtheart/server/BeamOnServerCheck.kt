@@ -10,8 +10,8 @@ import kotlin.math.ceil
  * Astrite's optics at noon (`optics/`): a collector's diffuse light focused by an emitter into a laser, taken only at a
  * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network and carried
  * by one of its collectors, colours mixed in one, stripes keeping conduits apart and redstone blocking one, a capacitor
- * storing light and a cluster sharing its store, a receiver turning to the conduit beside it and an emitter joining one
- * by its side, redstone putting an emitter out, a creature in a beam's way stopping it, white light burning a zombie out of the sky as daylight does, a laser brought back into its own network adding nothing, emitters
+ * storing light and a cluster sharing its store, a receiver turning to the conduit beside it and an emitter joining
+ * networks by any of its sides, redstone putting an emitter out, a creature in a beam's way stopping it, white light burning a zombie out of the sky as daylight does, a laser brought back into its own network adding nothing, emitters
  * chained network to network and a ring of them carrying only what is given, a laser refracted by a rime crystal,
  * lasers armed by arc crystal hurting and burning, and a dispersion lens laying light, mixing colours where two meet,
  * and burning what it lights.
@@ -212,16 +212,20 @@ class BeamOnServerCheck : FunSpec({
         check(lit(x + 2, Z)) { "the turned receiver was not lit by the network" }
     }
 
-    test("an emitter joins a conduit beside it rather than at its back, and focuses the network's light") {
+    test("an emitter joins networks by any of its sides at once, and focuses the light of each") {
         val x = SIDED_X
         bench(x)
+        set(x + 2, Z + 1, "agesandtheart:optical_conduit")
+        set(x + 1, Z + 5, "agesandtheart:beam_receiver")
         set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
         for (along in 0..1) set(x, Z + along, "agesandtheart:optical_conduit")
         set(x + 1, Z + 1, "agesandtheart:astrite_emitter[facing=south]")
-        set(x + 1, Z + 5, "agesandtheart:beam_receiver")
         server.sprint(SETTLING_TICKS)
-        check(passes("if block ${x + 1} $Y ${Z + 1} agesandtheart:astrite_emitter[conduit=west]")) { "the emitter did not turn to the conduit beside it" }
-        check(lit(x + 1, Z + 5)) { "the emitter joined by its side did not focus the network's light" }
+        check(lit(x + 1, Z + 5)) { "the emitter joined by its west side did not focus that network's light" }
+        set(x, Z - 1, "minecraft:air")
+        set(x + 2, Z, "agesandtheart:sunlight_collector[facing=south]")
+        server.sprint(SETTLING_TICKS)
+        check(lit(x + 1, Z + 5)) { "the emitter joined by its east side as well did not focus that network's light" }
     }
 
     test("a redstone signal on a conduit blocks the light through it, and taking it away lets it through again") {
@@ -305,7 +309,7 @@ class BeamOnServerCheck : FunSpec({
         bench(x)
         for (along in 0..3) set(x + along, Z, "agesandtheart:optical_conduit")
         set(x + 4, Z, "agesandtheart:capacitor[facing=west]")
-        set(x + 1, Z + 1, "agesandtheart:astrite_emitter[facing=south,conduit=north]")
+        set(x + 1, Z + 1, "agesandtheart:astrite_emitter[facing=south]")
         set(x + 1, Z + 4, "agesandtheart:reflector[mirror=north_east]")
         set(x + 3, Z + 4, "agesandtheart:reflector[mirror=west_north]")
         set(x + 3, Z + 1, "agesandtheart:beam_receiver[facing=south,conduit=north]")
@@ -322,12 +326,12 @@ class BeamOnServerCheck : FunSpec({
     test("an emitter feeds a network from one another emitter feeds, which takes nothing back from its own") {
         val x = CHAINED_X
         bench(x)
-        set(x, Z, "agesandtheart:astrite_emitter[facing=east,conduit=south]")
+        set(x, Z, "agesandtheart:astrite_emitter[facing=east]")
         for (along in 1..2) set(x + along, Z, "agesandtheart:optical_conduit")
         for (along in 1..2) set(x + 2, Z + along, "agesandtheart:optical_conduit")
         for (along in 0..1) set(x + along, Z + 2, "agesandtheart:optical_conduit")
         set(x, Z + 1, "agesandtheart:optical_conduit")
-        set(x + 2, Z + 3, "agesandtheart:astrite_emitter[facing=south,conduit=north]")
+        set(x + 2, Z + 3, "agesandtheart:astrite_emitter[facing=south]")
         for (along in 4..5) set(x + 2, Z + along, "agesandtheart:optical_conduit")
         set(x + 2, Z + 6, "agesandtheart:beam_receiver[facing=south,conduit=north]")
         set(x - 4, Z, "agesandtheart:sunlight_collector[facing=east]")
@@ -338,10 +342,10 @@ class BeamOnServerCheck : FunSpec({
     test("two emitters each feeding the network the other draws on carry only what the collector gives") {
         val x = RING_X
         bench(x)
-        set(x, Z, "agesandtheart:astrite_emitter[facing=east,conduit=south]")
+        set(x, Z, "agesandtheart:astrite_emitter[facing=east]")
         for (along in 1..2) set(x + along, Z, "agesandtheart:optical_conduit")
         set(x + 3, Z, "agesandtheart:capacitor[facing=west]")
-        set(x + 2, Z + 1, "agesandtheart:astrite_emitter[facing=south,conduit=north]")
+        set(x + 2, Z + 1, "agesandtheart:astrite_emitter[facing=south]")
         for (along in 0..2) set(x + along, Z + 2, "agesandtheart:optical_conduit")
         set(x, Z + 1, "agesandtheart:optical_conduit")
         set(x - 4, Z, "agesandtheart:sunlight_collector[facing=east]")

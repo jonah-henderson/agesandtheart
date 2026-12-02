@@ -71,13 +71,16 @@ object LightNetworks {
     private val ticks = WeakHashMap<ServerLevel, Tick>()
 
     /**
-     * The light reaching the output at [output] from the network on its one joining side, or none where it is an emitter
-     * feeding that same network.
+     * The light reaching the output at [output] from the networks it draws on: the one on its joining side, or every one
+     * joined to an emitter's sides but its front, leaving out any it feeds itself.
      */
     fun lightFor(level: ServerLevel, output: BlockPos): Light? {
-        val side = OpticalConduitBlock.joiningSide(level.getBlockState(output)) ?: return null
-        val settled = settledAt(level, output.relative(side)) ?: return null
-        return if (feedsItself(level, settled.network, output)) null else settled.toEachOutput
+        val state = level.getBlockState(output)
+        val sides = if (state.block is AstriteEmitterBlock) AstriteEmitterBlock.drawingSides(state)
+        else listOfNotNull(OpticalConduitBlock.joiningSide(state))
+        val drawnOn = sides.mapNotNull { settledAt(level, output.relative(it)) }.distinct()
+            .filterNot { feedsItself(level, it.network, output) }
+        return Light.together(drawnOn.mapNotNull { it.toEachOutput })
     }
 
     /**
@@ -108,7 +111,7 @@ object LightNetworks {
     private fun feedsItself(level: ServerLevel, network: Network, emitter: BlockPos): Boolean =
         network.endpoints.any { it.pos == emitter && feedsOn(level, it) }
 
-    /** Whether [endpoint] is an emitter's conduit side drawing on [network], one it does not feed itself. */
+    /** Whether [endpoint] is a side of an emitter drawing on [network], one it does not feed itself. */
     private fun drawsOn(level: ServerLevel, network: Network, endpoint: Endpoint): Boolean {
         val isAnEmittersConduitSide = level.getBlockState(endpoint.pos).block is AstriteEmitterBlock && !feedsOn(level, endpoint)
         return isAnEmittersConduitSide && !feedsItself(level, network, endpoint.pos)
@@ -203,7 +206,7 @@ object LightNetworks {
             val refusing = refusedBy(network)
             return LightSolve.NetworkIn(
                 ordinary = others.mapNotNull { lightPutIn(level, it, refusing) },
-                outputs = others.count { takesLightOut(level, network, it) },
+                outputs = others.filter { takesLightOut(level, network, it) }.map { it.pos }.distinct().size,
                 chargeFaces = clustersAt(network, CapacitorBlock::chargeFace),
                 dischargeFaces = clustersAt(network, CapacitorBlock::dischargeFace),
             )
