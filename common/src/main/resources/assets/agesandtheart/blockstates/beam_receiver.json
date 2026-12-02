@@ -2,26 +2,10 @@
   "multipart": [
     {
       "when": {
-        "powered": "false"
-      },
-      "apply": {
-        "model": "agesandtheart:block/beam_receiver_body"
-      }
-    },
-    {
-      "when": {
-        "powered": "true"
-      },
-      "apply": {
-        "model": "agesandtheart:block/beam_receiver_body_on"
-      }
-    },
-    {
-      "when": {
         "facing": "north"
       },
       "apply": {
-        "model": "agesandtheart:block/beam_receiver_receiving_face"
+        "model": "agesandtheart:block/beam_receiver"
       }
     },
     {
@@ -29,7 +13,7 @@
         "facing": "east"
       },
       "apply": {
-        "model": "agesandtheart:block/beam_receiver_receiving_face",
+        "model": "agesandtheart:block/beam_receiver",
         "y": 90
       }
     },
@@ -38,7 +22,7 @@
         "facing": "south"
       },
       "apply": {
-        "model": "agesandtheart:block/beam_receiver_receiving_face",
+        "model": "agesandtheart:block/beam_receiver",
         "y": 180
       }
     },
@@ -47,7 +31,7 @@
         "facing": "west"
       },
       "apply": {
-        "model": "agesandtheart:block/beam_receiver_receiving_face",
+        "model": "agesandtheart:block/beam_receiver",
         "y": 270
       }
     },
@@ -56,7 +40,7 @@
         "facing": "up"
       },
       "apply": {
-        "model": "agesandtheart:block/beam_receiver_receiving_face",
+        "model": "agesandtheart:block/beam_receiver",
         "x": 270
       }
     },
@@ -65,60 +49,66 @@
         "facing": "down"
       },
       "apply": {
-        "model": "agesandtheart:block/beam_receiver_receiving_face",
+        "model": "agesandtheart:block/beam_receiver",
         "x": 90
       }
     },
     {
       "when": {
-        "conduit": "north"
+        "facing": "north",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port"
+        "model": "agesandtheart:block/beam_receiver_crystal"
       }
     },
     {
       "when": {
-        "conduit": "east"
+        "facing": "east",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/beam_receiver_crystal",
         "y": 90
       }
     },
     {
       "when": {
-        "conduit": "south"
+        "facing": "south",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/beam_receiver_crystal",
         "y": 180
       }
     },
     {
       "when": {
-        "conduit": "west"
+        "facing": "west",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/beam_receiver_crystal",
         "y": 270
       }
     },
     {
       "when": {
-        "conduit": "up"
+        "facing": "up",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/beam_receiver_crystal",
         "x": 270
       }
     },
     {
       "when": {
-        "conduit": "down"
+        "facing": "down",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/beam_receiver_crystal",
         "x": 90
       }
     }

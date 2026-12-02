@@ -61,6 +61,24 @@ enum class ConduitStripe(val dye: DyeColor?) : StringRepresentable {
     }
 }
 
+/** The side of a conduit an emitter's front is on, where its arm tapers in to the emitter's lens, or none. */
+enum class ConduitTaper(val side: Direction?) : StringRepresentable {
+    NONE(null),
+    DOWN(Direction.DOWN),
+    UP(Direction.UP),
+    NORTH(Direction.NORTH),
+    SOUTH(Direction.SOUTH),
+    WEST(Direction.WEST),
+    EAST(Direction.EAST),
+    ;
+
+    override fun getSerializedName(): String = side?.serializedName ?: "none"
+
+    companion object {
+        fun of(side: Direction?): ConduitTaper = entries.first { it.side == side }
+    }
+}
+
 /**
  * An optical conduit: fibre optics, carrying light at once to everything joined to it ([LightNetworks]). It joins
  * conduits whose stripe it shares, or any where either is unstriped, and the emitters, receivers and collectors
@@ -74,12 +92,13 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
         registerDefaultState(
             PipeBlock.PROPERTY_BY_DIRECTION.values.fold(stateDefinition.any()) { state, joined -> state.setValue(joined, false) }
                 .setValue(STRIPE, ConduitStripe.NONE)
-                .setValue(POWERED, false),
+                .setValue(POWERED, false)
+                .setValue(TAPERS, ConduitTaper.NONE),
         )
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(STRIPE, POWERED, *PipeBlock.PROPERTY_BY_DIRECTION.values.toTypedArray())
+        builder.add(STRIPE, POWERED, TAPERS, *PipeBlock.PROPERTY_BY_DIRECTION.values.toTypedArray())
     }
 
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
@@ -108,7 +127,11 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
         neighbourPos: BlockPos,
         neighbourState: BlockState,
         random: RandomSource,
-    ): BlockState = state.setValue(joinedProperty(directionToNeighbour), joins(state, directionToNeighbour, neighbourState))
+    ): BlockState {
+        fun neighbourToward(side: Direction) = if (side == directionToNeighbour) neighbourState else level.getBlockState(pos.relative(side))
+        return state.setValue(joinedProperty(directionToNeighbour), joins(state, directionToNeighbour, neighbourState))
+            .setValue(TAPERS, taperAround(::neighbourToward))
+    }
 
     override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape {
         val joinedMask = Direction.entries.sumOf { direction -> if (state.getValue(joinedProperty(direction))) 1 shl direction.ordinal else 0 }
@@ -139,6 +162,9 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
 
         /** Whether a redstone signal reaches it, which blocks it. */
         val POWERED: BooleanProperty = BlockStateProperties.POWERED
+
+        /** The side its arm tapers in to an emitter's lens on. */
+        val TAPERS: EnumProperty<ConduitTaper> = EnumProperty.create("tapers", ConduitTaper::class.java)
 
         /** Whether a redstone signal from anything but a receiver reaches [pos]. */
         private fun isBlockedAt(level: Level, pos: BlockPos): Boolean = Direction.entries.any { direction ->
@@ -183,29 +209,41 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
 
         /**
          * Every side of an optical block a conduit joins: a capacitor's charge and discharge faces, every side of an
-         * emitter, or the one [joiningSide].
+         * emitter, every side of a receiver but its receiving face, or the one [joiningSide].
          */
         fun joiningSides(endpoint: BlockState): Set<Direction> = when (endpoint.block) {
             is CapacitorBlock -> setOf(CapacitorBlock.chargeFace(endpoint), CapacitorBlock.dischargeFace(endpoint))
             is AstriteEmitterBlock -> Direction.entries.toSet()
+            is BeamReceiverBlock -> BeamReceiverBlock.conduitSides(endpoint).toSet()
             else -> setOfNotNull(joiningSide(endpoint))
         }
 
         /**
-         * The one side of an optical block a conduit joins: the face a collector's light leaves by, and the conduit side
-         * of a receiver or dispersion lens ([ConduitSides]). Null for any other block, a capacitor or an emitter among
-         * them, which have more ([joiningSides]).
+         * The one side of an optical block a conduit joins: the face a collector's light leaves by, and the back of a
+         * dispersion lens. Null for any other block, a capacitor, an emitter or a receiver among them, which have more
+         * ([joiningSides]).
          */
         fun joiningSide(endpoint: BlockState): Direction? = when (endpoint.block) {
-            is DispersionLensBlock -> ConduitSides.of(endpoint, endpoint.getValue(DispersionLensBlock.FACING))
+            is DispersionLensBlock -> DispersionLensBlock.conduitSide(endpoint)
             is SunlightCollectorBlock -> endpoint.getValue(SunlightCollectorBlock.FACING)
-            is BeamReceiverBlock -> BeamReceiverBlock.conduitSide(endpoint)
             else -> null
         }
 
-        private fun joinedAround(state: BlockState, level: BlockGetter, pos: BlockPos): BlockState =
-            Direction.entries.fold(state) { joined, direction ->
-                joined.setValue(joinedProperty(direction), joins(state, direction, level.getBlockState(pos.relative(direction))))
+        private fun joinedAround(state: BlockState, level: BlockGetter, pos: BlockPos): BlockState {
+            fun neighbourToward(side: Direction) = level.getBlockState(pos.relative(side))
+            val joined = Direction.entries.fold(state) { joined, direction ->
+                joined.setValue(joinedProperty(direction), joins(state, direction, neighbourToward(direction)))
             }
+            return joined.setValue(TAPERS, taperAround(::neighbourToward))
+        }
+
+        /** The taper toward the first side with an emitter's front on it, or none. */
+        private fun taperAround(neighbourToward: (Direction) -> BlockState): ConduitTaper {
+            fun hasAnEmittersFront(side: Direction): Boolean {
+                val neighbour = neighbourToward(side)
+                return neighbour.block is AstriteEmitterBlock && neighbour.getValue(AstriteEmitterBlock.FACING) == side.opposite
+            }
+            return ConduitTaper.of(Direction.entries.firstOrNull(::hasAnEmittersFront))
+        }
     }
 }

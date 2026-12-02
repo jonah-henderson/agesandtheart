@@ -1,6 +1,16 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "agesandtheart:block/dispersion_lens"
+    "model": "agesandtheart:item/dispersion_lens",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": -12829636
+      },
+      {
+        "type": "minecraft:constant",
+        "value": -12829636
+      }
+    ]
   }
 }

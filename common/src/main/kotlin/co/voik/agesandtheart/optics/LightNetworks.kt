@@ -72,33 +72,39 @@ object LightNetworks {
 
     /**
      * The light reaching the output at [output] from the networks it draws on: the one on its joining side, or every one
-     * joined to an emitter's sides but its front, leaving out any it feeds itself.
+     * joined to an emitter's sides but its front or a receiver's but its receiving face, leaving out any it feeds itself.
      */
     fun lightFor(level: ServerLevel, output: BlockPos): Light? {
         val state = level.getBlockState(output)
-        val sides = if (state.block is AstriteEmitterBlock) AstriteEmitterBlock.drawingSides(state)
-        else listOfNotNull(OpticalConduitBlock.joiningSide(state))
+        val sides = when (state.block) {
+            is AstriteEmitterBlock -> AstriteEmitterBlock.drawingSides(state)
+            is BeamReceiverBlock -> BeamReceiverBlock.conduitSides(state)
+            else -> listOfNotNull(OpticalConduitBlock.joiningSide(state))
+        }
         val drawnOn = sides.mapNotNull { settledAt(level, output.relative(it)) }.distinct()
             .filterNot { feedsItself(level, it.network, output) }
         return Light.together(drawnOn.mapNotNull { it.toEachOutput })
     }
 
     /**
-     * What the network joined to [endpoint] carries, where [endpoint] puts light into it and comes first by position of
-     * every endpoint that does, so each lit network is drawn once; null otherwise. A capacitor is asked of the network at
-     * its discharge face, and an emitter of the one at its front.
+     * What the networks joined to [endpoint] carry, of those it puts light into and comes first by position of every
+     * endpoint that does, so each lit network is drawn once; null where there are none. A capacitor is asked of the
+     * network at its discharge face, an emitter of the one at its front, and a receiver of every one on its sides. Where it
+     * draws several, they are drawn together in the brightest one's light.
      */
     fun carriedFrom(level: ServerLevel, endpoint: BlockPos): CarriedLight? {
         val state = level.getBlockState(endpoint)
-        val side = when (state.block) {
-            is CapacitorBlock -> CapacitorBlock.dischargeFace(state)
-            is AstriteEmitterBlock -> state.getValue(AstriteEmitterBlock.FACING)
-            else -> OpticalConduitBlock.joiningSide(state) ?: return null
+        val sides = when (state.block) {
+            is CapacitorBlock -> listOf(CapacitorBlock.dischargeFace(state))
+            is AstriteEmitterBlock -> listOf(state.getValue(AstriteEmitterBlock.FACING))
+            is BeamReceiverBlock -> BeamReceiverBlock.conduitSides(state)
+            else -> listOfNotNull(OpticalConduitBlock.joiningSide(state))
         }
-        val settled = settledAt(level, endpoint.relative(side)) ?: return null
-        if (settled.drawnBy != endpoint) return null
-        val light = settled.carried ?: return null
-        return CarriedLight(settled.network.conduits, ARGB.opaque(light.colour.tint), BeamSegment.strengthOf(light))
+        val drawn = sides.mapNotNull { settledAt(level, endpoint.relative(it)) }.distinct()
+            .filter { it.drawnBy == endpoint && it.carried != null }
+        val brightest = drawn.mapNotNull { it.carried }.maxByOrNull { it.intensity } ?: return null
+        val conduits = drawn.flatMap { it.network.conduits }.toSet()
+        return CarriedLight(conduits, ARGB.opaque(brightest.colour.tint), BeamSegment.strengthOf(brightest))
     }
 
     /** Whether [endpoint] is an emitter's front, where it feeds a conduit. */
@@ -282,12 +288,12 @@ object LightNetworks {
     }
 
     /**
-     * The light [endpoint] puts in: a collector's, a lit receiver's, or what an emitter fed on at its front last tick,
-     * leaving out light any of [refusing] has focused.
+     * The light [endpoint] puts in: a collector's, a lit receiver's share, or what an emitter fed on at its front last
+     * tick, leaving out light any of [refusing] has focused.
      */
     private fun lightPutIn(level: ServerLevel, endpoint: Endpoint, refusing: Set<BlockPos>): Light? = when (val entity = level.getBlockEntity(endpoint.pos)) {
         is SunlightCollectorBlockEntity -> entity.gathered(level)
-        is BeamReceiverBlockEntity -> entity.beamLight(level, refusing)
+        is BeamReceiverBlockEntity -> entity.lightPutIntoEach(level, refusing)
         is AstriteEmitterBlockEntity -> entity.fedOn?.takeIf { feedsOn(level, endpoint) && !it.wasFocusedByAnyOf(refusing) }
         else -> null
     }

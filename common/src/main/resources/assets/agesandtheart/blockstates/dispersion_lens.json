@@ -55,60 +55,119 @@
     },
     {
       "when": {
-        "conduit": "north",
-        "facing": "east|south|west|up|down"
+        "facing": "north",
+        "shining": "none"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port"
+        "model": "agesandtheart:block/dispersion_lens_glass"
       }
     },
     {
       "when": {
-        "conduit": "east",
-        "facing": "north|south|west|up|down"
+        "facing": "east",
+        "shining": "none"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/dispersion_lens_glass",
         "y": 90
       }
     },
     {
       "when": {
-        "conduit": "south",
-        "facing": "north|east|west|up|down"
+        "facing": "south",
+        "shining": "none"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/dispersion_lens_glass",
         "y": 180
       }
     },
     {
       "when": {
-        "conduit": "west",
-        "facing": "north|east|south|up|down"
+        "facing": "west",
+        "shining": "none"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/dispersion_lens_glass",
         "y": 270
       }
     },
     {
       "when": {
-        "conduit": "up",
-        "facing": "north|east|south|west|down"
+        "facing": "up",
+        "shining": "none"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/dispersion_lens_glass",
         "x": 270
       }
     },
     {
       "when": {
-        "conduit": "down",
-        "facing": "north|east|south|west|up"
+        "facing": "down",
+        "shining": "none"
       },
       "apply": {
-        "model": "agesandtheart:block/conduit_port",
+        "model": "agesandtheart:block/dispersion_lens_glass",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_glass_lit"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_glass_lit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_glass_lit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_glass_lit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_glass_lit",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "shining": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/dispersion_lens_glass_lit",
         "x": 90
       }
     }

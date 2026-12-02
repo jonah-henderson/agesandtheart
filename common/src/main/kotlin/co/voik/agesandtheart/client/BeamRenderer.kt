@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.client
 
+import co.voik.agesandtheart.optics.Beam
 import co.voik.agesandtheart.optics.BeamSegment
 import co.voik.agesandtheart.optics.CarriedLight
 import co.voik.agesandtheart.optics.CarriesLight
@@ -23,6 +24,7 @@ import org.joml.Matrix4fc
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -166,8 +168,8 @@ object BeamDrawing {
             val flicker = strength.flickerAt(state.gameTime, segmentSeed(segment))
             val shimmer = shimmerAt(state.animationTime, Temper.of(segment), state.gameTime) - flicker
             val ends = listOf(
-                LaserEnd(start, travelling.takeIf { liesOnAFace(start, segment.direction) }),
-                LaserEnd(end, travelling.reverse().takeIf { liesOnAFace(end, segment.direction) }),
+                LaserEnd(start, travelling.takeIf { liesOnASurface(start, segment.direction) }),
+                LaserEnd(end, travelling.reverse().takeIf { liesOnASurface(end, segment.direction) }),
             )
             endGlows(poseStack, collector, ends, Rgba.of(segment.colour), shimmer, cameraFromOrigin, strength)
         }
@@ -215,14 +217,21 @@ object BeamDrawing {
     /** One end of a laser, and the way out of the face it lies on, where it lies on one. */
     private class LaserEnd(val at: Vec3, val outOfTheFace: Vec3?)
 
-    /** Whether [point], travelled along [direction], lies on a block's face rather than inside a block. */
-    private fun liesOnAFace(point: Vec3, direction: Direction): Boolean {
+    /**
+     * Whether [point], travelled along [direction], lies on a surface rather than in the open: a block's face, or a
+     * receiver's inner surface, set in from its receiving face.
+     */
+    private fun liesOnASurface(point: Vec3, direction: Direction): Boolean {
         val along = when (direction.axis) {
             Direction.Axis.X -> point.x
             Direction.Axis.Y -> point.y
             Direction.Axis.Z -> point.z
         }
-        return abs(along - Math.round(along)) < ON_A_FACE
+        val travelled = along * direction.axisDirection.step
+        val pastTheLastFace = travelled - floor(travelled)
+        val isOnAFace = abs(along - Math.round(along)) < ON_A_FACE
+        val isOnAReceiversSurface = abs(pastTheLastFace - Beam.RECEIVER_SURFACE_INSET) < ON_A_FACE
+        return isOnAFace || isOnAReceiversSurface
     }
 
     /**

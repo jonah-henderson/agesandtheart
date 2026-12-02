@@ -111,65 +111,6 @@
         "model": "agesandtheart:block/astrite_emitter_crystal",
         "x": 90
       }
-    },
-    {
-      "when": {
-        "facing": "north",
-        "conduit_at_front": "true"
-      },
-      "apply": {
-        "model": "agesandtheart:block/astrite_emitter_front_joint"
-      }
-    },
-    {
-      "when": {
-        "facing": "east",
-        "conduit_at_front": "true"
-      },
-      "apply": {
-        "model": "agesandtheart:block/astrite_emitter_front_joint",
-        "y": 90
-      }
-    },
-    {
-      "when": {
-        "facing": "south",
-        "conduit_at_front": "true"
-      },
-      "apply": {
-        "model": "agesandtheart:block/astrite_emitter_front_joint",
-        "y": 180
-      }
-    },
-    {
-      "when": {
-        "facing": "west",
-        "conduit_at_front": "true"
-      },
-      "apply": {
-        "model": "agesandtheart:block/astrite_emitter_front_joint",
-        "y": 270
-      }
-    },
-    {
-      "when": {
-        "facing": "up",
-        "conduit_at_front": "true"
-      },
-      "apply": {
-        "model": "agesandtheart:block/astrite_emitter_front_joint",
-        "x": 270
-      }
-    },
-    {
-      "when": {
-        "facing": "down",
-        "conduit_at_front": "true"
-      },
-      "apply": {
-        "model": "agesandtheart:block/astrite_emitter_front_joint",
-        "x": 90
-      }
     }
   ]
 }

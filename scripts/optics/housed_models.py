@@ -33,6 +33,38 @@ HANDLE_TURNS = {
     "west": {"x": 90, "y": 270},
 }
 
+# How the blockstate turns a block modelled facing north to face each way, as the emitter and the receiver turn.
+FACING_TURNS = {
+    "north": {},
+    "east": {"y": 90},
+    "south": {"y": 180},
+    "west": {"y": 270},
+    "up": {"x": 270},
+    "down": {"x": 90},
+}
+
+# Every colour of rime crystal a block can show slotted in, as its `crystal` property names them.
+CRYSTAL_COLOURS = ["red", "orange", "yellow", "green", "cyan", "blue", "magenta", "white"]
+
+
+def tinted(element):
+    """[element] with each of its faces tinted by the block's first tint."""
+    return {**element, "faces": {name: {**face, "tintindex": 0} for name, face in element["faces"].items()}}
+
+
+def facing_parts(model, when=None):
+    """[model] turned the way the block faces, in each facing, where the rest of [when] holds too."""
+    return [
+        {"when": {"facing": facing, **(when or {})}, "apply": {"model": model, **turn}}
+        for facing, turn in FACING_TURNS.items()
+    ]
+
+
+def crystal_parts(model):
+    """[model], a slotted crystal, turned the way the block faces while it holds a crystal."""
+    return facing_parts(model, {"crystal": "|".join(CRYSTAL_COLOURS)})
+
+
 # The level item turned a quarter about z, its handle from up to east, about the middle of the block.
 ON_ITS_SIDE = {
     "translation": [0, 1, 0],
@@ -60,7 +92,10 @@ class Project:
     def __init__(self, path):
         self.project = json.loads(Path(path).read_text())
         meta = self.project["meta"]
-        assert meta["model_format"] == "java_block" and not meta["box_uv"]
+        assert meta["model_format"] == "java_block"
+        # A box-UV cube still keeps each face's UV, as Blockbench laid it out, which is all a Java model needs.
+        faces_without_uv = [e.get("name") for e in self.project["elements"] for face in e["faces"].values() if "uv" not in face]
+        assert not faces_without_uv, f"every face has a UV, but these have faces without: {faces_without_uv}"
         self.width = self.project["resolution"]["width"]
         self.height = self.project["resolution"]["height"]
 
@@ -120,10 +155,24 @@ class Project:
     def texture(self):
         """The project's one texture, embedded in it."""
         assert len(self.project["textures"]) == 1, "the project is one texture"
-        source = self.project["textures"][0]["source"]
-        assert source.startswith("data:image/png;base64,"), "the texture is embedded in the project"
-        texture = Image.open(io.BytesIO(base64.b64decode(source.split(",", 1)[1]))).convert("RGBA")
+        texture = image_of(self.project["textures"][0]["source"])
         assert texture.size == (self.width, self.height), "the texture is the project's resolution"
+        return texture
+
+    def layers(self):
+        """The project's texture's layers, by name, bottom first, as Blockbench keeps them embedded."""
+        layers = self.project["textures"][0].get("layers", [])
+        assert layers, "the texture keeps its layers"
+        return {layer["name"]: image_of(layer["data_url"]) for layer in layers}
+
+    def texture_without(self, *left_out):
+        """The project's texture with every layer but [left_out] laid over each other, bottom first."""
+        layers = self.layers()
+        assert set(left_out) <= set(layers), f"the texture has layers named {left_out}, but has {list(layers)}"
+        texture = Image.new("RGBA", (self.width, self.height))
+        for name, layer in layers.items():
+            if name not in left_out:
+                texture = Image.alpha_composite(texture, layer)
         return texture
 
     def drawn_faces(self, elements):
@@ -163,6 +212,12 @@ class Project:
             for v in range(top, bottom)
             for u in range(left, right)
         }
+
+
+def image_of(data_url):
+    """The PNG embedded in [data_url]."""
+    assert data_url.startswith("data:image/png;base64,"), "the texture is embedded in the project"
+    return Image.open(io.BytesIO(base64.b64decode(data_url.split(",", 1)[1]))).convert("RGBA")
 
 
 def where_astrite_meets(e, name):

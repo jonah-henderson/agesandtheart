@@ -62,7 +62,7 @@ object Optics {
     val LENS: Item = Item(Item.Properties().setId(ResourceKey.create(Registries.ITEM, LENS_ID)))
 
     val EMITTER: AstriteEmitterBlock = AstriteEmitterBlock(properties(EMITTER_ID).noOcclusion())
-    val RECEIVER: BeamReceiverBlock = BeamReceiverBlock(properties(RECEIVER_ID))
+    val RECEIVER: BeamReceiverBlock = BeamReceiverBlock(properties(RECEIVER_ID).noOcclusion())
     val REFLECTOR: ReflectorBlock = ReflectorBlock(properties(REFLECTOR_ID).noOcclusion(), OpticPlane.HORIZONTAL)
     val VERTICAL_REFLECTOR: ReflectorBlock = ReflectorBlock(properties(VERTICAL_REFLECTOR_ID).noOcclusion(), OpticPlane.VERTICAL)
     val SPLITTER: BeamSplitterBlock = BeamSplitterBlock(properties(SPLITTER_ID).noOcclusion(), OpticPlane.HORIZONTAL)

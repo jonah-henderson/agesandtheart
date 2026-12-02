@@ -122,6 +122,12 @@ object Beam {
     private const val HALF = 0.5f
 
     /**
+     * How far in from its receiving face a receiver's inner astrite surface lies, past its raised lens, in blocks: where a
+     * beam into it ends.
+     */
+    const val RECEIVER_SURFACE_INSET = 0.25f
+
+    /**
      * Where a beam stops at something in its way is rounded down to this fraction of a block, so a creature moving in
      * it changes the beam, and what clients are sent, less often.
      */
@@ -249,6 +255,8 @@ object Beam {
                         return
                     }
                     block is BeamMergerBlock && !OpticPorts.refuses(state, direction) -> return endAgainst(next, 0f)
+                    block is BeamReceiverBlock && BeamReceiverBlock.takesBeamTravelling(state, direction) ->
+                        return endAgainst(next, RECEIVER_SURFACE_INSET - HALF)
                     block is BeaconBeamBlock && passes(state, level, next) -> {
                         val stained = Light.nearestRimeColour(block.color.textureDiffuseColor)
                         if (stained != lightNow.colour) {

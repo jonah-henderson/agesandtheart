@@ -27,8 +27,6 @@ import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.level.Level
-import net.minecraft.world.level.LevelReader
-import net.minecraft.world.level.ScheduledTickAccess
 import net.minecraft.world.level.block.BaseEntityBlock
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.DirectionalBlock
@@ -50,8 +48,8 @@ import net.minecraft.world.phys.shapes.Shapes
 import net.minecraft.world.phys.shapes.VoxelShape
 
 /**
- * An astrite dispersion lens: light reaching it, by a beam at its back or through the conduit on its conduit side
- * ([ConduitSides]), spread out of its front over a cone as real light, laid in the air before every surface the cone
+ * An astrite dispersion lens: light reaching it at its back, by a beam or through a conduit, spread out of its front
+ * over a cone as real light, laid in the air before every surface the cone
  * reaches ([DispersedLightBlock]). Spreading costs half the light ([Dispersion.dispersed]), and how far the cone
  * reaches follows what is left and how wide its aperture is, which an empty hand turns. An armed laser hurts what
  * stands in the cone and a burning one burns every surface it lights, each more gently than the laser would, and
@@ -65,30 +63,20 @@ class DispersionLensBlock(properties: Properties) : BaseEntityBlock(properties) 
 
     init {
         registerDefaultState(
-            stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(APERTURE, 0).setValue(CONDUIT, Direction.SOUTH),
+            stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(APERTURE, 0).setValue(SHINING, SlottedCrystal.NONE),
         )
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(FACING, APERTURE, CONDUIT)
+        builder.add(FACING, APERTURE, SHINING)
     }
 
-    /** Shining away from its placer, so its back is toward them, and joining a conduit as [ConduitSides] does. */
-    override fun getStateForPlacement(context: BlockPlaceContext): BlockState {
-        val facing = context.nearestLookingDirection
-        return defaultBlockState().setValue(FACING, facing).setValue(CONDUIT, ConduitSides.forPlacement(context.level, context.clickedPos, facing))
-    }
+    /** Shining away from its placer, so its back is toward them. */
+    override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
+        defaultBlockState().setValue(FACING, context.nearestLookingDirection)
 
-    override fun updateShape(
-        state: BlockState,
-        level: LevelReader,
-        ticks: ScheduledTickAccess,
-        pos: BlockPos,
-        directionToNeighbour: Direction,
-        neighbourPos: BlockPos,
-        neighbourState: BlockState,
-        random: RandomSource,
-    ): BlockState = ConduitSides.settled(state, level, pos, state.getValue(FACING))
+    override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape =
+        SHAPES.getValue(state.getValue(FACING))
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = DispersionLensBlockEntity(pos, state)
 
@@ -113,10 +101,49 @@ class DispersionLensBlock(properties: Properties) : BaseEntityBlock(properties) 
         /** How far it is open, from nought, the narrowest. */
         val APERTURE: IntegerProperty = IntegerProperty.create("aperture", 0, Dispersion.APERTURES - 1)
 
-        /** Its conduit side, which is never its front. */
-        val CONDUIT: EnumProperty<Direction> = ConduitSides.CONDUIT
+        /** The colour of the light it is shining, which its glass shows, or none while it is dark. */
+        val SHINING: EnumProperty<SlottedCrystal> = EnumProperty.create("shining", SlottedCrystal::class.java)
+
+        /** The one side a conduit joins it by: its back. */
+        fun conduitSide(state: BlockState): Direction = state.getValue(FACING).opposite
 
         private const val APERTURE_MESSAGE = "block.agesandtheart.dispersion_lens.aperture"
+
+        /**
+         * Its shape facing north, in pixels from the north face: the glass across its front, the housing behind it, and
+         * the housing narrowing in steps to the port at its back.
+         */
+        private val FACING_NORTH: List<Box> = listOf(
+            Box(halfWidth = 3.0, near = 0.0, far = 1.0),
+            Box(halfWidth = 8.0, near = 1.0, far = 12.0),
+            Box(halfWidth = 7.0, near = 12.0, far = 14.0),
+            Box(halfWidth = 6.0, near = 14.0, far = 15.0),
+            Box(halfWidth = 4.0, near = 15.0, far = 16.0),
+        )
+
+        private val SHAPES: Map<Direction, VoxelShape> = Direction.entries.associateWith { front ->
+            FACING_NORTH.map { box -> box.facing(front) }.reduce(Shapes::or)
+        }
+    }
+
+    /** A square [halfWidth] about the middle of the front, from [near] to [far] back from it, in pixels. */
+    private data class Box(val halfWidth: Double, val near: Double, val far: Double) {
+        fun facing(front: Direction): VoxelShape {
+            fun along(axis: Direction.Axis): Pair<Double, Double> = when {
+                axis != front.axis -> MIDDLE - halfWidth to MIDDLE + halfWidth
+                front.axisDirection == Direction.AxisDirection.POSITIVE -> EDGE - far to EDGE - near
+                else -> near to far
+            }
+            val (x1, x2) = along(Direction.Axis.X)
+            val (y1, y2) = along(Direction.Axis.Y)
+            val (z1, z2) = along(Direction.Axis.Z)
+            return Block.box(x1, y1, z1, x2, y2, z2)
+        }
+
+        private companion object {
+            const val MIDDLE = 8.0
+            const val EDGE = 16.0
+        }
     }
 }
 
@@ -144,14 +171,7 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
         if (travelling == blockState.getValue(DispersionLensBlock.FACING)) atItsBack.take(source, travelling, light, diffuse, until)
     }
 
-    /** Whether its conduit side has been settled since it was loaded. Never saved. */
-    private var conduitSettled = false
-
     fun tick(level: ServerLevel) {
-        if (!conduitSettled) {
-            conduitSettled = true
-            ConduitSides.settleIn(level, worldPosition, blockState, blockState.getValue(DispersionLensBlock.FACING))
-        }
         val fed = Light.together(listOfNotNull(atItsBack.lightAt(level.gameTime), LightNetworks.lightFor(level, worldPosition)))
         if (fed == null || level.hasNeighborSignal(worldPosition)) return putOut(level)
         val isDue = !isShining || (level.gameTime + worldPosition.asLong()) % Dispersion.CAST_EVERY == 0L
@@ -167,6 +187,7 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
         for (gone in laid - cast.spots) DispersedLights.letGo(level, gone, worldPosition)
         laid = cast.spots.filter { spot -> DispersedLights.lay(level, spot, fed.colour, worldPosition, holdUntil) }.toSet()
         lit = cast.surfaces
+        showInState(level, SlottedCrystal.of(fed.colour))
         show(level, ShownCone(fed.colour, cast.throwLength.toFloat()))
         if (fed.harms) harm(level, cone, fed)
         if (Daylight.isDaylight(Dispersion.dispersed(fed))) {
@@ -178,6 +199,12 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
         if (cone == shown) return
         shown = cone
         level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
+    }
+
+    /** Its glass shows the colour of the light it shines, or goes dark. */
+    private fun showInState(level: ServerLevel, shining: SlottedCrystal) {
+        if (blockState.getValue(DispersionLensBlock.SHINING) == shining) return
+        level.setBlock(worldPosition, blockState.setValue(DispersionLensBlock.SHINING, shining), Block.UPDATE_CLIENTS)
     }
 
     /** Hurts every creature the cone reaches, by [Dispersion.hurtFor] what the laser would. */
@@ -207,7 +234,9 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
         burning.burn(level, lit.associate { surface -> surface.pos to ArmedBeams.Burn(surface.travelling, arc, rate) })
     }
 
-    private fun putOut(level: ServerLevel) {
+    /** Lets go of everything it lit, and darkens its glass unless it is being taken away. */
+    private fun putOut(level: ServerLevel, isStillStanding: Boolean = true) {
+        if (isStillStanding) showInState(level, SlottedCrystal.NONE)
         if (!isShining) return
         isShining = false
         for (light in laid) DispersedLights.letGo(level, light, worldPosition)
@@ -237,7 +266,7 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     override fun preRemoveSideEffects(pos: BlockPos, state: BlockState) {
-        (level as? ServerLevel)?.let(::putOut)
+        (level as? ServerLevel)?.let { putOut(it, isStillStanding = false) }
     }
 }
 

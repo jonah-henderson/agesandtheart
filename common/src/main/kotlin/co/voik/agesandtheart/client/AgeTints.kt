@@ -12,6 +12,7 @@ import co.voik.agesandtheart.book.Bookstands
 import co.voik.agesandtheart.content.RimeColour
 import co.voik.agesandtheart.client.light.TintedLights
 import co.voik.agesandtheart.optics.DispersedLightBlock
+import co.voik.agesandtheart.optics.DispersionLensBlock
 import co.voik.agesandtheart.optics.OpticalConduitBlock
 import co.voik.agesandtheart.optics.Optics
 import co.voik.agesandtheart.optics.SlottedCrystal
@@ -32,6 +33,7 @@ import co.voik.agesandtheart.content.PaperTreeHealth
 import co.voik.agesandtheart.content.PaperTreeLeavesBlock
 import co.voik.agesandtheart.worldgen.feature.TreeKinds
 import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.util.ARGB
 import net.minecraft.world.level.FoliageColor
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
@@ -82,6 +84,8 @@ object AgeTints {
         // A conduit's junction overlay in its stripe's dye, and its own greys where it has none.
         registrar(listOf(ConduitStripeTint), Optics.CONDUIT)
         registrar(listOf(SlottedCrystalTint), Optics.EMITTER)
+        registrar(listOf(SlottedCrystalTint), Optics.RECEIVER)
+        registrar(LensGlassTint.LENS_GLASS, Optics.DISPERSION_LENS)
         registrar(
             listOf(BlockTintSources.constant(opaque(AgeContent.GLOOMGRIT_TINT))),
             AgeContent.GLOOMGRIT_CLUSTER,
@@ -136,12 +140,37 @@ object AgeTints {
     private object ConduitStripeTint : BlockTintSource {
         override fun color(state: BlockState): Int =
             state.getValue(OpticalConduitBlock.STRIPE).dye?.let { opaque(it.textureDiffuseColor) } ?: UNTINTED
+
+        override fun relevantProperties(): Set<Property<*>> = setOf(OpticalConduitBlock.STRIPE)
     }
 
-    /** The crystal slotted into an emitter, in its colour. */
+    /** The crystal slotted into an emitter or a receiver, in its colour. */
     private object SlottedCrystalTint : BlockTintSource {
         override fun color(state: BlockState): Int =
             state.getValue(SlottedCrystal.CRYSTAL).colour?.let { opaque(it.tint) } ?: UNTINTED
+
+        override fun relevantProperties(): Set<Property<*>> = setOf(SlottedCrystal.CRYSTAL)
+    }
+
+    /**
+     * A dispersion lens's glass, dark grey while it shines nothing; while it shines, its rim takes a faint tint of the
+     * light's colour and its core none. The tints are in the order scripts/optics/lens_models.py numbers them.
+     */
+    private class LensGlassTint(private val isRim: Boolean) : BlockTintSource {
+        override fun color(state: BlockState): Int {
+            val shining = state.getValue(DispersionLensBlock.SHINING).colour ?: return opaque(DARK_GLASS)
+            if (!isRim) return opaque(UNTINTED)
+            return ARGB.srgbLerp(RIM_TINT_STRENGTH, opaque(UNTINTED), opaque(shining.tint))
+        }
+
+        override fun relevantProperties(): Set<Property<*>> = setOf(DispersionLensBlock.SHINING)
+
+        companion object {
+            // The item's glass is this grey too, in `items/dispersion_lens.json`, which lens_models.py writes.
+            const val DARK_GLASS = 0x3C3C3C
+            const val RIM_TINT_STRENGTH = 0.4f
+            val LENS_GLASS = listOf(LensGlassTint(isRim = true), LensGlassTint(isRim = false))
+        }
     }
 
     private object AlgaeTint : BlockTintSource {

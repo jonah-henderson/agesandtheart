@@ -9,7 +9,6 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
-import net.minecraft.util.RandomSource
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Player
@@ -17,8 +16,6 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
-import net.minecraft.world.level.LevelReader
-import net.minecraft.world.level.ScheduledTickAccess
 import net.minecraft.world.level.block.BaseEntityBlock
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.DirectionalBlock
@@ -33,50 +30,39 @@ import net.minecraft.world.level.block.state.properties.EnumProperty
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.shapes.CollisionContext
+import net.minecraft.world.phys.shapes.VoxelShape
 
 /**
  * A beam receiver: a full redstone signal on every side while full light reaches it, by a beam into its receiving face
- * or through the conduit on its one conduit side, of exactly the colour of the rime crystal slotted in, or of any colour
- * without one. A beam reaching it is also light put into that conduit's network. Its conduit side is any face but the
- * receiving one, opposite it unless placed beside a conduit, and turns toward a conduit beside it whenever none is on it,
- * so it joins one network at most and joins one wherever it can.
+ * or through conduits joined to any of its other sides, of exactly the colour of the rime crystal slotted in, or of any
+ * colour without one. A beam reaching it is also light put into the networks of those conduits, shared equally between
+ * them.
  */
 class BeamReceiverBlock(properties: Properties) : BaseEntityBlock(properties) {
 
     init {
         registerDefaultState(
-            stateDefinition.any().setValue(POWERED, false).setValue(FACING, Direction.NORTH).setValue(CONDUIT, Direction.SOUTH),
+            stateDefinition.any().setValue(POWERED, false).setValue(FACING, Direction.NORTH).setValue(CRYSTAL, SlottedCrystal.NONE),
         )
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(POWERED, FACING, CONDUIT)
+        builder.add(POWERED, FACING, CRYSTAL)
     }
 
-    /** Its receiving face toward whoever placed it, and its conduit side opposite or toward a conduit beside it. */
-    override fun getStateForPlacement(context: BlockPlaceContext): BlockState {
-        val receiving = context.nearestLookingDirection.opposite
-        val side = ConduitSides.forPlacement(context.level, context.clickedPos, receiving)
-        return defaultBlockState().setValue(FACING, receiving).setValue(CONDUIT, side)
-    }
-
-    /** Its conduit side turns toward a conduit beside it whenever none is on that side. */
-    override fun updateShape(
-        state: BlockState,
-        level: LevelReader,
-        ticks: ScheduledTickAccess,
-        pos: BlockPos,
-        directionToNeighbour: Direction,
-        neighbourPos: BlockPos,
-        neighbourState: BlockState,
-        random: RandomSource,
-    ): BlockState = ConduitSides.settled(state, level, pos, state.getValue(FACING))
+    /** Its receiving face toward whoever placed it. */
+    override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
+        defaultBlockState().setValue(FACING, context.nearestLookingDirection.opposite)
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = BeamReceiverBlockEntity(pos, state)
 
     override fun <T : BlockEntity> getTicker(level: Level, state: BlockState, type: BlockEntityType<T>): BlockEntityTicker<T>? =
         if (level.isClientSide) null
         else createTickerHelper(type, Optics.RECEIVER_ENTITY) { tickedIn, _, _, receiver -> receiver.tick(tickedIn as ServerLevel) }
+
+    override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape =
+        SHAPES.facing(state.getValue(FACING))
 
     override fun isSignalSource(state: BlockState): Boolean = true
 
@@ -108,16 +94,18 @@ class BeamReceiverBlock(properties: Properties) : BaseEntityBlock(properties) {
         /** Its receiving face. */
         val FACING: EnumProperty<Direction> = DirectionalBlock.FACING
 
-        /** Its conduit side, which is never its receiving face. */
-        val CONDUIT: EnumProperty<Direction> = ConduitSides.CONDUIT
+        /** The crystal it shows slotted in, kept in step with the one it holds. */
+        val CRYSTAL: EnumProperty<SlottedCrystal> = SlottedCrystal.CRYSTAL
         private const val FULL_SIGNAL = 15
 
-        /** The side of [state] a conduit joins, or null where it is set on the receiving face. */
-        fun conduitSide(state: BlockState): Direction? = ConduitSides.of(state, state.getValue(FACING))
+        /** The sides of [state] conduits join: all but its receiving face. */
+        fun conduitSides(state: BlockState): List<Direction> = Direction.entries.filter { it != state.getValue(FACING) }
 
         /** Whether light travelling [travelling] into a receiver in [state] comes in at its receiving face. */
         fun takesBeamTravelling(state: BlockState, travelling: Direction): Boolean = travelling == state.getValue(FACING).opposite
 
+        /** Its cage, its receiving face at its front, and an arm out to a conduit port on each other side. */
+        private val SHAPES = HousedShapes(frontNear = 2.0, frontFar = 4.0, frontHalfWidth = 3.0)
     }
 }
 
@@ -139,20 +127,30 @@ class BeamReceiverBlockEntity(pos: BlockPos, state: BlockState) :
     /** The light of the beams reaching it, or null where none is, leaving out any beam already focused by one of [refusing]. */
     fun beamLight(level: Level, refusing: Set<BlockPos> = emptySet()): Light? = reaching.lightAt(level.gameTime, refusing)
 
-    /** Whether its conduit side has been settled since it was loaded. Never saved. */
-    private var conduitSettled = false
+    /**
+     * What it puts into each network joined to it, from the beams reaching it: their light, leaving out any focused by one
+     * of [refusing], shared equally between the conduits carrying light on its sides.
+     */
+    fun lightPutIntoEach(level: Level, refusing: Set<BlockPos>): Light? {
+        fun carriesLight(side: Direction) = OpticalConduitBlock.carriesLight(level.getBlockState(worldPosition.relative(side)))
+        val ways = BeamReceiverBlock.conduitSides(blockState).count(::carriesLight)
+        return beamLight(level, refusing)?.sharedBetween(ways)
+    }
 
     fun tick(level: ServerLevel) {
-        if (!conduitSettled) {
-            conduitSettled = true
-            ConduitSides.settleIn(level, worldPosition, blockState, blockState.getValue(BeamReceiverBlock.FACING))
-        }
         val fromABeam = beamLight(level)
         carry(level, if (fromABeam != null) LightNetworks.carriedFrom(level, worldPosition) else null)
         val light = fromABeam ?: LightNetworks.lightFor(level, worldPosition)
         val isLit = light != null && isLitBy(light)
-        if (blockState.getValue(BeamReceiverBlock.POWERED) == isLit) return
-        level.setBlock(worldPosition, blockState.setValue(BeamReceiverBlock.POWERED, isLit), Block.UPDATE_ALL)
+        showInState(level, isLit)
+    }
+
+    /** Shows in its state whether it is lit, and the crystal it holds, however it was slotted in or taken out. */
+    private fun showInState(level: ServerLevel, isLit: Boolean) {
+        val shown = blockState
+            .setValue(BeamReceiverBlock.POWERED, isLit)
+            .setValue(BeamReceiverBlock.CRYSTAL, SlottedCrystal.of(crystal))
+        if (shown != blockState) level.setBlock(worldPosition, shown, Block.UPDATE_ALL)
     }
 
     private fun carry(level: ServerLevel, carriedNow: CarriedLight?) {

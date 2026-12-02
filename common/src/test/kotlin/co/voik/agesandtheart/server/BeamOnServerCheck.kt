@@ -10,11 +10,11 @@ import kotlin.math.ceil
  * Astrite's optics at noon (`optics/`): a collector's diffuse light focused by an emitter into a laser, taken only at a
  * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network and carried
  * by one of its collectors, colours mixed in one, stripes keeping conduits apart and redstone blocking one, a capacitor
- * storing light and a cluster sharing its store, a receiver turning to the conduit beside it and an emitter joining
- * networks by any of its sides, redstone putting an emitter out, a creature in a beam's way stopping it, white light burning a zombie out of the sky as daylight does, a laser brought back into its own network adding nothing, emitters
+ * storing light and a cluster sharing its store, a receiver joining networks by any side but its receiving face and
+ * sharing a beam between them, an emitter joining networks by any of its sides, redstone putting an emitter out, a creature in a beam's way stopping it, white light burning a zombie out of the sky as daylight does, a laser brought back into its own network adding nothing, emitters
  * chained network to network and a ring of them carrying only what is given, a laser refracted by a rime crystal,
- * lasers armed by arc crystal hurting and burning, and a dispersion lens laying light, mixing colours where two meet,
- * and burning what it lights.
+ * lasers armed by arc crystal hurting and burning, and a dispersion lens fed only at its back laying light, its glass
+ * showing the colour it shines, mixing colours where two meet, and burning what it lights.
  */
 @Tags(NEEDS_SERVER)
 class BeamOnServerCheck : FunSpec({
@@ -177,10 +177,10 @@ class BeamOnServerCheck : FunSpec({
         for ((inputX, glass) in listOf(x to "red", x + 2 to "lime")) {
             set(inputX, Z + 4, "agesandtheart:sunlight_collector[facing=north]")
             set(inputX, Z + 3, "minecraft:${glass}_stained_glass")
-            set(inputX, Z + 1, "agesandtheart:beam_receiver[facing=south,conduit=north]")
+            set(inputX, Z + 1, "agesandtheart:beam_receiver[facing=south]")
         }
-        set(x + 4, Z + 1, "agesandtheart:beam_receiver[facing=south,conduit=north]{crystal:\"yellow\"}")
-        set(x + 4, Z - 1, "agesandtheart:beam_receiver[facing=north,conduit=south]{crystal:\"red\"}")
+        set(x + 4, Z + 1, "agesandtheart:beam_receiver[facing=south]{crystal:\"yellow\"}")
+        set(x + 4, Z - 1, "agesandtheart:beam_receiver[facing=north]{crystal:\"red\"}")
         server.sprint(SETTLING_TICKS)
         check(lit(x + 4, Z + 1)) { "red and lime light in one network did not light a receiver asking yellow" }
         check(!lit(x + 4, Z - 1)) { "a receiver asking red was lit by red and lime light mixed" }
@@ -201,15 +201,34 @@ class BeamOnServerCheck : FunSpec({
         check(lit(x + 1, Z + 5)) { "light did not cross between two red conduits" }
     }
 
-    test("a receiver turns its conduit side to a conduit laid beside it, and takes the network's light") {
+    test("a receiver takes a network's light by any side but its receiving face") {
         val x = TURNED_X
         bench(x)
-        set(x + 2, Z, "agesandtheart:beam_receiver[facing=north,conduit=down]")
+        set(x + 2, Z, "agesandtheart:beam_receiver[facing=north]")
         set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
         for (along in 0..1) set(x + along, Z, "agesandtheart:optical_conduit")
         server.sprint(SETTLING_TICKS)
-        check(passes("if block ${x + 2} $Y $Z agesandtheart:beam_receiver[conduit=west]")) { "the receiver did not turn to the conduit" }
-        check(lit(x + 2, Z)) { "the turned receiver was not lit by the network" }
+        check(lit(x + 2, Z)) { "the receiver was not lit by the network joined to its side" }
+    }
+
+    test("a receiver shares a beam's light equally between every network joined to it") {
+        val x = SHARED_BY_RECEIVER_X
+        focusedBench(x)
+        val receiverX = x + 7
+        val receiverZ = Z + 4
+        for ((sideX, emitterFacing) in listOf(receiverX - 1 to "west", receiverX + 1 to "east")) {
+            set(sideX, receiverZ, "agesandtheart:optical_conduit")
+            set(sideX, receiverZ + 1, "agesandtheart:astrite_emitter[facing=south]")
+            set(sideX, receiverZ + 5, "agesandtheart:beam_receiver")
+        }
+        server.sprint(SETTLING_TICKS)
+        check(lit(receiverX, receiverZ)) { "the receiver the laser reached was not lit" }
+        check(!lit(receiverX - 1, receiverZ + 5) && !lit(receiverX + 1, receiverZ + 5)) {
+            "a full light shared two ways from a receiver lit a receiver past either network"
+        }
+        set(receiverX + 1, receiverZ, "minecraft:air")
+        server.sprint(SETTLING_TICKS)
+        check(lit(receiverX - 1, receiverZ + 5)) { "the whole of a receiver's light, joined to one network, did not reach past it" }
     }
 
     test("an emitter joins networks by any of its sides at once, and focuses the light of each") {
@@ -251,7 +270,7 @@ class BeamOnServerCheck : FunSpec({
         set(x, Z, "agesandtheart:optical_conduit")
         set(x, Z + 1, "agesandtheart:capacitor[facing=north]")
         set(x, Z + 2, "agesandtheart:optical_conduit")
-        set(x, Z + 3, "agesandtheart:beam_receiver[facing=south,conduit=north]")
+        set(x, Z + 3, "agesandtheart:beam_receiver[facing=south]")
         setAt(x - 1, Y - 1, Z + 1, "minecraft:stone")
         set(x - 1, Z + 1, "minecraft:comparator[facing=east]")
         set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
@@ -298,7 +317,7 @@ class BeamOnServerCheck : FunSpec({
         set(x, Z, "agesandtheart:optical_conduit")
         set(x, Z + 1, "agesandtheart:astrite_emitter[facing=south]{crystal:\"red\"}")
         set(x, Z + 2, "agesandtheart:optical_conduit")
-        set(x, Z + 3, "agesandtheart:beam_receiver[facing=south,conduit=north]{crystal:\"red\"}")
+        set(x, Z + 3, "agesandtheart:beam_receiver[facing=south]{crystal:\"red\"}")
         server.sprint(SETTLING_TICKS)
         check(passes("if data block $x $Y ${Z + 1} {beam:[]}") || passes("unless data block $x $Y ${Z + 1} beam")) { "an emitter feeding a conduit still fired" }
         check(lit(x, Z + 3)) { "the network an emitter fed did not light a receiver asking its crystal's colour" }
@@ -312,7 +331,7 @@ class BeamOnServerCheck : FunSpec({
         set(x + 1, Z + 1, "agesandtheart:astrite_emitter[facing=south]")
         set(x + 1, Z + 4, "agesandtheart:reflector[mirror=north_east]")
         set(x + 3, Z + 4, "agesandtheart:reflector[mirror=west_north]")
-        set(x + 3, Z + 1, "agesandtheart:beam_receiver[facing=south,conduit=north]")
+        set(x + 3, Z + 1, "agesandtheart:beam_receiver[facing=south]")
         set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
         fun isEmpty() = passes("if data block ${x + 4} $Y $Z {stored:0}")
         server.sprint(SETTLING_TICKS)
@@ -333,7 +352,7 @@ class BeamOnServerCheck : FunSpec({
         set(x, Z + 1, "agesandtheart:optical_conduit")
         set(x + 2, Z + 3, "agesandtheart:astrite_emitter[facing=south]")
         for (along in 4..5) set(x + 2, Z + along, "agesandtheart:optical_conduit")
-        set(x + 2, Z + 6, "agesandtheart:beam_receiver[facing=south,conduit=north]")
+        set(x + 2, Z + 6, "agesandtheart:beam_receiver[facing=south]")
         set(x - 4, Z, "agesandtheart:sunlight_collector[facing=east]")
         server.sprint(SETTLING_TICKS)
         check(lit(x + 2, Z + 6)) { "the second emitter did not pass a full light from the first's network on into its own" }
@@ -468,9 +487,26 @@ class BeamOnServerCheck : FunSpec({
         set(x + 8, Z, "minecraft:stone")
         server.sprint(SETTLING_TICKS)
         check(passes("if block ${x + 7} $Y $Z agesandtheart:dispersed_light")) { "no light was laid before the wall" }
+        check(passes("if block ${x + 2} $Y $Z agesandtheart:dispersion_lens[shining=white]")) { "the shining lens's glass did not show white" }
         set(x, Z, "minecraft:air")
         server.sprint(SETTLING_TICKS)
         check(passes("if block ${x + 7} $Y $Z minecraft:air")) { "the light stayed after the lens went dark" }
+        check(passes("if block ${x + 2} $Y $Z agesandtheart:dispersion_lens[shining=none]")) { "the dark lens's glass still showed a colour" }
+    }
+
+    test("a dispersion lens takes a network's light only at its back") {
+        val x = LENS_BACK_X
+        bench(x)
+        set(x, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
+        for (along in 0..1) set(x + along, Z, "agesandtheart:optical_conduit")
+        set(x + 2, Z, "agesandtheart:dispersion_lens[facing=north,aperture=0]")
+        set(x + 2, Z - 6, "minecraft:stone")
+        set(x + 8, Z, "minecraft:stone")
+        server.sprint(SETTLING_TICKS)
+        check(passes("if block ${x + 2} $Y ${Z - 5} minecraft:air")) { "a conduit at a lens's side fed it" }
+        set(x + 2, Z, "agesandtheart:dispersion_lens[facing=east,aperture=0]")
+        server.sprint(SETTLING_TICKS)
+        check(passes("if block ${x + 7} $Y $Z agesandtheart:dispersed_light")) { "a conduit at a lens's back did not feed it" }
     }
 
     test("two dispersion lenses lighting the same air mix their colours, and one going dark leaves the other's") {
@@ -543,6 +579,8 @@ private const val DAYLIGHT_X = -11900
 private const val HELMETED_X = -12000
 private const val STAINED_X = -12100
 private const val CROWDED_X = -12200
+private const val SHARED_BY_RECEIVER_X = -12300
+private const val LENS_BACK_X = -12400
 
 /** Long enough that daylight's one chance in twenty-five a tick all but surely catches. */
 private const val DAYLIGHT_TICKS = 200

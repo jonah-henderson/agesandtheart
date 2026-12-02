@@ -1,7 +1,0 @@
-{
-  "_comment": "[AI] Vanilla textures stand in until the asset pass (Phase 9). The body under the receiving face and conduit side.",
-  "parent": "minecraft:block/cube_all",
-  "textures": {
-    "all": "minecraft:block/target_side"
-  }
-}
