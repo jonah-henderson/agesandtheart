@@ -40,7 +40,11 @@ object BookCover {
         }
     }
 
-    /** [worn] over [model]'s binding as the model was last posed, after the book itself has been submitted. */
+    /**
+     * [worn] over [model]'s binding as the model was last posed, after the book itself has been submitted. Each layer
+     * is a model part, as a banner's are: a model honours `banner_pattern`'s solid phase, where custom geometry would
+     * be sorted with the translucent and drawn through pipelines the type does not have.
+     */
     fun submit(
         model: AgeBookModel,
         worn: Worn,
@@ -53,23 +57,18 @@ object BookCover {
         for (face in model.bindingFaces) {
             poseStack.pushPose()
             model.poseOnto(face.piece, poseStack)
-            val quads = quadsOf(model.bindingFaces, face, worn.layout)
+            val part = partOver(model.bindingFaces, face, worn.layout)
             for ((index, layer) in layers.withIndex()) {
-                val sprite = sprites.get(layer.sprite)
-                val colour = layer.colour.textureDiffuseColor
                 val renderType = layer.sprite.renderType { atlas -> RenderTypes.bannerPattern(atlas) }
-                collector.order(FIRST_LAYER_ORDER + index).submitCustomGeometry(poseStack, renderType) { pose, buffer ->
-                    for (quad in quads) {
-                        for (corner in quad.corners) {
-                            buffer.addVertex(pose, corner.x, corner.y, corner.z)
-                                .setColor(colour)
-                                .setUv(sprite.getU(corner.u), sprite.getV(corner.v))
-                                .setOverlay(OverlayTexture.NO_OVERLAY)
-                                .setLight(lightCoords)
-                                .setNormal(pose, quad.normalX, quad.normalY, quad.normalZ)
-                        }
-                    }
-                }
+                collector.order(FIRST_LAYER_ORDER + index).submitModelPart(
+                    part,
+                    poseStack,
+                    renderType,
+                    lightCoords,
+                    OverlayTexture.NO_OVERLAY,
+                    sprites.get(layer.sprite),
+                    layer.colour.textureDiffuseColor,
+                )
             }
             poseStack.popPose()
         }
@@ -83,39 +82,31 @@ object BookCover {
         return listOf(Layer(Sheets.BANNER_PATTERN_BASE, worn.base)) + patterns
     }
 
-    /** One corner of a quad: where it lies in its part, in blocks, and where on the pattern sprite it reads. */
-    private data class Corner(val x: Float, val y: Float, val z: Float, val u: Float, val v: Float)
-
-    private class Quad(val corners: List<Corner>, val normalX: Float, val normalY: Float, val normalZ: Float)
-
     /**
-     * The quads over [piece]'s faces: the faces of the piece grown by a hair all round, so they lie off the book's
-     * own faces and still meet each other at every edge, wound as the cube's own are so the same side shows. Each
-     * corner reads the pattern where it lies over the outside face, and an edge a hair inside it, so it reads the
-     * outside face's last row or column rather than past it.
+     * A part over [piece]'s faces: the faces of the piece grown by a hair all round, so they lie off the book's own
+     * faces and still meet each other at every edge, wound as the cube's own are so the same side shows. Each corner
+     * reads the pattern where it lies over the outside face, and an edge a hair inside it, so it reads the outside
+     * face's last row or column rather than past it.
      */
-    private fun quadsOf(binding: List<BindingFace>, piece: BindingFace, layout: CoverLayout): List<Quad> {
+    private fun partOver(binding: List<BindingFace>, piece: BindingFace, layout: CoverLayout): ModelPart {
         val box = boxOf(piece)
-        return box.polygons.map { polygon ->
+        for ((index, polygon) in box.polygons.withIndex()) {
             val normal = polygon.normal
             val isAnEndEdge = normal.x() != 0.0f
             val isATopOrBottomEdge = normal.y() != 0.0f
             val corners = polygon.vertices.map { vertex ->
                 val acrossTheFace = (vertex.x - piece.acrossFrom) / (piece.acrossTo - piece.acrossFrom)
                 val downTheFace = (vertex.y - piece.top) / (piece.bottom - piece.top)
-                val across = if (isAnEndEdge) acrossTheFace.coerceIn(EDGE, 1 - EDGE) else acrossTheFace.coerceIn(0.0f, 1.0f)
-                val down = if (isATopOrBottomEdge) downTheFace.coerceIn(EDGE, 1 - EDGE) else downTheFace.coerceIn(0.0f, 1.0f)
+                val acrossMargin = if (isAnEndEdge) EDGE else 0.0f
+                val downMargin = if (isATopOrBottomEdge) EDGE else 0.0f
+                val across = acrossTheFace.coerceIn(acrossMargin, 1 - acrossMargin)
+                val down = downTheFace.coerceIn(downMargin, 1 - downMargin)
                 val (fieldX, fieldY) = fieldAt(layout, binding, piece, across, down)
-                Corner(
-                    vertex.x / UNITS_PER_BLOCK,
-                    vertex.y / UNITS_PER_BLOCK,
-                    vertex.z / UNITS_PER_BLOCK,
-                    (FIELD_LEFT + fieldX) / PATTERN_TEXTURE_SIZE,
-                    (FIELD_TOP + fieldY) / PATTERN_TEXTURE_SIZE,
-                )
+                vertex.remap((FIELD_LEFT + fieldX) / PATTERN_TEXTURE_SIZE, (FIELD_TOP + fieldY) / PATTERN_TEXTURE_SIZE)
             }
-            Quad(corners, normal.x(), normal.y(), normal.z())
+            box.polygons[index] = ModelPart.Polygon(corners.toTypedArray(), normal)
         }
+        return ModelPart(listOf(box), emptyMap())
     }
 
     /** [piece] as the model's own cube grown by [LIFT], every face but the one turned to the pages. */
@@ -191,8 +182,6 @@ object BookCover {
 
     /** How far inside the outside face an edge reads it, so as to read its last row rather than past it. */
     private const val EDGE = 0.01f
-
-    private const val UNITS_PER_BLOCK = 16.0f
 
     /** The front of a banner's flag in its 64-pixel pattern textures: 20 by 40, a pixel in from the corner. */
     private const val PATTERN_TEXTURE_SIZE = 64.0f
