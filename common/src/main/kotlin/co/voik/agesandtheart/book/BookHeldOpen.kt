@@ -9,6 +9,7 @@ import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionHand
+import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 
@@ -42,6 +43,18 @@ data class BookHeldOpen(val hand: InteractionHand?) : CustomPacketPayload {
             val book = holder.getItemInHand(hand)
             val isOpen = book.has(AgeComponents.BOOK_OPENED_AT)
             return book.takeIf { isOpen && LecternBooks.isOurs(it) }
+        }
+
+        /** [book] shut, as it is anywhere but the hand its reader holds it open in. */
+        fun shut(book: ItemStack): ItemStack {
+            if (book.has(AgeComponents.BOOK_OPENED_AT)) book.remove(AgeComponents.BOOK_OPENED_AT)
+            return book
+        }
+
+        /** Shuts [book] where it is carried in [slot] and that is not a hand. */
+        fun shutUnlessInAHand(book: ItemStack, slot: EquipmentSlot?) {
+            val isInAHand = slot?.type == EquipmentSlot.Type.HAND
+            if (!isInAHand) shut(book)
         }
 
         fun handle(player: ServerPlayer, open: BookHeldOpen) {

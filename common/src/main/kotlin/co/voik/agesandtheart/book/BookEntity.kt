@@ -84,7 +84,7 @@ class BookEntity(type: EntityType<out BookEntity>, level: Level) : Entity(type, 
             discard()
             return InteractionResult.SUCCESS
         }
-        player.inventory.placeItemBackInInventory(held.copy(), Prediction.SERVER_ONLY)
+        player.inventory.placeItemBackInInventory(BookHeldOpen.shut(held.copy()), Prediction.SERVER_ONLY)
         discard()
         return InteractionResult.SUCCESS
     }
@@ -131,7 +131,7 @@ class BookEntity(type: EntityType<out BookEntity>, level: Level) : Entity(type, 
             val entity = AgeContent.BOOK_ENTITY.create(level, EntitySpawnReason.TRIGGERED) ?: return null
             entity.setPos(at.x, at.y, at.z)
             entity.yRot = facing
-            entity.book = stack.copy()
+            entity.book = BookHeldOpen.shut(stack.copy())
             level.addFreshEntity(entity)
             return entity
         }

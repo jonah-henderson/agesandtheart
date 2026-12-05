@@ -200,7 +200,8 @@ object AgeComponents {
     /**
      * When a book held in a hand was opened, in its level's game time, while its reader has it open: what draws it opening
      * in their hand (`AgeBookItemRenderer`). Sent to clients and never saved, so a book cannot be left open by a reader
-     * who crashed.
+     * who crashed, and taken off a book wherever it leaves a hand (`BookHeldOpen.shut`): it has no codec, so a stack
+     * carrying it cannot be hashed for a slot click.
      */
     val BOOK_OPENED_AT: DataComponentType<Long> = DataComponentType.builder<Long>()
         .networkSynchronized(ByteBufCodecs.VAR_LONG)

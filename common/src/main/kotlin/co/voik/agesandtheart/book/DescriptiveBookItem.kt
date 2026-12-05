@@ -68,6 +68,7 @@ class DescriptiveBookItem(properties: Properties) : Item(properties) {
      * reading the stack as it was, by the time the server had written anything into it.
      */
     override fun inventoryTick(stack: ItemStack, level: ServerLevel, holder: Entity, slot: EquipmentSlot?) {
+        BookHeldOpen.shutUnlessInAHand(stack, slot)
         if (writeIfBlank(stack, level)) return
         PanelWarming.consider(level.server, stack, inHand = slot != null)
     }

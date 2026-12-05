@@ -73,8 +73,12 @@ class LinkingBookItem(properties: Properties) : Item(properties) {
         return InteractionResult.SUCCESS
     }
 
-    /** A book a lectern once wrote as a found descriptive book is put right as soon as it is carried. */
+    /**
+     * A book a lectern once wrote as a found descriptive book is put right as soon as it is carried, and one carried
+     * anywhere but a hand is shut.
+     */
     override fun inventoryTick(stack: ItemStack, level: ServerLevel, holder: Entity, slot: EquipmentSlot?) {
+        BookHeldOpen.shutUnlessInAHand(stack, slot)
         clearStrayWriting(stack)
     }
 
