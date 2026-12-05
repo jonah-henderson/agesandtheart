@@ -38,7 +38,6 @@ object Impacts {
     }
 
     fun forget() {
-        ImpactLoops.forget()
         told.clear()
         heardUpTo.clear()
         landed = NONE
@@ -99,7 +98,6 @@ object Impacts {
         val heardTo = heardUpTo[age] ?: now
         heardUpTo[age] = now
         hear(level, minecraft, doom, heardTo, now)
-        ImpactLoops.hear(minecraft, level)
         if (Blast.shockAt(doom) in (heardTo + 1)..now) thrownByTheShock(level, minecraft, doom)
         scatterAsh(level, minecraft, doom, now)
     }

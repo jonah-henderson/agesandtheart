@@ -2,16 +2,19 @@ package co.voik.agesandtheart.client
 
 import co.voik.agesandtheart.age.phenomena.Sampling
 import co.voik.agesandtheart.age.phenomena.DelugePayload
+import co.voik.agesandtheart.client.sound.Carrying
+import co.voik.agesandtheart.client.sound.Listener
+import co.voik.agesandtheart.client.sound.SkySounds
 import co.voik.ephemeris.Rgba
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.player.LocalPlayer
 import net.minecraft.resources.Identifier
 import net.minecraft.client.renderer.WeatherEffectRenderer
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.sounds.SoundEvents
-import net.minecraft.sounds.SoundSource
 import net.minecraft.util.ARGB
 import net.minecraft.world.attribute.EnvironmentAttributeSystem
 import net.minecraft.world.attribute.EnvironmentAttributes
@@ -168,18 +171,20 @@ object Downpours {
             )
             level.addParticle(ParticleTypes.RAIN, ground.x + x, ground.y + top, ground.z + z, 0.0, 0.0, 0.0)
         }
-        roar(level, player.blockPosition(), heaviness, raining)
+        roar(level, player, heaviness, raining)
     }
 
-    /** vanilla's own rain sound, played louder and lower than it plays it, muffled under cover. */
-    private fun roar(level: ClientLevel, at: BlockPos, heaviness: Double, raining: Float) {
+    /**
+     * Vanilla's own rain sound, played louder and lower than it plays it: as loud as the sky over [player] is open,
+     * vanilla's muffled recording of it once more of the sky is covered than not, and none deep underground.
+     */
+    private fun roar(level: ClientLevel, player: LocalPlayer, heaviness: Double, raining: Float) {
         if (level.random.nextInt(ROAR_EVERY) != 0) return
-        if (!rainsAt(level, at)) return
-        val exposed = Sampling.exposureAt(level, at)
+        if (!rainsAt(level, player.blockPosition())) return
         val loud = (QUIETEST_ROAR + (LOUDEST_ROAR - QUIETEST_ROAR) * heaviness.toFloat()) * raining
-        val sound = if (exposed > HALF) SoundEvents.WEATHER_RAIN else SoundEvents.WEATHER_RAIN_ABOVE
-        val volume = if (exposed > HALF) loud * exposed else loud * SHELTERED
-        level.playLocalSound(at, sound, SoundSource.WEATHER, volume, LOW_PITCH, false)
+        val isUnderCover = Listener.openness(level, player) <= HALF
+        val sound = if (isUnderCover) SoundEvents.WEATHER_RAIN_ABOVE else SoundEvents.WEATHER_RAIN
+        SkySounds.once(level, player, sound, loud, Carrying.Open, LOW_PITCH)
     }
 
     private const val NONE = 0.0f
@@ -221,6 +226,5 @@ object Downpours {
     private const val ROAR_EVERY = 3
     private const val QUIETEST_ROAR = 0.35f
     private const val LOUDEST_ROAR = 0.8f
-    private const val SHELTERED = 0.2f
     private const val LOW_PITCH = 0.7f
 }

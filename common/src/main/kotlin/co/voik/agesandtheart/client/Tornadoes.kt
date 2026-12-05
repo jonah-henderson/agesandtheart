@@ -3,12 +3,11 @@ package co.voik.agesandtheart.client
 import co.voik.agesandtheart.age.phenomena.Sampling
 import co.voik.agesandtheart.age.phenomena.Tornado
 import co.voik.agesandtheart.age.phenomena.TornadoWinds
+import co.voik.agesandtheart.client.sound.Carrying
+import co.voik.agesandtheart.client.sound.SkyLoop
 import co.voik.agesandtheart.content.AgeContent
 import net.minecraft.client.Minecraft
-import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance
-import net.minecraft.sounds.SoundSource
 import net.minecraft.util.Mth
-import net.minecraft.util.RandomSource
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.world.entity.Entity
 
@@ -59,31 +58,24 @@ object Tornadoes {
     private var nearNow: List<Tornado> = emptyList()
 
     /**
-     * Keep the roar playing while a tornado is in earshot: one sound for however many, as loud as the nearest is,
-     * heard from all around rather than from a point, since it is.
+     * The roar while a tornado is in earshot: one sound for however many, as loud as the nearest is, heard from all
+     * around rather than from a point, since it is. **Not muffled by a roof**, which a tornado's roar comes straight
+     * through, but gone deep underground.
      */
-    fun heard(client: Minecraft) {
-        val level = client.level
-        val player = client.player
-        val isInEarshot = level != null && player != null && loudnessNow(level, player) > SILENT
-        if (!isInEarshot) {
-            roaring?.let(client.soundManager::stop)
-            roaring = null
-            return
-        }
-        if (roaring?.isStopped == false) return
-        roaring = Roar().also(client.soundManager::play)
+    val LOOPS: List<SkyLoop> by lazy {
+        listOf(
+            SkyLoop(AgeContent.TORNADO_ROAR, Carrying.ThroughARoof(muffled = 1.0f)) { level, player ->
+                loudnessNow(level, player).takeIf { it > SILENT }
+            },
+        )
     }
-
-    private var roaring: Roar? = null
 
     /**
      * How loud the nearest tornado is where [player] stands: all of it inside its orbit, falling away to nothing at
-     * [HEARD_FROM] times its outer winds' reach, and none under water. It rises from the moment the funnel starts down,
+     * [HEARD_FROM] times its outer winds' reach. It rises from the moment the funnel starts down,
      * loud by the time it is a third of the way, and dies as it ropes out.
      */
     private fun loudnessNow(level: ClientLevel, player: Entity): Float {
-        if (player.isUnderWater) return SILENT
         fun loudnessOf(tornado: Tornado): Float {
             val forming = Mth.smoothstep((tornado.descended / LOUD_BY).coerceIn(0.0f, 1.0f)) * (1.0f - tornado.roped)
             if (forming <= SILENT) return SILENT
@@ -95,24 +87,6 @@ object Tornadoes {
             return ((1.0 - fading) * (1.0 - fading) * vortex.might).toFloat()
         }
         return near(level, player).maxOfOrNull(::loudnessOf) ?: SILENT
-    }
-
-    private class Roar : AbstractTickableSoundInstance(AgeContent.TORNADO_ROAR, SoundSource.WEATHER, RandomSource.create()) {
-        init {
-            looping = true
-            delay = 0
-            relative = true
-            volume = SILENT
-        }
-
-        override fun canStartSilent(): Boolean = true
-
-        override fun tick() {
-            val client = Minecraft.getInstance()
-            val level = client.level ?: return stop()
-            val player = client.player ?: return stop()
-            volume = loudnessNow(level, player)
-        }
     }
 
     /** The tornadoes near enough to [player] to be felt or seen whirling. */

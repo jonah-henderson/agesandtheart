@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.client
 
 import co.voik.agesandtheart.client.mirror.MirrorReflection
+import co.voik.agesandtheart.client.sound.SkySounds
 import co.voik.agesandtheart.age.consequence.TemptationsHere
 import co.voik.ephemeris.client.RecolouredRenderTypes
 import net.minecraft.client.gui.screens.Screen
@@ -26,17 +27,15 @@ object ClientSetup {
 
     /** The end of every client tick. */
     fun clientTick(minecraft: Minecraft) {
-        // A blizzard's snow, and the wind it shares with a gale: a gust comes and goes between two payloads, and
-        // which of the two winds is heard has to be re-asked as a player walks in and out of shelter.
+        // A blizzard's snow, and the wind it shares with a gale: a gust comes and goes between two payloads.
         Storms.blow(minecraft)
         Gales.blow(minecraft)
         Gales.blowOverThePanel(minecraft)
-        Gales.heard(minecraft)
-        PlainWind.heard(minecraft)
         Gales.push(minecraft)
         // A tornado's winds on the player and the signs of them, which move with it every tick.
         Tornadoes.blow(minecraft)
-        Tornadoes.heard(minecraft)
+        // Every loop the sky makes, each re-asked as the player walks in and out of shelter.
+        SkySounds.hear(minecraft)
         // A deluge's splashes and roar, both of which want re-asking as a player moves under cover.
         Downpours.pour(minecraft)
         // The spray a meteor throws up coming down in water, which goes on for a few ticks.
@@ -128,7 +127,7 @@ object ClientSetup {
         Storms.forget()
         Fogs.forget()
         Gales.forget()
-        PlainWind.forget()
+        SkySounds.forget()
         Tornadoes.forget()
         Downpours.forget()
         StarFissureVeil.forget()

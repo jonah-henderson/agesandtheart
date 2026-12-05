@@ -1,15 +1,11 @@
 package co.voik.agesandtheart.client
 
-import co.voik.agesandtheart.age.phenomena.Sampling
+import co.voik.agesandtheart.client.sound.Carrying
+import co.voik.agesandtheart.client.sound.SkyLoop
 import co.voik.agesandtheart.content.AgeContent
 import co.voik.ephemeris.sky.LevelWind
-import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
-import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance
-import net.minecraft.sounds.SoundEvent
-import net.minecraft.sounds.SoundSource
 import net.minecraft.util.Mth
-import net.minecraft.util.RandomSource
 import kotlin.random.Random
 
 /**
@@ -20,56 +16,18 @@ import kotlin.random.Random
  */
 object PlainWind {
 
-    fun heard(client: Minecraft) {
-        val level = client.level
-        if (level == null || client.player == null || !isHeardIn(level)) return stop(client)
-        if (playing.isNotEmpty() && playing.none(Breeze::isStopped)) return
-        stop(client)
-        playing = listOf(Breeze(AgeContent.WIND_EXPOSED, whenOpen = true), Breeze(AgeContent.WIND_SHELTERED, whenOpen = false))
-        playing.forEach(client.soundManager::play)
+    val LOOPS: List<SkyLoop> by lazy {
+        listOf(
+            SkyLoop(AgeContent.WIND_EXPOSED, Carrying.Open) { level, _ -> loudnessIn(level) },
+            SkyLoop(AgeContent.WIND_SHELTERED, Carrying.Sheltered) { level, _ -> loudnessIn(level) },
+        )
     }
 
-    fun forget() {
-        playing = emptyList()
-        openness = Easing()
-    }
-
-    private fun isHeardIn(level: ClientLevel): Boolean = Gales.blowingIn(level) == null && LevelWind.of(level).strength > 0.0f
-
-    private fun stop(client: Minecraft) {
-        playing.forEach(client.soundManager::stop)
-        playing = emptyList()
-    }
-
-    private var playing: List<Breeze> = emptyList()
-
-    /** How open the sky is over the player, eased so a doorway is a fade rather than a cut. */
-    private var openness = Easing()
-
-    /** One of the pair, looping while the wind is written and nothing louder blows. */
-    private class Breeze(soundEvent: SoundEvent, private val whenOpen: Boolean) :
-        AbstractTickableSoundInstance(soundEvent, SoundSource.WEATHER, RandomSource.create()) {
-
-        init {
-            looping = true
-            delay = 0
-            relative = true
-            volume = SILENT
-        }
-
-        override fun canStartSilent(): Boolean = true
-
-        override fun tick() {
-            val client = Minecraft.getInstance()
-            val level = client.level
-            val player = client.player
-            if (level == null || player == null || !isHeardIn(level)) return stop()
-            val open = openness.towards(Sampling.exposureAt(level, player.blockPosition()))
-            val loudness = QUIETEST + (LOUDEST - QUIETEST) * LevelWind.of(level).strength
-            val reachesIn = Mth.smoothstep((open / HEARD_DOWN_TO).coerceIn(0.0f, 1.0f))
-            val share = if (whenOpen) open else (ALL_OF_IT - open) * reachesIn
-            volume = if (player.isUnderWater) SILENT else loudness * share * swellAt(level.gameTime)
-        }
+    /** How loud the wind is before cover takes its share, or null where a gale is heard instead or none is written. */
+    private fun loudnessIn(level: ClientLevel): Float? {
+        val strength = LevelWind.of(level).strength
+        if (Gales.blowingIn(level) != null || strength <= 0.0f) return null
+        return (QUIETEST + (LOUDEST - QUIETEST) * strength) * swellAt(level.gameTime)
     }
 
     /**
@@ -98,9 +56,6 @@ object PlainWind {
         fun drawnAt(at: Long) = Random(salt xor (at * KNOT_STRIDE)).nextFloat() * 2.0f - 1.0f
         return Mth.lerp(Mth.smoothstep(between.toFloat()), drawnAt(knot), drawnAt(knot + 1))
     }
-
-    /** Sky light's share under which the sheltered wind fades away, to none at all with no sky light left. */
-    private const val HEARD_DOWN_TO = 6.0f / 15.0f
 
     private const val SWELL = 0.35f
     private const val SWELL_TICKS = 900L

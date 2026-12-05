@@ -7,20 +7,15 @@ import co.voik.agesandtheart.age.phenomena.Gale
 import co.voik.agesandtheart.age.phenomena.GalePayload
 import co.voik.agesandtheart.age.phenomena.Gust
 import co.voik.agesandtheart.age.phenomena.Gusts
-import co.voik.agesandtheart.age.phenomena.Sampling
 import co.voik.agesandtheart.client.panel.LinkingPanel
+import co.voik.agesandtheart.client.sound.Carrying
+import co.voik.agesandtheart.client.sound.SkyLoop
 import co.voik.agesandtheart.content.AgeContent
 import co.voik.ephemeris.sky.LevelWind
 import net.minecraft.client.Minecraft
-import net.minecraft.client.player.LocalPlayer
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.resources.Identifier
-import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance
-import net.minecraft.core.BlockPos
-import net.minecraft.sounds.SoundEvent
-import net.minecraft.sounds.SoundSource
 import net.minecraft.util.Mth
-import net.minecraft.util.RandomSource
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat
 import kotlin.math.cos
 import kotlin.math.sin
@@ -64,22 +59,15 @@ object Gales {
         told.clear()
         inTheWind = ConeExposure.Remembered()
         felt = Easing()
-        heard = Easing()
+        howlSwell = NOTHING_LEFT
         blewIn = null
         blewOverThePanel = null
     }
 
     private var inTheWind = ConeExposure.Remembered()
 
-    /** What the body feels of the wind and what the ear hears of it, each easing towards its own reading. */
+    /** What the body feels of the wind, easing towards its reading. */
     private var felt = Easing()
-    private var heard = Easing()
-
-    /**
-     * How loud the open wind is where the player stands: **the sky over them, not the wind's cone** (Jonah, walk
-     * 2026-10-06), so a lee that keeps the snow off still has the wind howling past it.
-     */
-    private fun heardOpenness(level: ClientLevel, at: BlockPos): Float = heard.towards(Sampling.exposureAt(level, at))
 
     /** The level this client last blew a gale over, so the wind it laid there can be lifted when the gale goes. */
     private var blewIn: ClientLevel? = null
@@ -94,11 +82,13 @@ object Gales {
         if (level == null || blowing == null) {
             blewIn?.let { LevelWind.blowInstead(it, null) }
             blewIn = null
+            howlSwell = NOTHING_LEFT
             return
         }
         val gust = gustIn(level)
         LevelWind.blowInstead(level, Gale.windOf(blowing, gust))
         blewIn = level
+        if (!client.isPaused) howlSwell = maxOf(gust?.presence ?: NOTHING_LEFT, howlSwell - DIES_AWAY_EACH_TICK)
         val player = client.player
         if (gust != null && player != null && !client.isPaused) {
             GustSigns.show(level, player, Gale.drivingDegrees(blowing, gust), gust, blowing.lying)
@@ -166,122 +156,57 @@ object Gales {
     }
 
     /**
-     * Keep the two winds playing while a gale blows, the open one louder the more sky is over the player, and a howl
-     * rising under each gust from the moment it can be heard coming. **A blizzard's wind is heard as a blizzard's**,
-     * its own pair rather than the gale's, and the pair changes over when the snow comes or goes.
+     * The wind heard while a gale blows: an open and a sheltered loop crossfaded by the sky over the player, **both at
+     * once** (Jonah, 2026-09-07), since cover comes in degrees and a switch put a hard cut on every doorway, and a howl
+     * under each gust. How open is **the sky over them, not the wind's cone** (Jonah, walk 2026-10-06), so a lee that
+     * keeps the snow off still has the wind howling past it. **A blizzard's wind is heard as a blizzard's**, its own
+     * pair rather than the gale's, and the pair changes over when the snow comes or goes.
      */
-    fun heard(client: Minecraft) {
-        val level = client.level ?: return stop(client)
-        if (client.player == null || !isHeardIn(level)) return stop(client)
-        hearTheGust(client, level)
-        if (playing.isNotEmpty() && playing.none(Wind::isStopped)) return
-        stopTheWinds(client)
-        val inABlizzard = isSnowingIn(level)
-        playing = if (inABlizzard) {
-            listOf(Wind(AgeContent.BLIZZARD_EXPOSED, whenOpen = true, inABlizzard), Wind(AgeContent.BLIZZARD_SHELTERED, whenOpen = false, inABlizzard))
-        } else {
-            listOf(Wind(AgeContent.GALE_EXPOSED, whenOpen = true, inABlizzard), Wind(AgeContent.GALE_SHELTERED, whenOpen = false, inABlizzard))
-        }
-        playing.forEach(client.soundManager::play)
+    val LOOPS: List<SkyLoop> by lazy {
+        listOf(
+            SkyLoop(AgeContent.GALE_EXPOSED, Carrying.Open) { level, _ -> galeLoudness(level) },
+            SkyLoop(AgeContent.GALE_SHELTERED, Carrying.Sheltered) { level, _ -> galeLoudness(level) },
+            SkyLoop(AgeContent.BLIZZARD_EXPOSED, Carrying.Open) { level, _ -> blizzardLoudness(level) },
+            SkyLoop(AgeContent.BLIZZARD_SHELTERED, Carrying.Sheltered) { level, _ -> blizzardLoudness(level) },
+            SkyLoop(AgeContent.GUST, Carrying.ThroughARoof(MUFFLED), pitch = { howlPitch() }) { level, _ ->
+                howlLoudness(level)
+            },
+        )
     }
 
-    /** Whether a gale of the Age's own is heard: an asteroid's blast blows with the rest, but is heard by its own ([ImpactLoops]). */
-    private fun isHeardIn(level: ClientLevel): Boolean = galeOfItsOwnIn(level) != null
+    /**
+     * How loud the gale's wind is before shelter takes its share, where a gale of the Age's own blows and the snow is
+     * or is not falling as [isSnowing] says: an asteroid's blast blows with the rest, but is heard by its own
+     * ([ImpactLoops]).
+     */
+    private fun windLoudness(level: ClientLevel, isSnowing: Boolean): Float? {
+        val blowing = galeOfItsOwnIn(level) ?: return null
+        if (isSnowingIn(level) != isSnowing) return null
+        return (blowing.lying * (QUIETEST + (LOUDEST - QUIETEST) * blowing.fury)).toFloat()
+    }
+
+    /**
+     * How far the howl has swelled: with each gust through its warning, loudest as it hits, and dying away after it,
+     * never quicker than [HOWL_DIES_AWAY_TICKS] allow.
+     */
+    private var howlSwell = NOTHING_LEFT
+
+    /** How loud the howl is before cover takes its share, rising in pitch with its swell: muffled through a wall. */
+    private fun howlLoudness(level: ClientLevel): Float? {
+        val blowing = galeOfItsOwnIn(level) ?: return null
+        if (howlSwell <= NOTHING_LEFT) return null
+        return (howlSwell * blowing.lying * LOUDEST_HOWL).toFloat()
+    }
+
+    private fun howlPitch(): Float = Mth.lerp(howlSwell.toFloat(), LOWEST_PITCH, HIGHEST_PITCH)
 
     private fun galeOfItsOwnIn(level: ClientLevel): Gale.Blowing? = toldAbout(level)?.blowing
 
+    private fun galeLoudness(level: ClientLevel): Float? = windLoudness(level, isSnowing = false)
+
+    private fun blizzardLoudness(level: ClientLevel): Float? = windLoudness(level, isSnowing = true)
+
     private fun isSnowingIn(level: ClientLevel): Boolean = Storms.blowingIn(level) != null
-
-    private fun hearTheGust(client: Minecraft, level: ClientLevel) {
-        val gust = gustIn(level) ?: return
-        if (howling?.slot == gust.slot && howling?.isStopped == false) return
-        howling = Howl(gust.slot).also(client.soundManager::play)
-    }
-
-    private fun stop(client: Minecraft) {
-        stopTheWinds(client)
-        howling?.let(client.soundManager::stop)
-        howling = null
-    }
-
-    private fun stopTheWinds(client: Minecraft) {
-        playing.forEach(client.soundManager::stop)
-        playing = emptyList()
-    }
-
-    private var playing: List<Wind> = emptyList()
-    private var howling: Howl? = null
-
-    /** How loud a gale this hard is, before shelter takes its share. */
-    private fun loudnessOf(blowing: Gale.Blowing): Float =
-        (blowing.lying * (QUIETEST + (LOUDEST - QUIETEST) * blowing.fury)).toFloat()
-
-    /**
-     * One of the two winds, looping while the gale holds and crossfaded by how open the sky is overhead: **both at
-     * once** (Jonah, 2026-09-07), since cover comes in degrees and a switch put a hard cut on every doorway.
-     */
-    private class Wind(soundEvent: SoundEvent, private val whenOpen: Boolean, private val inABlizzard: Boolean) :
-        AbstractTickableSoundInstance(soundEvent, SoundSource.WEATHER, RandomSource.create()) {
-
-        init {
-            looping = true
-            delay = 0
-            relative = true
-            volume = SILENT
-        }
-
-        /** Started silent, as the blizzard's are: the wrong one for where you stand fades up from nothing. */
-        override fun canStartSilent(): Boolean = true
-
-        override fun tick() {
-            val client = Minecraft.getInstance()
-            val level = client.level
-            val player = client.player
-            if (level == null || player == null || !isHeardIn(level)) return stop()
-            if (isSnowingIn(level) != inABlizzard) return stop()
-            val blowing = galeOfItsOwnIn(level) ?: return stop()
-            val open = heardOpenness(level, player.blockPosition())
-            volume = loudnessOf(blowing) * (if (whenOpen) open else ALL_OF_IT - open) * heardAbove(player)
-        }
-    }
-
-    /**
-     * One gust heard: swelling and rising in pitch through its warning, loudest as it hits, and dying away after it,
-     * never quieter by more than [HOWL_DIES_AWAY_TICKS] allow. Muffled rather than silenced under cover, since a gust
-     * is heard through a wall.
-     */
-    private class Howl(val slot: Long) :
-        AbstractTickableSoundInstance(AgeContent.GUST, SoundSource.WEATHER, RandomSource.create()) {
-
-        init {
-            looping = true
-            delay = 0
-            relative = true
-            volume = SILENT
-            pitch = LOWEST_PITCH
-        }
-
-        override fun canStartSilent(): Boolean = true
-
-        override fun tick() {
-            val client = Minecraft.getInstance()
-            val level = client.level
-            val player = client.player
-            if (level == null || player == null || !isHeardIn(level)) return stop()
-            val blowing = galeOfItsOwnIn(level) ?: return stop()
-            val gust = gustIn(level)?.takeIf { it.slot == slot }
-            val swell = gust?.presence ?: NOTHING_LEFT
-            val open = Sampling.exposureAt(level, player.blockPosition())
-            val heardThrough = MUFFLED + (ALL_OF_IT - MUFFLED) * open
-            val heard = (swell * blowing.lying * LOUDEST_HOWL).toFloat() * heardThrough * heardAbove(player)
-            volume = maxOf(heard, volume - DIES_AWAY_EACH_TICK)
-            pitch = maxOf(Mth.lerp(swell.toFloat(), LOWEST_PITCH, HIGHEST_PITCH), pitch - FALLS_IN_PITCH_EACH_TICK)
-            if (gust == null && volume <= SILENT) stop()
-        }
-    }
-
-    /** How much of the wind is heard: all of it above the water, none with your head under it. */
-    private fun heardAbove(player: LocalPlayer): Float = if (player.isUnderWater) SILENT else ALL_OF_IT
 
     /** How thick the signs of an asteroid's blast are at their thickest, as a multiple of a gust's at its height. */
     private const val BLAST_SIGNS_AT_MOST = 4.0
@@ -291,17 +216,14 @@ object Gales {
 
     private const val QUIETEST = 0.4
     private const val LOUDEST = 0.9
-    private const val SILENT = 0.0f
-    private const val ALL_OF_IT = 1.0f
 
     private const val LOUDEST_HOWL = 1.0
     private const val NOTHING_LEFT = 0.0
 
     /** How many ticks the loudest howl takes to die away: three seconds. */
-    private const val HOWL_DIES_AWAY_TICKS = 60.0f
-    private const val DIES_AWAY_EACH_TICK = LOUDEST_HOWL.toFloat() / HOWL_DIES_AWAY_TICKS
+    private const val HOWL_DIES_AWAY_TICKS = 60.0
+    private const val DIES_AWAY_EACH_TICK = 1.0 / HOWL_DIES_AWAY_TICKS
     private const val MUFFLED = 0.3f
     private const val LOWEST_PITCH = 0.7f
     private const val HIGHEST_PITCH = 1.3f
-    private const val FALLS_IN_PITCH_EACH_TICK = (HIGHEST_PITCH - LOWEST_PITCH) / HOWL_DIES_AWAY_TICKS
 }
