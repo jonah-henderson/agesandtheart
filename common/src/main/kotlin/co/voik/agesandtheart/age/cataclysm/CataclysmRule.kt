@@ -16,9 +16,9 @@ import java.util.Optional
 data class CataclysmRule(val timeline: ImpactTimeline, val inflictedWhen: EndCondition?) {
 
     companion object {
-        /** Three in-game days of warning, then the prototype's stages. */
+        /** Five minutes of warning, then the prototype's stages. */
         val ORDINARY = CataclysmRule(
-            ImpactTimeline.PROTOTYPE.copy(approach = 3 * TICKS_PER_DAY),
+            ImpactTimeline.PROTOTYPE.copy(approach = 5 * TICKS_PER_MINUTE),
             inflictedWhen = null,
         )
 
@@ -55,6 +55,6 @@ data class CataclysmRule(val timeline: ImpactTimeline, val inflictedWhen: EndCon
             return rules
         }
 
-        private const val TICKS_PER_DAY = 24_000
+        private const val TICKS_PER_MINUTE = 1_200
     }
 }

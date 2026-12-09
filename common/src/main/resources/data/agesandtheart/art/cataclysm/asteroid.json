@@ -1,7 +1,7 @@
 {
   "_comment": [
-    "How an asteroid ends an Age (design 5.3). `timeline` is each stage in ticks once the end is bought: three",
-    "in-game days of approach from the bind, then the entry, the travel, the heat and the dust.",
+    "[AI] How an asteroid ends an Age (design 5.3). `timeline` is each stage in ticks once the end is bought:",
+    "five minutes of approach from the bind, then the entry, the travel, the heat and the dust.",
     "",
     "`inflicted_when` is when the Age's own instability calls it down unasked; a word naming the `asteroid`",
     "phenomenon calls it down whatever this says. A condition is one of: `reach` (how far into a manifestation,",
@@ -12,7 +12,7 @@
     "For now, an Age whose collapse is at its fastest: `spread` bought in full."
   ],
   "timeline": {
-    "approach": 72000,
+    "approach": 6000,
     "entry": 120,
     "travel": 1500,
     "heat": 900,

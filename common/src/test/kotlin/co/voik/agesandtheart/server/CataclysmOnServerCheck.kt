@@ -5,7 +5,7 @@ import io.kotest.core.spec.style.FunSpec
 
 /**
  * That `/age cataclysm` sets an asteroid going in an Age and calls it off, that its links fail from the impact, that a
- * word or collapse at its fastest calls one down three days out, and that the scorch burns a tree down to charred stumps on burnt ground and leaves stone alone.
+ * word or collapse at its fastest calls one down five minutes out, and that the scorch burns a tree down to charred stumps on burnt ground and leaves stone alone.
  *
  * The sky, the heat and the dust need a player in the Age and are the walk's to judge.
  */
@@ -40,14 +40,14 @@ class CataclysmOnServerCheck : FunSpec({
         check("no end coming" in report) { "The end was still coming:\n$report" }
     }
 
-    test("an Age written with an asteroid has one coming, three days from when it was written") {
+    test("an Age written with an asteroid has one coming, five minutes from when it was written") {
         val composed = server.run("age compose $WRITTEN 6 landmass=gentle phenomena.happens=asteroid")
         val report = server.run("execute in agesandtheart:$WRITTEN run age cataclysm")
         check("asteroid coming, written" in report) { "The written asteroid was not coming:\n$composed\n$report" }
         check("now: approach" in report) { "It was not approaching:\n$report" }
         val secondsToEntry = Regex("entry in (\\d+)s").find(report)?.groupValues?.get(1)?.toInt()
-        check(secondsToEntry != null && secondsToEntry in THREE_DAYS_IN_SECONDS - SLACK..THREE_DAYS_IN_SECONDS) {
-            "The entry was not three days off:\n$report"
+        check(secondsToEntry != null && secondsToEntry in FIVE_MINUTES_IN_SECONDS - SLACK..FIVE_MINUTES_IN_SECONDS) {
+            "The entry was not five minutes off:\n$report"
         }
     }
 
@@ -87,7 +87,7 @@ class CataclysmOnServerCheck : FunSpec({
         const val HIGH = 200
         const val WRITTEN = "doomed_written"
         const val INFLICTED = "doomed_inflicted"
-        const val THREE_DAYS_IN_SECONDS = 3 * 24_000 / 20
+        const val FIVE_MINUTES_IN_SECONDS = 5 * 60
         const val SLACK = 60
     }
 }
