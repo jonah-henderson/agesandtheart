@@ -21,20 +21,30 @@ import io.kotest.core.spec.style.FunSpec
 import kotlin.math.abs
 
 /**
- * A rung counts a phenomenon in space and a frequency says how often it comes, and the two are never the same
- * page: the rung is refused where there is nothing to count, and an Age written while it meant how often
- * still comes as often.
+ * A rung counts a phenomenon in space where there is something of it to count, and says how often it comes where
+ * there is not, written as its frequency; a phenomenon with neither refuses it. An Age written while the rung was
+ * kept as itself still comes as often.
  */
 @Tags(NEEDS_REGISTRIES)
 class FrequencySplitCheck : FunSpec({
 
     fun parses(vararg pages: String) = ShippedCorpus.vocabulary.written(listOf("age", *pages), 0L).reading.readsAsLaid
 
-    test("a rung is refused before a phenomenon that is one state over the whole Age") {
-        for (phenomenon in listOf("tempest", "fog", "blizzard", "meteors", "deluge")) {
-            check(!parses("teeming", phenomenon, "phenomena")) { "'teeming $phenomenon phenomena' was read" }
-            check(parses("frequent", phenomenon, "phenomena")) { "'frequent $phenomenon phenomena' was not read" }
+    test("a rung on a phenomenon that is one state over the whole Age says how often it comes, and how much nothing") {
+        for (key in listOf("tempest", "fog", "blizzard", "meteors", "deluge")) {
+            val phenomenon = requireNotNull(Phenomenon.named(key))
+            for (pages in listOf(listOf("teeming", key), listOf("teeming", key, "phenomena"))) {
+                val written = ShippedCorpus.vocabulary.written(listOf("age") + pages, 0L)
+                val row = pages.joinToString(" ")
+                check(written.reading.readsAsLaid) { "'$row' was not read" }
+                val options = written.resolution.composition.optionsFor(Aspect.PHENOMENA, 0)
+                val brought = Phenomena.claimsIn(options).map { it.value }
+                check(brought == listOf(key)) { "'$row' brought $brought" }
+                val often = Phenomena.recurrenceOf(options, phenomenon, 0L).often
+                check(abs(often - 4.0) < CLOSE_ENOUGH) { "'$row' came $often times as often" }
+            }
         }
+        for (key in listOf("inferno", "asteroid")) check(!parses("teeming", key)) { "'teeming $key' was read" }
     }
 
     test("a page saying only what a phenomenon has no dial for is refused before it") {

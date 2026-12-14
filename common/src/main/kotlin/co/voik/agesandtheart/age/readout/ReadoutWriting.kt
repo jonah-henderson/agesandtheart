@@ -102,7 +102,9 @@ object ReadoutWriting {
                 val comesIn = framed("collective", listOf(collectivePhrase(collective), list(things(listOf(subject.copy(quantifier = null))))))
                 add(sentence(about, "has", comesIn, where, ordinal))
             }
-            val rung = subject.quantifier?.takeIf { collective != null || described.isNotEmpty() }?.let { said(key(it)) ?: it.replace('_', ' ') }
+            // A quality where there are others, or where it is all that was said of it: "its sandfalls are plentiful".
+            val isAQuality = collective != null || described.isNotEmpty() || named.isEmpty()
+            val rung = subject.quantifier?.takeIf { isAQuality }?.let { said(key(it)) ?: it.replace('_', ' ') }
             val qualities = listOfNotNull(rung) + listOf(predicate(described)).filter { it.isNotEmpty() }
             if (qualities.isNotEmpty()) add(framed("subject.is", listOf(bare(subject.copy(quantifier = null)), list(qualities), where)))
             if (named.isNotEmpty()) add(sentence(about, "has", list(things(named)), where, ordinal))

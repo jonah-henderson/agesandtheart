@@ -57,7 +57,7 @@ class WorldMembership(private val vocabulary: Vocabulary) : Membership {
         val outsideThePools = member.takeIf { vocabulary.isAnEntryOf(part, it) }?.let(part::presetFor)
         val taggable = membersByKey[member] ?: outsideThePools ?: return true
         return when (effect) {
-            is Effect.Abundance -> taggable !is Phenomenon || taggable.countsInSpace
+            is Effect.Abundance -> taggable !is Phenomenon || taggable.takesARung
             is Effect.Sets -> honoursItsOwn(part, taggable, effect.parameter.name)
             is Effect.Bends -> honoursItsOwn(part, taggable, effect.parameter.name)
             else -> true

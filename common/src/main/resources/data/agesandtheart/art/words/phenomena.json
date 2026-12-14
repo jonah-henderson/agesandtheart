@@ -29,7 +29,8 @@
         {
           "sets": "frequency"
         }
-      ]
+      ],
+      "chance_from_whole_age": 0.33
     },
     {
       "concept": "strength",
@@ -37,7 +38,8 @@
         {
           "sets": "strength"
         }
-      ]
+      ],
+      "chance_from_whole_age": 0.33
     },
     {
       "concept": "pace",
@@ -61,7 +63,8 @@
         {
           "sets": "colour"
         }
-      ]
+      ],
+      "chance_from_whole_age": 0.33
     },
     {
       "concept": "member",
@@ -93,7 +96,8 @@
         {
           "abundance": "$"
         }
-      ]
+      ],
+      "chance_from_whole_age": 0.0
     }
   ]
 }

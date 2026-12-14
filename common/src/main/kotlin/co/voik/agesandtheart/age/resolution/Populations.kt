@@ -5,6 +5,8 @@ import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Claim
 import co.voik.agesandtheart.age.aspect.Holds
 import co.voik.agesandtheart.age.aspect.Parameter
+import co.voik.agesandtheart.age.aspect.Phenomena
+import co.voik.agesandtheart.age.aspect.Phenomenon
 import co.voik.agesandtheart.age.aspect.Polarity
 import co.voik.agesandtheart.age.aspect.Pool
 import co.voik.agesandtheart.age.aspect.Rung
@@ -16,6 +18,7 @@ import co.voik.agesandtheart.math.mix64
 import co.voik.agesandtheart.math.unitDouble
 import net.minecraft.resources.Identifier
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource
+import kotlin.math.roundToInt
 
 /** The parts of the world that grow in places, so naming a member asks for more where it grows. */
 val GROWS_IN_PLACES: Set<Aspect> = setOf(Aspect.FEATURES, Aspect.SPAWNS)
@@ -68,11 +71,40 @@ private fun Resolving.weighedIn(
     val drawnFrom = (curated + named + struckThoughHeldBack).distinct()
     val claims = drawnFrom.mapNotNull { member -> claimForMember(member, pool, speaking, aspect, member in curatedMembers, ground) }
     loseWhatWasStruck(speaking, claims, ::namedBy)
-    val reached = drawnAmong(claims, drawnFrom, speaking, aspect)
+    val reached = drawnAmong(claims, drawnFrom, speaking, aspect, pool)
     val capped = if (aspect == Aspect.SPAWNS && ground == null) withCaps(composition, drawnFrom, claims, speaking, aspect) else composition
     if (reached.isEmpty()) return capped
     val settled = capped.optionsFor(aspect, 0).allOf(pool)
-    return capped.withOptions(aspect, pool.name, (settled + spelled(reached, pool, drawnFrom, ground)).distinct())
+    val claimed = (settled + spelled(reached, pool, drawnFrom, ground)).distinct()
+    val timed = asOftenAsTheirRungs(capped.withOptions(aspect, pool.name, claimed), reached, speaking)
+    return seldomWhereFew(timed, speaking, pool)
+}
+
+/** Whether a rung said of [member] by name says how often it comes rather than how much of it there is. */
+private fun saysHowOften(member: Taggable) = (member as? Phenomenon)?.comesAsOftenAsItsRung == true
+
+/**
+ * [composition] with each phenomenon among [reached] whose rung says how often it comes written to come that often,
+ * where the rung was said of it by name and nothing else said how often: `plentiful tempest` is a tempest twice as
+ * often, and as many tempests as there would be.
+ */
+private fun asOftenAsTheirRungs(
+    composition: AgeComposition,
+    reached: List<Claim>,
+    speaking: List<Landing>,
+): AgeComposition {
+    val options = composition.optionsFor(Aspect.PHENOMENA, 0)
+    val frequency = Phenomena.FREQUENCY.name
+    val said = options.chosen[frequency].orEmpty()
+    val spoken = said.map(Claim::read).flatMap { it.members }.toSet()
+    fun rungNaming(key: String) = abundanceOf(speaking.filter { key in it.members.orEmpty() })
+    val timed = reached
+        .filter { it.polarity != Polarity.EXCEPT && it.value !in spoken }
+        .filter { Phenomenon.named(it.value)?.let(::saysHowOften) == true }
+        .map { it.value to rungNaming(it.value) }
+        .filterNot { (_, rung) -> Rung.isOrdinary(rung) }
+        .map { (key, rung) -> Phenomena.frequencyAsOftenAs(key, rung) }
+    return if (timed.isEmpty()) composition else composition.withOptions(Aspect.PHENOMENA, frequency, said + timed)
 }
 
 /**
@@ -155,7 +187,8 @@ private fun Resolving.claimForMember(
     val polarity = wanting.map { it.polarity }.firstOrNull { it != Polarity.ASSERTED }
     // Struck by name, `no desert`: named outright, and still asked for none of it.
     if (polarity == Polarity.EXCEPT) return Claim(member.key, Polarity.EXCEPT, confinedTo = ground)
-    val rung = abundanceOf(reaching)
+    // A rung said of a phenomenon by name may say how often it comes instead ([asOftenAsTheirRungs]).
+    val rung = abundanceOf(reaching.filterNot { saysHowOften(member) && it.members != null })
     val isQuantified = !Rung.isOrdinary(rung)
     val mentionedUnlessQuantified = if (isQuantified) NOTHING_MORE else mentioned
     val asked = (Rung.ORDINARY + mentionedUnlessQuantified + insisted + leaned) * rung
@@ -216,14 +249,19 @@ private fun Resolving.strictnessOf(aspect: Aspect, said: Landing): Double {
 }
 
 /**
- * What a lean brings about, drawn rather than taken whole where a lift introduces its member, weighted by how hard
- * it leaned — so `foreboding` makes an Age dreadful with a few of the right things rather than the catalogue.
+ * What a lift brings about, drawn rather than taken whole where it introduces its member. A lean is drawn weighted by
+ * how hard it leaned, so `foreboding` makes an Age dreadful with a few of the right things rather than the catalogue.
+ * An amount said of the whole of a pool that starts empty, which has nothing to have more of, says **how many** are
+ * brought about instead ([amountBringsAbout]), any named there among them, and a lean only tilts which: `plentiful
+ * phenomena` brings many about but not every one, and `few phenomena` one or two. Those drawn are brought about as a
+ * named one is, and that amount is how many there are, never how much of each.
  */
 private fun Resolving.drawnAmong(
     reached: List<Claim>,
     drawnFrom: List<Taggable>,
     speaking: List<Landing>,
     aspect: Aspect,
+    pool: Pool,
 ): List<Claim> {
     val allowed = INTRODUCES_WHAT_IT_LIFTS[aspect] ?: return reached
     val byKey = drawnFrom.associateBy(Taggable::key)
@@ -232,15 +270,81 @@ private fun Resolving.drawnAmong(
         val tags = world.tagsOf(member)
         return speaking.sumOf { it.leanOn(member, tags) }
     }
+    val seed = mix64(draw xor aspect.ordinal.toLong())
+    val amount = amountSaidOfTheWhole(speaking, pool)
+    if (amount != null) {
+        fun isDescribed(claim: Claim) = claim.onlyWhereItGrows && !claim.introducedIfAbsent
+        val brought = reached.count { it.polarity != Polarity.EXCEPT && !isDescribed(it) }
+        val among = reached.filter { it.polarity != Polarity.EXCEPT && isDescribed(it) }
+            .map { it to (ALIKE + leanedOn(it)).coerceAtLeast(NO_LEAN) }
+        val howMany = amountBringsAbout(amount, drawnFrom.size, mix64(seed xor AMOUNT_SALT)) - brought
+        val chosen = drawnFew(among, howMany, seed)
+        fun withoutTheAmount(claim: Claim) =
+            if (claim.polarity == Polarity.EXCEPT) claim else claim.copy(density = Rung.legible(claim.density / amount))
+        return reached.filter { !isDescribed(it) || it.value in chosen }
+            .map { if (it.value in chosen) it.copy(onlyWhereItGrows = false) else it }
+            .map(::withoutTheAmount)
+    }
     val lifted = reached
         .filter { it.onlyWhereItGrows && !it.introducedIfAbsent && it.density > Rung.ORDINARY }
         .map { it to leanedOn(it) }
         .filter { (_, leaned) -> leaned > NO_LEAN }
     if (lifted.size <= allowed) return reached
-    val kept = drawnFew(lifted, allowed, mix64(draw xor aspect.ordinal.toLong()))
-    val dropped = lifted.map { it.first.value }.toSet() - kept
+    val dropped = lifted.map { it.first.value }.toSet() - drawnFew(lifted, allowed, seed)
     return reached.filterNot { it.value in dropped }
 }
+
+/** The amount said of the whole of [pool] where it starts empty — `plentiful phenomena` — or null where none was. */
+private fun amountSaidOfTheWhole(speaking: List<Landing>, pool: Pool): Double? {
+    if (!pool.startsEmpty) return null
+    val amount = abundanceOf(speaking.filter { it.members == null && it.polarity == Polarity.ASSERTED })
+    return amount.takeUnless { Rung.isOrdinary(it) }
+}
+
+/**
+ * How many of the [poolSize] members of a pool that starts empty [amount] said of the whole of it brings about. More
+ * than ordinary, the share `amount / (amount + 1)` of it, give or take one: two thirds at `plentiful`, six to eight of
+ * eleven phenomena, and four fifths at `teeming`. Less, one, and a second as likely as the amount: `few` is one or two.
+ */
+private fun amountBringsAbout(amount: Double, poolSize: Int, seed: Long): Int {
+    if (amount < Rung.ORDINARY) return if (unitDouble(seed) < amount) A_FEW else ONE
+    val aboutAsMany = (poolSize * amount / (amount + Rung.ORDINARY)).roundToInt()
+    val giveOrTake = (unitDouble(seed) * (GIVE_OR_TAKE * 2 + 1)).toInt() - GIVE_OR_TAKE
+    return (aboutAsMany + giveOrTake).coerceIn(ONE, poolSize)
+}
+
+private const val ONE = 1
+private const val A_FEW = 2
+
+/** How far either side of its share an amount may bring about, in members. */
+private const val GIVE_OR_TAKE = 1
+
+/** How likely a member is to be drawn for an amount before any lean on it: every one alike. */
+private const val ALIKE = 1.0
+
+// Arbitrary, only so that how many are drawn and which are drawn fall apart.
+private const val AMOUNT_SALT = 0x414D_4F55_4E54L
+
+/**
+ * [composition] with every phenomenon an amount below ordinary said of them all brought about written to come seldom,
+ * as `infrequent` writes it, where nothing said how often it comes: `few phenomena` are one or two, and rarely.
+ */
+private fun seldomWhereFew(composition: AgeComposition, speaking: List<Landing>, pool: Pool): AgeComposition {
+    val amount = amountSaidOfTheWhole(speaking, pool) ?: return composition
+    if (amount > Rung.ORDINARY) return composition
+    val options = composition.optionsFor(Aspect.PHENOMENA, 0)
+    val frequency = Phenomena.FREQUENCY.name
+    val said = options.chosen[frequency].orEmpty()
+    val saidOf = said.map(Claim::read)
+    if (saidOf.any { it.members.isEmpty() }) return composition
+    val spoken = saidOf.flatMap { it.members }.toSet()
+    val brought = Phenomena.claimsIn(options).map { it.value }.filter { it !in spoken }
+    val seldom = brought.map { Claim(SELDOM.spelled(), members = listOf(it)).spelled() }
+    return if (seldom.isEmpty()) composition else composition.withOptions(Aspect.PHENOMENA, frequency, said + seldom)
+}
+
+/** How often `infrequent` writes a phenomenon to come: a sixth to a third as often as its own. */
+private val SELDOM = Span(-1.0, -0.6)
 
 /** [howMany] of [among], drawn without replacement and weighted by how hard each was leaned on. */
 private fun drawnFew(among: List<Pair<Claim, Double>>, howMany: Int, seed: Long): Set<String> {

@@ -29,7 +29,8 @@
         {
           "sets": "colour"
         }
-      ]
+      ],
+      "chance_from_whole_age": 0.33
     },
     {
       "concept": "rising",
@@ -81,7 +82,8 @@
         {
           "sets": "light"
         }
-      ]
+      ],
+      "chance_from_whole_age": 0.33
     },
     {
       "concept": "brightness",

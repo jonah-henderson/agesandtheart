@@ -56,8 +56,7 @@ enum class Phenomenon(
     val inflictedBy: Manifestation? = null,
     /**
      * Whether a rung counts this in space — how many stand at once, how much ground it is laid in — where
-     * every other phenomenon is one state over the whole Age and has no amount to count. How often a
-     * phenomenon comes is its [Phenomena.FREQUENCY], never its rung.
+     * every other phenomenon is one state over the whole Age and has no amount to count.
      */
     val countsInSpace: Boolean = false,
 ) : AuthoredPreset {
@@ -285,6 +284,15 @@ enum class Phenomenon(
     ;
 
     override val aspect = Aspect.PHENOMENA
+
+    /**
+     * Whether a rung says how often this comes, written as its [Phenomena.FREQUENCY]: `plentiful tempest` is a tempest
+     * twice as often, where there is nothing of it to count in space.
+     */
+    val comesAsOftenAsItsRung: Boolean get() = !countsInSpace && Phenomena.FREQUENCY in parameters
+
+    /** Whether a rung means anything said of this: how much of it there is, or how often it comes. */
+    val takesARung: Boolean get() = countsInSpace || comesAsOftenAsItsRung
 
     /** Whether this needs weather to happen at all, which a roofed Age has none of. */
     val needsWeather: Boolean get() = insistsOn != WeatherConditions.ORDINARY

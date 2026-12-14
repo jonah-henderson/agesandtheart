@@ -8,6 +8,7 @@ import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Features
 import co.voik.agesandtheart.age.aspect.Phenomena
 import co.voik.agesandtheart.age.aspect.Phenomenon
+import co.voik.agesandtheart.age.aspect.Rung
 import co.voik.agesandtheart.age.aspect.SkyBodies
 import co.voik.agesandtheart.age.aspect.Span
 import co.voik.agesandtheart.age.aspect.Spawns
@@ -217,6 +218,46 @@ class ResolutionCheck : FunSpec({
         check(SkyBodies.starTintOf(resolved("age stars").composition.optionsFor(Aspect.STARS)) == null) { "plain stars were tinted" }
         val meteors = resolved("age red meteors").composition.optionsFor(Aspect.PHENOMENA)
         check(Phenomena.colourOf(meteors, Phenomenon.METEORS) == "red") { "red meteors burned ${Phenomena.colourOf(meteors, Phenomenon.METEORS)}" }
+    }
+
+    test("an amount said of all phenomena says how many come, any named among them: six to eight at plentiful") {
+        val seeds = 0L..<40L
+        fun broughtBy(row: String) = seeds.map { seed ->
+            Phenomena.claimsIn(resolved(row, seed).composition.optionsFor(Aspect.PHENOMENA)).map { it.value }
+        }
+        fun howManyIn(row: String) = broughtBy(row).map { it.size }.toSet()
+        val plentiful = howManyIn("age plentiful phenomena")
+        check(plentiful == setOf(6, 7, 8)) { "plentiful phenomena brought $plentiful" }
+        val teeming = howManyIn("age teeming phenomena")
+        check(teeming == setOf(8, 9, 10)) { "teeming phenomena brought $teeming" }
+        val few = howManyIn("age few phenomena")
+        check(few == setOf(1, 2)) { "few phenomena brought $few" }
+        check(howManyIn("age plentiful sandfall") == setOf(1)) { "plentiful sandfall brought more than its sandfall" }
+        check(howManyIn("age plentiful tempest phenomena") == setOf(1)) { "plentiful tempests brought more than tempests" }
+        check(howManyIn("teeming age") == setOf(0)) { "a teeming Age brought phenomena" }
+        val withInfernos = broughtBy("age plentiful inferno phenomena")
+        check(withInfernos.all { Phenomenon.INFERNO.key in it }) { "plentiful inferno phenomena left the inferno out" }
+        val howManyWithInfernos = withInfernos.map { it.size }.toSet()
+        check(howManyWithInfernos == setOf(6, 7, 8)) { "plentiful inferno phenomena brought $howManyWithInfernos" }
+        val inferno = resolved("age plentiful inferno phenomena").composition.optionsFor(Aspect.PHENOMENA)
+        val burns = Phenomena.claimFor(inferno, Phenomenon.INFERNO)?.density
+        check(burns == Rung.ORDINARY) { "plentiful inferno phenomena burned at $burns" }
+    }
+
+    test("few phenomena come seldom, and as often as the book said where it said") {
+        fun oftenIn(row: String): List<Double> {
+            val options = resolved(row).composition.optionsFor(Aspect.PHENOMENA)
+            return Phenomena.claimsIn(options).map { claim ->
+                val phenomenon = Phenomenon.named(claim.value) ?: error("${claim.value} is no phenomenon")
+                Phenomena.recurrenceOf(options, phenomenon, 0L).often
+            }
+        }
+        val few = oftenIn("age few phenomena")
+        check(few.isNotEmpty() && few.all { it < 1.0 / 2 }) { "few phenomena came $few times as often as their own" }
+        val frequent = oftenIn("age few frequent phenomena")
+        check(frequent.isNotEmpty() && frequent.all { it > 2.0 }) { "few frequent phenomena came $frequent times as often" }
+        val named = resolved("age tempest").composition.optionsFor(Aspect.PHENOMENA)
+        check(Phenomena.recurrenceOf(named, Phenomenon.TEMPEST, 0L).often == 1.0) { "a tempest alone came seldom" }
     }
 
     test("a colour aimed at a creature draws it in that colour, at the inhabitants all of them, and laid bare none") {

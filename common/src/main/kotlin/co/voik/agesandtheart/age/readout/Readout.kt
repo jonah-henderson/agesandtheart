@@ -51,13 +51,13 @@ private class Telling(
 
     fun clauses(): List<ReadoutClause> {
         val theAge = ofTheAge()
-        val things = reading.phrases.sortedBy { it.head }.mapNotNull { phrase ->
-            val head = words.word(written[phrase.head]) ?: return@mapNotNull null
-            clauseOf(head, headPage = phrase.head, saidOf = phrase.head, phrase.part, phrase.polarity, phrase.sitedIn, phrase.everywhere)
+        val things = reading.phrases.sortedBy { it.head }.flatMap { phrase ->
+            val head = words.word(written[phrase.head]) ?: return@flatMap emptyList()
+            clausesOf(head, phrase.head, phrase.head, phrase.part, phrase.polarity, phrase.sitedIn, phrase.everywhere)
         }
-        val dangled = drawn.dangling.mapNotNull { dangled ->
-            val taker = dangled.drawnOnto?.let(words::word) ?: return@mapNotNull null
-            clauseOf(taker, headPage = null, saidOf = dangled.page, taker.defaultSense?.speaksFor, Polarity.ASSERTED, null, false)
+        val dangled = drawn.dangling.flatMap { dangled ->
+            val taker = dangled.drawnOnto?.let(words::word) ?: return@flatMap emptyList()
+            clausesOf(taker, null, dangled.page, taker.defaultSense?.speaksFor, Polarity.ASSERTED, null, false)
         }
         return listOfNotNull(theAge) + joined(things + dangled)
     }
@@ -89,7 +89,7 @@ private class Telling(
      * What was said of [head] — a phrase's thing at [headPage], or the word a dangling page was drawn onto, which has no
      * page of its own — with what landed said of it at [saidOf].
      */
-    private fun clauseOf(
+    private fun clausesOf(
         head: Word,
         headPage: Int?,
         saidOf: Int,
@@ -97,14 +97,14 @@ private class Telling(
         polarity: Polarity,
         sitedIn: Identifier?,
         everywhere: Boolean,
-    ): ReadoutClause? {
-        val about = part ?: return null
+    ): List<ReadoutClause> {
+        val about = part ?: return emptyList()
         val landed = landedOf(saidOf)
         val own = landed.filter { if (headPage != null) it.page == headPage else it.word == head.name || it.word == words.pageFor(head) }
         val ofOthers = (landed - own.toSet()).groupBy { it.page }.filterValues(::held)
         val isNarrowed = polarity != Polarity.ASSERTED
         val pages = if (isNarrowed && held(own)) narrowing(saidOf) else ofOthers.keys.sorted()
-        if (pages.isEmpty() && !held(own)) return null
+        if (pages.isEmpty() && !held(own)) return emptyList()
         val sense = head.defaultSense
         val amounts = pages.filter { page -> ofOthers[page].orEmpty().any { landing -> landing.effects.any { it is Effect.Abundance } } }
         val members = pages.filter { page -> offersAMember(page) && ofOthers[page].orEmpty().any { it.aspect == about && it.namesMembers } }
@@ -114,42 +114,53 @@ private class Telling(
             quantifier = amounts.firstOrNull()?.let { written[it] },
             polarity = polarity,
             share = shareOf(own),
-        ) ?: return null
+        ) ?: return emptyList()
         val confinedTo = sitedIn?.let(::biomeTerm)
         val body = own.firstNotNullOfOrNull { (it.place.members as? Members.Body)?.index }
         fun termsOf(of: List<Int>) = of.mapNotNull { page -> termOf(page)?.copy(share = shareOf(ofOthers[page].orEmpty())) }
+        fun said(terms: List<ReadoutTerm>, subject: ReadoutTerm? = null) =
+            listOf(ReadoutClause(about, terms, confinedTo, everywhere, body, subject = subject))
 
         val isThePartsPage = words.partPage(about)?.id == head.id
         val announces = own.any { landing -> landing.aspect == Aspect.PHENOMENA && landing.namesMembers }
         if (isThePartsPage && announces && pages.isEmpty()) {
-            return ReadoutClause(Aspect.PHENOMENA, listOf(headTerm.copy(speech = Speech.NOUN)), confinedTo, everywhere)
+            val asANoun = listOf(headTerm.copy(speech = Speech.NOUN))
+            return listOf(ReadoutClause(Aspect.PHENOMENA, asANoun, confinedTo, everywhere))
         }
         if (isThePartsPage) {
             val emptied = own.any { landing -> landing.effects.any { it is Effect.Excludes && Effect.Excludes.EVERY_MEMBER in it.members } }
             val itself = listOf(headTerm.copy(polarity = Polarity.EXCEPT)).takeIf { emptied }.orEmpty()
-            return ReadoutClause(about, termsOf((members + described).sorted()) + itself, confinedTo, everywhere, body)
+            fun isAnAmountOfTheWhole(landing: Landing) =
+                landing.place.members == Members.All && landing.effects.any { it is Effect.Abundance }
+            fun countsTheWholeAt(page: Int) = ofOthers[page].orEmpty().any(::isAnAmountOfTheWhole)
+            val countsTheWhole = !emptied && amounts.any(::countsTheWholeAt)
+            if (!countsTheWhole) return said(termsOf((members + described).sorted()) + itself)
+            // An amount said of the whole, with whatever else was, "its phenomena are plentiful and foreboding", after
+            // any it names: "its phenomena include infernos".
+            val anAmount = said(termsOf(described.sorted()), subject = headTerm)
+            return if (members.isEmpty()) anAmount else said(termsOf(members.sorted())) + anAmount
         }
         val mints = sense?.means.orEmpty().any { it is Effect.Mints }
         if (mints) {
             val shape = ReadoutShape(headTerm, termsOf(substances), termsOf(described - substances.toSet()))
-            return ReadoutClause(about, emptyList(), confinedTo, everywhere, body, shape)
+            return listOf(ReadoutClause(about, emptyList(), confinedTo, everywhere, body, shape))
         }
         val tookACreature = members.isNotEmpty()
         val isAFormation = sense?.acceptanceOf(CoreConcepts.MEMBER)?.only == ValueFilter.Anything
         if (tookACreature && isAFormation) {
             val collective = ReadoutShape(headTerm, qualities = termsOf(described))
-            val subject = termOf(members.first()) ?: return null
-            return ReadoutClause(about, emptyList(), confinedTo, everywhere, body, subject = subject, collective = collective)
+            val subject = termOf(members.first()) ?: return emptyList()
+            return said(emptyList(), subject).map { it.copy(collective = collective) }
         }
         val meansMembers = sense?.means.orEmpty().any { it is Effect.Chooses || it is Effect.Admits || it is Effect.Restricts }
         val offersItself = sense?.offers.orEmpty().any { it.concept == CoreConcepts.MEMBER }
         val namesMembers = tookACreature || meansMembers || offersItself || isNarrowed
         val hasSomethingSaidOfIt = described.isNotEmpty() || amounts.isNotEmpty()
         if (namesMembers && hasSomethingSaidOfIt) {
-            return ReadoutClause(about, termsOf((members + described).sorted()), confinedTo, everywhere, body, subject = headTerm)
+            return said(termsOf((members + described).sorted()), subject = headTerm)
         }
         val ownTerm = listOf(headTerm).takeIf { held(own) || members.isEmpty() }.orEmpty()
-        return ReadoutClause(about, termsOf((members + described).sorted()) + ownTerm, confinedTo, everywhere, body)
+        return said(termsOf((members + described).sorted()) + ownTerm)
     }
 
     /** The pages a negated or `only` thing took, which narrowed it: said with it, since it lands as one claim. */

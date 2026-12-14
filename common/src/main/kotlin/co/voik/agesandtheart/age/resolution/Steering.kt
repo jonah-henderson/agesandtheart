@@ -23,10 +23,12 @@ internal fun Resolving.steer(composition: AgeComposition): AgeComposition {
     for (aspect in Aspect.entries) {
         val reaching = speakingTo(aspect).filter { it.settings.isNotEmpty() || it.bendings.isNotEmpty() }
         val ofSomeMembers = reaching.filter { it.members != null }
-        val setting = reaching.map { it.withoutMemberValuesIn(aspect) }
+        val ofAllToCome = reaching.filter { it.members == null }.map { it.partedByWaiting(aspect, waiting = true) }
+            .filter { it.settings.isNotEmpty() }
+        val setting = reaching.map { it.withoutMemberValuesIn(aspect).partedByWaiting(aspect, waiting = false) }
             .filter { it.settings.isNotEmpty() || it.bendings.isNotEmpty() }
         if (setting.isEmpty()) {
-            steered = steered.saidOfMembers(aspect, ofSomeMembers)
+            steered = steered.saidOfMembers(aspect, ofSomeMembers + ofAllToCome)
             continue
         }
         steered = spanned(steered, aspect, setting)
@@ -58,7 +60,7 @@ internal fun Resolving.steer(composition: AgeComposition): AgeComposition {
             }
         }
         flaws += wordsNothingHonours(steered, aspect, setting)
-        steered = steered.saidOfMembers(aspect, ofSomeMembers)
+        steered = steered.saidOfMembers(aspect, ofSomeMembers + ofAllToCome)
     }
     return steered
 }
@@ -78,6 +80,22 @@ private fun Landing.withoutMemberValuesIn(aspect: Aspect): Landing {
     if (members == null) return this
     fun ofTheAspect(effect: Effect) = !(effect is Effect.Sets && aspect.ownsMemberParameterNamed(effect.parameter.name))
     return copy(effects = effects.filter(::ofTheAspect))
+}
+
+/**
+ * Whether [name] is held by each member of a pool that starts empty and by nothing else. Nothing of such a pool is
+ * seated before it is weighed, so what is said of all its members is written for whichever come, as the book brings
+ * them or as instability sends them: `few frequent phenomena`.
+ */
+private fun waitsForTheMembers(aspect: Aspect, name: String): Boolean {
+    val heldByTheAspect = aspect.parameters.any { it.name == name }
+    return aspect.pool?.startsEmpty == true && aspect.ownsMemberParameterNamed(name) && !heldByTheAspect
+}
+
+/** This landing with only what it said that [waitsForTheMembers], or, where not [waiting], with all else. */
+private fun Landing.partedByWaiting(aspect: Aspect, waiting: Boolean): Landing {
+    fun waits(effect: Effect) = effect is Effect.Sets && waitsForTheMembers(aspect, effect.parameter.name)
+    return copy(effects = effects.filter { waits(it) == waiting })
 }
 
 /**

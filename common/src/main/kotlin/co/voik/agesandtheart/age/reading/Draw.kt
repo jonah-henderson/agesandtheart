@@ -386,10 +386,26 @@ private class Drawing(
             val ownLandings = if (own.isEmpty() && bringsABody) said(emptyList(), word, head, CERTAIN, joined, alwaysAtThePart = true)
                 else said(own, word, head, CERTAIN, joined)
             val taken = landing.flatMap { placement ->
-                val saidOf = if (placement.from in namingPages) membersOfTheNamers else members
+                val saidOf = when {
+                    placement.from in namingPages -> membersOfTheNamers
+                    isAnAmountNoneNamedTakes(placement) -> Members.All
+                    else -> members
+                }
                 said(placement.effects, written[placement.from], placement.from, placement.chance, placement.joined, saidOf = saidOf)
             }
             return ownLandings + taken.mapNotNull(::sitedInItsBiome)
+        }
+
+        /**
+         * Whether [placement] is an amount none of the members named takes, which counts the whole part instead:
+         * `plentiful inferno phenomena`.
+         */
+        private fun isAnAmountNoneNamedTakes(placement: Placement): Boolean {
+            val named = (members as? Members.Named)?.keys ?: return false
+            val ofPart = part ?: return false
+            val amounts = placement.effects.filterIsInstance<Effect.Abundance>()
+            fun anyNamedTakes(amount: Effect) = named.any { membership.doesAnythingWith(ofPart, it, amount) }
+            return amounts.isNotEmpty() && amounts.none(::anyNamedTakes)
         }
 
         private fun said(

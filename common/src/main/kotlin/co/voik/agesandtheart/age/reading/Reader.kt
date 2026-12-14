@@ -117,7 +117,7 @@ private class Pass(
         }
         val reaching = travelling
         val goingOn = mutableListOf<Travelling>()
-        for ((at, sense) in things) goingOn += close(at, sense, term, reaching)
+        for ((at, sense) in things) goingOn += close(at, sense, term, reaching, next)
         travelling = goingOn.distinct()
         return false
     }
@@ -152,10 +152,11 @@ private class Pass(
 
     /**
      * A thing closing a phrase: what reaches it it takes where it accepts it, a member it takes naming the phrase in place
-     * of its own; what it does not take is dropped, but for an offer meant for someone else from a page it took nothing
-     * of, which travels on. Returns what travels on.
+     * of its own; what it does not take is dropped, but for an offer from a page it took nothing of that is meant for
+     * someone else, or that its part's own page straight after it may take — `plentiful inferno phenomena` is plentiful
+     * phenomena, infernos among them. Returns what travels on.
      */
-    private fun close(at: Int, sense: Sense, term: Term, reaching: List<Travelling>): List<Travelling> {
+    private fun close(at: Int, sense: Sense, term: Term, reaching: List<Travelling>, next: Term?): List<Travelling> {
         fates[at] = Fate.Closed
         placed += at
         val taken = gathered(sense, reaching).flatMap { take(at, sense, it) }
@@ -174,9 +175,16 @@ private class Pass(
         val saidOfIt = placements.flatMap(Placement::effects).mapNotNull { (it as? Effect.Sets)?.parameter }.toSet()
         val own = named.map { EffectTemplate.fencedTo(it, sense.speaksFor) }.filterNot { (it as? Effect.Sets)?.parameter in saidOfIt }
         phrases += Phrase(at, sense.speaksFor, own, placements, term.polarity, term.sitedIn, term.everywhere, term.joined)
-        fun meantForSomeoneElse(it: Travelling) = it.offer.audience != Audience.Anyone && it.page !in tookFrom
+        val itsPartFollows = isThePageOf(sense.speaksFor, next)
+        fun goesOn(it: Travelling) = it.page !in tookFrom && (it.offer.audience != Audience.Anyone || itsPartFollows)
         return reaching.filter { travelling -> placements.none { it.from == travelling.page && it.offer == travelling.offer } }
-            .filter(::meantForSomeoneElse)
+            .filter(::goesOn)
+    }
+
+    /** Whether [term] is [part]'s own page: `phenomena` after `tempest`. */
+    private fun isThePageOf(part: Aspect?, term: Term?): Boolean {
+        val partPage = part?.let(words::partPage) ?: return false
+        return term != null && !term.isAge && term.pages.any { words.word(pages[it])?.id == partPage.id }
     }
 
     /** What [sense] at [at] makes of [reaching] and what it carries: none where it does not take it. */

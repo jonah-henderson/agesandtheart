@@ -151,6 +151,12 @@ object Phenomena {
     fun recurrenceOf(options: Options, phenomenon: Phenomenon, seed: Long): Recurrence =
         Recurrence.of(options.steer(FREQUENCY, seed, member = phenomenon.key))
 
+    /** [phenomenon]'s frequency, written to come as often as [rung] times what it would: `teeming tempest`. */
+    fun frequencyAsOftenAs(phenomenon: String, rung: Double): String {
+        val steered = Recurrence.steeredFor(rung / Rung.ORDINARY)
+        return Claim(Span(steered, steered).spelled(), members = listOf(phenomenon)).spelled()
+    }
+
     /**
      * What these options say befalls the Age — empty where they say nothing.
      *

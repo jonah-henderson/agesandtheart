@@ -31,15 +31,22 @@ class ColoursCheck : FunSpec({
     fun set(row: String, part: Aspect, parameter: String, seed: Long = 0L): List<String> =
         effects(row, seed).mapNotNull(ShippedWords::turned).filter { (key, _) -> key == ParameterKey(parameter, part) }.map { (_, value) -> value }
 
+    fun colouredBy(word: String, row: String, seed: Long): Set<Aspect> = landed(row, seed)
+        .filter { landing -> landing.word == word && landing.effects.any { it is Effect.Sets && it.parameter.name == "colour" } }
+        .map { it.place.aspect }.toSet()
+
     test("what we ship loads and fits") {
         check(words.problems.isEmpty()) { "what we ship does not fit: ${words.problems.take(10)}" }
     }
 
-    test("a colour is every part's own: `red sky` the vault, `red age` the vault and the air together") {
+    test("a colour is every part's own: `red sky` the vault, `red age` some of what has a colour and never all of it") {
         check(set("red sky age", Aspect.SKY, "colour") == listOf("red")) { "red sky: ${landed("red sky age")}" }
-        check(set("red age", Aspect.SKY, "colour") == listOf("red") && set("red age", Aspect.AIR, "colour") == listOf("red")) {
-            "red age: ${landed("red age")}"
-        }
+        val coloured = seeds.map { colouredBy("red", "red age", it) }
+        val everyTaker = coloured.flatten().toSet()
+        check(coloured.all { it.isNotEmpty() }) { "a red age coloured nothing" }
+        check(coloured.none { it == everyTaker }) { "a red age coloured all of $everyTaker" }
+        val redSkies = coloured.count { Aspect.SKY in it }
+        check(redSkies in 1..<seeds.count()) { "red age reddened the sky at $redSkies seeds of ${seeds.count()}" }
         check(effects("red age").any { it is Effect.Leans && it.aspect == Aspect.BIOMES && "minecraft:badlands" in it.weights }) {
             "red age leaned no biome toward the badlands"
         }
@@ -56,7 +63,9 @@ class ColoursCheck : FunSpec({
 
     test("`colourless` drains the air, whitens what has a colour, and builds of one of black, grey or white") {
         check(set("colourless age", Aspect.AIR, "drained") == listOf("true")) { "colourless age did not drain the air" }
-        check(set("colourless age", Aspect.SKY, "colour") == listOf("white")) { "colourless age: ${landed("colourless age")}" }
+        val whitened = seeds.map { colouredBy("colourless", "colourless age", it) }
+        check(whitened.all { it.isNotEmpty() }) { "a colourless age whitened nothing" }
+        check(whitened.any { Aspect.SKY in it }) { "colourless age never whitened the sky" }
         val stones = seeds.map { set("colourless rock age", Aspect.TERRAIN, "stone", it) }
         check(stones.all { it.size == 1 }) { "colourless rock built of ${stones.first { it.size != 1 }}" }
         check(stones.flatten().toSet() == setOf("#black", "#grey", "#white")) { "colourless rock was only ever ${stones.flatten().toSet()}" }
