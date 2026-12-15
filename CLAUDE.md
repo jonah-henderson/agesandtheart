@@ -340,11 +340,11 @@ When shared code needs something loader-specific, it goes through an interface, 
   **Every list a loader would otherwise write out lives in `common`, and a loader only loops over it or
   calls it from its own event**: `CommonSetup` for the server's hooks (tick, chunks, players, stopping), `Payloads` for
   the payload routes and their server handlers, `AgeContent.mobAttributes`, and on the client
-  `client/ClientSetup` (tick, chunks, disconnect), `client/ClientRegistrations` (renderers, screens),
+  `client/ClientSetup` (tick, chunks, disconnect), `client/ClientRegistrations` (renderers, screens, key mappings),
   `client/ClientPayloads` (clientbound handlers) and `client/AgeFluidLooks` (fluid models). A new hook is a
   line in one of those; a new event is a function there and one line per loader.
 
-**4. Sixty-nine Mixins and four accessors in `common`, one more in `fabric`, all Java.**
+**4. Seventy Mixins and four accessors in `common`, one more in `fabric`, all Java.**
 `common/src/main/resources/agesandtheart.mixins.json` declares the shared ones, and each earned its place by there being no loader event that carries what it needs. Each carries its own argument in-file; read that before touching one.
 
 - **`ServerPlayerMixin`** — the learned-word set. Four injectors: `readAdditionalSaveData` / `addAdditionalSaveData` persist it, `restoreFrom` carries it through death, and `initMenu` attaches the `ContainerListener` that notices a page arriving in the inventory. That last one is vanilla's own `inventory_changed` seam, which is why it beats polling.
@@ -409,6 +409,9 @@ When shared code needs something loader-specific, it goes through an interface, 
   besides the deep. An axe disables a shield through `BlocksAttacks.disable`, the one method every
   `disable_blocking_for_seconds` weapon goes through; a mace's smash is `getAttackDamageBonus` and the
   shockwave is whoever `knockbackPredicate` accepts. Neither loader has an event for any of the three.
+- **`client/KeyboardInputMixin`** — while a blink of phasmium boots is aimed (`client/BlinkAiming`), the jump key
+  switches its reach and the player does not jump. Fabric has no event for the movement keys being read; NeoForge's
+  would serve that loader alone. Its marker is drawn from `LevelRendererMixin`'s seam, seen through walls.
 - **`MapItemMixin`** and **`ItemStackTooltipMixin`** — a map names the world it was drawn in (`content/MapsDrawnIn`).
   Every map vanilla makes comes out of the static `MapItem.create`, stamped there; one made earlier takes the world
   from its server-side data in `inventoryTick`, since the client never learns it. The line is written after the item's

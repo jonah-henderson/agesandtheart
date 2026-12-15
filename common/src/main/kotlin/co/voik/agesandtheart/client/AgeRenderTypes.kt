@@ -209,6 +209,30 @@ object AgeRenderTypes {
 
     val lightThroughFog: RenderType = lightThroughFogNamed("age_light_through_fog")
 
+    /** Passes every depth test, so a wall in front of it hides nothing. */
+    private val SEEN_THROUGH_WALLS = DepthStencilState(CompareOp.ALWAYS_PASS, false)
+
+    // NeoForge deprecates this for an extension of its own, which common cannot call.
+    @Suppress("DEPRECATION")
+    private val SORTED_GLOW_THROUGH_WALLS: OitPipelineSet = OitPipelineSet.builder(
+        "age_light_through_walls",
+        RenderPipeline.builder(GLOW).withShaderDefine("OIT_ADDITIVE").withDepthStencilState(SEEN_THROUGH_WALLS),
+    )
+        .withDepthBoundsModifier { it.withDepthStencilState(MEASURES_NOTHING) }
+        .build()
+
+    private val LIGHT_THROUGH_WALLS: RenderPipeline = RenderPipeline.builder(GLOW)
+        .withLocation("pipeline/light_through_walls".location())
+        .withColorTargetState(ColorTargetState(BlendFunction.LIGHTNING))
+        .withDepthStencilState(SEEN_THROUGH_WALLS)
+        .build()
+
+    /** [lightThroughFog] seen through whatever is in front of it: a marker for a place out of sight. */
+    val lightThroughWalls: RenderType = RenderType.create(
+        "age_light_through_walls",
+        RenderSetup.builder(LIGHT_THROUGH_WALLS).setOitPipelines(SORTED_GLOW_THROUGH_WALLS).createRenderSetup(),
+    )
+
     /** [lightThroughFog] drawn after the level's water ([DrawnOverWater]): a beam in front of water stays lit. */
     val lightThroughFogOverWater: RenderType = DrawnOverWater.add(lightThroughFogNamed("age_light_through_fog_over_water"))
 

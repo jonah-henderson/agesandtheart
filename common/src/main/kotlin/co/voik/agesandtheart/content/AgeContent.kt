@@ -380,6 +380,7 @@ object AgeContent {
     private val PHASMIUM_GRAINS_ID: Identifier = "phasmium_grains".location()
     private val PHASMIUM_ID: Identifier = "phasmium".location()
     private val PHASMIUM_BLOCK_ID: Identifier = "phasmium_block".location()
+    private val PHASMIUM_BOOTS_ID: Identifier = "phasmium_boots".location()
 
     /**
      * The hot skin inside a deep-sea vent — see [VentLiningBlock] for the one rule that makes it a design.
@@ -918,6 +919,32 @@ object AgeContent {
                     .build(),
             ),
     )
+
+    /**
+     * Phasmium under a boot — see [co.voik.agesandtheart.content.PhasmiumBlink] for what wearing them does.
+     *
+     * Equippable rather than armour, for the reason the skates are: they defend nothing.
+     */
+    val PHASMIUM_BOOTS: Item = Item(
+        Item.Properties()
+            .setId(ResourceKey.create(Registries.ITEM, PHASMIUM_BOOTS_ID))
+            .stacksTo(1)
+            .durability(BLINKER_DURABILITY)
+            .enchantable(BLINKER_ENCHANTABILITY)
+            .component(
+                DataComponents.EQUIPPABLE,
+                Equippable.builder(EquipmentSlot.FEET)
+                    .setAsset(ResourceKey.create(EquipmentAssets.ROOT_ID, PHASMIUM_BOOTS_ID))
+                    .setEquipSound(SoundEvents.ARMOR_EQUIP_LEATHER)
+                    .build(),
+            ),
+    )
+
+    /** A boot's, as the skates' and the climbers' are. */
+    private const val BLINKER_DURABILITY = 195
+
+    /** Leather's, since the boot is what takes the enchantment. */
+    private const val BLINKER_ENCHANTABILITY = 15
 
     /** A stone's mining time, so gathering it is not a chore. */
     private const val TEMPERSTONE_STRENGTH = 1.5f
@@ -2395,6 +2422,7 @@ object AgeContent {
         RAW_TEMPERSTONE_ID to RAW_TEMPERSTONE,
         LAVA_TUBE_ID to LAVA_TUBE,
         TEMPERSTONE_CLIMBERS_ID to TEMPERSTONE_CLIMBERS,
+        PHASMIUM_BOOTS_ID to PHASMIUM_BOOTS,
         TOOLBOX_ID to TOOLBOX,
         GEOLOGISTS_TOOLS_ID to GEOLOGISTS_TOOLS,
         SEISMOGRAPH_ID to SEISMOGRAPH,

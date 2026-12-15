@@ -63,6 +63,8 @@ object ClientSetup {
         WornGrindstones.tick(minecraft)
         // The coloured light floods block changes moved this tick, each redone once.
         ColouredLightField.refloodTheMoved(minecraft)
+        // A blink being aimed, its landing found again each tick, and asked for once the key is let go.
+        BlinkAiming.tick(minecraft)
         // The beta's word on what this version changed, once per installation after an update.
         ChangelogNotice.tick(minecraft)
     }
@@ -99,6 +101,7 @@ object ClientSetup {
     }
 
     fun disconnected() {
+        BlinkAiming.forget()
         MirrorReflection.forget()
         DazzledView.forget()
         KnownWords.forgetAll()

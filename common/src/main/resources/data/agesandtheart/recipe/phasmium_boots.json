@@ -1,0 +1,15 @@
+{
+  "_comment": [
+    "[AI] Phasmium under a boot, shaped as the skates and the climbers are, with an ender pearl between for the step",
+    "it takes."
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "E": "minecraft:ender_pearl",
+    "L": "minecraft:leather_boots",
+    "P": "agesandtheart:phasmium"
+  },
+  "pattern": [" L ", "PEP"],
+  "result": { "id": "agesandtheart:phasmium_boots" }
+}

@@ -1,5 +1,6 @@
 package co.voik.agesandtheart
 
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.rendering.v1.ClientTooltipComponentCallback
 import co.voik.agesandtheart.client.AgeFluidLooks
 import co.voik.agesandtheart.client.ClientPayloads
@@ -60,6 +61,7 @@ fun initClient() {
     ClientRegistrations.ENTITY_RENDERERS.forEach { registerEntityRenderer(it) }
     ClientRegistrations.BLOCK_ENTITY_RENDERERS.forEach { registerBlockEntityRenderer(it) }
     ClientRegistrations.MENU_SCREENS.forEach { registerScreen(it) }
+    ClientRegistrations.KEY_MAPPINGS.forEach(KeyMappingHelper::registerKeyMapping)
     // Fabric API has no registry of its own for these; its transitive access wideners open vanilla's.
     ClientRegistrations.SPECIAL_ITEM_RENDERERS.forEach { (id, codec) -> SpecialModelRenderers.ID_MAPPER.put(id, codec) }
     ClientTooltipComponentCallback.EVENT.register { component ->

@@ -1,5 +1,6 @@
 package co.voik.agesandtheart
 
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent
 import co.voik.agesandtheart.client.AgeFluidLooks
 import co.voik.agesandtheart.client.AgeLooks
 import co.voik.agesandtheart.client.ClientPayloads
@@ -59,6 +60,9 @@ class AgesAndTheArtClient(eventBus: IEventBus) {
         // and an Age id can be reused, so one world's sky could otherwise appear in another's.
         NeoForge.EVENT_BUS.addListener(::onLoggingOut)
         eventBus.addListener(::onRegisterScreens)
+        eventBus.addListener { event: RegisterKeyMappingsEvent ->
+            ClientRegistrations.KEY_MAPPINGS.forEach(event::register)
+        }
         eventBus.addListener(::onRegisterTooltips)
         eventBus.addListener(::onRegisterBlockTints)
         eventBus.addListener(::onRegisterFluidModels)

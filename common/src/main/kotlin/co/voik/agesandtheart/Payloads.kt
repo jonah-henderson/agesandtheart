@@ -1,5 +1,6 @@
 package co.voik.agesandtheart
 
+import co.voik.agesandtheart.content.BlinkRequest
 import co.voik.agesandtheart.age.consequence.MotesPayload
 import co.voik.agesandtheart.age.consequence.GravityPayload
 import co.voik.agesandtheart.age.consequence.TearsPayload
@@ -125,6 +126,7 @@ object Payloads {
         Serverbound(ArchiveWritePayload.TYPE, ArchiveWritePayload.STREAM_CODEC, ArchiveCommands::write),
         Serverbound(ArchiveWithdrawPayload.TYPE, ArchiveWithdrawPayload.STREAM_CODEC, ArchiveCommands::withdraw),
         Serverbound(LinkRequest.TYPE, LinkRequest.STREAM_CODEC, Linking::handle),
+        Serverbound(BlinkRequest.TYPE, BlinkRequest.STREAM_CODEC, BlinkRequest::handle),
         Serverbound(LinkFromAnOpenBook.TYPE, LinkFromAnOpenBook.STREAM_CODEC, LinkFromAnOpenBook::handle),
         Clientbound(LinkEnded.TYPE, LinkEnded.STREAM_CODEC),
         // A machine's recipe list, and a click on one of its lines.

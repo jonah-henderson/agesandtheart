@@ -1,0 +1,12 @@
+{
+  "_comment": [
+    "[AI] What phasmium boots cannot blink through: phasmium itself, so a vault lined with it keeps them out, and what",
+    "bounds the world."
+  ],
+  "replace": false,
+  "values": [
+    "agesandtheart:phasmium_block",
+    "minecraft:bedrock",
+    "minecraft:barrier"
+  ]
+}

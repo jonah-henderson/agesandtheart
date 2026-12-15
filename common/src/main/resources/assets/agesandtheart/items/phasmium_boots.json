@@ -1,0 +1,7 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "agesandtheart:item/phasmium_boots",
+    "tints": [{ "type": "minecraft:constant", "value": 5934335 }]
+  }
+}

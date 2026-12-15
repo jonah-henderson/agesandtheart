@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.client
 
+import net.minecraft.client.KeyMapping
 import co.voik.agesandtheart.age.cataclysm.Ejecta
 import co.voik.agesandtheart.age.phenomena.Meteor
 import co.voik.agesandtheart.content.AgeContent
@@ -79,6 +80,8 @@ object ClientRegistrations {
         "age_book".location() to AgeBookItemRenderer.Unbaked.MAP_CODEC,
         "toolbox_contents".location() to ToolboxItemRenderer.Unbaked.MAP_CODEC,
     )
+
+    val KEY_MAPPINGS: List<KeyMapping> = listOf(BlinkAiming.KEY)
 
     val TOOLTIPS: List<TooltipFor<*>> = listOf(
         TooltipFor(NotebookTooltip::class.java, ::ClientNotebookTooltip),

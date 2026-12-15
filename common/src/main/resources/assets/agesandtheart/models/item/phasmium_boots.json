@@ -1,0 +1,5 @@
+{
+  "_comment": "[AI] Leather boots stand in until the model pass.",
+  "parent": "minecraft:item/generated",
+  "textures": { "layer0": "minecraft:item/leather_boots" }
+}
