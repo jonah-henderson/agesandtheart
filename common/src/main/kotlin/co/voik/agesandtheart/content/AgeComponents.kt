@@ -7,10 +7,13 @@ import co.voik.agesandtheart.desk.PageArchive
 import co.voik.agesandtheart.location
 import com.mojang.serialization.Codec
 import net.minecraft.core.component.DataComponentType
+import net.minecraft.core.registries.Registries
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.resources.Identifier
+import net.minecraft.resources.ResourceKey
 import net.minecraft.world.item.DyeColor
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.level.Level
 
 /**
  * What a stack of ours carries — the data components, and the list each loader registers them from.
@@ -68,6 +71,15 @@ object AgeComponents {
     val LINK_TARGET: DataComponentType<LinkTarget> = DataComponentType.builder<LinkTarget>()
         .persistent(LinkTarget.CODEC)
         .networkSynchronized(LinkTarget.STREAM_CODEC)
+        .build()
+
+    /**
+     * The world a map was drawn in, for its tooltip — see [MapsDrawnIn]. Vanilla's map data knows it, but only on
+     * the server: the client takes every map for one of the world it stands in.
+     */
+    val MAP_DRAWN_IN: DataComponentType<ResourceKey<Level>> = DataComponentType.builder<ResourceKey<Level>>()
+        .persistent(Level.RESOURCE_KEY_CODEC)
+        .networkSynchronized(ResourceKey.streamCodec(Registries.DIMENSION))
         .build()
 
     /**
@@ -219,6 +231,7 @@ object AgeComponents {
         "book_authored".location() to BOOK_AUTHORED,
         "book_written_at".location() to BOOK_WRITTEN_AT,
         "link_target".location() to LINK_TARGET,
+        "map_drawn_in".location() to MAP_DRAWN_IN,
         "book_opened_at".location() to BOOK_OPENED_AT,
         "notebook_pages".location() to NOTEBOOK_PAGES,
         "notebook_selected".location() to NOTEBOOK_SELECTED,

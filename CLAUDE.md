@@ -344,7 +344,7 @@ When shared code needs something loader-specific, it goes through an interface, 
   `client/ClientPayloads` (clientbound handlers) and `client/AgeFluidLooks` (fluid models). A new hook is a
   line in one of those; a new event is a function there and one line per loader.
 
-**4. Sixty-seven Mixins and four accessors in `common`, one more in `fabric`, all Java.**
+**4. Sixty-nine Mixins and four accessors in `common`, one more in `fabric`, all Java.**
 `common/src/main/resources/agesandtheart.mixins.json` declares the shared ones, and each earned its place by there being no loader event that carries what it needs. Each carries its own argument in-file; read that before touching one.
 
 - **`ServerPlayerMixin`** — the learned-word set. Four injectors: `readAdditionalSaveData` / `addAdditionalSaveData` persist it, `restoreFrom` carries it through death, and `initMenu` attaches the `ContainerListener` that notices a page arriving in the inventory. That last one is vanilla's own `inventory_changed` seam, which is why it beats polling.
@@ -409,6 +409,11 @@ When shared code needs something loader-specific, it goes through an interface, 
   besides the deep. An axe disables a shield through `BlocksAttacks.disable`, the one method every
   `disable_blocking_for_seconds` weapon goes through; a mace's smash is `getAttackDamageBonus` and the
   shockwave is whoever `knockbackPredicate` accepts. Neither loader has an event for any of the three.
+- **`MapItemMixin`** and **`ItemStackTooltipMixin`** — a map names the world it was drawn in (`content/MapsDrawnIn`).
+  Every map vanilla makes comes out of the static `MapItem.create`, stamped there; one made earlier takes the world
+  from its server-side data in `inventoryTick`, since the client never learns it. The line is written after the item's
+  own hover text in `ItemStack.addDetailsToTooltip`, as `MapItem` has none to override. Neither loader has a
+  map-creation event, and a tooltip event would be one per loader.
 - **`EntityFluidInteractionMixin`** — a player falling through a star fissure touches no fluid. `noPhysics`
   stops collisions and block effects but not `baseTick`'s fluid scan, so water in the tear's column turned
   the fall into sinking. A null `getFluidInteractionBox` empties every fluid reading at once; neither loader

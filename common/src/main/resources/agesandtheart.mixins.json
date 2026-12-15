@@ -38,6 +38,8 @@
     "LiquidBlockMixin",
     "LivingEntityMixin",
     "MaceItemMixin",
+    "MapItemMixin",
+    "ItemStackTooltipMixin",
     "MerchantQuickMoveMixin",
     "MerchantResultSlotMixin",
     "MobCountsMixin",
