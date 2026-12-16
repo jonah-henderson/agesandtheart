@@ -1,5 +1,7 @@
 package co.voik.agesandtheart.content
 
+import co.voik.agesandtheart.compat.CarriedBlocksView
+import co.voik.agesandtheart.compat.CarriedStructure
 import co.voik.agesandtheart.location
 import kotlin.math.roundToInt
 import net.minecraft.core.BlockPos
@@ -10,8 +12,8 @@ import net.minecraft.tags.TagKey
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
-import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.BooleanOp
 import net.minecraft.world.phys.shapes.Shapes
@@ -341,6 +343,12 @@ object Arcs {
     fun spendACharge(blocks: BlockGetter, crystals: Collection<BlockPos>, replace: (BlockPos, BlockState) -> Unit) {
         val spent = chargedIn(blocks, crystals).minByOrNull { chargeAt(blocks, it) } ?: return
         replace(spent, blocks.getBlockState(spent).setValue(ArcCrystalBlock.CHARGE, chargeAt(blocks, spent) - 1))
+    }
+
+    /** The same of crystal carried by [structure]. Clients are told only as one goes flat, since they draw the whole structure again each time. */
+    fun spendACharge(structure: CarriedStructure, crystals: Collection<BlockPos>) = spendACharge(CarriedBlocksView(structure), crystals) { at, left ->
+        val was = structure.blocks[at] ?: return@spendACharge
+        structure.replace(StructureBlockInfo(at, left, was.nbt()), seen = left.getValue(ArcCrystalBlock.CHARGE) == ArcCrystalBlock.FLAT)
     }
 
     /** Whether the piles [crystals] belong to have a charge to spend, which is what supercharges a machine they power. */

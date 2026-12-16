@@ -67,11 +67,11 @@ object CarriedStructures {
 
     /** What knows of them: the mod whose contraptions they are. */
     interface Source {
-        /** Those in [level] reaching into [box]. */
-        fun near(level: Level, box: AABB): List<CarriedStructure>
+        /** Those in [level] reaching into [box], each where it is at [moment]. */
+        fun near(level: Level, box: AABB, moment: Float): List<CarriedStructure>
 
-        /** What [entity] is carrying, where it is one that carries. */
-        fun carriedBy(entity: Entity): CarriedStructure?
+        /** What [entity] is carrying, where it is one that carries, where it is at [moment]. */
+        fun carriedBy(entity: Entity, moment: Float): CarriedStructure?
     }
 
     private var source: Source? = null
@@ -80,9 +80,13 @@ object CarriedStructures {
         this.source = source
     }
 
-    fun near(level: Level, box: AABB): List<CarriedStructure> = source?.near(level, box).orEmpty()
+    /** Where a structure is at the end of the tick, which is where everything but drawing asks for it. */
+    const val NOW = 1f
 
-    fun carriedBy(entity: Entity): CarriedStructure? = source?.carriedBy(entity)
+    /** [moment] is how far through the tick it is asked for, as a frame is drawn part way through one. */
+    fun near(level: Level, box: AABB, moment: Float = NOW): List<CarriedStructure> = source?.near(level, box, moment).orEmpty()
+
+    fun carriedBy(entity: Entity, moment: Float = NOW): CarriedStructure? = source?.carriedBy(entity, moment)
 
     /** How far along from [start] to [end] a beam meets the first carried block it does not pass, or null where none is. */
     fun whereABeamStops(level: Level, start: Vec3, end: Vec3): Double? =

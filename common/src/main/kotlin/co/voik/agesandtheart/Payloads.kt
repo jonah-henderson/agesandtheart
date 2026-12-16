@@ -57,6 +57,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.codec.StreamCodec
 import co.voik.agesandtheart.worldgen.fissure.FallResumedPayload
 import co.voik.agesandtheart.station.MachineFillPayload
+import co.voik.agesandtheart.optics.CarriedShinePayload
 import co.voik.agesandtheart.station.MachineRecipeLists
 import co.voik.agesandtheart.station.MachineCatalogPayload
 import co.voik.agesandtheart.age.consequence.ChargedCreaturePayload
@@ -142,6 +143,7 @@ object Payloads {
         Clientbound(TemptationsHerePayload.TYPE, TemptationsHerePayload.STREAM_CODEC),
         Clientbound(ChargedCreaturePayload.TYPE, ChargedCreaturePayload.STREAM_CODEC),
         Clientbound(ArcHoverPayload.TYPE, ArcHoverPayload.STREAM_CODEC),
+        Clientbound(CarriedShinePayload.TYPE, CarriedShinePayload.STREAM_CODEC),
         Serverbound(MachineFillPayload.TYPE, MachineFillPayload.STREAM_CODEC, MachineRecipeLists::fill),
         // The linking panel (design 7.8.1). The chunk payload is the only one in the mod keyed to a registry
         // buffer, carrying vanilla's own chunk and light data straight through.

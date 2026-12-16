@@ -25,6 +25,36 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 /**
+ * One straight run of light in one colour, lying any way, as it is felt, heard and drawn. A [diffuse] one is unfocused
+ * rather than a laser; an armed one carries what it hurts a hit as [harm], which is 0 where it hurts nothing; one that
+ * [burns] burns through what it ends against; a [daylight] one burns what daylight burns ([Daylight]). [strength] is how
+ * many full lights it carries as it is drawn.
+ */
+interface LightRun {
+    val colour: Int
+    val diffuse: Boolean
+    val harm: Float
+    val burns: Boolean
+    val daylight: Boolean
+    val strength: Int
+
+    /** Where it starts and ends in the world. */
+    fun ends(): Pair<Vec3, Vec3>
+}
+
+/** Every [T] standing in [run], or within a hair of it, that is [wanted]. */
+inline fun <reified T : Entity> ServerLevel.standingIn(run: LightRun, noinline wanted: (T) -> Boolean = { true }): List<T> {
+    val (start, end) = run.ends()
+    return getEntitiesOfClass(T::class.java, AABB(start, end).inflate(REACHES_PAST_ITS_LINE)) { entity ->
+        val reached = entity.boundingBox.inflate(REACHES_PAST_ITS_LINE)
+        (reached.contains(start) || reached.clip(start, end).isPresent) && wanted(entity)
+    }
+}
+
+/** How far either side of its line a run of light is felt. */
+const val REACHES_PAST_ITS_LINE = 0.25
+
+/**
  * One straight run of a beam, in one colour: from [shiftedStart] blocks along [direction] past the centre of [from],
  * for [length] blocks. A [diffuse] one is a collector's unfocused light rather than a laser; an armed one carries what
  * it hurts a hit as [harm], which is 0 where it hurts nothing ([Light.harms]); a [daylight] one burns what daylight
@@ -36,16 +66,15 @@ data class BeamSegment(
     val direction: Direction,
     val shiftedStart: Float,
     val length: Float,
-    val colour: Int,
-    val diffuse: Boolean = false,
-    val harm: Float = 0f,
+    override val colour: Int,
+    override val diffuse: Boolean = false,
+    override val harm: Float = 0f,
     /** Whether it burns through what it ends against: armed by charged crystal. */
-    val burns: Boolean = false,
-    val daylight: Boolean = false,
-    val strength: Int = 1,
-) {
-    /** Where it starts and ends in the world. */
-    fun ends(): Pair<Vec3, Vec3> {
+    override val burns: Boolean = false,
+    override val daylight: Boolean = false,
+    override val strength: Int = 1,
+) : LightRun {
+    override fun ends(): Pair<Vec3, Vec3> {
         val along = direction.unitVec3
         val start = Vec3.atCenterOf(from).add(along.scale(shiftedStart.toDouble()))
         return start to start.add(along.scale(length.toDouble()))
@@ -289,13 +318,13 @@ object Beam {
     }
 
     /** Whether [entity] stands in a beam's way: anything solid that moves, but never a spectator. */
-    private fun stopsBeams(entity: Entity): Boolean {
+    fun stopsBeams(entity: Entity): Boolean {
         val isSolid = entity is LivingEntity || entity is VehicleEntity
         return isSolid && entity.isAlive && EntitySelector.NO_SPECTATORS.test(entity)
     }
 
     /** How far from [start] toward [end] the line enters [box], none at all where it starts inside, or null if it misses. */
-    private fun distanceInto(box: AABB, start: Vec3, end: Vec3): Double? =
+    fun distanceInto(box: AABB, start: Vec3, end: Vec3): Double? =
         if (box.contains(start)) 0.0 else box.clip(start, end).map { it.distanceTo(start) }.orElse(null)
 
     /** Whether light goes on through [state]: what has no collision and glass, but never tinted glass. */

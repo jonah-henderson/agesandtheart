@@ -147,7 +147,7 @@ class BeamMergerBlock(properties: Properties, plane: OpticPlane) :
         type: BlockEntityType<T>,
     ): BlockEntityTicker<T>? =
         if (level.isClientSide) createTickerHelper(type, Optics.MERGER_ENTITY) { tickedIn, _, _, merger ->
-            ArmedBeams.sparkAlong(tickedIn, merger.path, tickedIn.random)
+            ArmedBeams.sparkAlong(tickedIn, merger.path.segments, tickedIn.random)
             OpticPorts.fizzleAt(tickedIn, merger.path, tickedIn.random)
             LaserHums.tick(merger)
         }
@@ -190,9 +190,9 @@ class BeamMergerBlockEntity(pos: BlockPos, state: BlockState) :
     fun tick(level: ServerLevel) {
         val traced = traced(level)
         Beam.deliver(level, worldPosition, traced)
-        ArmedBeams.harm(level, traced)
-        Daylight.burnAlong(level, traced)
-        AstriteGolem.chargeAlong(level, traced)
+        ArmedBeams.harm(level, traced.segments)
+        Daylight.burnAlong(level, traced.segments)
+        AstriteGolem.chargeAlong(level, traced.segments)
         burning.tick(level, traced)
         if (traced.segments == path.segments) return
         path = traced

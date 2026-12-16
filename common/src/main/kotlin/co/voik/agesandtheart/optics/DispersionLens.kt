@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.optics
 
+import co.voik.agesandtheart.compat.CarriedStructure
 import co.voik.agesandtheart.content.RimeColour
 import java.util.WeakHashMap
 import kotlin.math.abs
@@ -201,67 +202,46 @@ class DispersionLensBlock(properties: Properties) : BaseEntityBlock(properties) 
     }
 }
 
-class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(Optics.DISPERSION_LENS_ENTITY, pos, state), TakesBeams {
-
-    private val atItsBack = IncomingBeams()
-
-    private val burning = ArmedBeams.Burning(paysOncePerStep = true)
-
-    /** The lights it has laid, as last cast. Never saved: a light no lens holds goes out by itself. */
+/**
+ * What a lens does with the light it is throwing: the lights it has laid, what its cone burns and whom it hurts. Laying
+ * and letting go name the lens as the [holder][DispersedLights] of its lights. Never saved: a light no lens holds goes
+ * out by itself.
+ */
+class ThrownCone(private val burning: ArmedBeams.Burning) {
+    /** The lights it has laid, as last cast. */
     private var laid: Set<BlockPos> = emptySet()
 
     /** The surfaces its cone reached, as last cast. */
     private var lit: List<LitSurface> = emptyList()
 
-    private var isShining = false
-
-    /** How far its petals are slid out, as clients draw them. */
-    val petals = PetalMotion()
-
-    /** What clients draw of its cone: its colour and how far it runs, or null while it is dark. Never saved. */
-    var shown: ShownCone? = null
+    var isShining = false
         private set
 
-    /** A beam travelling the way it faces has come in at its back. */
-    override fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long) {
-        if (travelling == blockState.getValue(DispersionLensBlock.FACING)) atItsBack.take(source, travelling, light, diffuse, until)
-    }
-
-    fun tick(level: ServerLevel) {
-        val fed = Light.together(listOfNotNull(atItsBack.lightAt(level.gameTime), LightNetworks.lightFor(level, worldPosition)))
-        if (fed == null || level.hasNeighborSignal(worldPosition)) return putOut(level)
-        val isDue = !isShining || (level.gameTime + worldPosition.asLong()) % Dispersion.CAST_EVERY == 0L
-        if (isDue) cast(level, fed)
-        isShining = true
-        burnOn(level, fed)
-    }
-
-    private fun cast(level: ServerLevel, fed: Light) {
-        val cone = Dispersion.coneOf(worldPosition, blockState, Dispersion.dispersed(fed))
+    /** Casts [cone] of what [fed] gives, laying lights where it reaches now and letting go of those where it no longer does. */
+    fun cast(level: ServerLevel, cone: Cone, fed: Light, holder: BlockPos): Cast {
         val cast = Dispersion.cast(level, cone)
         val holdUntil = level.gameTime + Dispersion.HELD_FOR
-        for (gone in laid - cast.spots) DispersedLights.letGo(level, gone, worldPosition)
-        laid = cast.spots.filter { spot -> DispersedLights.lay(level, spot, fed.colour, worldPosition, holdUntil) }.toSet()
+        for (gone in laid - cast.spots) DispersedLights.letGo(level, gone, holder)
+        laid = cast.spots.filter { spot -> DispersedLights.lay(level, spot, fed.colour, holder, holdUntil) }.toSet()
         lit = cast.surfaces
-        showInState(level, SlottedCrystal.of(fed.colour))
-        show(level, ShownCone(fed.colour, cast.throwLength.toFloat()))
+        isShining = true
+        return cast
+    }
+
+    /** Hurts and burns whoever stands in [cone], as [ticks] ticks of it would. */
+    fun feltIn(level: ServerLevel, cone: Cone, fed: Light, ticks: Long) {
         if (fed.harms) harm(level, cone, fed)
         if (Daylight.isDaylight(Dispersion.dispersed(fed))) {
-            Daylight.burnIn(level, cone.bounds, Dispersion.CAST_EVERY) { creature -> isLitBy(level, cone, creature) }
+            Daylight.burnIn(level, cone.bounds, ticks) { creature -> isLitBy(level, cone, creature) }
         }
     }
 
-    private fun show(level: ServerLevel, cone: ShownCone?) {
-        if (cone == shown) return
-        shown = cone
-        level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
-    }
-
-    /** Its glass shows the colour of the light it shines, or goes dark. */
-    private fun showInState(level: ServerLevel, shining: SlottedCrystal) {
-        if (blockState.getValue(DispersionLensBlock.SHINING) == shining) return
-        level.setBlock(worldPosition, blockState.setValue(DispersionLensBlock.SHINING, shining), Block.UPDATE_CLIENTS)
+    fun putOut(level: ServerLevel, holder: BlockPos) {
+        isShining = false
+        for (light in laid) DispersedLights.letGo(level, light, holder)
+        laid = emptySet()
+        lit = emptyList()
+        burning.burn(level, emptyMap())
     }
 
     /** Hurts every creature the cone reaches, by [Dispersion.hurtFor] what the laser would. */
@@ -284,22 +264,66 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     /** Burns every surface it lights, a burning laser's work shared between them and halved. */
-    private fun burnOn(level: ServerLevel, fed: Light) {
+    fun burnOn(level: ServerLevel, fed: Light) {
         val arc = fed.arc
         if (!fed.burns || arc == null || lit.isEmpty()) return burning.burn(level, emptyMap())
         val rate = Dispersion.burnRate(fed, lit.size)
-        burning.burn(level, lit.associate { surface -> surface.pos to ArmedBeams.Burn(surface.travelling, arc, rate) })
+        burning.burn(level, lit.associate { surface -> surface.pos to ArmedBeams.Burn(ArmedBeams.Burn.faceMet(surface.pos, surface.travelling), arc, rate) })
+    }
+}
+
+class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
+    BlockEntity(Optics.DISPERSION_LENS_ENTITY, pos, state), TakesBeams {
+
+    private val atItsBack = IncomingBeams()
+
+    private val thrown = ThrownCone(ArmedBeams.Burning(paysOncePerStep = true))
+
+    /** How far its petals are slid out, as clients draw them. */
+    val petals = PetalMotion()
+
+    /** What clients draw of its cone: its colour and how far it runs, or null while it is dark. Never saved. */
+    var shown: ShownCone? = null
+        private set
+
+    /** A beam travelling the way it faces has come in at its back. */
+    override fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long) {
+        if (travelling == blockState.getValue(DispersionLensBlock.FACING)) atItsBack.take(source, travelling, light, diffuse, until)
+    }
+
+    fun tick(level: ServerLevel) {
+        val fed = Light.together(listOfNotNull(atItsBack.lightAt(level.gameTime), LightNetworks.lightFor(level, worldPosition)))
+        if (fed == null || level.hasNeighborSignal(worldPosition)) return putOut(level)
+        val isDue = !thrown.isShining || (level.gameTime + worldPosition.asLong()) % Dispersion.CAST_EVERY == 0L
+        if (isDue) cast(level, fed)
+        thrown.burnOn(level, fed)
+    }
+
+    private fun cast(level: ServerLevel, fed: Light) {
+        val cone = Dispersion.coneOf(worldPosition, blockState, Dispersion.dispersed(fed))
+        val cast = thrown.cast(level, cone, fed, holder = worldPosition)
+        showInState(level, SlottedCrystal.of(fed.colour))
+        show(level, ShownCone(fed.colour, cast.throwLength.toFloat()))
+        thrown.feltIn(level, cone, fed, ticks = Dispersion.CAST_EVERY)
+    }
+
+    private fun show(level: ServerLevel, cone: ShownCone?) {
+        if (cone == shown) return
+        shown = cone
+        level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
+    }
+
+    /** Its glass shows the colour of the light it shines, or goes dark. */
+    private fun showInState(level: ServerLevel, shining: SlottedCrystal) {
+        if (blockState.getValue(DispersionLensBlock.SHINING) == shining) return
+        level.setBlock(worldPosition, blockState.setValue(DispersionLensBlock.SHINING, shining), Block.UPDATE_CLIENTS)
     }
 
     /** Lets go of everything it lit, and darkens its glass unless it is being taken away. */
     private fun putOut(level: ServerLevel, isStillStanding: Boolean = true) {
         if (isStillStanding) showInState(level, SlottedCrystal.NONE)
-        if (!isShining) return
-        isShining = false
-        for (light in laid) DispersedLights.letGo(level, light, worldPosition)
-        laid = emptySet()
-        lit = emptyList()
-        burning.burn(level, emptyMap())
+        if (!thrown.isShining) return
+        thrown.putOut(level, holder = worldPosition)
         show(level, null)
     }
 
@@ -431,6 +455,19 @@ object Dispersion {
         return Cone(origin, forward, right, up, spreadAt(aperture), reach(aperture, out))
     }
 
+    /** The same where the lens is at [lens] among [structure]'s blocks: its cone where the structure is and turned as it is. */
+    fun coneOf(structure: CarriedStructure, lens: BlockPos, state: BlockState, out: Light): Cone {
+        val here = coneOf(lens, state, out)
+        return Cone(
+            structure.toTheWorld(here.origin),
+            structure.turnedToTheWorld(here.forward),
+            structure.turnedToTheWorld(here.right),
+            structure.turnedToTheWorld(here.up),
+            here.spread,
+            here.reach,
+        )
+    }
+
     private fun acrossOf(facing: Direction): Pair<Vec3, Vec3> =
         if (facing.axis == Direction.Axis.Y) Vec3(1.0, 0.0, 0.0) to Vec3(0.0, 0.0, 1.0)
         else Vec3.atLowerCornerOf(facing.clockWise.unitVec3i) to Vec3(0.0, 1.0, 0.0)
@@ -445,9 +482,11 @@ object Dispersion {
             val before = reached.before ?: continue
             spots.putIfAbsent(cubeOf(before), before)
         }
-        val throwLength = reached(level, cone.origin, cone.forward, cone.reach)?.travelled ?: cone.reach
-        return Cast(surfaces.values.toList(), spots.values.toSet(), throwLength)
+        return Cast(surfaces.values.toList(), spots.values.toSet(), throwLengthOf(level, cone))
     }
+
+    /** How far the middle of [cone] runs before it reaches something. */
+    fun throwLengthOf(level: Level, cone: Cone): Double = reached(level, cone.origin, cone.forward, cone.reach)?.travelled ?: cone.reach
 
     private fun cubeOf(pos: BlockPos) =
         BlockPos(Math.floorDiv(pos.x, LIGHTS_APART), Math.floorDiv(pos.y, LIGHTS_APART), Math.floorDiv(pos.z, LIGHTS_APART))

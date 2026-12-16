@@ -170,8 +170,9 @@ class CapacitorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optic
 
     override fun getUpdateTag(registries: HolderLookup.Provider): CompoundTag = saveCustomOnly(registries)
 
-    private companion object {
+    companion object {
+        /** What it holds, by this name among what it saves. */
         const val STORED_KEY = "stored"
-        const val CARRIED_KEY = "carried"
+        private const val CARRIED_KEY = "carried"
     }
 }

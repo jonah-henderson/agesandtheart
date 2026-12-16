@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab
 import co.voik.agesandtheart.content.AgeCreativeTab
 import co.voik.agesandtheart.create.CarriedBlocks
 import co.voik.agesandtheart.create.CarriedBookClicks
+import co.voik.agesandtheart.create.CarriedOpticWork
 import co.voik.agesandtheart.create.Contraptions
 import co.voik.agesandtheart.create.MachineArmPoints
 import co.voik.agesandtheart.platform.Services
@@ -145,6 +146,7 @@ fun init() {
         CarriedBlocks.makeKnown()
         Contraptions.makeKnown()
         CarriedBookClicks.makeKnown()
+        CarriedOpticWork.makeKnown()
     }
 
     // The payload types, registered here rather than in the client entrypoint: Fabric requires them on

@@ -1,7 +1,9 @@
 package co.voik.agesandtheart.client
 
 import co.voik.agesandtheart.optics.Beam
+import co.voik.agesandtheart.optics.AimedRun
 import co.voik.agesandtheart.optics.BeamSegment
+import co.voik.agesandtheart.optics.LightRun
 import co.voik.agesandtheart.optics.CarriedLight
 import co.voik.agesandtheart.optics.CarriesLight
 import co.voik.agesandtheart.optics.OpticalConduitBlock
@@ -257,9 +259,9 @@ object BeamDrawing {
         ;
 
         companion object {
-            fun of(segment: BeamSegment): Temper = when {
-                segment.burns -> BURNING
-                segment.harm > 0f -> ARMED
+            fun of(run: LightRun): Temper = when {
+                run.burns -> BURNING
+                run.harm > 0f -> ARMED
                 else -> PLAIN
             }
         }
@@ -298,7 +300,7 @@ object BeamDrawing {
 
             val FULL: Strength = STAGES.first()
 
-            fun of(segment: BeamSegment): Strength = of(segment.strength)
+            fun of(run: LightRun): Strength = of(run.strength)
 
             fun of(fullLights: Int): Strength = if (fullLights <= 0) WEAK else STAGES[fullLights.coerceAtMost(STAGES.size) - 1]
 
@@ -329,6 +331,31 @@ object BeamDrawing {
             laserBody(pose.pose(), buffer, start, end, colour, shimmer, Temper.PLAIN, wavering = 0L, gameTime = 0L, cameraFromOrigin)
         }
         endGlows(poseStack, collector, listOf(LaserEnd(start, null), LaserEnd(end, null)), colour, shimmer, cameraFromOrigin)
+    }
+
+    /**
+     * Lasers lying any way, as [runs] in the world, drawn as a beam's segments are: the pose is the camera's, at [camera],
+     * [partialTicks] into the tick at [gameTime]. [seed] keeps one laser's waver and arcs apart from another's.
+     */
+    fun submitAimed(
+        poseStack: PoseStack, collector: SubmitNodeCollector, runs: List<AimedRun>, camera: Vec3, gameTime: Long, partialTicks: Float, seed: Long,
+    ) {
+        val animationTime = Math.floorMod(gameTime, ANIMATION_CYCLE).toFloat() + partialTicks
+        for ((place, run) in runs.withIndex()) {
+            val start = run.start.subtract(camera)
+            val end = run.end.subtract(camera)
+            if (start.distanceToSqr(end) < END_ON) continue
+            val colour = Rgba.of(run.colour)
+            val temper = Temper.of(run)
+            val strength = Strength.of(run)
+            val wavering = (seed + place) * SEGMENT_MIXER
+            val shimmer = shimmerAt(animationTime, temper, gameTime) - strength.flickerAt(gameTime, wavering)
+            collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFogOverWater) { pose, buffer ->
+                laserBody(pose.pose(), buffer, start, end, colour, shimmer, temper, wavering, gameTime, Vec3.ZERO, strength)
+                arcs(pose.pose(), buffer, start, end, colour, temper, wavering, gameTime, Vec3.ZERO)
+            }
+            endGlows(poseStack, collector, listOf(LaserEnd(start, run.leaves), LaserEnd(end, run.meets)), colour, shimmer, Vec3.ZERO, strength)
+        }
     }
 
     /** A laser's brightness now: its shimmer, and for an armed one a flicker drawn afresh each tick. */

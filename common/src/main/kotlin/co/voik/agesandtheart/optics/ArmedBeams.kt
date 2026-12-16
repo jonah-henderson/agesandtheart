@@ -15,10 +15,10 @@ import net.minecraft.world.damagesource.DamageType
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.BlockState
-import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 /**
@@ -65,19 +65,19 @@ object ArmedBeams {
     /** And at the least, however soft the block. */
     private const val FEWEST_TICKS = 4f
 
-    private const val REACHES_PAST_ITS_LINE = 0.25
     private const val CRACK_STAGES = 10
     private const val NO_CRACK = -1
     private const val SMOKES_EVERY = 4L
     private const val SPARKS_A_BLOCK_A_TICK = 0.05f
     private const val BURNING_SPARKS_A_BLOCK_A_TICK = 0.14f
     private const val HALF = 0.5
+    private const val OFF_THE_FACE = 0.05
 
     /**
      * The arc the crystal powering the emitter at [pos] gives its laser, beside it or wired to it through copper
      * ([Arcs.crystalWiredTo]), or null where there is none.
      */
-    fun arcFrom(level: Level, pos: BlockPos): Arc? {
+    fun arcFrom(level: BlockGetter, pos: BlockPos): Arc? {
         val pile = Arcs.crystalWiredTo(level, listOf(pos))
         if (pile.isEmpty()) return null
         val worth = Arcs.supplyOf(level, pile)
@@ -100,16 +100,12 @@ object ArmedBeams {
         return HURTS_A_CRYSTAL * counted
     }
 
-    /** Hurts every creature standing in an armed run of [path], by the crystal arming it. */
-    fun harm(level: ServerLevel, path: BeamPath) {
-        val armed = path.segments.filter { it.harm > 0 }
+    /** Hurts every creature standing in an armed one of [runs], by the crystal arming it. */
+    fun harm(level: ServerLevel, runs: List<LightRun>) {
+        val armed = runs.filter { it.harm > 0 }
         if (armed.isEmpty()) return
         val source = DamageSource(level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(LASER))
-        for (segment in armed) {
-            val (start, end) = segment.ends()
-            val struck = level.getEntitiesOfClass(LivingEntity::class.java, AABB(start, end).inflate(REACHES_PAST_ITS_LINE))
-            for (creature in struck) hurt(level, creature, source, segment.harm)
-        }
+        for (run in armed) for (creature in level.standingIn<LivingEntity>(run)) hurt(level, creature, source, run.harm)
     }
 
     /**
@@ -122,14 +118,14 @@ object ArmedBeams {
         creature.hurtServer(level, source, amount)
     }
 
-    /** Sparks along the armed runs of [path], on the client, so an armed laser is told from one that is safe. */
-    fun sparkAlong(level: Level, path: BeamPath, random: RandomSource) {
-        for (segment in path.segments) {
-            if (segment.harm <= 0) continue
-            val expected = segment.length * if (segment.burns) BURNING_SPARKS_A_BLOCK_A_TICK else SPARKS_A_BLOCK_A_TICK
+    /** Sparks along the armed ones of [runs], on the client, so an armed laser is told from one that is safe. */
+    fun sparkAlong(level: Level, runs: List<LightRun>, random: RandomSource) {
+        for (run in runs) {
+            if (run.harm <= 0) continue
+            val (start, end) = run.ends()
+            val expected = start.distanceTo(end).toFloat() * if (run.burns) BURNING_SPARKS_A_BLOCK_A_TICK else SPARKS_A_BLOCK_A_TICK
             val sparks = expected.toInt() + if (random.nextFloat() < expected % 1f) 1 else 0
             if (sparks == 0) continue
-            val (start, end) = segment.ends()
             repeat(sparks) {
                 val at = start.lerp(end, random.nextDouble())
                 val leap = Vec3(random.nextDouble() - HALF, random.nextDouble() - HALF, random.nextDouble() - HALF).scale(0.1)
@@ -139,19 +135,44 @@ object ArmedBeams {
     }
 
     /**
-     * One block a source is burning, its light [travelling] that way and armed by [arc], burning on each tick by [rate]
-     * of what a full laser does.
+     * One block a source is burning, its light armed by [arc] and smoking [where] it meets it, burning on each tick by
+     * [rate] of what a full laser does.
      */
-    data class Burn(val travelling: Direction, val arc: Arc, val rate: Float)
+    data class Burn(val where: Vec3, val arc: Arc, val rate: Float) {
+        companion object {
+            /** The middle of the face of the block at [pos] that light travelling [travelling] meets. */
+            fun faceMet(pos: BlockPos, travelling: Direction): Vec3 = Vec3.atCenterOf(pos).subtract(travelling.unitVec3.scale(HALF + OFF_THE_FACE))
+        }
+    }
+
+    /** What arms a laser, and pays a charge of its crystal for what the laser burns. */
+    interface PaysForBurning {
+        /** Blocks its light has burnt through since its crystal last paid a charge. */
+        var burntSincePaid: Int
+
+        /** One charge from the crystal powering it, for burning done. */
+        fun spendACharge(level: ServerLevel)
+
+        /** A block its light burnt through, paid for with a charge every so many. */
+        fun burntThrough(level: ServerLevel) {
+            burntSincePaid++
+            if (burntSincePaid < BURNT_FOR_A_CHARGE) return
+            burntSincePaid = 0
+            spendACharge(level)
+        }
+    }
 
     /**
      * What one source's burning lasers have done so far to the blocks they end against, each block's burn kept until
-     * the beam leaves it. Held by the block entity sending the beam, and never saved: a burn starts over on reload.
+     * the beam leaves it. Held by what sends the beam, and never saved: a burn starts over on reload.
      *
-     * Each block burnt through is paid for to the emitter whose crystal armed it, unless [paysOncePerStep]: then the
+     * Each block burnt through is paid for by the emitter whose crystal armed it, as [payerAt] finds it, unless [paysOncePerStep]: then the
      * blocks burnt through together on one tick, as a lens's cone burns its whole face, cost one charge between them.
      */
-    class Burning(private val paysOncePerStep: Boolean = false) {
+    class Burning(
+        private val paysOncePerStep: Boolean = false,
+        private val payerAt: (ServerLevel, BlockPos) -> PaysForBurning? = { level, pos -> level.getBlockEntity(pos) as? PaysForBurning },
+    ) {
         private val burnt = mutableMapOf<BlockPos, Float>()
 
         /** Burns on at every block a branch of [path] ends against, burning away those burnt through. */
@@ -160,7 +181,7 @@ object ArmedBeams {
             for (hit in path.hits) {
                 val arc = hit.light.arc ?: continue
                 val rate = hit.light.intensity.toFloat() / Light.FULL * arc.power
-                if (hit.light.burns) burningNow.putIfAbsent(hit.pos, Burn(hit.travelling, arc, rate))
+                if (hit.light.burns) burningNow.putIfAbsent(hit.pos, Burn(Burn.faceMet(hit.pos, hit.travelling), arc, rate))
             }
             burn(level, burningNow)
         }
@@ -169,11 +190,10 @@ object ArmedBeams {
         fun burn(level: ServerLevel, burningNow: Map<BlockPos, Burn>) {
             for (left in burnt.keys - burningNow.keys) stop(level, left)
             val armersPaying = burningNow.filter { (pos, burn) -> burntThrough(level, pos, burn) }.values.map { it.arc.armedBy }
-            fun emitterAt(armer: BlockPos) = level.getBlockEntity(armer) as? AstriteEmitterBlockEntity
             if (paysOncePerStep) {
-                armersPaying.distinct().forEach { emitterAt(it)?.spendACharge(level) }
+                armersPaying.distinct().forEach { payerAt(level, it)?.spendACharge(level) }
             } else {
-                armersPaying.forEach { emitterAt(it)?.burntThrough(level) }
+                armersPaying.forEach { payerAt(level, it)?.burntThrough(level) }
             }
         }
 
@@ -195,7 +215,7 @@ object ArmedBeams {
             if (done < needed) {
                 burnt[pos] = done
                 level.destroyBlockProgress(crackId(pos), pos, (done / needed * CRACK_STAGES).toInt().coerceAtMost(CRACK_STAGES - 1))
-                if (level.gameTime % SMOKES_EVERY == 0L) smoke(level, pos, burn.travelling)
+                if (level.gameTime % SMOKES_EVERY == 0L) smoke(level, burn.where)
                 return false
             }
             stop(level, pos)
@@ -211,9 +231,8 @@ object ArmedBeams {
         private fun canBurn(level: ServerLevel, pos: BlockPos, state: BlockState, hardness: Float): Boolean =
             !state.isAir && hardness >= 0f && !state.`is`(WITHSTANDS_LASERS) && level.getBlockEntity(pos) !is TakesBeams
 
-        private fun smoke(level: ServerLevel, pos: BlockPos, travelling: Direction) {
-            val face = Vec3.atCenterOf(pos).subtract(travelling.unitVec3.scale(HALF + 0.05))
-            level.sendParticles(ParticleTypes.SMOKE, face.x, face.y, face.z, 1, 0.1, 0.1, 0.1, 0.01)
+        private fun smoke(level: ServerLevel, at: Vec3) {
+            level.sendParticles(ParticleTypes.SMOKE, at.x, at.y, at.z, 1, 0.1, 0.1, 0.1, 0.01)
         }
 
         /** One crack per block, whichever source burns it, kept apart from the ids of entities, which are not negative. */

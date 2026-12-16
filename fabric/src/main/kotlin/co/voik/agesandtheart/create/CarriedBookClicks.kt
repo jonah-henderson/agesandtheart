@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.create
 
+import co.voik.agesandtheart.compat.CarriedStructures
 import co.voik.agesandtheart.book.BookFinders
 import co.voik.agesandtheart.book.BookLifts
 import co.voik.agesandtheart.book.BookWheels
@@ -25,7 +26,7 @@ object CarriedBookClicks : MovingInteractionBehaviour() {
     }
 
     override fun handlePlayerInteraction(player: Player, activeHand: InteractionHand, localPos: BlockPos, contraptionEntity: AbstractContraptionEntity): Boolean {
-        val structure = Contraptions.carriedBy(contraptionEntity) ?: return false
+        val structure = CarriedStructures.carriedBy(contraptionEntity) ?: return false
         return CarriedBooks.use(player, structure, localPos)
     }
 }

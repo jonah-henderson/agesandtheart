@@ -19,23 +19,24 @@ object Daylight {
 
     private const val ALIGHT_FOR_SECONDS = 8f
     private const val MOST_WEAR_A_BURN = 2
-    private const val REACHES_PAST_ITS_LINE = 0.25
 
     fun isDaylight(light: Light): Boolean = light.colour == RimeColour.WHITE && light.isStrongEnough
 
-    /** Burns what daylight burns standing in a daylight run of [path], for one tick. */
-    fun burnAlong(level: ServerLevel, path: BeamPath) {
-        for (segment in path.segments) {
-            if (!segment.daylight) continue
-            val (start, end) = segment.ends()
-            burnIn(level, AABB(start, end).inflate(REACHES_PAST_ITS_LINE), ticks = 1) { true }
+    /** Burns what daylight burns standing in a daylight one of [runs], for one tick. */
+    fun burnAlong(level: ServerLevel, runs: List<LightRun>) {
+        for (run in runs) {
+            if (run.daylight) burn(level, level.standingIn<Mob>(run, ::burnsInDaylight), ticks = 1)
         }
     }
 
     /** Burns what daylight burns within [bounds] and [isLit], as [ticks] ticks in daylight would. */
     fun burnIn(level: ServerLevel, bounds: AABB, ticks: Long, isLit: (Mob) -> Boolean) {
+        burn(level, level.getEntitiesOfClass(Mob::class.java, bounds) { burnsInDaylight(it) && isLit(it) }, ticks)
+    }
+
+    private fun burn(level: ServerLevel, creatures: List<Mob>, ticks: Long) {
         val chance = 1.0 - (1.0 - CATCHES_A_TICK).pow(ticks.toDouble())
-        for (creature in level.getEntitiesOfClass(Mob::class.java, bounds) { burnsInDaylight(it) && isLit(it) }) {
+        for (creature in creatures) {
             if (level.random.nextDouble() < chance) burn(level, creature)
         }
     }

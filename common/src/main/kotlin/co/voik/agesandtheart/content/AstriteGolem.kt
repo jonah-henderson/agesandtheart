@@ -3,7 +3,8 @@ package co.voik.agesandtheart.content
 import co.voik.agesandtheart.location
 import co.voik.agesandtheart.optics.ArmedBeams
 import co.voik.agesandtheart.optics.Beam
-import co.voik.agesandtheart.optics.BeamPath
+import co.voik.agesandtheart.optics.LightRun
+import co.voik.agesandtheart.optics.standingIn
 import co.voik.agesandtheart.optics.Light
 import co.voik.ephemeris.sky.LevelLooks
 import co.voik.ephemeris.sky.SkyReading
@@ -52,7 +53,6 @@ import net.minecraft.world.entity.monster.Monster
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.Level
-import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 /**
@@ -655,18 +655,11 @@ class AstriteGolem(type: EntityType<out AstriteGolem>, level: Level) : TamableAn
         /** Cyan: the snowflakes about what it freezes. */
         private const val FLAKES = 12
 
-        /** How far either side of a beam's line it charges a golem standing in it. */
-        private const val REACHES_PAST_ITS_LINE = 0.25
-
-        /** Charges every golem a run of [path] ends on, in that run's colour, for one tick. */
-        fun chargeAlong(level: ServerLevel, path: BeamPath) {
-            for (segment in path.segments) {
-                val (start, end) = segment.ends()
-                val colour = Light.nearestRimeColour(segment.colour)
-                val along = AABB(start, end).inflate(REACHES_PAST_ITS_LINE)
-                for (golem in level.getEntitiesOfClass(AstriteGolem::class.java, along)) {
-                    golem.takeLight(colour, focused = !segment.diffuse)
-                }
+        /** Charges every golem standing in one of [runs], in that run's colour, for one tick. */
+        fun chargeAlong(level: ServerLevel, runs: List<LightRun>) {
+            for (run in runs) {
+                val colour = Light.nearestRimeColour(run.colour)
+                for (golem in level.standingIn<AstriteGolem>(run)) golem.takeLight(colour, focused = !run.diffuse)
             }
         }
 

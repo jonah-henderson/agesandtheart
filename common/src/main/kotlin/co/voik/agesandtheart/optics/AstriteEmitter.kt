@@ -80,7 +80,7 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
 
     override fun <T : BlockEntity> getTicker(level: Level, state: BlockState, type: BlockEntityType<T>): BlockEntityTicker<T>? =
         if (level.isClientSide) createTickerHelper(type, Optics.EMITTER_ENTITY) { tickedIn, _, _, emitter ->
-            ArmedBeams.sparkAlong(tickedIn, emitter.path, tickedIn.random)
+            ArmedBeams.sparkAlong(tickedIn, emitter.path.segments, tickedIn.random)
             OpticPorts.fizzleAt(tickedIn, emitter.path, tickedIn.random)
             LaserHums.tick(emitter)
         }
@@ -125,7 +125,8 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
 }
 
 class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(Optics.EMITTER_ENTITY, pos, state), CrystalHolder, ShinesABeam, TakesBeams, CarriesLight, MenuProvider {
+    BlockEntity(Optics.EMITTER_ENTITY, pos, state), CrystalHolder, ShinesABeam, TakesBeams, CarriesLight, MenuProvider,
+    ArmedBeams.PaysForBurning {
 
     override var crystal: RimeColour? = null
 
@@ -136,8 +137,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
 
     private val burning = ArmedBeams.Burning()
 
-    /** Blocks its light has burnt through since its crystal last paid a charge. */
-    private var burntSincePaid = 0
+    override var burntSincePaid = 0
 
     /** What the crystal joined to it arms its laser with, as last counted. */
     private var arc: Arc? = null
@@ -161,9 +161,9 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         carry(level, if (feedsAConduit) LightNetworks.carriedFrom(level, worldPosition) else null)
         val traced = if (feedsAConduit) BeamPath.DARK else traced(level)
         Beam.deliver(level, worldPosition, traced)
-        ArmedBeams.harm(level, traced)
-        Daylight.burnAlong(level, traced)
-        AstriteGolem.chargeAlong(level, traced)
+        ArmedBeams.harm(level, traced.segments)
+        Daylight.burnAlong(level, traced.segments)
+        AstriteGolem.chargeAlong(level, traced.segments)
         burning.tick(level, traced)
         if (traced.segments == path.segments) return
         path = traced
@@ -204,16 +204,8 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
     }
 
-    /** A block its light burnt through, paid for with a charge from the crystal powering it every so many. */
-    fun burntThrough(level: ServerLevel) {
-        burntSincePaid++
-        if (burntSincePaid < ArmedBeams.BURNT_FOR_A_CHARGE) return
-        burntSincePaid = 0
-        spendACharge(level)
-    }
-
-    /** One charge from the crystal powering it, for burning done — and the arc it gives counted again. */
-    fun spendACharge(level: ServerLevel) {
+    /** One charge from the crystal powering it, and the arc it gives counted again. */
+    override fun spendACharge(level: ServerLevel) {
         Arcs.spendACharge(level, MachineNeed.POWER.meetingAround(level, listOf(worldPosition)))
         arc = ArmedBeams.arcFrom(level, worldPosition)
     }

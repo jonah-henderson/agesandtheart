@@ -27,9 +27,7 @@ import java.util.WeakHashMap
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.SignalGetter
-import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
@@ -198,11 +196,7 @@ object ChargedMetal {
                 return AABB.ofSize(structure.fromTheWorld(box.center), box.xsize, box.ysize, box.zsize)
             }
 
-            /** Clients are told only as a crystal goes flat, since they draw the whole structure again each time. */
-            override fun spendACharge(crystals: Collection<BlockPos>) = Arcs.spendACharge(blocks, crystals) { at, left ->
-                val was = structure.blocks[at] ?: return@spendACharge
-                structure.replace(StructureBlockInfo(at, left, was.nbt()), seen = left.getValue(ArcCrystalBlock.CHARGE) == ArcCrystalBlock.FLAT)
-            }
+            override fun spendACharge(crystals: Collection<BlockPos>) = Arcs.spendACharge(structure, crystals)
         }
     }
 

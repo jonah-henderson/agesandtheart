@@ -2,6 +2,7 @@ package co.voik.agesandtheart.create
 
 import co.voik.agesandtheart.compat.CarriedStructure
 import co.voik.agesandtheart.compat.CarriedStructures
+import com.zurrtum.create.client.content.contraptions.ContraptionHandlerClient
 import com.zurrtum.create.content.contraptions.AbstractContraptionEntity
 import com.zurrtum.create.content.contraptions.Contraption
 import com.zurrtum.create.content.contraptions.ContraptionHandler
@@ -24,27 +25,33 @@ object Contraptions : CarriedStructures.Source {
 
     fun makeKnown() = CarriedStructures.knownFrom(this)
 
-    /** The server's list: nothing asks this of a client. */
-    override fun near(level: Level, box: AABB): List<CarriedStructure> =
-        ContraptionHandler.loadedContraptions.get(level).values.mapNotNull { it.get() }
+    override fun near(level: Level, box: AABB, moment: Float): List<CarriedStructure> {
+        val loaded = if (level.isClientSide) ContraptionHandlerClient.loadedContraptions else ContraptionHandler.loadedContraptions
+        return loaded.get(level).values.mapNotNull { it.get() }
             .filter { it.isAlive && it.boundingBox.intersects(box) }
-            .mapNotNull(::carriedBy)
+            .mapNotNull { carriedBy(it, moment) }
+    }
 
-    override fun carriedBy(entity: Entity): CarriedStructure? =
-        (entity as? AbstractContraptionEntity)?.let { carrier -> carrier.contraption?.let { OnAContraption(carrier, it) } }
+    override fun carriedBy(entity: Entity, moment: Float): CarriedStructure? =
+        (entity as? AbstractContraptionEntity)?.let { carrier -> carrier.contraption?.let { OnAContraption(carrier, it, moment) } }
 
-    private class OnAContraption(override val carrier: AbstractContraptionEntity, private val contraption: Contraption) : CarriedStructure {
+    private class OnAContraption(
+        override val carrier: AbstractContraptionEntity,
+        private val contraption: Contraption,
+        private val moment: Float,
+    ) : CarriedStructure {
         override val blocks: Map<BlockPos, StructureBlockInfo> get() = contraption.blocks
 
-        override fun toTheWorld(here: Vec3): Vec3 = carrier.toGlobalVector(here, NOW)
+        /** How far behind where it will be at the end of the tick it is: Create turns it part way, but never moves it so. */
+        private val behind: Vec3 =
+            if (moment == CarriedStructures.NOW) Vec3.ZERO else carrier.getPosition(moment).subtract(carrier.position())
 
-        override fun fromTheWorld(there: Vec3): Vec3 = carrier.toLocalVector(there, NOW)
+        override fun toTheWorld(here: Vec3): Vec3 = carrier.toGlobalVector(here, moment).add(behind)
+
+        override fun fromTheWorld(there: Vec3): Vec3 = carrier.toLocalVector(there.subtract(behind), moment)
 
         override fun replace(block: StructureBlockInfo, seen: Boolean) {
             if (seen) carrier.setBlock(block.pos(), block) else contraption.blocks[block.pos()] = block
         }
     }
-
-    /** The end of the tick, as Create itself asks where a contraption is for anything that is not being drawn. */
-    private const val NOW = 1f
 }

@@ -33,6 +33,7 @@ import co.voik.agesandtheart.desk.ArchiveSyncPayload
 import co.voik.agesandtheart.desk.DeskNoticePayload
 import co.voik.agesandtheart.desk.DeskSyncPayload
 import co.voik.agesandtheart.desk.TunerProposalPayload
+import co.voik.agesandtheart.optics.CarriedShinePayload
 import co.voik.agesandtheart.station.ListsItsRecipes
 import co.voik.agesandtheart.station.MachineCatalogPayload
 import co.voik.agesandtheart.age.consequence.ChargedCreaturePayload
@@ -86,6 +87,7 @@ object ClientPayloads {
         Receiver(TemptationsHerePayload.TYPE) { TemptationsHere.heard(it) },
         Receiver(ChargedCreaturePayload.TYPE) { ChargedCreaturesSeen.heard(it) },
         Receiver(ArcHoverPayload.TYPE) { ArcHoverLooks.heard(it) },
+        Receiver(CarriedShinePayload.TYPE) { CarriedShines.heard(it) },
         Receiver(BlinkAimSeen.TYPE) { BlinkMotes.heard(it) },
         Receiver(BlinkPortalOpened.TYPE) { BlinkPortals.opened(it) },
         Receiver(MachineRecipesPayload.TYPE) { payload ->
