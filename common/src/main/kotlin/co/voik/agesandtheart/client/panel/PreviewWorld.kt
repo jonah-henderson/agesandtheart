@@ -2,6 +2,7 @@ package co.voik.agesandtheart.client.panel
 
 import co.voik.agesandtheart.Constants
 import co.voik.agesandtheart.client.FissureField
+import co.voik.agesandtheart.compat.CreateLevels
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.LevelRenderer
@@ -39,6 +40,8 @@ class PreviewWorld private constructor(
     val extractor: LevelExtractor,
     /** Ours rather than the game's: two renderers sharing one would collide over what they extracted. */
     val renderState: LevelRenderState,
+    /** Whether [level] was made for this and ends with it, rather than being the player's. */
+    private val ownsItsLevel: Boolean,
 ) : AutoCloseable {
 
     /** What a world is stood up from: the level the server named, and what a client cannot work out about it. */
@@ -165,6 +168,7 @@ class PreviewWorld private constructor(
         renderer.close()
         val minecraft = Minecraft.getInstance()
         minecraft.entityRenderDispatcher.camera = minecraft.gameRenderer.mainCamera()
+        if (ownsItsLevel) CreateLevels.previewClosed(level, minecraft.singleplayerServer)
     }
 
     companion object {
@@ -192,7 +196,7 @@ class PreviewWorld private constructor(
             val extractor = LevelExtractor(minecraft, renderState, renderer)
             extractor.onResourceManagerReload(minecraft.resourceManager)
             extractor.setLevel(level)
-            return PreviewWorld(level, renderer, extractor, renderState)
+            return PreviewWorld(level, renderer, extractor, renderState, ownsItsLevel = false)
         }
 
         /** Null when the dimension type the server named is not in the client's registries. */
@@ -251,7 +255,7 @@ class PreviewWorld private constructor(
             level.setRainLevel(description.rain)
             level.setThunderLevel(description.thunder)
             level.chunkSource.updateViewCenter(description.centre.x, description.centre.z)
-            return PreviewWorld(level, renderer, extractor, renderState)
+            return PreviewWorld(level, renderer, extractor, renderState, ownsItsLevel = true)
         }
     }
 }

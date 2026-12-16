@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.client
 
+import co.voik.agesandtheart.compat.CreateLevels
 import co.voik.agesandtheart.client.mirror.MirrorReflection
 import co.voik.agesandtheart.client.sound.SkySounds
 import co.voik.agesandtheart.age.consequence.TemptationsHere
@@ -27,6 +28,8 @@ object ClientSetup {
 
     /** The end of every client tick. */
     fun clientTick(minecraft: Minecraft) {
+        // Create, where it is installed, is told of a level the player has left.
+        CreateLevels.clientTick(minecraft.level, minecraft.singleplayerServer)
         // A blizzard's snow, and the wind it shares with a gale: a gust comes and goes between two payloads.
         Storms.blow(minecraft)
         Gales.blow(minecraft)

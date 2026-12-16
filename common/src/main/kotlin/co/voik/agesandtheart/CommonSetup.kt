@@ -1,5 +1,6 @@
 package co.voik.agesandtheart
 
+import co.voik.agesandtheart.compat.CreateLevels
 import co.voik.agesandtheart.content.ArcHover
 import co.voik.agesandtheart.content.PhasmiumBlink
 import co.voik.agesandtheart.platform.Services
@@ -82,6 +83,8 @@ object CommonSetup {
         Skies.attach()
         // And an Age waiting to be warmed is taken off the queue when it is deleted.
         PanelWarming.attach()
+        // And Create, where it is installed, is told of every Age that opens and closes.
+        CreateLevels.attach()
         // Does nothing at all unless one of our own tools started this server — see [LauncherWatch].
         LauncherWatch.attach()
         Constants.LOG.info("Ages and the Art initialising")
