@@ -1,6 +1,9 @@
 package co.voik.agesandtheart
 
 import co.voik.agesandtheart.content.ArcHoverPayload
+import co.voik.agesandtheart.content.BlinkAim
+import co.voik.agesandtheart.content.BlinkAimSeen
+import co.voik.agesandtheart.content.BlinkPortalOpened
 import co.voik.agesandtheart.content.BlinkRequest
 import co.voik.agesandtheart.age.consequence.MotesPayload
 import co.voik.agesandtheart.age.consequence.GravityPayload
@@ -128,6 +131,9 @@ object Payloads {
         Serverbound(ArchiveWithdrawPayload.TYPE, ArchiveWithdrawPayload.STREAM_CODEC, ArchiveCommands::withdraw),
         Serverbound(LinkRequest.TYPE, LinkRequest.STREAM_CODEC, Linking::handle),
         Serverbound(BlinkRequest.TYPE, BlinkRequest.STREAM_CODEC, BlinkRequest::handle),
+        Serverbound(BlinkAim.TYPE, BlinkAim.STREAM_CODEC, BlinkAim::handle),
+        Clientbound(BlinkAimSeen.TYPE, BlinkAimSeen.STREAM_CODEC),
+        Clientbound(BlinkPortalOpened.TYPE, BlinkPortalOpened.STREAM_CODEC),
         Serverbound(LinkFromAnOpenBook.TYPE, LinkFromAnOpenBook.STREAM_CODEC, LinkFromAnOpenBook::handle),
         Clientbound(LinkEnded.TYPE, LinkEnded.STREAM_CODEC),
         // A machine's recipe list, and a click on one of its lines.

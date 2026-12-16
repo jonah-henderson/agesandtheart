@@ -1,6 +1,8 @@
 package co.voik.agesandtheart.client
 
 import co.voik.agesandtheart.content.ArcHoverPayload
+import co.voik.agesandtheart.content.BlinkAimSeen
+import co.voik.agesandtheart.content.BlinkPortalOpened
 import co.voik.agesandtheart.age.consequence.MotesPayload
 import co.voik.agesandtheart.age.consequence.GravityPayload
 import co.voik.agesandtheart.age.consequence.StrangeGravity
@@ -84,6 +86,8 @@ object ClientPayloads {
         Receiver(TemptationsHerePayload.TYPE) { TemptationsHere.heard(it) },
         Receiver(ChargedCreaturePayload.TYPE) { ChargedCreaturesSeen.heard(it) },
         Receiver(ArcHoverPayload.TYPE) { ArcHoverLooks.heard(it) },
+        Receiver(BlinkAimSeen.TYPE) { BlinkMotes.heard(it) },
+        Receiver(BlinkPortalOpened.TYPE) { BlinkPortals.opened(it) },
         Receiver(MachineRecipesPayload.TYPE) { payload ->
             val menu = Minecraft.getInstance().player?.containerMenu
             if (menu is ListsItsRecipes && menu.containerId == payload.containerId) menu.listed = payload.recipes

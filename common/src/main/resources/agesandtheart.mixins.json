@@ -71,7 +71,6 @@
     "client.GameRendererMixin",
     "client.LevelLoadingScreenMixin",
     "client.LevelRendererMixin",
-    "client.KeyboardInputMixin",
     "client.LiquidBlockMixin",
     "client.MainRenderTargetMixin",
     "client.ModelBlockRendererMixin",

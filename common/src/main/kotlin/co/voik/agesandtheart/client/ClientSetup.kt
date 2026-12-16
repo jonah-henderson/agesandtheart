@@ -63,7 +63,8 @@ object ClientSetup {
         WornGrindstones.tick(minecraft)
         // The coloured light floods block changes moved this tick, each redone once.
         ColouredLightField.refloodTheMoved(minecraft)
-        // A blink being aimed, its landing found again each tick, and asked for once the key is let go.
+        // A blink being aimed, its landing found again each tick, and asked for once the key is let go; with all that is
+        // seen of it, and of anybody else's.
         BlinkAiming.tick(minecraft)
         // Arc crystal boots' sparks, and the sinking and the fall at the edge of what holds the wearer up.
         ArcHoverLooks.tick(minecraft)

@@ -41,6 +41,7 @@ import net.neoforged.fml.common.Mod
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent
+import co.voik.agesandtheart.client.BlinkView
 import co.voik.agesandtheart.client.DazzledView
 
 /**
@@ -56,6 +57,8 @@ class AgesAndTheArtClient(eventBus: IEventBus) {
         // A flash bomb's dazzle: its fog, and the white and afterimage over everything else on the screen.
         DazzledView.install()
         eventBus.addListener { event: RegisterGuiLayersEvent -> event.registerAboveAll(DazzledView.HUD_LAYER, DazzledView::draw) }
+        // And a blink being aimed, under everything else there.
+        eventBus.addListener { event: RegisterGuiLayersEvent -> event.registerBelowAll(BlinkView.HUD_LAYER, BlinkView::draw) }
         // Forgetting the cache is a game-bus concern: these dimension keys mean nothing on the next server,
         // and an Age id can be reused, so one world's sky could otherwise appear in another's.
         NeoForge.EVENT_BUS.addListener(::onLoggingOut)
