@@ -31,6 +31,9 @@ object AgeClientLook {
      */
     val maxAuroras: ModConfigSpec.IntValue
 
+    /** Whether riding light in astrite boots turns the view to face the way it goes ([co.voik.agesandtheart.client.ViewInLight]). */
+    val turnsViewInLight: ModConfigSpec.BooleanValue
+
     /** The spec each loader hands to its own config system. */
     val SPEC: ModConfigSpec
 
@@ -45,6 +48,13 @@ object AgeClientLook {
             )
             .translation(translationOf("max_auroras"))
             .defineInRange("maxAuroras", Aurora.MOST_CURTAINS, NONE, Aurora.MOST_CURTAINS)
+        turnsViewInLight = builder
+            .comment(
+                "[AI] Whether riding light in astrite boots turns your view to face the way you are going at each corner.",
+                "Turn it off if that makes you queasy.",
+            )
+            .translation(translationOf("turns_view_in_light"))
+            .define("turnsViewInLight", true)
         builder.pop()
         SPEC = builder.build()
     }

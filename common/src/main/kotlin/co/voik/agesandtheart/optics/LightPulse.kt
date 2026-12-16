@@ -49,11 +49,15 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
         get() = entityData.get(COLOUR)
         private set(value) = entityData.set(COLOUR, value)
 
+    /** The way it is going, told to clients so its rider's view can turn with it. */
+    var travelling: Direction
+        get() = entityData.get(TRAVELLING)
+        private set(value) = entityData.set(TRAVELLING, value)
+
     /** The way it last moved, kept on the client to lie along while it is still. */
     var lastMoved: Vec3 = Vec3(0.0, 1.0, 0.0)
 
     private var cell: BlockPos = BlockPos.ZERO
-    private var travelling: Direction = Direction.NORTH
 
     /** Whether it has come to the middle of its first block, from the eyes of whoever it took in. */
     private var isUnderWay = false
@@ -79,6 +83,7 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
 
     override fun defineSynchedData(builder: SynchedEntityData.Builder) {
         builder.define(COLOUR, ARGB.opaque(AgeContent.ASTRITE_TINT))
+        builder.define(TRAVELLING, Direction.NORTH)
     }
 
     /** Through every place it was, one after another, rather than straight to the last: a corner is turned, not cut. */
@@ -230,6 +235,8 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
 
     companion object {
         private val COLOUR: EntityDataAccessor<Int> = SynchedEntityData.defineId(LightPulse::class.java, EntityDataSerializers.INT)
+        private val TRAVELLING: EntityDataAccessor<Direction> =
+            SynchedEntityData.defineId(LightPulse::class.java, EntityDataSerializers.DIRECTION)
 
         /** Whether [entity] is riding light, and so is light itself. */
         @JvmStatic

@@ -74,10 +74,11 @@ class SunlightCollectorBlock(properties: Properties) : BaseEntityBlock(propertie
 
     override fun mirror(state: BlockState, mirror: Mirror): BlockState = rotate(state, mirror.getRotation(state.getValue(FACING)))
 
-    /** Facing away from whoever places it, wherever it has room to unfold ([CollectorRoom]). */
+    /** Facing away from whoever places it, or into a conduit it is put against, wherever it has room to unfold ([CollectorRoom]). */
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState? {
         val hasRoom = CollectorRoom.hasRoomToPlaceAt(context.level, context.clickedPos)
-        return if (hasRoom) defaultBlockState().setValue(FACING, context.horizontalDirection) else null
+        if (!hasRoom) return null
+        return OpticalConduitBlock.turnedToJoin(defaultBlockState().setValue(FACING, context.horizontalDirection), context, FACING)
     }
 
     override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape = SHAPE

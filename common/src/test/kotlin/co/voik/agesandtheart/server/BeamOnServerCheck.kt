@@ -11,7 +11,7 @@ import kotlin.math.ceil
  * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network and carried
  * by one of its collectors, colours mixed in one, stripes keeping conduits apart and redstone blocking one, a capacitor
  * storing light and a cluster sharing its store, a receiver joining networks by any side but its receiving face and
- * sharing a beam between them, an emitter joining networks by any of its sides, redstone putting an emitter out, a creature in a beam's way stopping it, white light burning a zombie out of the sky as daylight does, a laser brought back into its own network adding nothing, emitters
+ * sharing a beam between them, an emitter joining networks by any of its sides and taking a beam at any but its front, redstone putting an emitter out, a creature in a beam's way stopping it, white light burning a zombie out of the sky as daylight does, a laser brought back into its own network adding nothing, emitters
  * chained network to network and a ring of them carrying only what is given, a laser refracted by a rime crystal,
  * lasers armed by arc crystal hurting and burning, and a dispersion lens fed only at its back laying light, its glass
  * showing the colour it shines, mixing colours where two meet, and burning what it lights.
@@ -30,9 +30,12 @@ class BeamOnServerCheck : FunSpec({
 
     fun lit(x: Int, z: Int) = passes("if block $x $Y $z agesandtheart:beam_receiver[powered=true]")
 
+    fun shines(x: Int, z: Int) = passes("if data block $x $Y $z beam[0]")
+
     fun bench(x: Int) {
         inWorld("forceload add ${x - 2} ${Z - 10} ${x + 12} ${Z + 10}")
-        server.waitUntil("the bench's chunks loading") { passes("if loaded $x $Y $Z") }
+        val corners = listOf(x - 2, x + 12).flatMap { cornerX -> listOf(Z - 10, Z + 10).map { cornerX to it } }
+        server.waitUntil("the bench's chunks loading") { corners.all { (cornerX, z) -> passes("if loaded $cornerX $Y $z") } }
         inWorld("time set noon")
         inWorld("weather clear")
     }
@@ -75,6 +78,18 @@ class BeamOnServerCheck : FunSpec({
         set(FACED_X + 7, Z + 4, "agesandtheart:beam_receiver[facing=north]")
         server.sprint(SETTLING_TICKS)
         check(lit(FACED_X + 7, Z + 4)) { "a beam into a receiver's receiving face did not light it" }
+    }
+
+    test("an emitter takes a beam at any side but its front") {
+        focusedBench(FED_ASIDE_X)
+        for (facing in listOf("north", "south", "east")) {
+            set(FED_ASIDE_X + 2, Z, "agesandtheart:astrite_emitter[facing=$facing]")
+            server.sprint(SETTLING_TICKS)
+            check(shines(FED_ASIDE_X + 2, Z)) { "an emitter facing $facing was not fed by a beam from the west" }
+        }
+        set(FED_ASIDE_X + 2, Z, "agesandtheart:astrite_emitter[facing=west]")
+        server.sprint(SETTLING_TICKS)
+        check(!shines(FED_ASIDE_X + 2, Z)) { "an emitter was fed by a beam at its front" }
     }
 
     test("four vertical reflectors bounce a laser up, over a wall and down again") {
@@ -581,6 +596,7 @@ private const val STAINED_X = -12100
 private const val CROWDED_X = -12200
 private const val SHARED_BY_RECEIVER_X = -12300
 private const val LENS_BACK_X = -12400
+private const val FED_ASIDE_X = -12500
 
 /** Long enough that daylight's one chance in twenty-five a tick all but surely catches. */
 private const val DAYLIGHT_TICKS = 200

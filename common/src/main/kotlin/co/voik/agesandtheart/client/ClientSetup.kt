@@ -71,6 +71,8 @@ object ClientSetup {
         BlinkAiming.tick(minecraft)
         // Arc crystal boots' sparks, and the sinking and the fall at the edge of what holds the wearer up.
         ArcHoverLooks.tick(minecraft)
+        // The view of whoever rides light, turning with them.
+        ViewInLight.tick(minecraft)
         // The beta's word on what this version changed, once per installation after an update.
         ChangelogNotice.tick(minecraft)
     }

@@ -57,9 +57,9 @@ class BeamReceiverBlock(properties: Properties) : BaseEntityBlock(properties) {
 
     override fun mirror(state: BlockState, mirror: Mirror): BlockState = rotate(state, mirror.getRotation(state.getValue(FACING)))
 
-    /** Its receiving face toward whoever placed it. */
+    /** Its receiving face toward whoever placed it, but never into a conduit it is put against. */
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
-        defaultBlockState().setValue(FACING, context.nearestLookingDirection.opposite)
+        OpticalConduitBlock.turnedToJoin(defaultBlockState().setValue(FACING, context.nearestLookingDirection.opposite), context, FACING)
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = BeamReceiverBlockEntity(pos, state)
 

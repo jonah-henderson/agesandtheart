@@ -103,7 +103,7 @@ object LitWays {
         is ReflectorBlock -> state.getValue(ReflectorBlock.MIRROR).let { face == it.first || face == it.second }
         is BeamSplitterBlock, is BeamMergerBlock -> OpticPorts.of(state).any { it.face == face }
         is RimeCrystalBlock -> face != state.getValue(BlockStateProperties.FACING).opposite
-        is AstriteEmitterBlock -> face.axis == state.getValue(AstriteEmitterBlock.FACING).axis
+        is AstriteEmitterBlock -> true
         is BeamReceiverBlock -> face == state.getValue(BeamReceiverBlock.FACING)
         else -> Beam.passes(state, level, pos)
     }

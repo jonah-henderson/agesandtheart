@@ -126,9 +126,9 @@ class DispersionLensBlock(properties: Properties) : BaseEntityBlock(properties) 
 
     override fun mirror(state: BlockState, mirror: Mirror): BlockState = rotate(state, mirror.getRotation(state.getValue(FACING)))
 
-    /** Shining away from its placer, so its back is toward them. */
+    /** Shining away from its placer, or out of a conduit it is put against. */
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
-        defaultBlockState().setValue(FACING, context.nearestLookingDirection)
+        OpticalConduitBlock.turnedToJoin(defaultBlockState().setValue(FACING, context.nearestLookingDirection), context, FACING)
 
     override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape =
         SHAPES.getValue(state.getValue(FACING))

@@ -243,6 +243,21 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
             else -> null
         }
 
+        /**
+         * [placed], an optical block being put against a conduit, turned by its [facing] to join it where it would not have:
+         * away from the conduit if that joins them, or else whichever way does. As it was where no way does, or where its
+         * placer sneaks (Jonah, 2026-12-16).
+         */
+        fun turnedToJoin(placed: BlockState, context: BlockPlaceContext, facing: EnumProperty<Direction>): BlockState {
+            val outOfTheConduit = context.clickedFace
+            val against = context.level.getBlockState(context.clickedPos.relative(outOfTheConduit.opposite))
+            if (against.block !is OpticalConduitBlock || context.isSecondaryUseActive || joinsEndpoint(outOfTheConduit, placed)) return placed
+            return (listOf(outOfTheConduit) + Direction.entries)
+                .filter { it in facing.possibleValues }
+                .map { placed.setValue(facing, it) }
+                .firstOrNull { joinsEndpoint(outOfTheConduit, it) } ?: placed
+        }
+
         private fun joinedAround(state: BlockState, level: BlockGetter, pos: BlockPos): BlockState {
             fun neighbourToward(side: Direction) = level.getBlockState(pos.relative(side))
             val joined = Direction.entries.fold(state) { joined, direction ->

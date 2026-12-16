@@ -131,7 +131,7 @@ class LevelLight private constructor() {
     }
 
     /**
-     * What reaches the emitter at [emitter]: the beams at its back it has not focused already, and what the networks it
+     * What reaches the emitter at [emitter]: the beams at any side but its front that it has not focused already, and what the networks it
      * draws on give it.
      */
     fun fedTo(level: ServerLevel, emitter: BlockPos): Light? =
@@ -201,7 +201,7 @@ class LevelLight private constructor() {
 
         /** Whether what [state] is takes a beam coming to it travelling [travelling]. */
         fun takesBeam(state: BlockState, travelling: Direction): Boolean = when (state.block) {
-            is AstriteEmitterBlock -> travelling == state.getValue(AstriteEmitterBlock.FACING)
+            is AstriteEmitterBlock -> travelling.opposite != state.getValue(AstriteEmitterBlock.FACING)
             is DispersionLensBlock -> travelling == state.getValue(DispersionLensBlock.FACING)
             is BeamReceiverBlock -> BeamReceiverBlock.takesBeamTravelling(state, travelling)
             is BeamMergerBlock -> !OpticPorts.refuses(state, travelling)

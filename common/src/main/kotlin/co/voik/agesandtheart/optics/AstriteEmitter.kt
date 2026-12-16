@@ -45,7 +45,7 @@ import net.minecraft.world.phys.shapes.CollisionContext
 import net.minecraft.world.phys.shapes.VoxelShape
 
 /**
- * An astrite emitter: light reaching it, by a beam at its back or through conduits joined to any of its other sides, is
+ * An astrite emitter: light reaching it, by a beam or through a conduit, at any side but its front, is
  * focused through its lens into a laser out of its front, in the colour it was fed or that of a rime crystal slotted in
  * on its screen ([AstriteEmitterMenu]), and armed by arc crystal joined to it ([ArmedBeams]). A redstone signal puts it
  * out.
@@ -116,7 +116,7 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
         /** The crystal it shows slotted in, kept in step with the one it holds. */
         val CRYSTAL: EnumProperty<SlottedCrystal> = SlottedCrystal.CRYSTAL
 
-        /** The sides conduits draw light into it by: all but its front. */
+        /** The sides light comes into it by, from conduits and beams alike: all but its front. */
         fun drawingSides(state: BlockState): List<Direction> = Direction.entries.filter { it != state.getValue(FACING) }
 
         /** Its cage, its lens at its front, and an arm out to a conduit port on each other side. */
@@ -174,7 +174,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     /**
-     * The light it gives this tick, by a beam at its back that it has not focused already and from the network it draws on
+     * The light it gives this tick, by beams it has not focused already and from the network it draws on
      * where it does not feed that network itself, or null while dark or put out.
      */
     private fun fed(level: ServerLevel): Light? {
@@ -227,7 +227,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         }
     }
 
-    /** Whether light reaches it now, by a beam at its back or its network, whether or not a signal puts it out. */
+    /** Whether light reaches it now, by a beam or its network, whether or not a signal puts it out. */
     private fun isFed(level: ServerLevel): Boolean = LevelLight.of(level).fedTo(level, worldPosition) != null
 
     override fun preRemoveSideEffects(pos: BlockPos, state: BlockState) {

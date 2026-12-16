@@ -5,7 +5,6 @@ import co.voik.ephemeris.Rgba
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.SubmitNodeCollector
-import net.minecraft.client.renderer.culling.Frustum
 import net.minecraft.client.renderer.entity.EntityRenderer
 import net.minecraft.client.renderer.entity.EntityRendererProvider
 import net.minecraft.client.renderer.entity.state.EntityRenderState
@@ -15,22 +14,19 @@ import net.minecraft.world.phys.Vec3
 class LightPulseRenderState : EntityRenderState() {
     var along: Vec3 = Vec3(0.0, 1.0, 0.0)
     var colour: Rgba = Rgba.of(-1)
+
+    /** The conduits whoever looks out from it is inside of, or none. */
+    var conduitsAround: List<InsideConduits.Within> = emptyList()
 }
 
-/** Whoever is riding a laser, as everyone else sees them ([BeamDrawing.submitPulse]). Their own body is not drawn. */
+/**
+ * Whoever is riding a laser, as they are seen ([BeamDrawing.submitPulse]), and for the rider looking out from it the
+ * inside of the conduits they go through ([InsideConduits]). Their own body is not drawn.
+ */
 class LightPulseRenderer(context: EntityRendererProvider.Context) :
     EntityRenderer<LightPulse, LightPulseRenderState>(context) {
 
     override fun createRenderState() = LightPulseRenderState()
-
-    /** Never to whoever is looking out from inside it. */
-    override fun shouldRender(
-        entity: LightPulse, culler: Frustum, camX: Double, camY: Double, camZ: Double, partialTicks: Float,
-    ): Boolean {
-        val minecraft = Minecraft.getInstance()
-        val isLookedOutOf = minecraft.options.cameraType.isFirstPerson && minecraft.cameraEntity?.vehicle === entity
-        return !isLookedOutOf && super.shouldRender(entity, culler, camX, camY, camZ, partialTicks)
-    }
 
     override fun extractRenderState(entity: LightPulse, state: LightPulseRenderState, partialTicks: Float) {
         super.extractRenderState(entity, state, partialTicks)
@@ -39,11 +35,15 @@ class LightPulseRenderer(context: EntityRendererProvider.Context) :
         if (moved.lengthSqr() > STILL) entity.lastMoved = moved.normalize()
         state.along = entity.lastMoved
         state.colour = Rgba.of(entity.colour)
+        val minecraft = Minecraft.getInstance()
+        val isLookedOutOf = minecraft.options.cameraType.isFirstPerson && minecraft.cameraEntity?.vehicle === entity
+        state.conduitsAround = if (isLookedOutOf) InsideConduits.around(entity.level(), entity.getPosition(partialTicks)) else emptyList()
     }
 
     override fun submit(
         state: LightPulseRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState,
     ) {
+        InsideConduits.submit(poseStack, collector, state.conduitsAround, state.colour)
         val cameraFromIt = camera.pos.subtract(state.x, state.y, state.z)
         BeamDrawing.submitPulse(poseStack, collector, state.along, state.colour, cameraFromIt)
     }

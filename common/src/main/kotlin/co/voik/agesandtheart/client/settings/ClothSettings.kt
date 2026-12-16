@@ -87,6 +87,7 @@ object ClothSettings {
 
     /** Where each section goes, and each setting that goes elsewhere than its section. */
     val PAGES: Map<String, Page> = mapOf(
+        "rendering.turnsViewInLight" to Page.TWEAKS,
         "rendering" to Page.PERFORMANCE,
         "linking" to Page.PERFORMANCE,
         "resting" to Page.PERFORMANCE,
