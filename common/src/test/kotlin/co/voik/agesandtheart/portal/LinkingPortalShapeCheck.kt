@@ -67,6 +67,20 @@ class LinkingPortalShapeCheck : FunSpec({
         check(fromTheTop.isLit) { "a full opening of portal was not seen as lit" }
     }
 
+    test("places across the opening are counted from the left of whichever way something heads through") {
+        val world = frame(width = 3, height = 4)
+        val portal = checkNotNull(LinkingPortalShape.find(world::footing, FLOOR, inside(0, 0), Direction.Axis.X))
+        // The opening runs west from its first block, which is to the left of something heading south.
+        val first = inside(0, 2)
+        check(portal.acrossTo(first, Direction.SOUTH) == 0) { "heading south, the eastmost block was not the leftmost" }
+        check(portal.acrossTo(first, Direction.NORTH) == 2) { "heading north, the eastmost block was not the rightmost" }
+        for (heading in listOf(Direction.NORTH, Direction.SOUTH)) {
+            val back = portal.openingAt(portal.acrossTo(first, heading), up = 2, heading)
+            check(back == first) { "heading $heading, $first was counted and found again at $back" }
+        }
+        check(portal.openingAt(across = 9, up = 9, Direction.SOUTH) == inside(2, 3)) { "a place past the opening was not brought into it" }
+    }
+
     test("only the frame's own blocks frame it") {
         val portal = LinkingPortalShape.find(frame(2, 3)::footing, FLOOR, inside(0, 0), Direction.Axis.X)
         check(portal != null) { "no portal to ask" }

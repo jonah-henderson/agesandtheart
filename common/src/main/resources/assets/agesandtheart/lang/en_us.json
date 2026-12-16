@@ -290,6 +290,8 @@
   "block.agesandtheart.lava_tube": "Lava Tube",
   "block.agesandtheart.linking_book_receptacle": "Linking Book Receptacle",
   "block.agesandtheart.linking_portal": "Linking Portal",
+  "block.agesandtheart.linking_portal.nothing_there": "[AI] No open linking portal stands near where this one's book leads",
+  "block.agesandtheart.linking_portal.leads_elsewhere": "[AI] The linking portal there holds no book that leads back here",
   "block.agesandtheart.magenta_rime_crystal": "Magenta Rime Crystal",
   "block.agesandtheart.masterwork_ink": "D'ni Ink",
   "block.agesandtheart.observation_device": "D'ni Observation Device",

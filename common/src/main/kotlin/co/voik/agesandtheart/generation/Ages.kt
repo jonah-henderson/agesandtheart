@@ -624,7 +624,7 @@ object Ages {
         val saved = AgeSavedData.get(server)
         if (id !in saved.ages) return false
         evict(server, id)
-        deletionListeners.forEach { it(id) }
+        deletionListeners.forEach { it(server, id) }
         if (!RuntimeLevels.delete(server, id)) return false
         saved.remove(id)
         LevelAppearance.forget(ResourceKey.create(Registries.DIMENSION, id))
@@ -676,11 +676,11 @@ object Ages {
      * Tells [listener] the id of every Age [delete] discards, before its level closes — including an Age
      * whose level was never opened, which Ephemeris' `RuntimeLevelEvents.whenClosing` does not report.
      */
-    fun whenDeleted(listener: (Identifier) -> Unit) {
+    fun whenDeleted(listener: (MinecraftServer, Identifier) -> Unit) {
         deletionListeners.add(listener)
     }
 
-    private val deletionListeners = mutableListOf<(Identifier) -> Unit>()
+    private val deletionListeners = mutableListOf<(MinecraftServer, Identifier) -> Unit>()
 
     /** Discards every Age, returning how many went. */
     fun deleteAll(server: MinecraftServer): Int =

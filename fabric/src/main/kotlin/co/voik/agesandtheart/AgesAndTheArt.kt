@@ -13,6 +13,7 @@ import co.voik.agesandtheart.create.CarriedBlocks
 import co.voik.agesandtheart.create.CarriedBookClicks
 import co.voik.agesandtheart.create.CarriedOpticWork
 import co.voik.agesandtheart.create.Contraptions
+import co.voik.agesandtheart.create.LinkingPortalTracks
 import co.voik.agesandtheart.create.MachineArmPoints
 import co.voik.agesandtheart.platform.Services
 import co.voik.agesandtheart.advancement.AgeTriggers
@@ -147,6 +148,7 @@ fun init() {
         Contraptions.makeKnown()
         CarriedBookClicks.makeKnown()
         CarriedOpticWork.makeKnown()
+        LinkingPortalTracks.makeKnown()
     }
 
     // The payload types, registered here rather than in the client entrypoint: Fabric requires them on

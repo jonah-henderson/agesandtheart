@@ -6,11 +6,13 @@ import co.voik.agesandtheart.optics.CarriedOptic
 import co.voik.agesandtheart.optics.Optics
 import com.zurrtum.create.api.behaviour.movement.MovementBehaviour
 import com.zurrtum.create.content.contraptions.behaviour.MovementContext
+import com.zurrtum.create.content.trains.entity.CarriageContraption
 import net.minecraft.server.level.ServerLevel
 
 /**
  * Emitters and dispersion lenses at work on a moving contraption of Create's, as its drills and saws are ([CarriedOptic]).
- * Contraption controls switch them off as they do those, and setting the contraption down puts them out.
+ * Contraption controls switch them off as they do those, and setting the contraption down puts them out. So does
+ * a carriage being part way through a portal, when nothing of Create's on it works either.
  *
  * Loaded only with Create Fly installed.
  */
@@ -21,11 +23,17 @@ object CarriedOpticWork : MovementBehaviour() {
     }
 
     override fun tick(context: MovementContext) {
+        if (context.disabled) return
         val carrier = context.contraption.entity
         val level = context.world as? ServerLevel ?: return CarriedShines.tick(carrier, context.localPos)
         val structure = CarriedStructures.carriedBy(carrier) ?: return
-        opticOf(context)?.tick(level, structure)
+        val carriage = context.contraption as? CarriageContraption
+        val isPartWayThroughAPortal = carriage?.notInPortal() == false
+        if (isPartWayThroughAPortal) putOut(context) else opticOf(context)?.tick(level, structure)
     }
+
+    /** So that one going through a portal is told, and puts its light out. */
+    override fun mustTickWhileDisabled(): Boolean = true
 
     override fun onDisabledByControls(context: MovementContext) {
         super.onDisabledByControls(context)

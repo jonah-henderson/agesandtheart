@@ -32,7 +32,7 @@ object PanelWarming {
 
     /** Hears of every deleted Age, so one waiting its turn is not opened again when that turn comes. */
     fun attach() {
-        Ages.whenDeleted(::forget)
+        Ages.whenDeleted { _, id -> forget(id) }
     }
 
     /**

@@ -49,6 +49,19 @@ class LinkingPortalShape private constructor(
 
     fun isFramedBy(position: BlockPos): Boolean = position in frame
 
+    /** How many blocks from the left edge of the opening [position] is, as something heading [heading] through it sees it. */
+    fun acrossTo(position: BlockPos, heading: Direction): Int {
+        val fromTheFirst = position.get(rightward.axis).minus(bottomLeft.get(rightward.axis)) * rightward.axisDirection.step
+        return asSeen(fromTheFirst, heading)
+    }
+
+    /** The nearest position in the opening to [across] blocks from its left edge, as [acrossTo] counts them, and [up] from its sill. */
+    fun openingAt(across: Int, up: Int, heading: Direction): BlockPos =
+        at(asSeen(across.coerceIn(0, width - 1), heading), up.coerceIn(0, height - 1))
+
+    private fun asSeen(across: Int, heading: Direction): Int =
+        if (rightward == heading.clockWise) across else width - 1 - across
+
     private fun at(across: Int, up: Int): BlockPos = bottomLeft.above(up).relative(rightward, across)
 
     companion object {
