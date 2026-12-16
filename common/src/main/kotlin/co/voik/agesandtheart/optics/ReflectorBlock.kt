@@ -11,6 +11,8 @@ import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.BaseEntityBlock
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Mirror as BlockMirror
+import net.minecraft.world.level.block.Rotation
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
@@ -40,6 +42,10 @@ class ReflectorBlock(properties: Properties, val plane: OpticPlane) : BaseEntity
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
         builder.add(MIRROR, PIECE, INVERTED)
     }
+
+    override fun rotate(state: BlockState, rotation: Rotation): BlockState = carried(state, MIRROR, rotation::rotate)
+
+    override fun mirror(state: BlockState, mirror: BlockMirror): BlockState = carried(state, MIRROR, mirror::mirror)
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = ReflectorBlockEntity(pos, state)
 
@@ -127,6 +133,14 @@ class ReflectorBlock(properties: Properties, val plane: OpticPlane) : BaseEntity
         fun handleAt(pivot: Direction.Axis, inverted: Boolean): Direction {
             val end = if (inverted) Direction.AxisDirection.NEGATIVE else Direction.AxisDirection.POSITIVE
             return Direction.fromAxisAndDirection(pivot, end)
+        }
+
+        /** A housed optic in [state], whose faces are its [faces], with each face and its handle where [to] carries them. */
+        fun carried(state: BlockState, faces: EnumProperty<Mirror>, to: (Direction) -> Direction): BlockState {
+            val was = state.getValue(faces)
+            val handle = to(handleAt(was.pivot, state.getValue(INVERTED)))
+            return state.setValue(faces, Mirror.of(to(was.first), to(was.second)))
+                .setValue(INVERTED, handle.axisDirection == Direction.AxisDirection.NEGATIVE)
         }
 
         /**

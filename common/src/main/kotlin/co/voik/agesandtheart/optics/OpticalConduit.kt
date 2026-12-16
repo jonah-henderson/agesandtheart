@@ -18,7 +18,9 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.LevelReader
 import net.minecraft.world.level.ScheduledTickAccess
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Mirror
 import net.minecraft.world.level.block.PipeBlock
+import net.minecraft.world.level.block.Rotation
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
@@ -99,6 +101,18 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
         builder.add(STRIPE, POWERED, TAPERS, *PipeBlock.PROPERTY_BY_DIRECTION.values.toTypedArray())
+    }
+
+    override fun rotate(state: BlockState, rotation: Rotation): BlockState = carried(state, rotation::rotate)
+
+    override fun mirror(state: BlockState, mirror: Mirror): BlockState = carried(state, mirror::mirror)
+
+    /** [state] with each arm, and the side it tapers to, on the side [to] carries it to. */
+    private fun carried(state: BlockState, to: (Direction) -> Direction): BlockState {
+        val tapers = ConduitTaper.of(state.getValue(TAPERS).side?.let(to))
+        return Direction.entries.fold(state.setValue(TAPERS, tapers)) { carried, side ->
+            carried.setValue(joinedProperty(to(side)), state.getValue(joinedProperty(side)))
+        }
     }
 
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState =

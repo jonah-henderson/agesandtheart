@@ -19,6 +19,8 @@ import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.BaseEntityBlock
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Mirror as BlockMirror
+import net.minecraft.world.level.block.Rotation
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.entity.BlockEntityTicker
 import net.minecraft.world.level.block.entity.BlockEntityType
@@ -62,6 +64,10 @@ abstract class FocusedOpticBlock(
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
         builder.add(HalfSilvered.FACES, ReflectorBlock.PIECE, ReflectorBlock.INVERTED, TurningFocusers.ACROSS)
     }
+
+    override fun rotate(state: BlockState, rotation: Rotation): BlockState = ReflectorBlock.carried(state, HalfSilvered.FACES, rotation::rotate)
+
+    override fun mirror(state: BlockState, mirror: BlockMirror): BlockState = ReflectorBlock.carried(state, HalfSilvered.FACES, mirror::mirror)
 
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState {
         val faces = TurningFocusers.placed(plane, context, fixedFacesAway)

@@ -21,6 +21,8 @@ import net.minecraft.world.level.LevelReader
 import net.minecraft.world.level.block.BaseEntityBlock
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.HorizontalDirectionalBlock
+import net.minecraft.world.level.block.Mirror
+import net.minecraft.world.level.block.Rotation
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
@@ -75,6 +77,21 @@ class WritersDeskBlock(properties: Properties) : BaseEntityBlock(properties) {
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
         builder.add(FACING, PART)
+    }
+
+    override fun rotate(state: BlockState, rotation: Rotation): BlockState = state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
+
+    /** Mirrored, its left is its right, and what stands over each changes sides with it. */
+    override fun mirror(state: BlockState, mirror: Mirror): BlockState {
+        if (mirror == Mirror.NONE) return state
+        val otherSide = when (state.getValue(PART)) {
+            DeskPart.LEFT -> DeskPart.RIGHT
+            DeskPart.RIGHT -> DeskPart.LEFT
+            DeskPart.INK_CASE -> DeskPart.SUPPLY_BIN
+            DeskPart.SUPPLY_BIN -> DeskPart.INK_CASE
+            DeskPart.CENTRE -> DeskPart.CENTRE
+        }
+        return rotate(state, mirror.getRotation(state.getValue(FACING))).setValue(PART, otherSide)
     }
 
     /** Only the centre has one, so the wings cost nothing to tick or save. */

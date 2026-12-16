@@ -17,6 +17,8 @@ import net.minecraft.world.level.ScheduledTickAccess
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.BonemealSource
 import net.minecraft.world.level.block.BonemealableBlock
+import net.minecraft.world.level.block.Mirror
+import net.minecraft.world.level.block.Rotation
 import net.minecraft.world.level.block.state.BlockBehaviour
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
@@ -46,6 +48,12 @@ class ThornVineBlock(properties: BlockBehaviour.Properties) : Block(properties),
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
         builder.add(ANCHOR, HEADING, REACH)
     }
+
+    override fun rotate(state: BlockState, rotation: Rotation): BlockState =
+        state.setValue(ANCHOR, rotation.rotate(state.getValue(ANCHOR))).setValue(HEADING, rotation.rotate(state.getValue(HEADING)))
+
+    override fun mirror(state: BlockState, mirror: Mirror): BlockState =
+        state.setValue(ANCHOR, mirror.mirror(state.getValue(ANCHOR))).setValue(HEADING, mirror.mirror(state.getValue(HEADING)))
 
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
         defaultBlockState().setValue(ANCHOR, context.clickedFace.opposite).setValue(HEADING, context.clickedFace)
