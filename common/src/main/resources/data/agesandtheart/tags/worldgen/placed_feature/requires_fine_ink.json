@@ -18,7 +18,10 @@
     "minecraft:ore_quartz_deltas",
     "minecraft:ore_quartz_nether",
     "minecraft:ore_redstone",
-    "minecraft:ore_redstone_lower"
+    "minecraft:ore_redstone_lower",
+    { "id": "create:striated_ores_nether", "required": false },
+    { "id": "create:striated_ores_overworld", "required": false },
+    { "id": "create:zinc_ore", "required": false }
   ],
   "replace": false
 }

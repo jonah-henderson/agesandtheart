@@ -78,6 +78,8 @@
     "agesandtheart:vertical_beam_merger",
     "agesandtheart:optical_conduit",
     "agesandtheart:sunlight_collector",
-    "agesandtheart:astrite_mirror"
+    "agesandtheart:astrite_mirror",
+    "#agesandtheart:create/early_works",
+    "#agesandtheart:create/advanced_works"
   ]
 }

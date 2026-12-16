@@ -1,0 +1,15 @@
+{
+  "_comment": [
+    "[AI] Create's raw metals: zinc by the block, and the four stones a crushing wheel gets a metal out of. Fine ink, and",
+    "found on pages like any other mineral. Its ores need no entry, since `#c:ores` is fine ink already."
+  ],
+  "replace": false,
+  "values": [
+    { "id": "create:asurine", "required": false },
+    { "id": "create:crimsite", "required": false },
+    { "id": "create:ochrum", "required": false },
+    { "id": "create:raw_zinc_block", "required": false },
+    { "id": "create:veridium", "required": false },
+    { "id": "create:zinc_block", "required": false }
+  ]
+}

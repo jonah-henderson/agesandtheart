@@ -34,7 +34,13 @@
     "out the gloomgrit a vent is meant to be the only source of.",
     "",
     "**The star fissure's name is the fissures'** (Jonah, 2026-11-11): `star_fissure` is the word for the tears an",
-    "Age is given to leave by, so `no star_fissure` seals it; a block word of the same name would shadow it."
+    "Age is given to leave by, so `no star_fissure` seals it; a block word of the same name would shadow it.",
+    "",
+    "[AI] **Create's machine parts are wordless, and its machines are not.** These are pieces a machine puts down for",
+    "itself and no player ever holds: a belt's segments, the head of a piston, the rope under a pulley, a pipe with a",
+    "window wrenched into it. Its creative motor, crate and fluid tank are wordless as command blocks are, since an",
+    "Age with obelisks of them would be power, items and fluid without end. Honey and chocolate have no item",
+    "either, but are fluids, and a sea of chocolate is a thing to want."
   ],
   "replace": false,
   "values": [
@@ -231,6 +237,30 @@
     "minecraft:yellow_candle_cake",
     "minecraft:yellow_wall_banner",
     "minecraft:zombie_head",
-    "minecraft:zombie_wall_head"
+    "minecraft:zombie_wall_head",
+    { "id": "create:andesite_belt_funnel", "required": false },
+    { "id": "create:belt", "required": false },
+    { "id": "create:brass_belt_funnel", "required": false },
+    { "id": "create:copycat_bars", "required": false },
+    { "id": "create:copycat_base", "required": false },
+    { "id": "create:creative_crate", "required": false },
+    { "id": "create:creative_fluid_tank", "required": false },
+    { "id": "create:creative_motor", "required": false },
+    { "id": "create:crushing_wheel_controller", "required": false },
+    { "id": "create:encased_fluid_pipe", "required": false },
+    { "id": "create:fake_track", "required": false },
+    { "id": "create:glass_fluid_pipe", "required": false },
+    { "id": "create:large_bogey", "required": false },
+    { "id": "create:lectern_controller", "required": false },
+    { "id": "create:lit_blaze_burner", "required": false },
+    { "id": "create:mechanical_piston_head", "required": false },
+    { "id": "create:metal_girder_encased_shaft", "required": false },
+    { "id": "create:minecart_anchor", "required": false },
+    { "id": "create:powered_shaft", "required": false },
+    { "id": "create:pulley_magnet", "required": false },
+    { "id": "create:rope", "required": false },
+    { "id": "create:small_bogey", "required": false },
+    { "id": "create:steam_whistle_extension", "required": false },
+    { "id": "create:water_wheel_structure", "required": false }
   ]
 }

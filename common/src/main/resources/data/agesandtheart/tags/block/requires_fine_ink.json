@@ -93,6 +93,8 @@
     "minecraft:weathered_copper_golem_statue",
     "minecraft:wet_sponge",
     "minecraft:wither_rose",
-    { "id": "#c:ores", "required": false }
+    { "id": "#c:ores", "required": false },
+    "#agesandtheart:create/base_materials",
+    "#agesandtheart:create/early_works"
   ]
 }
