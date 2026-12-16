@@ -119,6 +119,7 @@ object ClientRegistrations {
         RendererForEntity(AgeContent.DRIFTING_ORE) { DriftingOreRenderer(it) },
         // Vanilla's lightning, turned to point at what was bitten — see [ArcBoltRenderer].
         RendererForEntity(AgeContent.ARC_BOLT) { ArcBoltRenderer(it) },
+        RendererForEntity(AgeContent.LIGHT_PULSE, ::LightPulseRenderer),
         RendererForEntity(AgeContent.ASTRITE_GOLEM, ::AstriteGolemRenderer),
         RendererForEntity(AgeContent.SCARAB, ::ScarabRenderer),
         // The storm is a clock standing in the sky and is drawn by the sky, not as an entity.

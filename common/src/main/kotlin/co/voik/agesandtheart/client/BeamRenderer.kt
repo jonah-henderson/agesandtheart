@@ -219,6 +219,23 @@ object BeamDrawing {
         }
     }
 
+    /**
+     * A pulse of light in a beam or a conduit, as whoever rides one is seen ([LightPulseRenderer]): a thick bright length
+     * of laser [along] the way it is going and behind it, flaring at its head, with [cameraFromIt] the camera from there.
+     */
+    fun submitPulse(poseStack: PoseStack, collector: SubmitNodeCollector, along: Vec3, colour: Rgba, cameraFromIt: Vec3) {
+        val head = along.scale(PULSE_LENGTH * MIDDLE)
+        val tail = head.reverse()
+        collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFogOverWater) { pose, buffer ->
+            laserBody(pose.pose(), buffer, tail, head, colour, 1f, Temper.PLAIN, wavering = 0L, gameTime = 0L, cameraFromIt, PULSE)
+        }
+        val ends = listOf(LaserEnd(head, null), LaserEnd(Vec3.ZERO, null))
+        endGlows(poseStack, collector, ends, colour, shimmer = 1f, cameraFromIt, PULSE)
+    }
+
+    private val PULSE = Strength(widthScale = 1.9, brightness = 1.6f, extraWhiteness = 0.2f, flicker = 0f)
+    private const val PULSE_LENGTH = 1.1
+
     /** One end of a laser, and the way out of the face it lies on, where it lies on one. */
     private class LaserEnd(val at: Vec3, val outOfTheFace: Vec3?)
 
@@ -409,12 +426,14 @@ object BeamDrawing {
     /**
      * A tube of light from [from] to [to], [radius] round, its rings laid on [right] and [up]: each face as bright as it
      * is square to the camera and fading toward edge-on, seen from inside and out, so the two walls a sightline crosses
-     * add to [alpha] down the middle and nothing at the edge.
+     * add to [alpha] down the middle and nothing at the edge. From inside it, where only whoever rides it looks from, it
+     * is a faint haze, or it would be all they saw.
      */
     private fun tube(
         pose: Matrix4fc, buffer: VertexConsumer, from: Vec3, to: Vec3, right: Vec3, up: Vec3, radius: Double,
         colour: Rgba, alpha: Float, cameraFromOrigin: Vec3,
     ) {
+        val seen = if (isAround(cameraFromOrigin, from, to, radius)) alpha * KEPT_FROM_INSIDE else alpha
         fun outward(step: Int): Vec3 {
             val angle = TURN * step / TUBE_SIDES
             return right.scale(cos(angle)).add(up.scale(sin(angle)))
@@ -423,7 +442,7 @@ object BeamDrawing {
             val at = centre.add(normal.scale(radius))
             val toCamera = cameraFromOrigin.subtract(at).normalize()
             val facing = abs(normal.dot(toCamera)).toFloat()
-            val vertexAlpha = alpha * EACH_WALL * (EDGE_ON_KEEPS + (1f - EDGE_ON_KEEPS) * facing)
+            val vertexAlpha = seen * EACH_WALL * (EDGE_ON_KEEPS + (1f - EDGE_ON_KEEPS) * facing)
             buffer.addVertex(pose, at.x.toFloat(), at.y.toFloat(), at.z.toFloat()).setColor(colour.red, colour.green, colour.blue, vertexAlpha)
         }
         for (step in 0..<TUBE_SIDES) {
@@ -434,6 +453,13 @@ object BeamDrawing {
             vertex(to, next); vertex(to, one); vertex(from, one)
             vertex(from, next); vertex(to, next); vertex(from, one)
         }
+    }
+
+    /** Whether a tube from [from] to [to], [radius] round, is around [point] or as good as. */
+    private fun isAround(point: Vec3, from: Vec3, to: Vec3, radius: Double): Boolean {
+        val run = to.subtract(from)
+        val along = (point.subtract(from).dot(run) / run.lengthSqr()).coerceIn(0.0, 1.0)
+        return point.distanceToSqr(from.add(run.scale(along))) < (radius + AROUND_WITHIN) * (radius + AROUND_WITHIN)
     }
 
     /** Two directions square to [along] and to each other. */
@@ -549,6 +575,10 @@ object BeamDrawing {
     private const val TUBE_SIDES = 12
     private const val EACH_WALL = 0.5f
     private const val EDGE_ON_KEEPS = 0.1f
+
+    /** What a tube keeps of its light to whoever looks from inside it, and how near one counts as inside, in blocks. */
+    private const val KEPT_FROM_INSIDE = 0.12f
+    private const val AROUND_WITHIN = 0.1
 
     /** The glow a laser spreads on a face it lies on, lifted off it by a hair, and the smaller flare held clear of it. */
     private const val SPLASH_RADIUS = 0.34

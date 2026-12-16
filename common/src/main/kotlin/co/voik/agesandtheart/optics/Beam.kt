@@ -185,6 +185,7 @@ object Beam {
 
     /** Gives the light of each of [path]'s branches from [source] to whatever it ended against, if that takes beams. */
     fun deliver(level: ServerLevel, source: BlockPos, path: BeamPath) {
+        LitWays.sentOut(level, source, path)
         for (hit in path.hits) {
             val taker = level.getBlockEntity(hit.pos) as? TakesBeams ?: continue
             taker.takeBeam(source, hit.travelling, hit.light, hit.diffuse, level.gameTime + HELD_FOR)
@@ -317,8 +318,9 @@ object Beam {
         return Direction.entries.filter { it != travelling.opposite && it != intoItsBase }
     }
 
-    /** Whether [entity] stands in a beam's way: anything solid that moves, but never a spectator. */
+    /** Whether [entity] stands in a beam's way: anything solid that moves, but never a spectator or whoever is light too. */
     fun stopsBeams(entity: Entity): Boolean {
+        if (LightPulse.isLight(entity)) return false
         val isSolid = entity is LivingEntity || entity is VehicleEntity
         return isSolid && entity.isAlive && EntitySelector.NO_SPECTATORS.test(entity)
     }

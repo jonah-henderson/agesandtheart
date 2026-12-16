@@ -1,7 +1,10 @@
 package co.voik.agesandtheart.mixin;
 
 import co.voik.agesandtheart.content.ArcHover;
+import co.voik.agesandtheart.content.LightRiding;
 import co.voik.agesandtheart.worldgen.fissure.StarFissureFall;
+import co.voik.agesandtheart.optics.LightPulse;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.damagesource.DamageSource;
@@ -99,6 +102,26 @@ public abstract class PlayerMixin {
         if (StarFissureFall.isFalling((Player) (Object) this)) {
             callback.setReturnValue(false);
         }
+    }
+
+    /**
+     * Nothing hurts whoever is riding a laser in astrite boots: they are light.
+     *
+     * <p>{@code ServerPlayer} asks this of its superclass first, so it holds for every way a player is hurt. Neither
+     * loader's damage event comes before the hurt is shown.
+     */
+    @Inject(method = "isInvulnerableTo", at = @At("HEAD"), cancellable = true)
+    private void agesandtheart$beingLight(ServerLevel level, DamageSource source, CallbackInfoReturnable<Boolean> callback) {
+        if (LightRiding.isPastHurting((Player) (Object) this, source)) callback.setReturnValue(true);
+    }
+
+    /**
+     * Sneaking out of a laser waits until there is room to come out, so the light decides it rather than vanilla, which
+     * would let go at once wherever they were ({@link LightPulse}).
+     */
+    @Inject(method = "wantsToStopRiding", at = @At("HEAD"), cancellable = true)
+    private void agesandtheart$lettingTheLightDecide(CallbackInfoReturnable<Boolean> callback) {
+        if (LightPulse.isLight((Player) (Object) this)) callback.setReturnValue(false);
     }
 
     /**

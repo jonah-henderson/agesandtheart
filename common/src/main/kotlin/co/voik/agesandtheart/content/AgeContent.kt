@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.content
 
 import co.voik.agesandtheart.age.phenomena.Overgrowth
+import co.voik.agesandtheart.optics.LightPulse
 import co.voik.agesandtheart.page.FillNotebookFunction
 import co.voik.agesandtheart.age.word.InkTier
 import co.voik.agesandtheart.age.reward.ScarabHabitat
@@ -829,6 +830,24 @@ object AgeContent {
 
     /** A boot's, as the skates' and the climbers' are. */
     private const val HOVER_BOOT_DURABILITY = 195
+
+    private val ASTRITE_BOOTS_ID: Identifier = "astrite_boots".location()
+
+    /** Astrite under a boot — see [LightRiding] for what wearing them does. Equippable rather than armour, as the skates are. */
+    val ASTRITE_BOOTS: Item = Item(
+        Item.Properties()
+            .setId(ResourceKey.create(Registries.ITEM, ASTRITE_BOOTS_ID))
+            .stacksTo(1)
+            .durability(HOVER_BOOT_DURABILITY)
+            .enchantable(HOVER_BOOT_ENCHANTABILITY)
+            .component(
+                DataComponents.EQUIPPABLE,
+                Equippable.builder(EquipmentSlot.FEET)
+                    .setAsset(ResourceKey.create(EquipmentAssets.ROOT_ID, ASTRITE_BOOTS_ID))
+                    .setEquipSound(SoundEvents.ARMOR_EQUIP_LEATHER)
+                    .build(),
+            ),
+    )
 
     /** Leather's, since the boot is what takes the enchantment. */
     private const val HOVER_BOOT_ENCHANTABILITY = 15
@@ -1906,6 +1925,21 @@ object AgeContent {
         .noSave()
         .build(ResourceKey.create(Registries.ENTITY_TYPE, "arc_bolt".location()))
 
+    /**
+     * Whoever rides a laser in astrite boots, as light ([LightPulse]). Told of every tick, since each is a block and maybe
+     * a corner; saved, since vanilla lets nobody ride what cannot be, and so that one who leaves mid-ride comes back to it.
+     */
+    val LIGHT_PULSE: EntityType<LightPulse> = EntityType.Builder
+        .of({ type, level -> LightPulse(type, level) }, MobCategory.MISC)
+        .sized(LIGHT_PULSE_SIZE, LIGHT_PULSE_SIZE)
+        .clientTrackingRange(LIGHT_PULSE_TRACKING_CHUNKS)
+        .updateInterval(1)
+        .fireImmune()
+        .build(ResourceKey.create(Registries.ENTITY_TYPE, "light_pulse".location()))
+
+    private const val LIGHT_PULSE_SIZE = 0.25f
+    private const val LIGHT_PULSE_TRACKING_CHUNKS = 10
+
     private const val ARC_BOLT_SIZE = 0.1f
     private const val ARC_BOLT_TRACKING_CHUNKS = 4
 
@@ -2024,6 +2058,7 @@ object AgeContent {
         Ejecta.ID to EJECTA,
         "drifting_ore".location() to DRIFTING_ORE,
         "arc_bolt".location() to ARC_BOLT,
+        "light_pulse".location() to LIGHT_PULSE,
     ) + PalmWood.entities
 
     /**
@@ -2451,6 +2486,7 @@ object AgeContent {
         TEMPERSTONE_CLIMBERS_ID to TEMPERSTONE_CLIMBERS,
         PHASMIUM_BOOTS_ID to PHASMIUM_BOOTS,
         ARC_CRYSTAL_BOOTS_ID to ARC_CRYSTAL_BOOTS,
+        ASTRITE_BOOTS_ID to ASTRITE_BOOTS,
         TOOLBOX_ID to TOOLBOX,
         GEOLOGISTS_TOOLS_ID to GEOLOGISTS_TOOLS,
         SEISMOGRAPH_ID to SEISMOGRAPH,

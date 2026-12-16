@@ -2,6 +2,7 @@ package co.voik.agesandtheart
 
 import co.voik.agesandtheart.compat.CreateLevels
 import co.voik.agesandtheart.content.ArcHover
+import co.voik.agesandtheart.content.LightRiding
 import co.voik.agesandtheart.content.PhasmiumBlink
 import co.voik.agesandtheart.platform.Services
 import co.voik.agesandtheart.station.MachineCatalogPayload
@@ -126,6 +127,8 @@ object CommonSetup {
         ArcHover.tick(server)
         // And whoever blinked on phasmium boots, put through their portal once it has opened.
         PhasmiumBlink.tick(server)
+        // And whoever jumped or fell into a laser in astrite boots, taken into it.
+        LightRiding.tick(server)
         // And every charged machine anybody is standing near — every level, not only the Ages, since crystal
         // carried home through a book has to work where it is set down.
         ChargedMetal.stir(server)
@@ -160,6 +163,7 @@ object CommonSetup {
         Ages.serverStopped()
         ChargedCreatures.serverStopped()
         PhasmiumBlink.serverStopped()
+        LightRiding.serverStopped()
     }
 
     /** An entity entering a server level, freshly spawned or loaded with its chunk. */

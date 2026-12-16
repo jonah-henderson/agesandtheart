@@ -135,6 +135,9 @@ object LightNetworks {
         return Light.together(drawnOn.mapNotNull { it.toEachOutput })
     }
 
+    /** All the light the network of the conduit at [conduit] carries, or null where it carries none. */
+    fun carriedIn(level: ServerLevel, conduit: BlockPos): Light? = settledAt(InALevel(level), conduit)?.carried
+
     /**
      * What the networks joined to [endpoint] carry, of those it puts light into and comes first by position of every
      * endpoint that does, so each lit network is drawn once; null where there are none. A capacitor is asked of the
