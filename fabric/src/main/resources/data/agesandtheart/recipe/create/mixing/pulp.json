@@ -1,0 +1,29 @@
+{
+  "_comment": "[AI] The pulper's own recipe in a mixer, heated because pulping is cooking. The water is a cauldron's level, a third of a bucket.",
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mixing",
+  "heat_requirement": "heated",
+  "ingredients": [
+    "#agesandtheart:stripped_logs"
+  ],
+  "fluid_ingredients": [
+    {
+      "type": "fluid_stack",
+      "amount": 27000,
+      "fluid": "minecraft:water"
+    }
+  ],
+  "results": [
+    {
+      "id": "agesandtheart:pulp",
+      "count": 2
+    }
+  ]
+}

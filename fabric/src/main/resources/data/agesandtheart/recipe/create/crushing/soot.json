@@ -1,0 +1,19 @@
+{
+  "_comment": "[AI] The grinder's own recipe, by crushing wheel. A millstone still makes black dye of coal, which is Create's.",
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:crushing",
+  "ingredient": "#minecraft:coals",
+  "processing_time": 150,
+  "results": [
+    {
+      "id": "agesandtheart:soot"
+    }
+  ]
+}

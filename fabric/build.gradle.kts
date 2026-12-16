@@ -48,6 +48,9 @@ dependencies {
 
     // JEI's API, which `common`'s plugin compiles against here too since its sources are compiled into this jar.
     compileOnly(libs.jei.commonApi)
+
+    // Create Fly, for what of ours its machines have to be told about (`create/`). Never loaded without it.
+    compileOnly(libs.createFly) { isTransitive = false }
 }
 
 /**
@@ -151,6 +154,10 @@ val exportClientLaunch = tasks.register("exportClientLaunch") {
 }
 
 loom {
+    // Create Fly puts interfaces of its own on vanilla's containers, and Loom would put them on the game the dev runs
+    // start as well, which without Create installed has no such classes to load.
+    interfaceInjection { enableDependencyInterfaceInjection = false }
+
     val aw = project(":common").file("src/main/resources/${modId}.accesswidener")
     if (aw.exists()) {
         accessWidenerPath.set(aw)

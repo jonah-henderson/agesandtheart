@@ -1,0 +1,19 @@
+{
+  "_comment": "[AI] The grinder's own recipe, by crushing wheel.",
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:crushing",
+  "ingredient": "agesandtheart:roasted_carapace",
+  "processing_time": 250,
+  "results": [
+    {
+      "id": "agesandtheart:carapace_powder"
+    }
+  ]
+}

@@ -9,6 +9,8 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents
 import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab
 import co.voik.agesandtheart.content.AgeCreativeTab
+import co.voik.agesandtheart.create.MachineArmPoints
+import co.voik.agesandtheart.platform.Services
 import co.voik.agesandtheart.advancement.AgeTriggers
 import co.voik.agesandtheart.platform.FabricDeepWaterFluids
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
@@ -51,6 +53,9 @@ import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.SpawnPlacementType
 import net.minecraft.world.level.levelgen.Heightmap
+
+/** Create Fly's mod id, which is Create's own. */
+private const val CREATE = "create"
 
 fun init() {
     CommonSetup.init()
@@ -130,6 +135,9 @@ fun init() {
     AgeContent.lootConditions.forEach { (id, condition) -> Registry.register(BuiltInRegistries.LOOT_CONDITION_TYPE, id, condition) }
     AgeContent.lootEntries.forEach { (id, entry) -> Registry.register(BuiltInRegistries.LOOT_POOL_ENTRY_TYPE, id, entry) }
     AgeTriggers.triggers.forEach { (id, trigger) -> Registry.register(BuiltInRegistries.TRIGGER_TYPES, id, trigger) }
+
+    // Named only inside the test, since the class behind it cannot load where Create is not installed.
+    if (Services.PLATFORM.isModLoaded(CREATE)) MachineArmPoints.makeKnown()
 
     // The payload types, registered here rather than in the client entrypoint: Fabric requires them on
     // *both* sides, and registering twice throws. Common init is the only place that is true of.

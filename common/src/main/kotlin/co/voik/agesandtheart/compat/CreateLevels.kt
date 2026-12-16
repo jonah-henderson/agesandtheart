@@ -17,9 +17,8 @@ import java.lang.reflect.Method
  * ready for every `ClientLevel` and never drops one, which a player only passing through a portal hardly notices and a
  * linking panel, which stands up a level each time it opens, does.
  *
- * **Reached by name rather than compiled against.** Create Fly's class tweaker puts interfaces of its own on vanilla's
- * containers, and Loom applies a dependency's tweaker to the game we compile against, so a build that named its classes
- * could come to need them. It is also a port of a port: where a name has moved this says so once and stands aside.
+ * **Reached by name rather than compiled against**, since this is compiled into both loaders' jars and NeoForge has no
+ * such classes. Where a name has moved it says so once and stands aside.
  *
  * A dedicated server loads this too, so a client's level is only ever a [Level] here.
  *

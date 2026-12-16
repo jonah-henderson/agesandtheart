@@ -138,6 +138,12 @@ repositories {
         url = uri("https://maven.terraformersmc.com/releases")
         content { includeGroup("com.terraformersmc") }
     }
+    maven {
+        // Create Fly, compiled against on Fabric only; it is published nowhere but Modrinth.
+        name = "Modrinth"
+        url = uri("https://api.modrinth.com/maven")
+        content { includeGroup("maven.modrinth") }
+    }
 }
 
 // Declare capabilities on the outgoing configurations.

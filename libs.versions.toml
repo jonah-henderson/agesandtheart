@@ -76,6 +76,10 @@ modmenu = "21.0.0"
 # against only: JEI is a mod a player chooses, and the plugin is never loaded without it.
 jei = "31.16.0.89"
 
+# Create Fly, the Fabric port of Create, whose arms our machines are made known to where it is installed. Compiled
+# against only, and by nothing but the Fabric module: there is no port to NeoForge for this version.
+createFly = "26.3-6.0.9-3"
+
 [libraries]
 minecraft = { group = "com.mojang", name = "minecraft", version.ref = "minecraft" }
 fabricLoader = { group = "net.fabricmc", name = "fabric-loader", version.ref = "fabricLoader" }
@@ -99,6 +103,7 @@ clothConfig-fabric = { group = "me.shedaniel.cloth", name = "cloth-config-fabric
 clothConfig-neoforge = { group = "me.shedaniel.cloth", name = "cloth-config-neoforge", version.ref = "clothConfig" }
 nightConfig = { group = "com.electronwill.night-config", name = "core", version.ref = "nightConfig" }
 modmenu = { group = "com.terraformersmc", name = "modmenu", version.ref = "modmenu" }
+createFly = { group = "maven.modrinth", name = "create-fly", version.ref = "createFly" }
 jei-commonApi = { group = "mezz.jei", name = "jei-26.3-common-api", version.ref = "jei" }
 
 

@@ -1,0 +1,29 @@
+{
+  "_comment": "[AI] Living yema only, as in the pulper, heated and with the same water.",
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mixing",
+  "heat_requirement": "heated",
+  "ingredients": [
+    "agesandtheart:stripped_paper_tree_log"
+  ],
+  "fluid_ingredients": [
+    {
+      "type": "fluid_stack",
+      "amount": 27000,
+      "fluid": "minecraft:water"
+    }
+  ],
+  "results": [
+    {
+      "id": "agesandtheart:paper_tree_pulp",
+      "count": 2
+    }
+  ]
+}
