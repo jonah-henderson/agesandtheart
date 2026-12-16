@@ -64,7 +64,8 @@ sealed class CarriedOptic(protected val at: BlockPos) {
     private class OnBoard(level: ServerLevel, private val structure: CarriedStructure, override val blocks: BlockGetter) : LightNetworks.LitBlocks {
         override val place: Any get() = structure.carrier
         override val now: Long = level.gameTime
-        override fun isLoaded(pos: BlockPos): Boolean = true
+        override fun isKnown(pos: BlockPos): Boolean = true
+        override fun isTicking(pos: BlockPos): Boolean = true
         override fun storedIn(capacitor: BlockPos): Int = structure.blocks[capacitor]?.nbt()?.getIntOr(CapacitorBlockEntity.STORED_KEY, 0) ?: 0
         override fun lightPutIn(endpoint: LightNetworks.Endpoint, refusing: Set<BlockPos>): Light? = null
         override fun receiverTakesLight(receiver: BlockPos): Boolean = false

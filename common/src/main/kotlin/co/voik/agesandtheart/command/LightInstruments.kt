@@ -2,6 +2,7 @@ package co.voik.agesandtheart.command
 
 import co.voik.agesandtheart.BlockLightFlood
 import co.voik.agesandtheart.age.Report
+import co.voik.agesandtheart.optics.LevelLight
 import co.voik.agesandtheart.optics.OpticsMap
 import co.voik.agesandtheart.optics.OpticsView
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
@@ -76,13 +77,17 @@ internal object LightInstruments {
         report.fact("chunks", map.chunkCount) {
             "${map.opticCount} optical block(s) and ${map.crossedCount} in their beams' way remembered over ${map.chunkCount} chunk(s)"
         }
+        val worked = LevelLight.of(level).workedCount(level)
+        report.fact("worked", worked) { "$worked worked out where nothing ticks" }
+        map.storeSince(pos)?.let { store -> report.fact("store_since", store) { "left with $store since" } }
         val isLoaded = level.isLoaded(pos)
         report.fact("loaded", isLoaded) { if (isLoaded) "loaded" else "not loaded" }
         val remembered = (map.opticAt(pos) ?: map.stateAt(pos))?.toString() ?: "nothing"
         report.fact("remembered", remembered) { "remembered: $remembered" }
         if (view.isKnown(pos) && OpticsMap.sendsToward(view.getBlockState(pos)) != null) {
-            val ends = OpticsMap.endsOf(view, pos).map { "${it.x} ${it.y} ${it.z}" }.sorted()
-            val met = OpticsMap.lineFrom(view, pos).size
+            val way = OpticsMap.wayFrom(view, pos)
+            val ends = way.ends.map { "${it.x} ${it.y} ${it.z}" }.sorted()
+            val met = way.met.size
             report.fact("met", met) { "its beam meets $met block(s)" }
             report.fact("ends", ends.joinToString()) { "its beam ends against: ${ends.joinToString().ifEmpty { "nothing" }}" }
         }

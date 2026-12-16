@@ -107,6 +107,13 @@ class BeamReceiverBlock(properties: Properties) : BaseEntityBlock(properties) {
         /** The sides of [state] conduits join: all but its receiving face. */
         fun conduitSides(state: BlockState): List<Direction> = Direction.entries.filter { it != state.getValue(FACING) }
 
+        /**
+         * What the receiver at [pos], in [state], puts into each network joined to it of the light of the [beams] reaching
+         * it: shared equally between the conduits carrying light on its sides.
+         */
+        fun putIntoEach(blocks: BlockGetter, pos: BlockPos, state: BlockState, beams: Light): Light =
+            beams.sharedBetween(conduitSides(state).count { OpticalConduitBlock.carriesLight(blocks.getBlockState(pos.relative(it))) })
+
         /** Whether light travelling [travelling] into a receiver in [state] comes in at its receiving face. */
         fun takesBeamTravelling(state: BlockState, travelling: Direction): Boolean = travelling == state.getValue(FACING).opposite
 
@@ -123,32 +130,13 @@ class BeamReceiverBlockEntity(pos: BlockPos, state: BlockState) :
     override var carried: CarriedLight? = null
         private set
 
-    private val reaching = IncomingBeams()
-
     override fun addTo(remembered: RememberedOptic): RememberedOptic = remembered.copy(crystal = crystal)
 
-    override fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long) {
-        if (!BeamReceiverBlock.takesBeamTravelling(blockState, travelling)) return
-        reaching.take(source, travelling, light, diffuse, until)
-    }
-
-    /** The light of the beams reaching it, or null where none is, leaving out any beam already focused by one of [refusing]. */
-    fun beamLight(level: Level, refusing: Set<BlockPos> = emptySet()): Light? = reaching.lightAt(level.gameTime, refusing)
-
-    /**
-     * What it puts into each network joined to it, from the beams reaching it: their light, leaving out any focused by one
-     * of [refusing], shared equally between the conduits carrying light on its sides.
-     */
-    fun lightPutIntoEach(level: Level, refusing: Set<BlockPos>): Light? {
-        fun carriesLight(side: Direction) = OpticalConduitBlock.carriesLight(level.getBlockState(worldPosition.relative(side)))
-        val ways = BeamReceiverBlock.conduitSides(blockState).count(::carriesLight)
-        return beamLight(level, refusing)?.sharedBetween(ways)
-    }
-
     fun tick(level: ServerLevel) {
-        val fromABeam = beamLight(level)
-        carry(level, if (fromABeam != null) LightNetworks.carriedFrom(level, worldPosition) else null)
-        val light = fromABeam ?: LightNetworks.lightFor(level, worldPosition)
+        val lightHere = LevelLight.of(level)
+        lightHere.ticked(level, worldPosition)
+        carry(level, LightNetworks.carriedFrom(level, worldPosition))
+        val light = lightHere.arrivingAt(level, worldPosition) ?: LightNetworks.lightFor(level, worldPosition)
         val isLit = light != null && isLitBy(light)
         showInState(level, isLit)
     }

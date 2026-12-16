@@ -30,11 +30,10 @@ import co.voik.agesandtheart.generation.LinkInPoint
 import co.voik.agesandtheart.age.consequence.Worsening
 import co.voik.agesandtheart.age.consequence.Wounds
 import co.voik.agesandtheart.age.phenomena.AgeWeather
-import co.voik.agesandtheart.age.phenomena.Happenings
 import co.voik.agesandtheart.age.phenomena.PhenomenaCeiling
 import co.voik.agesandtheart.age.phenomena.StormFootprints
 import co.voik.agesandtheart.age.phenomena.StormSightings
-import co.voik.agesandtheart.optics.OpticsMap
+import co.voik.agesandtheart.optics.LevelLight
 import co.voik.agesandtheart.page.PageLearning
 import co.voik.agesandtheart.book.BookFinders
 import co.voik.agesandtheart.book.panel.PanelMapViews
@@ -66,8 +65,8 @@ import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.Level
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.chunk.ChunkAccess
-import net.minecraft.world.level.chunk.LevelChunk
 
 /**
  * Shared initialisation, and what the server does on each event, invoked by each loader's entrypoint.
@@ -128,6 +127,8 @@ object CommonSetup {
         ArcHover.tick(server)
         // And whoever blinked on phasmium boots, put through their portal once it has opened.
         PhasmiumBlink.tick(server)
+        // And the optics joined to some that tick and too far off to tick themselves, before anybody rides their light.
+        LevelLight.tick(server)
         // And whoever jumped or fell into a laser in astrite boots, taken into it.
         LightRiding.tick(server)
         // And every charged machine anybody is standing near — every level, not only the Ages, since crystal
@@ -198,10 +199,9 @@ object CommonSetup {
     }
 
     /** A chunk unloading on the server. */
-    fun chunkUnloaded(level: ServerLevel, chunk: ChunkAccess) {
-        Wounds.emptied(level, chunk.pos)
-        Worsening.chunkLeft(level, chunk.pos)
-        if (chunk is LevelChunk) OpticsMap.of(level).chunkLeaving(level, chunk)
+    fun chunkUnloaded(level: ServerLevel, at: ChunkPos) {
+        Wounds.emptied(level, at)
+        Worsening.chunkLeft(level, at)
     }
 
     /**

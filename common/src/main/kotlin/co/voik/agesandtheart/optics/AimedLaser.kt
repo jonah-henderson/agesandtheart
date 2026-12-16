@@ -71,8 +71,7 @@ object AimedLaser {
     /** Gives what [path] ended against its light from [source], if that takes beams and it came in by a face that does. */
     fun deliver(level: ServerLevel, source: BlockPos, path: AimedPath) {
         val hit = path.hit ?: return
-        val taker = level.getBlockEntity(hit.pos) as? TakesBeams ?: return
-        taker.takeBeam(source, travelling = hit.face.opposite, hit.light, diffuse = false, until = level.gameTime + Beam.HELD_FOR)
+        LevelLight.of(level).beamArrived(level, source, hit.pos, travelling = hit.face.opposite, hit.light, diffuse = false)
     }
 
     /** One block, the level's own where [carrier] is null. */

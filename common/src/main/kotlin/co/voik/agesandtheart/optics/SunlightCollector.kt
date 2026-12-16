@@ -140,15 +140,18 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
 
     /**
      * How far its dish has unfolded, in ticks, run on the server as its clients show it ([CollectorMotion]): on while it
-     * is open and back while it is not. Unknown until its first tick, when one already open is taken to have unfolded.
+     * is open and back while it is not. Unknown until its first tick, and again after any it was too far off to have, when
+     * one with sunlight to gather is taken to have unfolded.
      */
     private var unfoldedTicks = UNFOLDED_UNKNOWN
+    private var lastUnfoldedAt = NEVER_PLACED
 
     /** Whether it gives light: open, and unfolded all the way, so none is given while it unfolds or folds. */
     private val isUnfolded: Boolean get() = isOpen && unfoldedTicks >= UNFOLDING_TICKS
 
     fun placedNow(level: Level) {
         placedAtGameTime = level.gameTime
+        lastUnfoldedAt = level.gameTime
         unfoldedTicks = 0
         if (level is ServerLevel) level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
     }
@@ -187,7 +190,7 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
     fun gathered(level: Level): Light? = if (isUnfolded) GatheredSunlight.at(level, worldPosition) else null
 
     fun tick(level: ServerLevel) {
-        OpticsMap.of(level).sourceTicked(level, worldPosition)
+        LevelLight.of(level).ticked(level, worldPosition)
         val fromTheSky = if (hasRoomNow(level)) GatheredSunlight.at(level, worldPosition) else null
         unfold(level, shouldBeOpen = fromTheSky != null)
         val facing = blockState.getValue(SunlightCollectorBlock.FACING)
@@ -198,7 +201,7 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
         Beam.deliver(level, worldPosition, traced)
         Daylight.burnAlong(level, traced.segments)
         AstriteGolem.chargeAlong(level, traced.segments)
-        val carriedNow = if (light != null && feedsAConduit) LightNetworks.carriedFrom(level, worldPosition) else null
+        val carriedNow = if (feedsAConduit) LightNetworks.carriedFrom(level, worldPosition) else null
         if (traced.segments == path.segments && carriedNow == carried) return
         path = traced
         carried = carriedNow
@@ -208,7 +211,9 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
 
     /** Opens or closes its dish, telling its clients, and runs its unfolding on a tick. */
     private fun unfold(level: ServerLevel, shouldBeOpen: Boolean) {
-        val isFirstTick = unfoldedTicks == UNFOLDED_UNKNOWN
+        val hasMissedTicks = level.gameTime - 1 > lastUnfoldedAt
+        val isFirstTick = unfoldedTicks == UNFOLDED_UNKNOWN || hasMissedTicks
+        lastUnfoldedAt = level.gameTime
         unfoldedTicks = when {
             isFirstTick -> if (shouldBeOpen) UNFOLDING_TICKS else 0
             shouldBeOpen -> minOf(unfoldedTicks + 1, UNFOLDING_TICKS)

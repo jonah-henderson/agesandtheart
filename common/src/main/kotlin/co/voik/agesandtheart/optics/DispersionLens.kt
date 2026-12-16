@@ -275,8 +275,6 @@ class ThrownCone(private val burning: ArmedBeams.Burning) {
 class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
     BlockEntity(Optics.DISPERSION_LENS_ENTITY, pos, state), TakesBeams, RemembersForLight {
 
-    private val atItsBack = IncomingBeams()
-
     private val thrown = ThrownCone(ArmedBeams.Burning(paysOncePerStep = true))
 
     /** Whether a signal put it out last tick, or null before its first. */
@@ -292,13 +290,10 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
     var shown: ShownCone? = null
         private set
 
-    /** A beam travelling the way it faces has come in at its back. */
-    override fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long) {
-        if (travelling == blockState.getValue(DispersionLensBlock.FACING)) atItsBack.take(source, travelling, light, diffuse, until)
-    }
-
     fun tick(level: ServerLevel) {
-        val fed = Light.together(listOfNotNull(atItsBack.lightAt(level.gameTime), LightNetworks.lightFor(level, worldPosition)))
+        val lightHere = LevelLight.of(level)
+        lightHere.ticked(level, worldPosition)
+        val fed = Light.together(listOfNotNull(lightHere.arrivingAt(level, worldPosition), LightNetworks.lightFor(level, worldPosition)))
         val isPutOut = level.hasNeighborSignal(worldPosition)
         wasPutOut = isPutOut
         if (fed == null || isPutOut) return putOut(level)

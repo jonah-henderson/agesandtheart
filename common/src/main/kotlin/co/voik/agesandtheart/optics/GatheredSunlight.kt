@@ -33,6 +33,13 @@ object GatheredSunlight {
         return under(sky, level.defaultClockTime, weatherAt(level, pos.above()))
     }
 
+    /** What the collector remembered as [collector] gathers now, where [level] is not loaded. */
+    fun remembered(level: Level, collector: RememberedOptic): Light? {
+        if (!collector.seesTheSky) return null
+        val sky = LevelLooks.anywhere(level)?.sky ?: SkySpec.VANILLA
+        return under(sky, level.defaultClockTime, weatherWhere(level, collector.isRainedOn))
+    }
+
     /** Whether a collector at [pos] has open sky over it, by day or night. */
     fun seesTheSky(level: Level, pos: BlockPos): Boolean =
         maxOf(level.getBrightness(LightLayer.SKY, pos), level.getBrightness(LightLayer.SKY, pos.above())) >= SEES_THE_SKY
@@ -78,8 +85,10 @@ object GatheredSunlight {
         return risen * risen * (3.0 - 2.0 * risen)
     }
 
-    private fun weatherAt(level: Level, pos: BlockPos): Weather {
-        if (!level.isRaining || !isRainedOn(level, pos)) return Weather.CLEAR
+    private fun weatherAt(level: Level, pos: BlockPos): Weather = weatherWhere(level, level.isRaining && isRainedOn(level, pos))
+
+    private fun weatherWhere(level: Level, isRainedOn: Boolean): Weather {
+        if (!level.isRaining || !isRainedOn) return Weather.CLEAR
         return if (level.isThundering) Weather.THUNDER else Weather.RAIN
     }
 

@@ -72,6 +72,7 @@ object LitWays {
         val next = cell.relative(toward)
         val conduit = listOf(cell, next).firstOrNull { level.getBlockState(it).block is OpticalConduitBlock }
         if (conduit != null) {
+            LevelLight.of(level).ridden(level, conduit)
             return LightNetworks.carriedIn(level, conduit)?.takeIf { it.isStrongEnough }?.let { ARGB.opaque(it.colour.tint) }
         }
         return lasersIn(level).firstOrNull { it.crosses(cell, toward) }?.colour

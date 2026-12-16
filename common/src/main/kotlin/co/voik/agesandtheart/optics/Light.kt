@@ -32,6 +32,10 @@ data class Light(
     fun refractedInto(ways: Int, colour: RimeColour): Light =
         copy(intensity = maxOf(intensity / ways.coerceAtLeast(1), FULL), colour = colour)
 
+    /** It as the emitter at [emitter] sends it on, in the colour of the [crystal] slotted there if any, armed by [arc]. */
+    fun focusedAt(emitter: BlockPos, crystal: RimeColour?, arc: Arc?): Light =
+        copy(colour = crystal ?: colour, arc = arc, focusedBy = focusedBy + emitter)
+
     /** Whether any of [emitters] has focused it. */
     fun wasFocusedByAnyOf(emitters: Set<BlockPos>): Boolean = focusedBy.any { it in emitters }
 

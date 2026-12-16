@@ -133,8 +133,6 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
     override var path: BeamPath = BeamPath.DARK
         private set
 
-    private val atItsBack = IncomingBeams()
-
     private val burning = ArmedBeams.Burning()
 
     /** Whether a signal put it out last tick, or null before its first. */
@@ -145,27 +143,19 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
     /** What the crystal joined to it arms its laser with, as last counted. */
     private var arc: Arc? = null
 
-    /** What it put into the conduit at its front last tick, or null while it feeds none. Never saved. */
-    var fedOn: Light? = null
-        private set
-
     override var carried: CarriedLight? = null
         private set
-
-    /** A beam travelling the way it faces has come in at its back. */
-    override fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long) {
-        if (travelling == blockState.getValue(AstriteEmitterBlock.FACING)) atItsBack.take(source, travelling, light, diffuse, until)
-    }
 
     override fun addTo(remembered: RememberedOptic): RememberedOptic =
         remembered.copy(crystal = crystal, isPutOut = wasPutOut ?: remembered.isPutOut)
 
     fun tick(level: ServerLevel) {
-        OpticsMap.of(level).sourceTicked(level, worldPosition)
+        val lightHere = LevelLight.of(level)
+        lightHere.ticked(level, worldPosition)
         showCrystal(level)
         val feedsAConduit = level.getBlockState(worldPosition.relative(blockState.getValue(AstriteEmitterBlock.FACING))).block is OpticalConduitBlock
-        fedOn = if (feedsAConduit) fed(level)?.copy(arc = null) else null
-        carry(level, if (feedsAConduit) LightNetworks.carriedFrom(level, worldPosition) else null)
+        lightHere.feeds(level, worldPosition, if (feedsAConduit) fed(level)?.copy(arc = null) else null)
+        carry(level, LightNetworks.carriedFrom(level, worldPosition))
         val traced = if (feedsAConduit) BeamPath.DARK else traced(level)
         Beam.deliver(level, worldPosition, traced)
         ArmedBeams.harm(level, traced.segments)
@@ -188,14 +178,12 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
      * where it does not feed that network itself, or null while dark or put out.
      */
     private fun fed(level: ServerLevel): Light? {
-        val fromTheNetwork = LightNetworks.lightFor(level, worldPosition)
-        val fromItsBack = atItsBack.lightAt(level.gameTime, refusing = setOf(worldPosition))
-        val fed = Light.together(listOfNotNull(fromItsBack, fromTheNetwork))
+        val fed = LevelLight.of(level).fedTo(level, worldPosition)
         val isPutOut = level.hasNeighborSignal(worldPosition)
         wasPutOut = isPutOut
         if (fed == null || isPutOut) return null
         if (level.gameTime % ArmedBeams.COUNTED_EVERY == 0L) arc = ArmedBeams.arcFrom(level, worldPosition)
-        return fed.copy(colour = crystal ?: fed.colour, arc = arc, focusedBy = fed.focusedBy + worldPosition)
+        return fed.focusedAt(worldPosition, crystal, arc)
     }
 
     /** Shows the crystal it holds in its state, however it was slotted in or taken out. */
@@ -240,8 +228,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     /** Whether light reaches it now, by a beam at its back or its network, whether or not a signal puts it out. */
-    private fun isFed(level: ServerLevel): Boolean =
-        atItsBack.lightAt(level.gameTime, refusing = setOf(worldPosition)) != null || LightNetworks.lightFor(level, worldPosition) != null
+    private fun isFed(level: ServerLevel): Boolean = LevelLight.of(level).fedTo(level, worldPosition) != null
 
     override fun preRemoveSideEffects(pos: BlockPos, state: BlockState) {
         level?.let {

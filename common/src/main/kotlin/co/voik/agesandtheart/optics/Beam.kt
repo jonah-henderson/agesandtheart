@@ -1,6 +1,5 @@
 package co.voik.agesandtheart.optics
 
-import co.voik.agesandtheart.compat.CarriedStructures
 import co.voik.agesandtheart.content.RimeCrystalBlock
 import co.voik.agesandtheart.location
 import com.mojang.serialization.Codec
@@ -16,7 +15,6 @@ import net.minecraft.world.entity.EntitySelector
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.vehicle.VehicleEntity
 import net.minecraft.world.level.BlockGetter
-import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.BeaconBeamBlock
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.BlockState
@@ -118,14 +116,8 @@ interface ShinesABeam {
     val path: BeamPath
 }
 
-/** A block entity a beam can end at and give its light to. */
-interface TakesBeams {
-    /**
-     * A beam from [source] reached it travelling [travelling], as [light], to count until the game time [until];
-     * [diffuse] where it is unfocused.
-     */
-    fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long)
-}
+/** A block entity whose block a beam can end at and give its light to ([LevelLight.takesBeam]). */
+interface TakesBeams
 
 /** What a beam is followed through: a level's blocks and whatever moves among them, or blocks as they are remembered. */
 interface BeamGround {
@@ -135,21 +127,7 @@ interface BeamGround {
     fun isKnown(pos: BlockPos): Boolean
 
     /** How far from [start] toward [end] the first thing that moves stands in the way, or null where none does. */
-    fun firstInTheWay(start: Vec3, end: Vec3): Double? = null
-}
-
-/** [level] as it is now. */
-private class LoadedGround(private val level: Level) : BeamGround {
-    override val blocks: BlockGetter get() = level
-
-    override fun isKnown(pos: BlockPos): Boolean = level.isLoaded(pos)
-
-    override fun firstInTheWay(start: Vec3, end: Vec3): Double? {
-        val inTheWay = level.getEntities(null as Entity?, AABB(start, end)) { Beam.stopsBeams(it) }
-        val stops = inTheWay.mapNotNull { Beam.distanceInto(it.boundingBox, start, end) } +
-            listOfNotNull(CarriedStructures.whereABeamStops(level, start, end))
-        return stops.minOrNull()
-    }
+    fun firstInTheWay(start: Vec3, end: Vec3): Double?
 }
 
 /**
@@ -196,17 +174,17 @@ object Beam {
 
     /**
      * The beam leaving [source] toward [facing] as [light], reaching [range] blocks along each of its branches, from its
-     * face, or from its middle where it [startsInTheMiddle].
+     * face, or from its middle where it [startsInTheMiddle]. Followed on where nothing is loaded, as that is remembered.
      */
     fun trace(
-        level: Level,
+        level: ServerLevel,
         source: BlockPos,
         facing: Direction,
         light: Light,
         range: Int,
         diffuse: Boolean,
         startsInTheMiddle: Boolean = false,
-    ): BeamPath = trace(LoadedGround(level), source, facing, light, range, diffuse, startsInTheMiddle)
+    ): BeamPath = trace(OpticsView(level, OpticsMap.of(level)), source, facing, light, range, diffuse, startsInTheMiddle)
 
     /** The same through [ground], which may be one nobody has loaded. */
     fun trace(
@@ -226,10 +204,9 @@ object Beam {
     /** Gives the light of each of [path]'s branches from [source] to whatever it ended against, if that takes beams. */
     fun deliver(level: ServerLevel, source: BlockPos, path: BeamPath) {
         LitWays.sentOut(level, source, path)
-        for (hit in path.hits) {
-            val taker = level.getBlockEntity(hit.pos) as? TakesBeams ?: continue
-            taker.takeBeam(source, hit.travelling, hit.light, hit.diffuse, level.gameTime + HELD_FOR)
-        }
+        if (path.hits.isEmpty()) return
+        val light = LevelLight.of(level)
+        for (hit in path.hits) light.beamArrived(level, source, hit.pos, hit.travelling, hit.light, hit.diffuse)
     }
 
     /** One beam being followed, and every branch it has put down so far. */
@@ -400,6 +377,11 @@ class IncomingBeams {
     fun isAllDiffuseAt(now: Long): Boolean {
         forgetPast(now)
         return arriving.values.all { it.diffuse }
+    }
+
+    fun isEmptyAt(now: Long): Boolean {
+        forgetPast(now)
+        return arriving.isEmpty()
     }
 
     private fun forgetPast(now: Long) {

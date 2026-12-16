@@ -154,6 +154,17 @@ class BeamMergerBlock(properties: Properties, plane: OpticPlane) :
         else createTickerHelper(type, Optics.MERGER_ENTITY) { tickedIn, _, _, merger ->
             merger.tick(tickedIn as ServerLevel)
         }
+
+    companion object {
+        /** What the merger at [pos], in [state], sends on of the beams coming in at the faces it takes light by ([OpticPorts]). */
+        fun sentBy(level: ServerLevel, pos: BlockPos, state: BlockState): BeamPath {
+            val light = LevelLight.of(level)
+            val merged = light.arrivingAt(level, pos) ?: return BeamPath.DARK
+            val diffuse = light.isAllDiffuseAt(level, pos)
+            val range = if (diffuse) Beam.DIFFUSE_RANGE else Beam.LASER_RANGE
+            return Beam.trace(level, pos, state.getValue(HalfSilvered.FACES).first, merged, range, diffuse, startsInTheMiddle = true)
+        }
+    }
 }
 
 /** A block entity drawn with its focusers turning ([FocuserTurning]). */
@@ -176,20 +187,11 @@ class BeamMergerBlockEntity(pos: BlockPos, state: BlockState) :
     override var path: BeamPath = BeamPath.DARK
         private set
 
-    private val coming = IncomingBeams()
-
     private val burning = ArmedBeams.Burning()
 
-    private val faces: Mirror get() = blockState.getValue(HalfSilvered.FACES)
-
-    /** A beam coming in at either of the faces it takes light by ([OpticPorts]). */
-    override fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long) {
-        if (!OpticPorts.refuses(blockState, travelling)) coming.take(source, travelling, light, diffuse, until)
-    }
-
     fun tick(level: ServerLevel) {
-        OpticsMap.of(level).sourceTicked(level, worldPosition)
-        val traced = traced(level)
+        LevelLight.of(level).ticked(level, worldPosition)
+        val traced = BeamMergerBlock.sentBy(level, worldPosition, blockState)
         Beam.deliver(level, worldPosition, traced)
         ArmedBeams.harm(level, traced.segments)
         Daylight.burnAlong(level, traced.segments)
@@ -199,13 +201,6 @@ class BeamMergerBlockEntity(pos: BlockPos, state: BlockState) :
         path = traced
         setChanged()
         level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
-    }
-
-    private fun traced(level: ServerLevel): BeamPath {
-        val merged = coming.lightAt(level.gameTime) ?: return BeamPath.DARK
-        val diffuse = coming.isAllDiffuseAt(level.gameTime)
-        val range = if (diffuse) Beam.DIFFUSE_RANGE else Beam.LASER_RANGE
-        return Beam.trace(level, worldPosition, faces.first, merged, range, diffuse, startsInTheMiddle = true)
     }
 
     override fun preRemoveSideEffects(pos: BlockPos, state: BlockState) {

@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.optics
 
+import co.voik.agesandtheart.compat.CarriedStructures
 import co.voik.agesandtheart.content.RimeColour
 import co.voik.agesandtheart.content.RimeCrystalBlock
 import com.mojang.serialization.Codec
@@ -13,6 +14,7 @@ import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.Identifier
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.util.datafix.DataFixTypes
+import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.block.BeaconBeamBlock
@@ -23,6 +25,8 @@ import net.minecraft.world.level.chunk.LevelChunk
 import net.minecraft.world.level.material.FluidState
 import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.world.level.saveddata.SavedDataType
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 import java.util.Optional
 import java.util.stream.LongStream
 
@@ -68,8 +72,8 @@ interface RemembersForLight {
  * A level's optics as they were wherever its chunks are unloaded, so light can be followed and worked out there without
  * loading anything (design §7.4): every optical block, and every block a beam from one could meet.
  *
- * A chunk is remembered as it unloads, after which nothing in it can change, and again each time the level saves, for a
- * server that stops without unloading. Where a chunk is loaded it is read instead of this ([OpticsView]), so a row here
+ * A chunk is remembered as it stops being readable, after which nothing in it can change, whether or not it goes on to
+ * unload, and again each time the level saves, for a server that stops without warning. Where a chunk is loaded it is read instead of this ([OpticsView]), so a row here
  * is never more than what that chunk was last left as.
  *
  * A beam that is dark now is followed all the same, or a line last seen by night would be unknown by day. What nothing
@@ -82,13 +86,24 @@ class OpticsMap private constructor(private val chunks: HashMap<Long, Remembered
     /**
      * One chunk's optics, and what a beam meets at each other block one could reach, as [whatABeamMeets] keeps it.
      */
-    private data class RememberedChunk(val optics: Map<BlockPos, RememberedOptic>, val crossed: Map<BlockPos, BlockState>)
+    private data class RememberedChunk(
+        val optics: Map<BlockPos, RememberedOptic>,
+        val crossed: Map<BlockPos, BlockState>,
+        /** What each capacitor's share has come to since, worked out while it was not loaded, until it takes it back. */
+        val stores: MutableMap<BlockPos, Int>,
+    ) {
+        /** Those that send out a beam. */
+        val sources: List<BlockPos> by lazy { optics.filterValues { sendsToward(it.state) != null }.keys.toList() }
+    }
+
+    /** Where a source's beam goes were it lit, as [followedAt]: every block it could [meet][met], and those it [ends] against. */
+    class Way(val met: LongSet, val ends: List<BlockPos>, val followedAt: Long)
 
     /**
-     * Every block the beam of each source that has ticked could meet, by the source's chunk. Kept because the chunks of a
-     * line may unload in any order, the one its source stands in last. Never saved.
+     * The way of each source that has ticked or been asked about, by the source's chunk. Kept because the chunks of a line
+     * may unload in any order, the one its source stands in last. Never saved.
      */
-    private val lines = HashMap<Long, HashMap<BlockPos, LongSet>>()
+    private val ways = HashMap<Long, HashMap<BlockPos, Way>>()
 
     val chunkCount: Int get() = chunks.size
     val opticCount: Int get() = chunks.values.sumOf { it.optics.size }
@@ -102,14 +117,50 @@ class OpticsMap private constructor(private val chunks: HashMap<Long, Remembered
         return chunk.optics[pos]?.state ?: chunk.crossed[pos]
     }
 
-    /** Told by each block that sends out a beam, every tick it stands at [source], lit or not. */
-    fun sourceTicked(level: ServerLevel, source: BlockPos) {
-        val fromItsChunk = lines.getOrPut(ChunkPos.pack(source)) { HashMap() }
-        val isDue = source !in fromItsChunk || (level.gameTime + source.asLong()) % LINES_FOLLOWED_EVERY == 0L
-        if (isDue) fromItsChunk[source.immutable()] = lineFrom(OpticsView(level, this), source)
+    /** Told of each optical block at [pos] every tick it ticks, lit or not; one that sends out no beam has no way to follow. */
+    fun sourceTicked(level: ServerLevel, pos: BlockPos) {
+        val view = OpticsView(level, this)
+        if (sendsToward(view.getBlockState(pos)) != null) wayOf(view, pos)
     }
 
-    /** Remembers [chunk] as it unloads. */
+    /** The way of the source at [source], followed again every so often, as what it crosses may change wherever that is loaded. */
+    fun wayOf(view: OpticsView, source: BlockPos): Way {
+        val fromItsChunk = ways.getOrPut(ChunkPos.pack(source)) { HashMap() }
+        val last = fromItsChunk[source]
+        if (last != null && view.now - last.followedAt < WAYS_FOLLOWED_EVERY) return last
+        return wayFrom(view, source).also { fromItsChunk[source.immutable()] = it }
+    }
+
+    /** Every source near enough to each block to reach it, found once a chunk however many blocks are asked about. */
+    inner class Feeders(private val view: OpticsView) {
+        private val byEnd = HashMap<Long, Map<BlockPos, List<BlockPos>>>()
+
+        /** The sources whose beams end at [taker]. */
+        fun of(taker: BlockPos): List<BlockPos> =
+            chunksReaching(ChunkPos.containing(taker)).flatMap { key -> byEnd.getOrPut(key) { endsFrom(key) }[taker].orEmpty() }
+
+        private fun endsFrom(chunk: Long): Map<BlockPos, List<BlockPos>> {
+            val sources = ways[chunk]?.keys.orEmpty() + chunks[chunk]?.sources.orEmpty()
+            return sources.flatMap { source -> wayOf(view, source).ends.map { it to source } }.groupBy({ it.first }, { it.second })
+        }
+    }
+
+    /** What the capacitor at [pos] was left with while it was not loaded, where that has been worked out since. */
+    fun storeSince(pos: BlockPos): Int? = chunks[ChunkPos.pack(pos)]?.stores?.get(pos)
+
+    /** The same, to be kept by the capacitor itself from now on. */
+    fun takeStoreSince(pos: BlockPos): Int? {
+        val stores = chunks[ChunkPos.pack(pos)]?.stores ?: return null
+        return stores.remove(pos)?.also { setDirty() }
+    }
+
+    /** Keeps [share] for the capacitor at [pos], which is not loaded. */
+    fun keepStore(pos: BlockPos, share: Int) {
+        val stores = chunks[ChunkPos.pack(pos)]?.stores ?: return
+        if (stores.put(pos.immutable(), share) != share) setDirty()
+    }
+
+    /** Remembers [chunk] as it stops being readable, on its way to unloading or not. */
     fun chunkLeaving(level: ServerLevel, chunk: LevelChunk) = remember(chunk, Following(OpticsView(level, this, leaving = chunk)))
 
     /** Remembers every loaded chunk, as [level] saves. */
@@ -131,7 +182,8 @@ class OpticsMap private constructor(private val chunks: HashMap<Long, Remembered
             if (pos !in optics) crossed[pos] = whatABeamMeets(chunk, pos)
         }
         val isEmpty = optics.isEmpty() && crossed.isEmpty()
-        val now = if (isEmpty) null else RememberedChunk(optics, crossed)
+        val stores = was?.stores.orEmpty().filterKeys { it in optics }.toMutableMap()
+        val now = if (isEmpty) null else RememberedChunk(optics, crossed, stores)
         if (now == was) return
         if (now == null) chunks.remove(key) else chunks[key] = now
         setDirty()
@@ -162,13 +214,12 @@ class OpticsMap private constructor(private val chunks: HashMap<Long, Remembered
         /** Every block a beam from any source near enough to [chunk] could meet. */
         fun cellsNear(chunk: ChunkPos): LongSet {
             val cells = LongOpenHashSet()
-            for (x in chunk.x - CHUNKS_REACHED..chunk.x + CHUNKS_REACHED) for (z in chunk.z - CHUNKS_REACHED..chunk.z + CHUNKS_REACHED) {
-                val key = ChunkPos.pack(x, z)
-                val ticked = lines[key]
+            for (key in chunksReaching(chunk)) {
+                val ticked = ways[key]
                 ticked?.keys?.removeIf { view.isKnown(it) && sendsToward(view.getBlockState(it)) == null }
-                ticked?.values?.forEach(cells::addAll)
-                val remembered = chunks[key]?.optics?.filterValues { sendsToward(it.state) != null }?.keys.orEmpty()
-                for (source in ticked?.keys.orEmpty() + remembered) cells.addAll(followed.getOrPut(source) { lineFrom(view, source) })
+                ticked?.values?.forEach { cells.addAll(it.met) }
+                val sources = ticked?.keys.orEmpty() + chunks[key]?.sources.orEmpty()
+                for (source in sources) cells.addAll(followed.getOrPut(source) { wayFrom(view, source).met })
             }
             return cells
         }
@@ -178,7 +229,7 @@ class OpticsMap private constructor(private val chunks: HashMap<Long, Remembered
         private const val NAME = "agesandtheart_optics"
 
         /** How often a source's beam is followed whether or not it is lit, in ticks. */
-        private const val LINES_FOLLOWED_EVERY = 20L
+        private const val WAYS_FOLLOWED_EVERY = 20L
 
         private const val CHUNK_BITS = 4
         private const val CHUNK_WIDTH = 1 shl CHUNK_BITS
@@ -189,23 +240,22 @@ class OpticsMap private constructor(private val chunks: HashMap<Long, Remembered
         /** Bright enough that no splitter shares it away to nothing. */
         private val FOLLOWED_AS = Light(Light.MOST, RimeColour.WHITE)
 
-        /** Every block the beam of the source at [source] could meet, read through [view]; none where no source stands. */
-        fun lineFrom(view: OpticsView, source: BlockPos): LongSet {
+        /** Every chunk a beam into [chunk] could come from, itself among them. */
+        private fun chunksReaching(chunk: ChunkPos): List<Long> =
+            (-CHUNKS_REACHED..CHUNKS_REACHED).flatMap { x -> (-CHUNKS_REACHED..CHUNKS_REACHED).map { z -> ChunkPos.pack(chunk.x + x, chunk.z + z) } }
+
+        /** The way of the source at [source], read through [view], past whatever moves in it; none where no source stands. */
+        fun wayFrom(view: OpticsView, source: BlockPos): Way {
             val met = LongOpenHashSet()
-            val noting = object : BeamGround by view {
+            val toward = if (view.isKnown(source)) sendsToward(view.getBlockState(source)) else null
+            if (toward == null) return Way(met, emptyList(), view.now)
+            val noting = object : BeamGround {
+                override val blocks: BlockGetter get() = view
                 override fun isKnown(pos: BlockPos): Boolean = view.isKnown(pos).also { isKnown -> if (isKnown) met.add(pos.asLong()) }
+                override fun firstInTheWay(start: Vec3, end: Vec3): Double? = null
             }
-            follow(noting, source)
-            return met
-        }
-
-        /** Every block the beam of the source at [source] ends against, were it lit, read through [view]. */
-        fun endsOf(view: OpticsView, source: BlockPos): List<BlockPos> = follow(view, source).hits.map { it.pos }
-
-        private fun follow(ground: BeamGround, source: BlockPos): BeamPath {
-            val toward = if (ground.isKnown(source)) sendsToward(ground.blocks.getBlockState(source)) else null
-            if (toward == null) return BeamPath.DARK
-            return Beam.trace(ground, source, toward, FOLLOWED_AS, Beam.LASER_RANGE, diffuse = false)
+            val followed = Beam.trace(noting, source, toward, FOLLOWED_AS, Beam.LASER_RANGE, diffuse = false)
+            return Way(met, followed.hits.map { it.pos }, view.now)
         }
 
         /** The way what [state] is sends a beam out, or null where it sends none. */
@@ -217,7 +267,7 @@ class OpticsMap private constructor(private val chunks: HashMap<Long, Remembered
         }
 
         /** Whether [state] is remembered wherever it stands, rather than only in a beam's way. */
-        private fun isRemembered(state: BlockState): Boolean = when (state.block) {
+        fun isRemembered(state: BlockState): Boolean = when (state.block) {
             is AstriteEmitterBlock, is SunlightCollectorBlock, is BeamMergerBlock, is BeamReceiverBlock, is DispersionLensBlock,
             is OpticalConduitBlock, is CapacitorBlock,
             -> true
@@ -265,7 +315,8 @@ class OpticsMap private constructor(private val chunks: HashMap<Long, Remembered
                 Codec.LONG.fieldOf("chunk").forGetter { it.first },
                 byPosition(RememberedOptic.CODEC).optionalFieldOf("optics", emptyMap()).forGetter { it.second.optics },
                 byPosition(BlockState.CODEC.fieldOf("state")).optionalFieldOf("crossed", emptyMap()).forGetter { it.second.crossed },
-            ).apply(instance) { chunk, optics, crossed -> chunk to RememberedChunk(optics, crossed) }
+                byPosition(Codec.INT.fieldOf("stored")).optionalFieldOf("stores", emptyMap()).forGetter { it.second.stores },
+            ).apply(instance) { chunk, optics, crossed, stores -> chunk to RememberedChunk(optics, crossed, stores.toMutableMap()) }
         }
 
         private val CODEC: Codec<OpticsMap> =
@@ -281,7 +332,7 @@ class OpticsMap private constructor(private val chunks: HashMap<Long, Remembered
 
 /**
  * [level]'s blocks for light to be followed through: read where they are loaded, and as [map] remembers them where they are
- * not. [leaving] is a chunk being unloaded, which the level no longer answers for. Never loads anything. What is neither
+ * not. [leaving] is a chunk on its way out, which the level no longer answers for. Never loads anything. What is neither
  * loaded nor remembered is not [known][isKnown], and reads as stone.
  */
 class OpticsView(
@@ -292,9 +343,51 @@ class OpticsView(
 
     override val blocks: BlockGetter get() = this
 
+    val now: Long get() = level.gameTime
+
+    /** The chunk last asked for, since the next block is mostly in the same one. A view is not kept from tick to tick. */
+    private var lastKey = ChunkPos.INVALID_CHUNK_POS
+    private var lastChunk: LevelChunk? = null
+
     private fun loadedAt(pos: BlockPos): LevelChunk? {
+        val key = ChunkPos.pack(pos)
+        if (key == lastKey) return lastChunk
         val at = ChunkPos.containing(pos)
-        return if (leaving != null && leaving.pos == at) leaving else level.chunkSource.getChunkNow(at.x, at.z)
+        val chunk = if (leaving != null && leaving.pos == at) leaving else level.chunkSource.getChunkNow(at.x, at.z)
+        lastKey = key
+        lastChunk = chunk
+        return chunk
+    }
+
+    /** The optical block at [pos] with all that is known of it, or null where there is none. */
+    fun opticAt(pos: BlockPos): RememberedOptic? {
+        val chunk = loadedAt(pos) ?: return map.opticAt(pos)
+        val state = chunk.getBlockState(pos)
+        if (!OpticsMap.isRemembered(state)) return null
+        val before = map.opticAt(pos)?.takeIf { it.state.block == state.block } ?: RememberedOptic(state)
+        val optic = before.copy(state = state)
+        return (chunk.getBlockEntity(pos) as? RemembersForLight)?.addTo(optic) ?: optic
+    }
+
+    /** What the capacitor at [pos] holds. A loaded one first takes back what was worked out for it while it was not. */
+    fun storedIn(pos: BlockPos): Int {
+        val capacitor = getBlockEntity(pos) as? CapacitorBlockEntity
+        if (capacitor == null) return map.storeSince(pos) ?: map.opticAt(pos)?.stored ?: 0
+        map.takeStoreSince(pos)?.let(capacitor::storeShare)
+        return capacitor.stored
+    }
+
+    /** Leaves the capacitor at [pos] with [share] of its cluster's store. */
+    fun store(pos: BlockPos, share: Int) {
+        val capacitor = getBlockEntity(pos) as? CapacitorBlockEntity
+        if (capacitor != null) capacitor.storeShare(share) else map.keepStore(pos, share)
+    }
+
+    override fun firstInTheWay(start: Vec3, end: Vec3): Double? {
+        val inTheWay = level.getEntities(null as Entity?, AABB(start, end)) { Beam.stopsBeams(it) }
+        val stops = inTheWay.mapNotNull { Beam.distanceInto(it.boundingBox, start, end) } +
+            listOfNotNull(CarriedStructures.whereABeamStops(level, start, end))
+        return stops.minOrNull()
     }
 
     override fun isKnown(pos: BlockPos): Boolean =

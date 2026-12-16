@@ -181,7 +181,8 @@ object ArmedBeams {
             for (hit in path.hits) {
                 val arc = hit.light.arc ?: continue
                 val rate = hit.light.intensity.toFloat() / Light.FULL * arc.power
-                if (hit.light.burns) burningNow.putIfAbsent(hit.pos, Burn(Burn.faceMet(hit.pos, hit.travelling), arc, rate))
+                // A beam is followed past what is loaded, where nothing can be burnt.
+                if (hit.light.burns && level.isLoaded(hit.pos)) burningNow.putIfAbsent(hit.pos, Burn(Burn.faceMet(hit.pos, hit.travelling), arc, rate))
             }
             burn(level, burningNow)
         }

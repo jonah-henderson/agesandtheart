@@ -60,7 +60,7 @@ class CapacitorBlock(properties: Properties) : BaseEntityBlock(properties) {
     override fun hasAnalogOutputSignal(state: BlockState): Boolean = true
 
     override fun getAnalogOutputSignal(state: BlockState, level: Level, pos: BlockPos, direction: Direction): Int =
-        signalFor(fullnessOf(level, pos))
+        if (level is ServerLevel) signalFor(fullnessOf(level, pos)) else 0
 
     companion object {
         /** Its charge face. */
@@ -101,9 +101,10 @@ class CapacitorBlock(properties: Properties) : BaseEntityBlock(properties) {
         }
 
         /** How full the cluster at [pos] is, from nought to one. */
-        fun fullnessOf(level: BlockGetter, pos: BlockPos): Double {
-            val cluster = clusterAt(level, pos)
-            val stored = cluster.sumOf { at -> (level.getBlockEntity(at) as? CapacitorBlockEntity)?.stored?.toLong() ?: 0L }
+        fun fullnessOf(level: ServerLevel, pos: BlockPos): Double {
+            val view = OpticsView(level, OpticsMap.of(level))
+            val cluster = clusterAt(view, pos)
+            val stored = cluster.sumOf { view.storedIn(it).toLong() }
             return stored.toDouble() / (cluster.size.toLong() * CAPACITY)
         }
 
@@ -135,6 +136,7 @@ class CapacitorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optic
     }
 
     fun tick(level: ServerLevel) {
+        LevelLight.of(level).ticked(level, worldPosition)
         LightNetworks.settleAround(level, worldPosition)
         carry(level, LightNetworks.carriedFrom(level, worldPosition))
         val fullness = CapacitorBlock.fullnessOf(level, worldPosition)
