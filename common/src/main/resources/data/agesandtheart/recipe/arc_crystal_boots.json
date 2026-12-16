@@ -1,0 +1,15 @@
+{
+  "_comment": [
+    "[AI] Arc crystal under a boot, shaped as the other boots are, with a lightning rod between for the charge it",
+    "holds the wearer up with."
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "A": "agesandtheart:arc_crystal",
+    "L": "minecraft:leather_boots",
+    "R": "minecraft:lightning_rod"
+  },
+  "pattern": [" L ", "ARA"],
+  "result": { "id": "agesandtheart:arc_crystal_boots" }
+}

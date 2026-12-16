@@ -1,0 +1,7 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "agesandtheart:item/arc_crystal_boots",
+    "tints": [{ "type": "minecraft:constant", "value": 5038186 }]
+  }
+}

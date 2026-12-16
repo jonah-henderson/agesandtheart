@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.mixin;
 
+import co.voik.agesandtheart.content.ArcHover;
 import co.voik.agesandtheart.worldgen.fissure.StarFissureFall;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,7 +16,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Lets a star fissure take a player through the ground under it.
+ * Lets a star fissure take a player through the ground under it, and keeps a hover on arc crystal boots at its own
+ * pace when sprinting.
  *
  * <p><b>Why a Mixin.</b> A tear is one block deep and a player is nearly two, so the eyes can only be
  * inside one if the body is somewhere the world would not otherwise allow. The permission for that is
@@ -95,6 +97,20 @@ public abstract class PlayerMixin {
             BlockPos pos, Direction face, ItemStack held, CallbackInfoReturnable<Boolean> callback) {
         if (StarFissureFall.isFalling((Player) (Object) this)) {
             callback.setReturnValue(false);
+        }
+    }
+
+    /**
+     * A hover on arc crystal boots flies no faster sprinting.
+     *
+     * <p>Vanilla doubles the flying speed for a sprint inside this method, with nothing to hook between; the boots set
+     * the speed itself ({@link ArcHover#HOVER_SPEED}) and only the doubling is in the way.
+     */
+    @Inject(method = "getFlyingSpeed", at = @At("HEAD"), cancellable = true)
+    private void agesandtheart$hoveringAtItsOwnPace(CallbackInfoReturnable<Float> callback) {
+        Player player = (Player) (Object) this;
+        if (ArcHover.INSTANCE.isHovering(player) && !player.isPassenger()) {
+            callback.setReturnValue(player.getAbilities().getFlyingSpeed());
         }
     }
 }

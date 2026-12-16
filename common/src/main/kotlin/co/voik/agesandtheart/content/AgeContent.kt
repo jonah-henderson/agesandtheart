@@ -714,6 +714,7 @@ object AgeContent {
     private val ARC_CRYSTAL_BLOCK_ID: Identifier = "arc_crystal_block".location()
     private val CHARGED_ARC_CRYSTAL_ID: Identifier = "charged_arc_crystal".location()
     private val CHARGED_ARC_CRYSTAL_BLOCK_ID: Identifier = "charged_arc_crystal_block".location()
+    private val ARC_CRYSTAL_BOOTS_ID: Identifier = "arc_crystal_boots".location()
 
     /**
      * **Arc crystal** — what a charged Age's drifting ore comes apart into (design §7.1.2).
@@ -806,6 +807,32 @@ object AgeContent {
     }
 
     /** Faint on its own and brighter in bulk, so a stack of blocks reads as the power supply it is. */
+    /**
+     * Arc crystal under a boot — see [co.voik.agesandtheart.content.ArcHover] for what wearing them does.
+     *
+     * Equippable rather than armour, for the reason the skates are: they defend nothing.
+     */
+    val ARC_CRYSTAL_BOOTS: Item = Item(
+        Item.Properties()
+            .setId(ResourceKey.create(Registries.ITEM, ARC_CRYSTAL_BOOTS_ID))
+            .stacksTo(1)
+            .durability(HOVER_BOOT_DURABILITY)
+            .enchantable(HOVER_BOOT_ENCHANTABILITY)
+            .component(
+                DataComponents.EQUIPPABLE,
+                Equippable.builder(EquipmentSlot.FEET)
+                    .setAsset(ResourceKey.create(EquipmentAssets.ROOT_ID, ARC_CRYSTAL_BOOTS_ID))
+                    .setEquipSound(SoundEvents.ARMOR_EQUIP_LEATHER)
+                    .build(),
+            ),
+    )
+
+    /** A boot's, as the skates' and the climbers' are. */
+    private const val HOVER_BOOT_DURABILITY = 195
+
+    /** Leather's, since the boot is what takes the enchantment. */
+    private const val HOVER_BOOT_ENCHANTABILITY = 15
+
     private const val ARC_CRYSTAL_GLOW = 4
     private const val ARC_CRYSTAL_BLOCK_GLOW = 7
     /** Charged, as bright as anything gets. */
@@ -2423,6 +2450,7 @@ object AgeContent {
         LAVA_TUBE_ID to LAVA_TUBE,
         TEMPERSTONE_CLIMBERS_ID to TEMPERSTONE_CLIMBERS,
         PHASMIUM_BOOTS_ID to PHASMIUM_BOOTS,
+        ARC_CRYSTAL_BOOTS_ID to ARC_CRYSTAL_BOOTS,
         TOOLBOX_ID to TOOLBOX,
         GEOLOGISTS_TOOLS_ID to GEOLOGISTS_TOOLS,
         SEISMOGRAPH_ID to SEISMOGRAPH,

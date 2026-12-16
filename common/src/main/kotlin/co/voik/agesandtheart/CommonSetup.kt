@@ -1,5 +1,6 @@
 package co.voik.agesandtheart
 
+import co.voik.agesandtheart.content.ArcHover
 import co.voik.agesandtheart.platform.Services
 import co.voik.agesandtheart.station.MachineCatalogPayload
 import co.voik.agesandtheart.worldgen.fissure.HomeLanding
@@ -117,6 +118,8 @@ object CommonSetup {
         LinkInPoint.tick(server)
         // And what a deretheni suit keeps off its wearer, which is the half of that no attribute can reach.
         ProtectiveSuit.tick(server)
+        // And whoever arc crystal boots hold up, given creative's flight while held and none once they are not.
+        ArcHover.tick(server)
         // And every charged machine anybody is standing near — every level, not only the Ages, since crystal
         // carried home through a book has to work where it is set down.
         ChargedMetal.stir(server)
@@ -233,6 +236,7 @@ object CommonSetup {
     /** [player] beginning to see [entity], by each loader's tracking event. */
     fun startedTracking(player: ServerPlayer, entity: Entity) {
         ChargedCreatures.seen(player, entity)
+        ArcHover.seen(player, entity)
     }
 
     /**

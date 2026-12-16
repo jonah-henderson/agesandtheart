@@ -1,0 +1,235 @@
+package co.voik.agesandtheart.content
+
+import co.voik.agesandtheart.platform.Services
+import net.minecraft.core.BlockPos
+import net.minecraft.core.SectionPos
+import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.EquipmentSlot
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.phys.AABB
+import kotlin.math.max
+import kotlin.math.sqrt
+
+/**
+ * Arc crystal boots hold their wearer up as the crystal holds itself off every block (Jonah): creative's flight,
+ * double-tapped jump and all, at a builder's pace ([HOVER_SPEED]), wherever a solid block lies within [REACH] in any
+ * direction, sprinting no faster. Supercharged crystal holds them from [SUPERCHARGED_REACH], and spends no charge doing
+ * it. Hovering wears the boots a point a second, unless arc crystal is what holds them up.
+ *
+ * The server grants the flight and takes it back, and tells whoever can see a wearer whether they are hovering; the
+ * client sinks the wearer near the edge of the reach and draws the signs (`client/ArcHoverLooks`). `PlayerMixin` keeps
+ * a sprint from doubling the speed.
+ * The flight it granted is marked with [GRANTED], so flight from anything else is never taken away.
+ */
+object ArcHover {
+
+    /** How far from the wearer a solid block holds them up. */
+    const val REACH = 4.0
+
+    /** How far supercharged arc crystal does. */
+    const val SUPERCHARGED_REACH = 12.0
+
+    /** How near the edge of the reach the wearer starts to sink. */
+    const val SINKS_WITHIN = 1.0
+
+    /** How fast a hover flies, against creative's 0.05: about a walk, sprinting or not. */
+    const val HOVER_SPEED = 0.015f
+
+    /**
+     * What holds a wearer up: how far inside the reach they are ([margin], below nothing where they are past it), and
+     * the arc crystal holding them up, if any does ([crystal], and whether it is [supercharged]).
+     */
+    data class Support(val margin: Double, val crystal: BlockPos?, val supercharged: Boolean) {
+        val holdsThemUp: Boolean get() = margin > 0.0
+    }
+
+    /** One block in reach of the wearer: how far inside its reach they are, and whether it is arc crystal. */
+    private data class Hold(val pos: BlockPos, val inside: Double, val isCrystal: Boolean, val supercharged: Boolean)
+
+    fun wornBy(entity: Entity): Boolean =
+        entity is LivingEntity && entity.getItemBySlot(EquipmentSlot.FEET).item === AgeContent.ARC_CRYSTAL_BOOTS
+
+    /**
+     * What holds [player] up where they are, looking a little past the reach so how far past it they are is known
+     * too; null where nothing is near at all.
+     */
+    fun supportOf(player: Player): Support? {
+        val holds = solidNear(player) + superchargedNear(player)
+        val nearest = holds.maxByOrNull { it.inside } ?: return null
+        val crystal = holds.filter { it.inside > 0.0 && it.isCrystal }.maxByOrNull { it.inside }
+        return Support(nearest.inside, crystal?.pos, crystal?.supercharged == true)
+    }
+
+    /** The end of a server tick: flight granted to every wearer held up, and taken back from those no longer. */
+    fun tick(server: MinecraftServer) {
+        for (player in server.playerList.players) hover(player)
+    }
+
+    private fun hover(player: ServerPlayer) {
+        tellWhetherHovering(player)
+        val granted = GRANTED in player.entityTags()
+        val flightIsTheirsAnyway = player.isCreative || player.isSpectator
+        if (flightIsTheirsAnyway) {
+            if (granted) giveBackTheirSpeed(player)
+            return
+        }
+        if (!wornBy(player)) {
+            if (granted) takeBack(player)
+            return
+        }
+        // Allowed to fly and not flying, there is nothing to grant, take back or wear, and no reason to look around.
+        if (player.abilities.mayfly && !player.abilities.flying) return
+        val support = supportOf(player)
+        val isHeld = support?.holdsThemUp == true
+        // A little past the reach is left alone, where the client's own reckoning may not have caught up.
+        val hasLeftTheReach = support == null || support.margin < -OUT_OF_REACH_TOLERANCE
+        when {
+            isHeld && !player.abilities.mayfly -> grant(player)
+            hasLeftTheReach && granted -> takeBack(player)
+        }
+        val isWearing = isHeld && support?.crystal == null && player.abilities.flying
+        if (isWearing && player.random.nextInt(TICKS_PER_POINT) == 0) {
+            player.getItemBySlot(EquipmentSlot.FEET).hurtAndBreak(1, player, EquipmentSlot.FEET)
+        }
+    }
+
+    private fun grant(player: ServerPlayer) {
+        player.abilities.mayfly = true
+        player.abilities.flyingSpeed = HOVER_SPEED
+        player.addTag(GRANTED)
+        player.onUpdateAbilities()
+    }
+
+    private fun takeBack(player: ServerPlayer) {
+        player.abilities.mayfly = false
+        player.abilities.flying = false
+        giveBackTheirSpeed(player)
+    }
+
+    /** Creative's own flying speed back, and the flight no longer the boots'. */
+    private fun giveBackTheirSpeed(player: ServerPlayer) {
+        player.abilities.flyingSpeed = CREATIVE_SPEED
+        player.removeTag(GRANTED)
+        player.onUpdateAbilities()
+    }
+
+    fun isHovering(player: Player): Boolean {
+        val flightIsTheirsAnyway = player.isCreative || player.isSpectator
+        return !flightIsTheirsAnyway && wornBy(player) && player.abilities.flying
+    }
+
+    /** Whoever can see [player] told when they begin or stop hovering, so the signs are drawn for everyone. */
+    private fun tellWhetherHovering(player: ServerPlayer) {
+        val isHovering = isHovering(player)
+        val wasHovering = HOVERING in player.entityTags()
+        if (isHovering == wasHovering) return
+        if (isHovering) player.addTag(HOVERING) else player.removeTag(HOVERING)
+        val payload = ArcHoverPayload(player.id, isHovering)
+        player.level().chunkSource.chunkMap.getPlayers(player.chunkPosition(), false)
+            .filter { it !== player }
+            .forEach { Services.NETWORK.sendToPlayer(it, payload) }
+    }
+
+    /** [watcher] beginning to see [entity], told it is hovering where it is. */
+    fun seen(watcher: ServerPlayer, entity: Entity) {
+        val isHovering = entity is Player && HOVERING in entity.entityTags()
+        if (isHovering) Services.NETWORK.sendToPlayer(watcher, ArcHoverPayload(entity.id, hovering = true))
+    }
+
+    /** Every solid block within the reach of [player], and a little past it. */
+    private fun solidNear(player: Player): List<Hold> {
+        val level = player.level()
+        val body = player.boundingBox
+        return blocksAround(body, REACH + LOOKS_PAST_THE_REACH)
+            .filter { !level.getBlockState(it).getCollisionShape(level, it).isEmpty }
+            .map { pos ->
+                val inside = REACH - gapBetween(body, pos)
+                val isCrystal = isArcCrystal(level.getBlockState(pos))
+                Hold(pos.immutable(), inside, isCrystal, supercharged = false)
+            }
+            .toList()
+    }
+
+    /** Every supercharged crystal within its reach of [player], read only in sections whose palettes may hold one. */
+    private fun superchargedNear(player: Player): List<Hold> {
+        val level = player.level()
+        val body = player.boundingBox
+        val reach = SUPERCHARGED_REACH + LOOKS_PAST_THE_REACH
+        val lowest = SectionPos.of(BlockPos.containing(body.minX - reach, body.minY - reach, body.minZ - reach))
+        val highest = SectionPos.of(BlockPos.containing(body.maxX + reach, body.maxY + reach, body.maxZ + reach))
+        fun mayHoldOne(section: SectionPos): Boolean {
+            val chunk = level.getChunkSource().getChunkNow(section.x(), section.z()) ?: return false
+            val index = level.getSectionIndexFromSectionY(section.y())
+            if (index !in chunk.sections.indices) return false
+            val blocks = chunk.getSection(index)
+            return !blocks.hasOnlyAir() && blocks.maybeHas(::isSupercharged)
+        }
+        fun superchargedIn(section: SectionPos): Sequence<BlockPos> =
+            BlockPos.betweenClosed(section.origin(), section.origin().offset(SECTION_EDGE, SECTION_EDGE, SECTION_EDGE))
+                .asSequence()
+                .filter { isSupercharged(level.getBlockState(it)) }
+                .map { it.immutable() }
+        val sections = SectionPos.betweenClosedStream(
+            lowest.x(), lowest.y(), lowest.z(), highest.x(), highest.y(), highest.z(),
+        ).toList()
+        return sections.filter(::mayHoldOne)
+            .flatMap { superchargedIn(it).toList() }
+            .map { pos ->
+                val inside = SUPERCHARGED_REACH - gapBetween(body, pos)
+                Hold(pos, inside, isCrystal = true, supercharged = true)
+            }
+            .filter { it.inside > -LOOKS_PAST_THE_REACH }
+    }
+
+    private fun blocksAround(body: AABB, reach: Double): Sequence<BlockPos> = BlockPos.betweenClosed(
+        BlockPos.containing(body.minX - reach, body.minY - reach, body.minZ - reach),
+        BlockPos.containing(body.maxX + reach, body.maxY + reach, body.maxZ + reach),
+    ).asSequence()
+
+    fun isArcCrystal(state: BlockState): Boolean {
+        val block = state.block
+        return block === AgeContent.ARC_CRYSTAL_CLUSTER ||
+            block === AgeContent.CHARGED_ARC_CRYSTAL_CLUSTER ||
+            block === AgeContent.ARC_CRYSTAL_BLOCK_BLOCK
+    }
+
+    private fun isSupercharged(state: BlockState): Boolean {
+        val block = state.block
+        val isAChargedBlock = block === AgeContent.ARC_CRYSTAL_BLOCK_BLOCK &&
+            state.getValue(ArcCrystalBlock.CHARGE) > ArcCrystalBlock.FLAT
+        return block === AgeContent.CHARGED_ARC_CRYSTAL_CLUSTER || isAChargedBlock
+    }
+
+    /** How far [body] is from the block at [pos], edge to edge; nothing where they touch. */
+    private fun gapBetween(body: AABB, pos: BlockPos): Double {
+        val acrossX = max(0.0, max(pos.x - body.maxX, body.minX - (pos.x + 1)))
+        val acrossY = max(0.0, max(pos.y - body.maxY, body.minY - (pos.y + 1)))
+        val acrossZ = max(0.0, max(pos.z - body.maxZ, body.minZ - (pos.z + 1)))
+        return sqrt(acrossX * acrossX + acrossY * acrossY + acrossZ * acrossZ)
+    }
+
+    /** The entity tag on a player whose flight these boots granted. */
+    private const val GRANTED = "agesandtheart.arc_hover"
+
+    /** The entity tag on a player hovering on these boots, as their watchers were last told. */
+    private const val HOVERING = "agesandtheart.arc_hovering"
+
+    /** Vanilla's flying speed for creative. */
+    private const val CREATIVE_SPEED = 0.05f
+
+    /** A point a second, drawn rather than counted, as the skates' wear is. */
+    private const val TICKS_PER_POINT = 20
+
+    /** How far past the reach the server lets a wearer be before taking the flight back. */
+    private const val OUT_OF_REACH_TOLERANCE = 0.5
+
+    /** How far past the reach a wearer's surroundings are read, so how far past it they are is known. */
+    private const val LOOKS_PAST_THE_REACH = 1.0
+
+    /** The last block along a section's edge, counted from its first. */
+    private const val SECTION_EDGE = 15
+}

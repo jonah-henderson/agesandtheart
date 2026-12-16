@@ -1,5 +1,6 @@
 package co.voik.agesandtheart
 
+import co.voik.agesandtheart.content.ArcHoverPayload
 import co.voik.agesandtheart.content.BlinkRequest
 import co.voik.agesandtheart.age.consequence.MotesPayload
 import co.voik.agesandtheart.age.consequence.GravityPayload
@@ -134,6 +135,7 @@ object Payloads {
         Clientbound(MachineCatalogPayload.TYPE, MachineCatalogPayload.STREAM_CODEC),
         Clientbound(TemptationsHerePayload.TYPE, TemptationsHerePayload.STREAM_CODEC),
         Clientbound(ChargedCreaturePayload.TYPE, ChargedCreaturePayload.STREAM_CODEC),
+        Clientbound(ArcHoverPayload.TYPE, ArcHoverPayload.STREAM_CODEC),
         Serverbound(MachineFillPayload.TYPE, MachineFillPayload.STREAM_CODEC, MachineRecipeLists::fill),
         // The linking panel (design 7.8.1). The chunk payload is the only one in the mod keyed to a registry
         // buffer, carrying vanilla's own chunk and light data straight through.
