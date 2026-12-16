@@ -413,7 +413,8 @@ When shared code needs something loader-specific, it goes through an interface, 
   switches its reach and the player does not jump. Fabric has no event for the movement keys being read; NeoForge's
   would serve that loader alone. Its marker is drawn from `LevelRendererMixin`'s seam, seen through walls.
 - **`MapItemMixin`** and **`ItemStackTooltipMixin`** — a map names the world it was drawn in (`content/MapsDrawnIn`).
-  Every map vanilla makes comes out of the static `MapItem.create`, stamped there; one made earlier takes the world
+  Every map vanilla makes is given its data by the static `MapItem.applyNewSavedData`, stamped there (an explorer map
+  never goes through `create`); one made earlier takes the world
   from its server-side data in `inventoryTick`, since the client never learns it. The line is written after the item's
   own hover text in `ItemStack.addDetailsToTooltip`, as `MapItem` has none to override. Neither loader has a
   map-creation event, and a tooltip event would be one per loader.

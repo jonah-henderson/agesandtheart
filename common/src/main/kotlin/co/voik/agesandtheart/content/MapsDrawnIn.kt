@@ -12,10 +12,10 @@ import net.minecraft.world.item.MapItem
  * maps can be told apart (testers). Every world, the Overworld included (Jonah): a map without the line is one not yet
  * stamped, never one from the Overworld.
  *
- * Stamped where vanilla makes a map (`MapItem.create`), which covers empty maps, explorer maps in loot and trades, and
- * our own local maps, so a map in a chest shows it before it is taken. A map made before the stamp existed takes it
- * from its map data the next time it ticks in an inventory. Copying, zooming and locking keep it, since each carries
- * the stack's components across.
+ * Stamped where vanilla gives a map its data (`MapItem.applyNewSavedData`), which covers empty maps, explorer maps in
+ * loot and trades, and our own local maps, so a map in a chest shows it before it is taken. A map made before the stamp
+ * existed takes it from its map data the next time it ticks in an inventory. Copying, zooming and locking keep it,
+ * since each carries the stack's components across.
  */
 object MapsDrawnIn {
 

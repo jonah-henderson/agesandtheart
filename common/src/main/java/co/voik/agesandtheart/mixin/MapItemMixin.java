@@ -11,23 +11,24 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Stamps a map with the world it was drawn in ({@link MapsDrawnIn}).
  *
- * <p><b>Why a Mixin.</b> Every map vanilla makes comes out of the static {@code create}, which neither loader
- * offers an event for, and an older map's world is only in its server-side data, read in {@code inventoryTick}.
+ * <p><b>Why a Mixin.</b> Every map vanilla makes is given its data by the static {@code applyNewSavedData}: an empty
+ * map's through {@code create}, and an explorer map, which is an item of its own since 26.3, straight from its loot
+ * function. Neither loader offers an event for it, and an older map's world is only in its server-side data, read in
+ * {@code inventoryTick}.
  */
 @Mixin(MapItem.class)
 public abstract class MapItemMixin {
 
-    @Inject(method = "create", at = @At("RETURN"))
+    @Inject(method = "applyNewSavedData", at = @At("RETURN"))
     private static void agesandtheart$stampTheWorld(
-        ServerLevel level, int originX, int originZ, byte scale, boolean trackPosition, boolean unlimitedTracking,
-        CallbackInfoReturnable<ItemStack> callback
+        ServerLevel level, ItemStack map, int originX, int originZ, byte scale, boolean trackPosition,
+        boolean unlimitedTracking, CallbackInfo callback
     ) {
-        MapsDrawnIn.INSTANCE.stamp(callback.getReturnValue(), level);
+        MapsDrawnIn.INSTANCE.stamp(map, level);
     }
 
     @Inject(method = "inventoryTick", at = @At("HEAD"))
