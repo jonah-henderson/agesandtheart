@@ -34,6 +34,7 @@ import co.voik.agesandtheart.age.phenomena.Happenings
 import co.voik.agesandtheart.age.phenomena.PhenomenaCeiling
 import co.voik.agesandtheart.age.phenomena.StormFootprints
 import co.voik.agesandtheart.age.phenomena.StormSightings
+import co.voik.agesandtheart.optics.OpticsMap
 import co.voik.agesandtheart.page.PageLearning
 import co.voik.agesandtheart.book.BookFinders
 import co.voik.agesandtheart.book.panel.PanelMapViews
@@ -58,7 +59,6 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.LivingEntity
-import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.DispenserBlock
 import net.minecraft.world.InteractionHand
@@ -67,6 +67,7 @@ import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.chunk.ChunkAccess
+import net.minecraft.world.level.chunk.LevelChunk
 
 /**
  * Shared initialisation, and what the server does on each event, invoked by each loader's entrypoint.
@@ -197,9 +198,10 @@ object CommonSetup {
     }
 
     /** A chunk unloading on the server. */
-    fun chunkUnloaded(level: ServerLevel, at: ChunkPos) {
-        Wounds.emptied(level, at)
-        Worsening.chunkLeft(level, at)
+    fun chunkUnloaded(level: ServerLevel, chunk: ChunkAccess) {
+        Wounds.emptied(level, chunk.pos)
+        Worsening.chunkLeft(level, chunk.pos)
+        if (chunk is LevelChunk) OpticsMap.of(level).chunkLeaving(level, chunk)
     }
 
     /**

@@ -217,7 +217,7 @@ fun init() {
     ServerChunkEvents.CHUNK_LOAD.register { level, chunk, _ -> CommonSetup.chunkLoaded(level, chunk) }
     ServerEntityEvents.ENTITY_LOAD.register { entity, _ -> CommonSetup.entityLoaded(entity) }
     ServerEntityEvents.ENTITY_UNLOAD.register { entity, _ -> CommonSetup.entityUnloaded(entity) }
-    ServerChunkEvents.CHUNK_UNLOAD.register { level, chunk -> CommonSetup.chunkUnloaded(level, chunk.pos) }
+    ServerChunkEvents.CHUNK_UNLOAD.register { level, chunk -> CommonSetup.chunkUnloaded(level, chunk) }
 
     // Last, and it has to be: everything of ours is registered by now, which is the whole condition.
     CommonSetup.afterContentRegistered()

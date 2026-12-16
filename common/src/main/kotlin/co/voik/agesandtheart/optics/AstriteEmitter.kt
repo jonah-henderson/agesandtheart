@@ -126,7 +126,7 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
 
 class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
     BlockEntity(Optics.EMITTER_ENTITY, pos, state), CrystalHolder, ShinesABeam, TakesBeams, CarriesLight, MenuProvider,
-    ArmedBeams.PaysForBurning {
+    ArmedBeams.PaysForBurning, RemembersForLight {
 
     override var crystal: RimeColour? = null
 
@@ -136,6 +136,9 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
     private val atItsBack = IncomingBeams()
 
     private val burning = ArmedBeams.Burning()
+
+    /** Whether a signal put it out last tick, or null before its first. */
+    private var wasPutOut: Boolean? = null
 
     override var burntSincePaid = 0
 
@@ -154,7 +157,11 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         if (travelling == blockState.getValue(AstriteEmitterBlock.FACING)) atItsBack.take(source, travelling, light, diffuse, until)
     }
 
+    override fun addTo(remembered: RememberedOptic): RememberedOptic =
+        remembered.copy(crystal = crystal, isPutOut = wasPutOut ?: remembered.isPutOut)
+
     fun tick(level: ServerLevel) {
+        OpticsMap.of(level).sourceTicked(level, worldPosition)
         showCrystal(level)
         val feedsAConduit = level.getBlockState(worldPosition.relative(blockState.getValue(AstriteEmitterBlock.FACING))).block is OpticalConduitBlock
         fedOn = if (feedsAConduit) fed(level)?.copy(arc = null) else null
@@ -173,7 +180,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
 
     private fun traced(level: ServerLevel): BeamPath {
         val laser = fed(level) ?: return BeamPath.DARK
-        return Beam.trace(level, worldPosition, blockState.getValue(AstriteEmitterBlock.FACING), laser, RANGE, diffuse = false)
+        return Beam.trace(level, worldPosition, blockState.getValue(AstriteEmitterBlock.FACING), laser, Beam.LASER_RANGE, diffuse = false)
     }
 
     /**
@@ -185,6 +192,7 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         val fromItsBack = atItsBack.lightAt(level.gameTime, refusing = setOf(worldPosition))
         val fed = Light.together(listOfNotNull(fromItsBack, fromTheNetwork))
         val isPutOut = level.hasNeighborSignal(worldPosition)
+        wasPutOut = isPutOut
         if (fed == null || isPutOut) return null
         if (level.gameTime % ArmedBeams.COUNTED_EVERY == 0L) arc = ArmedBeams.arcFrom(level, worldPosition)
         return fed.copy(colour = crystal ?: fed.colour, arc = arc, focusedBy = fed.focusedBy + worldPosition)
@@ -266,6 +274,5 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         const val SEGMENTS_KEY = "beam"
         const val BURNT_KEY = "burnt_since_paid"
         const val CARRIED_KEY = "carried"
-        const val RANGE = 32
     }
 }

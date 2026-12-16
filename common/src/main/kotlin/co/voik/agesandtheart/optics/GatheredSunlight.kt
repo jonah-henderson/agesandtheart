@@ -28,11 +28,18 @@ object GatheredSunlight {
 
     /** What a collector at [pos] gathers now, or null where it gathers nothing. */
     fun at(level: Level, pos: BlockPos): Light? {
-        val skyLight = maxOf(level.getBrightness(LightLayer.SKY, pos), level.getBrightness(LightLayer.SKY, pos.above()))
-        if (skyLight < SEES_THE_SKY) return null
+        if (!seesTheSky(level, pos)) return null
         val sky = LevelLooks.anywhere(level)?.sky ?: SkySpec.VANILLA
         return under(sky, level.defaultClockTime, weatherAt(level, pos.above()))
     }
+
+    /** Whether a collector at [pos] has open sky over it, by day or night. */
+    fun seesTheSky(level: Level, pos: BlockPos): Boolean =
+        maxOf(level.getBrightness(LightLayer.SKY, pos), level.getBrightness(LightLayer.SKY, pos.above())) >= SEES_THE_SKY
+
+    /** Whether anything falls at [pos] when it rains. */
+    fun isRainedOn(level: Level, pos: BlockPos): Boolean =
+        level.getBiome(pos).value().getPrecipitationAt(pos, level.seaLevel) != Biome.Precipitation.NONE
 
     /** What a collector open to [sky] gathers at [dayTime] in [weather], or null where it gathers nothing. */
     fun under(sky: SkySpec, dayTime: Long, weather: Weather = Weather.CLEAR): Light? {
@@ -72,8 +79,7 @@ object GatheredSunlight {
     }
 
     private fun weatherAt(level: Level, pos: BlockPos): Weather {
-        if (!level.isRaining) return Weather.CLEAR
-        if (level.getBiome(pos).value().getPrecipitationAt(pos, level.seaLevel) == Biome.Precipitation.NONE) return Weather.CLEAR
+        if (!level.isRaining || !isRainedOn(level, pos)) return Weather.CLEAR
         return if (level.isThundering) Weather.THUNDER else Weather.RAIN
     }
 

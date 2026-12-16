@@ -188,6 +188,7 @@ class BeamMergerBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     fun tick(level: ServerLevel) {
+        OpticsMap.of(level).sourceTicked(level, worldPosition)
         val traced = traced(level)
         Beam.deliver(level, worldPosition, traced)
         ArmedBeams.harm(level, traced.segments)
@@ -203,7 +204,7 @@ class BeamMergerBlockEntity(pos: BlockPos, state: BlockState) :
     private fun traced(level: ServerLevel): BeamPath {
         val merged = coming.lightAt(level.gameTime) ?: return BeamPath.DARK
         val diffuse = coming.isAllDiffuseAt(level.gameTime)
-        val range = if (diffuse) DIFFUSE_RANGE else LASER_RANGE
+        val range = if (diffuse) Beam.DIFFUSE_RANGE else Beam.LASER_RANGE
         return Beam.trace(level, worldPosition, faces.first, merged, range, diffuse, startsInTheMiddle = true)
     }
 
@@ -227,7 +228,5 @@ class BeamMergerBlockEntity(pos: BlockPos, state: BlockState) :
 
     private companion object {
         const val SEGMENTS_KEY = "beam"
-        const val LASER_RANGE = 32
-        const val DIFFUSE_RANGE = 16
     }
 }

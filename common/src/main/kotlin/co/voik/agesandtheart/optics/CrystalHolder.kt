@@ -2,11 +2,12 @@ package co.voik.agesandtheart.optics
 
 import co.voik.agesandtheart.content.AgeContent
 import co.voik.agesandtheart.content.RimeColour
+import com.mojang.serialization.Codec
 import net.minecraft.core.BlockPos
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
-import net.minecraft.util.StringRepresentable
 import net.minecraft.util.Prediction
+import net.minecraft.util.StringRepresentable
 import net.minecraft.world.Containers
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Player
@@ -26,6 +27,9 @@ interface CrystalHolder {
 
     companion object {
         private const val KEY = "crystal"
+
+        /** A crystal's colour, as its key. */
+        val COLOUR_CODEC: Codec<RimeColour> = StringRepresentable.fromEnum(RimeColour::values)
 
         fun colourOf(stack: ItemStack): RimeColour? = AgeContent.RIME_CRYSTALS.entries.firstOrNull { it.value == stack.item }?.key
 

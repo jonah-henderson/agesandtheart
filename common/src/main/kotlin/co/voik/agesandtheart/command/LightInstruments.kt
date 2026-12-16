@@ -2,6 +2,8 @@ package co.voik.agesandtheart.command
 
 import co.voik.agesandtheart.BlockLightFlood
 import co.voik.agesandtheart.age.Report
+import co.voik.agesandtheart.optics.OpticsMap
+import co.voik.agesandtheart.optics.OpticsView
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import net.minecraft.commands.CommandSourceStack
@@ -14,6 +16,7 @@ internal object LightInstruments {
 
     fun addTo(age: LiteralArgumentBuilder<CommandSourceStack>) {
         age.then(lightFloodSubcommand())
+        age.then(opticsSubcommand())
     }
 
     /**
@@ -50,6 +53,39 @@ internal object LightInstruments {
         }
         report.fact("compared", compared) { "$compared lit block(s) compared around a light of $emitted" }
         report.fact("differing", differing) { "$differing differ" }
+        report.finish()
+        return SUCCESS
+    }
+
+    /**
+     * `/age optics <pos>` — **what light knows of a place without loading it** ([OpticsMap]): whether [POS_ARGUMENT] is
+     * loaded, what is remembered there, and where the beam of a source standing there would end, read from the world where
+     * it is loaded and from memory where it is not.
+     */
+    private fun opticsSubcommand(): LiteralArgumentBuilder<CommandSourceStack> =
+        reporting("optics") { reportFor ->
+            Commands.argument(POS_ARGUMENT, BlockPosArgument.blockPos())
+                .executes { context -> runOptics(context, reportFor(context)) }
+        }
+
+    private fun runOptics(context: CommandContext<CommandSourceStack>, report: Report): Int {
+        val level = context.source.level
+        val pos = BlockPosArgument.getBlockPos(context, POS_ARGUMENT)
+        val map = OpticsMap.of(level)
+        val view = OpticsView(level, map)
+        report.fact("chunks", map.chunkCount) {
+            "${map.opticCount} optical block(s) and ${map.crossedCount} in their beams' way remembered over ${map.chunkCount} chunk(s)"
+        }
+        val isLoaded = level.isLoaded(pos)
+        report.fact("loaded", isLoaded) { if (isLoaded) "loaded" else "not loaded" }
+        val remembered = (map.opticAt(pos) ?: map.stateAt(pos))?.toString() ?: "nothing"
+        report.fact("remembered", remembered) { "remembered: $remembered" }
+        if (view.isKnown(pos) && OpticsMap.sendsToward(view.getBlockState(pos)) != null) {
+            val ends = OpticsMap.endsOf(view, pos).map { "${it.x} ${it.y} ${it.z}" }.sorted()
+            val met = OpticsMap.lineFrom(view, pos).size
+            report.fact("met", met) { "its beam meets $met block(s)" }
+            report.fact("ends", ends.joinToString()) { "its beam ends against: ${ends.joinToString().ifEmpty { "nothing" }}" }
+        }
         report.finish()
         return SUCCESS
     }

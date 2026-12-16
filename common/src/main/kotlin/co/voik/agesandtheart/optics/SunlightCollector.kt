@@ -117,7 +117,7 @@ class SunlightCollectorBlock(properties: Properties) : BaseEntityBlock(propertie
 }
 
 class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(Optics.COLLECTOR_ENTITY, pos, state), ShinesABeam, CarriesLight {
+    BlockEntity(Optics.COLLECTOR_ENTITY, pos, state), ShinesABeam, CarriesLight, RemembersForLight {
 
     override var path: BeamPath = BeamPath.DARK
         private set
@@ -156,6 +156,15 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
     private var roomCheckedAtGameTime = NEVER_CHECKED
     private var hadRoom = true
 
+    /** Whether it has room and open sky, and whether rain falls on it, as last looked at, or null before its first look. */
+    private var seesTheSky: Boolean? = null
+    private var isRainedOn: Boolean? = null
+
+    override fun addTo(remembered: RememberedOptic): RememberedOptic = remembered.copy(
+        seesTheSky = seesTheSky ?: remembered.seesTheSky,
+        isRainedOn = isRainedOn ?: remembered.isRainedOn,
+    )
+
     /** Whether nothing stands where its dish may sweep ([CollectorRoom]), looked at once a second. */
     fun hasRoomNow(level: Level): Boolean {
         val isFirstLook = roomCheckedAtGameTime == NEVER_CHECKED
@@ -163,6 +172,8 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
         if (isFirstLook || isDue) {
             roomCheckedAtGameTime = level.gameTime
             hadRoom = CollectorRoom.isClearAround(level, worldPosition)
+            seesTheSky = hadRoom && GatheredSunlight.seesTheSky(level, worldPosition)
+            isRainedOn = GatheredSunlight.isRainedOn(level, worldPosition.above())
         }
         return hadRoom
     }
@@ -176,13 +187,14 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
     fun gathered(level: Level): Light? = if (isUnfolded) GatheredSunlight.at(level, worldPosition) else null
 
     fun tick(level: ServerLevel) {
+        OpticsMap.of(level).sourceTicked(level, worldPosition)
         val fromTheSky = if (hasRoomNow(level)) GatheredSunlight.at(level, worldPosition) else null
         unfold(level, shouldBeOpen = fromTheSky != null)
         val facing = blockState.getValue(SunlightCollectorBlock.FACING)
         val feedsAConduit = level.getBlockState(worldPosition.relative(facing)).block is OpticalConduitBlock
         val light = fromTheSky.takeIf { isUnfolded }
         val traced = if (light == null || feedsAConduit) BeamPath.DARK
-        else Beam.trace(level, worldPosition, facing, light, DIFFUSE_RANGE, diffuse = true)
+        else Beam.trace(level, worldPosition, facing, light, Beam.DIFFUSE_RANGE, diffuse = true)
         Beam.deliver(level, worldPosition, traced)
         Daylight.burnAlong(level, traced.segments)
         AstriteGolem.chargeAlong(level, traced.segments)
@@ -233,7 +245,6 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
     private companion object {
         const val SEGMENTS_KEY = "beam"
         const val CARRIED_KEY = "carried"
-        const val DIFFUSE_RANGE = 16
         const val PLACED_KEY = "placed_at"
         const val OPEN_KEY = "open"
         const val UNFOLDED_UNKNOWN = -1

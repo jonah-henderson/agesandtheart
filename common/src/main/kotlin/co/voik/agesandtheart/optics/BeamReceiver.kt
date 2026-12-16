@@ -116,7 +116,7 @@ class BeamReceiverBlock(properties: Properties) : BaseEntityBlock(properties) {
 }
 
 class BeamReceiverBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(Optics.RECEIVER_ENTITY, pos, state), CrystalHolder, TakesBeams, CarriesLight {
+    BlockEntity(Optics.RECEIVER_ENTITY, pos, state), CrystalHolder, TakesBeams, CarriesLight, RemembersForLight {
 
     override var crystal: RimeColour? = null
 
@@ -124,6 +124,8 @@ class BeamReceiverBlockEntity(pos: BlockPos, state: BlockState) :
         private set
 
     private val reaching = IncomingBeams()
+
+    override fun addTo(remembered: RememberedOptic): RememberedOptic = remembered.copy(crystal = crystal)
 
     override fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long) {
         if (!BeamReceiverBlock.takesBeamTravelling(blockState, travelling)) return

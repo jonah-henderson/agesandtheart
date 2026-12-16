@@ -415,7 +415,7 @@ class AgesAndTheArt(eventBus: IEventBus, modContainer: ModContainer) {
 
     private fun onChunkUnload(event: ChunkEvent.Unload) {
         val level = event.level as? ServerLevel ?: return
-        CommonSetup.chunkUnloaded(level, event.chunk.pos)
+        CommonSetup.chunkUnloaded(level, event.chunk)
     }
 
     private fun onEntityJoinLevel(event: EntityJoinLevelEvent) {

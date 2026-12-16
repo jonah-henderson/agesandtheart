@@ -113,7 +113,7 @@ class CapacitorBlock(properties: Properties) : BaseEntityBlock(properties) {
     }
 }
 
-class CapacitorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optics.CAPACITOR_ENTITY, pos, state), CarriesLight {
+class CapacitorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optics.CAPACITOR_ENTITY, pos, state), CarriesLight, RemembersForLight {
 
     /** Its share of its cluster's store, in percent-ticks. Lost with it when it is broken. */
     var stored: Int = 0
@@ -124,6 +124,8 @@ class CapacitorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optic
 
     /** What a comparator read off it last, so it tells its neighbours only when that changes. */
     private var lastSignal = -1
+
+    override fun addTo(remembered: RememberedOptic): RememberedOptic = remembered.copy(stored = stored)
 
     /** Its share of its cluster's store, as [LightNetworks] last settled it. */
     fun storeShare(share: Int) {

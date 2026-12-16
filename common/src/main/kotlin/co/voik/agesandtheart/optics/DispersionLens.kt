@@ -273,11 +273,17 @@ class ThrownCone(private val burning: ArmedBeams.Burning) {
 }
 
 class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(Optics.DISPERSION_LENS_ENTITY, pos, state), TakesBeams {
+    BlockEntity(Optics.DISPERSION_LENS_ENTITY, pos, state), TakesBeams, RemembersForLight {
 
     private val atItsBack = IncomingBeams()
 
     private val thrown = ThrownCone(ArmedBeams.Burning(paysOncePerStep = true))
+
+    /** Whether a signal put it out last tick, or null before its first. */
+    private var wasPutOut: Boolean? = null
+
+    override fun addTo(remembered: RememberedOptic): RememberedOptic =
+        remembered.copy(isPutOut = wasPutOut ?: remembered.isPutOut)
 
     /** How far its petals are slid out, as clients draw them. */
     val petals = PetalMotion()
@@ -293,7 +299,9 @@ class DispersionLensBlockEntity(pos: BlockPos, state: BlockState) :
 
     fun tick(level: ServerLevel) {
         val fed = Light.together(listOfNotNull(atItsBack.lightAt(level.gameTime), LightNetworks.lightFor(level, worldPosition)))
-        if (fed == null || level.hasNeighborSignal(worldPosition)) return putOut(level)
+        val isPutOut = level.hasNeighborSignal(worldPosition)
+        wasPutOut = isPutOut
+        if (fed == null || isPutOut) return putOut(level)
         val isDue = !thrown.isShining || (level.gameTime + worldPosition.asLong()) % Dispersion.CAST_EVERY == 0L
         if (isDue) cast(level, fed)
         thrown.burnOn(level, fed)

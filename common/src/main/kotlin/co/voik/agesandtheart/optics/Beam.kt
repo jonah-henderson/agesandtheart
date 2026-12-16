@@ -127,6 +127,31 @@ interface TakesBeams {
     fun takeBeam(source: BlockPos, travelling: Direction, light: Light, diffuse: Boolean, until: Long)
 }
 
+/** What a beam is followed through: a level's blocks and whatever moves among them, or blocks as they are remembered. */
+interface BeamGround {
+    val blocks: BlockGetter
+
+    /** Whether what stands at [pos] can be told, which a beam goes no further than. */
+    fun isKnown(pos: BlockPos): Boolean
+
+    /** How far from [start] toward [end] the first thing that moves stands in the way, or null where none does. */
+    fun firstInTheWay(start: Vec3, end: Vec3): Double? = null
+}
+
+/** [level] as it is now. */
+private class LoadedGround(private val level: Level) : BeamGround {
+    override val blocks: BlockGetter get() = level
+
+    override fun isKnown(pos: BlockPos): Boolean = level.isLoaded(pos)
+
+    override fun firstInTheWay(start: Vec3, end: Vec3): Double? {
+        val inTheWay = level.getEntities(null as Entity?, AABB(start, end)) { Beam.stopsBeams(it) }
+        val stops = inTheWay.mapNotNull { Beam.distanceInto(it.boundingBox, start, end) } +
+            listOfNotNull(CarriedStructures.whereABeamStops(level, start, end))
+        return stops.minOrNull()
+    }
+}
+
 /**
  * Following a beam: on through air, what has no collision and glass, set to the colour of stained glass it passes,
  * turned by reflectors, divided by splitters, a laser refracted every way by a rime crystal, and stopped by anything
@@ -146,6 +171,10 @@ object Beam {
      * covers a block that ticks before the source feeding it.
      */
     const val HELD_FOR = 1L
+
+    /** How many blocks a laser goes from what focused it, its corners included, and how many unfocused light does. */
+    const val LASER_RANGE = 32
+    const val DIFFUSE_RANGE = 16
 
     private const val MOST_TURNS = 16
 
@@ -177,8 +206,19 @@ object Beam {
         range: Int,
         diffuse: Boolean,
         startsInTheMiddle: Boolean = false,
+    ): BeamPath = trace(LoadedGround(level), source, facing, light, range, diffuse, startsInTheMiddle)
+
+    /** The same through [ground], which may be one nobody has loaded. */
+    fun trace(
+        ground: BeamGround,
+        source: BlockPos,
+        facing: Direction,
+        light: Light,
+        range: Int,
+        diffuse: Boolean,
+        startsInTheMiddle: Boolean = false,
     ): BeamPath {
-        val tracing = Tracing(level, diffuse)
+        val tracing = Tracing(ground, diffuse)
         tracing.follow(source, facing, if (startsInTheMiddle) 0f else HALF, light, range, MOST_TURNS)
         return BeamPath(tracing.segments, tracing.hits)
     }
@@ -193,7 +233,7 @@ object Beam {
     }
 
     /** One beam being followed, and every branch it has put down so far. */
-    private class Tracing(val level: Level, val diffuse: Boolean) {
+    private class Tracing(val ground: BeamGround, val diffuse: Boolean) {
         val segments = mutableListOf<BeamSegment>()
         val hits = mutableListOf<BeamHit>()
         private var branchesLeft = MOST_BRANCHES
@@ -206,10 +246,7 @@ object Beam {
             val along = direction.unitVec3
             val start = Vec3.atCenterOf(from).add(along.scale(shiftedStart.toDouble()))
             val end = start.add(along.scale(length.toDouble()))
-            val inTheWay = level.getEntities(null as Entity?, AABB(start, end)) { stopsBeams(it) }
-            val stops = inTheWay.mapNotNull { distanceInto(it.boundingBox, start, end) } +
-                listOfNotNull(CarriedStructures.whereABeamStops(level, start, end))
-            val nearest = stops.minOrNull() ?: return null
+            val nearest = ground.firstInTheWay(start, end) ?: return null
             return (nearest.toFloat() * STOPS_TO_A).toInt() / STOPS_TO_A
         }
 
@@ -257,8 +294,8 @@ object Beam {
 
             for (step in 1..range) {
                 val next = at.relative(direction)
-                if (!level.isLoaded(next)) break
-                val state = level.getBlockState(next)
+                if (!ground.isKnown(next)) break
+                val state = ground.blocks.getBlockState(next)
                 val block = state.block
                 when {
                     block is ReflectorBlock -> {
@@ -292,7 +329,7 @@ object Beam {
                     block is BeamMergerBlock && !OpticPorts.refuses(state, direction) -> return endAgainst(next, 0f)
                     block is BeamReceiverBlock && BeamReceiverBlock.takesBeamTravelling(state, direction) ->
                         return endAgainst(next, RECEIVER_SURFACE_INSET - HALF)
-                    block is BeaconBeamBlock && passes(state, level, next) -> {
+                    block is BeaconBeamBlock && passes(state, ground.blocks, next) -> {
                         val stained = Light.nearestRimeColour(block.color.textureDiffuseColor)
                         if (stained != lightNow.colour) {
                             if (close(next, -HALF)) return
@@ -301,7 +338,7 @@ object Beam {
                             segmentShift = -HALF
                         }
                     }
-                    !passes(state, level, next) -> return endAgainst(next)
+                    !passes(state, ground.blocks, next) -> return endAgainst(next)
                 }
                 at = next
             }
