@@ -1,0 +1,50 @@
+package co.voik.agesandtheart.create
+
+import co.voik.agesandtheart.compat.CarriedStructure
+import co.voik.agesandtheart.compat.CarriedStructures
+import com.zurrtum.create.content.contraptions.AbstractContraptionEntity
+import com.zurrtum.create.content.contraptions.Contraption
+import com.zurrtum.create.content.contraptions.ContraptionHandler
+import net.minecraft.core.BlockPos
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.level.Level
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
+
+/**
+ * Create's contraptions, trains among them, as structures being carried ([CarriedStructures]).
+ *
+ * Asked of Create's own list of those loaded rather than of the level, which finds an entity by where its anchor is and
+ * so misses a long contraption reaching in from far off.
+ *
+ * Loaded only with Create Fly installed.
+ */
+object Contraptions : CarriedStructures.Source {
+
+    fun makeKnown() = CarriedStructures.knownFrom(this)
+
+    /** The server's list: nothing asks this of a client. */
+    override fun near(level: Level, box: AABB): List<CarriedStructure> =
+        ContraptionHandler.loadedContraptions.get(level).values.mapNotNull { it.get() }
+            .filter { it.isAlive && it.boundingBox.intersects(box) }
+            .mapNotNull(::carriedBy)
+
+    override fun carriedBy(entity: Entity): CarriedStructure? =
+        (entity as? AbstractContraptionEntity)?.let { carrier -> carrier.contraption?.let { OnAContraption(carrier, it) } }
+
+    private class OnAContraption(override val carrier: AbstractContraptionEntity, private val contraption: Contraption) : CarriedStructure {
+        override val blocks: Map<BlockPos, StructureBlockInfo> get() = contraption.blocks
+
+        override fun toTheWorld(here: Vec3): Vec3 = carrier.toGlobalVector(here, NOW)
+
+        override fun fromTheWorld(there: Vec3): Vec3 = carrier.toLocalVector(there, NOW)
+
+        override fun replace(block: StructureBlockInfo, seen: Boolean) {
+            if (seen) carrier.setBlock(block.pos(), block) else contraption.blocks[block.pos()] = block
+        }
+    }
+
+    /** The end of the tick, as Create itself asks where a contraption is for anything that is not being drawn. */
+    private const val NOW = 1f
+}

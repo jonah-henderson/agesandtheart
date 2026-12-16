@@ -43,6 +43,11 @@ object BookScreenOpener {
         Minecraft.getInstance().setScreenAndShow(BookScreen(stack, BookBeingRead.InHand(hand)))
     }
 
+    /** One on something moving, which can be read and linked from and is neither taken nor shut from here. */
+    fun openFromSomethingCarried(stack: ItemStack, held: BookBeingRead.OnSomethingCarried) {
+        Minecraft.getInstance().setScreenAndShow(BookScreen(stack, held))
+    }
+
     fun openFromLectern(stack: ItemStack, pos: BlockPos) {
         Minecraft.getInstance().setScreenAndShow(BookScreen(stack, BookBeingRead.OnALectern(pos)))
     }
@@ -71,7 +76,8 @@ class BookScreen(
      * Whether clicking the panel links: in a hand, and lying open on a lectern or a stand of ours (Jonah, 2026-11-19),
      * where it links as a click on the book in the world does, and leaves the book where it lies.
      */
-    private val linksFromThePanel = held is BookBeingRead.InHand || held is BookBeingRead.OnALectern || held is BookBeingRead.OnAStand
+    private val linksFromThePanel = held is BookBeingRead.InHand || held is BookBeingRead.OnALectern || held is BookBeingRead.OnAStand ||
+        held is BookBeingRead.OnSomethingCarried
 
     /** Which leaf the panel is on: a descriptive book's left, beside its writing, and a linking book's right. */
     private val panelPage = LecternBooks.panelPageOf(book) ?: BookPage.LEFT

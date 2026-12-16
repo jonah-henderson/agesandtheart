@@ -32,6 +32,13 @@ sealed interface BookBeingRead {
     /** A book lying open at [place] on a stand of ours at [pos] ([BookStand]): a wheel, a book lift or a finder. */
     data class OnAStand(val pos: BlockPos, val place: Int) : BookBeingRead
 
+    /**
+     * A book lying open on a lectern or a stand carried through the world by something, as one of Create's contraptions
+     * does: by the id the server and its clients share for what carries it, and its block's place among those carried.
+     * A lectern's one book is at [place] nought.
+     */
+    data class OnSomethingCarried(val carrierId: Int, val pos: BlockPos, val place: Int) : BookBeingRead
+
     /** The sentence laid out at a desk, through the crystal viewer whose menu the writer has open. */
     data object AtACrystalViewer : BookBeingRead
 
@@ -42,6 +49,7 @@ sealed interface BookBeingRead {
         private const val ON_THE_GROUND = 3
         private const val IN_ANOTHERS_HAND = 4
         private const val ON_A_STAND = 5
+        private const val ON_SOMETHING_CARRIED = 6
 
         val STREAM_CODEC: StreamCodec<ByteBuf, BookBeingRead> = StreamCodec.of(
             { buffer, book -> encode(buffer, book) },
@@ -72,6 +80,12 @@ sealed interface BookBeingRead {
                     BlockPos.STREAM_CODEC.encode(buffer, book.pos)
                     ByteBufCodecs.VAR_INT.encode(buffer, book.place)
                 }
+                is OnSomethingCarried -> {
+                    ByteBufCodecs.VAR_INT.encode(buffer, ON_SOMETHING_CARRIED)
+                    ByteBufCodecs.VAR_INT.encode(buffer, book.carrierId)
+                    BlockPos.STREAM_CODEC.encode(buffer, book.pos)
+                    ByteBufCodecs.VAR_INT.encode(buffer, book.place)
+                }
                 AtACrystalViewer -> ByteBufCodecs.VAR_INT.encode(buffer, AT_A_CRYSTAL_VIEWER)
             }
         }
@@ -85,6 +99,9 @@ sealed interface BookBeingRead {
                 ON_A_LECTERN -> OnALectern(BlockPos.STREAM_CODEC.decode(buffer))
                 ON_THE_GROUND -> OnTheGround(ByteBufCodecs.VAR_INT.decode(buffer))
                 ON_A_STAND -> OnAStand(BlockPos.STREAM_CODEC.decode(buffer), ByteBufCodecs.VAR_INT.decode(buffer))
+                ON_SOMETHING_CARRIED -> OnSomethingCarried(
+                    ByteBufCodecs.VAR_INT.decode(buffer), BlockPos.STREAM_CODEC.decode(buffer), ByteBufCodecs.VAR_INT.decode(buffer),
+                )
                 IN_ANOTHERS_HAND -> {
                     val holderId = ByteBufCodecs.VAR_INT.decode(buffer)
                     val ordinal = ByteBufCodecs.VAR_INT.decode(buffer)

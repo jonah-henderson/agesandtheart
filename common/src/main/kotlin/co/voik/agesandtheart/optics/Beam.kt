@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.optics
 
+import co.voik.agesandtheart.compat.CarriedStructures
 import co.voik.agesandtheart.content.RimeCrystalBlock
 import co.voik.agesandtheart.location
 import com.mojang.serialization.Codec
@@ -14,6 +15,7 @@ import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntitySelector
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.vehicle.VehicleEntity
+import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.BeaconBeamBlock
 import net.minecraft.world.level.block.Block
@@ -100,7 +102,8 @@ interface TakesBeams {
  * Following a beam: on through air, what has no collision and glass, set to the colour of stained glass it passes,
  * turned by reflectors, divided by splitters, a laser refracted every way by a rime crystal, and stopped by anything
  * else, which it gives its light to if that block takes beams. A creature, a player, an armour stand, a boat or a
- * minecart in the way stops it short, and nothing past it is reached.
+ * minecart in the way stops it short, as does a block carried by one of Create's contraptions, and nothing past it is
+ * reached.
  */
 object Beam {
     /** What a beam passes as it passes glass, besides what has no collision at all. */
@@ -174,7 +177,9 @@ object Beam {
             val start = Vec3.atCenterOf(from).add(along.scale(shiftedStart.toDouble()))
             val end = start.add(along.scale(length.toDouble()))
             val inTheWay = level.getEntities(null as Entity?, AABB(start, end)) { stopsBeams(it) }
-            val nearest = inTheWay.mapNotNull { distanceInto(it.boundingBox, start, end) }.minOrNull() ?: return null
+            val stops = inTheWay.mapNotNull { distanceInto(it.boundingBox, start, end) } +
+                listOfNotNull(CarriedStructures.whereABeamStops(level, start, end))
+            val nearest = stops.minOrNull() ?: return null
             return (nearest.toFloat() * STOPS_TO_A).toInt() / STOPS_TO_A
         }
 
@@ -294,7 +299,7 @@ object Beam {
         if (box.contains(start)) 0.0 else box.clip(start, end).map { it.distanceTo(start) }.orElse(null)
 
     /** Whether light goes on through [state]: what has no collision and glass, but never tinted glass. */
-    fun passes(state: BlockState, level: Level, pos: BlockPos): Boolean {
+    fun passes(state: BlockState, level: BlockGetter, pos: BlockPos): Boolean {
         if (state.`is`(STOPS_BEAMS)) return false
         return state.`is`(LETS_BEAMS_THROUGH) || state.getCollisionShape(level, pos).isEmpty
     }

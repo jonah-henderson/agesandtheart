@@ -10,6 +10,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents
 import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab
 import co.voik.agesandtheart.content.AgeCreativeTab
 import co.voik.agesandtheart.create.CarriedBlocks
+import co.voik.agesandtheart.create.CarriedBookClicks
+import co.voik.agesandtheart.create.Contraptions
 import co.voik.agesandtheart.create.MachineArmPoints
 import co.voik.agesandtheart.platform.Services
 import co.voik.agesandtheart.advancement.AgeTriggers
@@ -141,6 +143,8 @@ fun init() {
     if (Services.PLATFORM.isModLoaded(CREATE)) {
         MachineArmPoints.makeKnown()
         CarriedBlocks.makeKnown()
+        Contraptions.makeKnown()
+        CarriedBookClicks.makeKnown()
     }
 
     // The payload types, registered here rather than in the client entrypoint: Fabric requires them on

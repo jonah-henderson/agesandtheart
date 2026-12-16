@@ -57,7 +57,8 @@ class PanelPacing(private val gap: Long) {
     private fun clockFor(book: BookBeingRead): MutableMap<UUID, Long> = when (book) {
         // A viewer's screen outranks every lectern as a book's does, so it keeps the hand's clock.
         is BookBeingRead.InHand, BookBeingRead.AtACrystalViewer -> openedInHand
-        is BookBeingRead.OnALectern, is BookBeingRead.OnTheGround, is BookBeingRead.InAnothersHand, is BookBeingRead.OnAStand -> openedLyingOpen
+        is BookBeingRead.OnALectern, is BookBeingRead.OnTheGround, is BookBeingRead.InAnothersHand, is BookBeingRead.OnAStand,
+        is BookBeingRead.OnSomethingCarried -> openedLyingOpen
     }
 
     private fun isClear(viewer: UUID, book: BookBeingRead, now: Long): Boolean {

@@ -3,6 +3,7 @@ package co.voik.agesandtheart.book.panel
 import co.voik.agesandtheart.AgeConfig
 import co.voik.agesandtheart.Constants
 import co.voik.agesandtheart.PanelView
+import co.voik.agesandtheart.book.CarriedBooks
 import co.voik.agesandtheart.generation.Ages
 import co.voik.agesandtheart.book.BookAge
 import co.voik.agesandtheart.book.EndedAges
@@ -250,7 +251,8 @@ object PanelViews {
     }
 
     private fun isLyingOpen(book: BookBeingRead): Boolean = when (book) {
-        is BookBeingRead.OnALectern, is BookBeingRead.OnTheGround, is BookBeingRead.InAnothersHand, is BookBeingRead.OnAStand -> true
+        is BookBeingRead.OnALectern, is BookBeingRead.OnTheGround, is BookBeingRead.InAnothersHand, is BookBeingRead.OnAStand,
+        is BookBeingRead.OnSomethingCarried -> true
         is BookBeingRead.InHand, BookBeingRead.AtACrystalViewer -> false
     }
 
@@ -261,6 +263,7 @@ object PanelViews {
         is BookBeingRead.OnTheGround -> BookEntity.openBookSeenBy(player, book.entityId)
         is BookBeingRead.OnAStand -> BookStands.openBookSeenBy(player, book.pos, book.place)
         is BookBeingRead.InAnothersHand -> BookHeldOpen.openBookSeenBy(player, book.holderId, book.hand)
+        is BookBeingRead.OnSomethingCarried -> CarriedBooks.openBookSeenBy(player, book)
         BookBeingRead.AtACrystalViewer -> null
     }
 
@@ -323,6 +326,7 @@ object PanelViews {
         // Resolving a descriptive book stamps its Age onto it, and a lectern keeps the stamp.
         if (book is BookBeingRead.OnALectern) player.level().getBlockEntity(book.pos)?.setChanged()
         if (book is BookBeingRead.OnAStand) player.level().getBlockEntity(book.pos)?.setChanged()
+        if (book is BookBeingRead.OnSomethingCarried) CarriedBooks.keep(player.level(), book, stack)
         return destination
     }
 

@@ -55,7 +55,8 @@ object OpenBookPanels {
     /** The book lying open that is being shown, or null while the panel is a hand's or nobody's. */
     val shown: BookBeingRead?
         get() = when (val book = LinkingPanel.showingFor) {
-            is BookBeingRead.OnALectern, is BookBeingRead.OnTheGround, is BookBeingRead.InAnothersHand, is BookBeingRead.OnAStand -> book
+            is BookBeingRead.OnALectern, is BookBeingRead.OnTheGround, is BookBeingRead.InAnothersHand, is BookBeingRead.OnAStand,
+            is BookBeingRead.OnSomethingCarried -> book
             is BookBeingRead.InHand, BookBeingRead.AtACrystalViewer, null -> null
         }
 

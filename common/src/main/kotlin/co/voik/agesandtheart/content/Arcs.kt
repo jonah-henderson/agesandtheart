@@ -332,11 +332,15 @@ object Arcs {
      * can be swapped out.
      */
     fun spendACharge(level: Level, crystals: Collection<BlockPos>) {
-        val spent = chargedIn(level, crystals).minByOrNull { chargeAt(level, it) } ?: return
-        val state = level.getBlockState(spent)
         // Told to the clients and no further: nothing reads a crystal's charge through a neighbour update. The light
         // still re-propagates, since that follows the emission changing.
-        level.setBlock(spent, state.setValue(ArcCrystalBlock.CHARGE, chargeAt(level, spent) - 1), Block.UPDATE_CLIENTS)
+        spendACharge(level, crystals) { spent, left -> level.setBlock(spent, left, Block.UPDATE_CLIENTS) }
+    }
+
+    /** The same among [blocks] that may not be a level's, with [replace] putting the crystal that paid back with one less. */
+    fun spendACharge(blocks: BlockGetter, crystals: Collection<BlockPos>, replace: (BlockPos, BlockState) -> Unit) {
+        val spent = chargedIn(blocks, crystals).minByOrNull { chargeAt(blocks, it) } ?: return
+        replace(spent, blocks.getBlockState(spent).setValue(ArcCrystalBlock.CHARGE, chargeAt(blocks, spent) - 1))
     }
 
     /** Whether the piles [crystals] belong to have a charge to spend, which is what supercharges a machine they power. */

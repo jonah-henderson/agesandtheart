@@ -1,6 +1,9 @@
 package co.voik.agesandtheart.content
 
 import co.voik.agesandtheart.advancement.AgeTriggers
+import co.voik.agesandtheart.compat.CarriedBlocksView
+import co.voik.agesandtheart.compat.CarriedStructure
+import co.voik.agesandtheart.compat.CarriedStructures
 import co.voik.agesandtheart.location
 import kotlin.math.roundToLong
 import net.minecraft.core.BlockPos
@@ -12,6 +15,7 @@ import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.util.RandomSource
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.damagesource.DamageType
 import net.minecraft.world.entity.Entity
@@ -20,9 +24,12 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.Items
 import java.util.WeakHashMap
+import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
+import net.minecraft.world.level.SignalGetter
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
@@ -64,9 +71,9 @@ object ChargedMetal {
             // **One clock, and it is the level's own.** A bite is timed off `gameTime` too, and that only
             // means anything if one counter decides both — `server.tickCount` is a different number that
             // merely happens to advance alongside it, and stands still in neither of the same cases.
-            if (level.gameTime % LOOKED_FOR_EVERY == 0L) standing[level] = whatIsBuiltIn(level)
-            val machines = standing[level] ?: continue
-            drive(level, machines)
+            if (level.gameTime % LOOKED_FOR_EVERY == 0L) standing[level] = builtIn(level) + carriedThrough(level)
+            val machines = standing[level].orEmpty().filterNot { it.ground.isGone }
+            if (machines.isNotEmpty()) drive(level, machines)
         }
     }
 
@@ -77,7 +84,7 @@ object ChargedMetal {
      * on pulling for a fifth of a second; the alternative is reading the world every tick to catch a case
      * a player cannot perceive.
      */
-    private fun whatIsBuiltIn(level: ServerLevel): Machines {
+    private fun builtIn(level: ServerLevel): List<Machines> {
         // Deduplicated across players before anything is driven, or a machine two people are standing
         // near would pull twice as hard as the one machine a builder laid.
         val crystals = LinkedHashSet<BlockPos>()
@@ -85,6 +92,28 @@ object ChargedMetal {
             if (player.isSpectator) continue
             crystals += Arcs.crystalsNear(level, player.position(), LOOKED_FOR_WITHIN)
         }
+        return listOfNotNull(drivenBy(crystals, Ground.Standing(level)))
+    }
+
+    /**
+     * Every machine anybody is near on something moving, which are the same machines by the same rules, read among the
+     * blocks being carried and felt wherever those now are.
+     */
+    private fun carriedThrough(level: ServerLevel): List<Machines> {
+        val players = level.players().filterNot { it.isSpectator }
+        val structures = players
+            .flatMap { CarriedStructures.near(level, AABB.ofSize(it.position(), LOOKED_FOR_WITHIN * 2, LOOKED_FOR_WITHIN * 2, LOOKED_FOR_WITHIN * 2)) }
+            .distinctBy { it.carrier }
+        return structures.mapNotNull { structure ->
+            val crystals = structure.blocks.values.filter { it.state().`is`(AgeContent.ARC_CRYSTAL_BLOCK_BLOCK) }.map { it.pos() }
+                .filter { at -> players.any { it.position().closerThan(structure.toTheWorld(Vec3.atCenterOf(at)), LOOKED_FOR_WITHIN) } }
+            drivenBy(crystals, Ground.Carried(level, structure))
+        }
+    }
+
+    /** What [crystals] drive where they stand, or null where that is nothing. */
+    private fun drivenBy(crystals: Collection<BlockPos>, ground: Ground): Machines? {
+        if (crystals.isEmpty()) return null
         val pulling = mutableListOf<Arcs.Run>()
         val pushing = mutableListOf<Arcs.Run>()
         val biting = mutableListOf<Arcs.Run>()
@@ -101,40 +130,99 @@ object ChargedMetal {
         // alone let it go on *winning* the driver election for a bar it then refused to drive, so a lever
         // on one end of a shared run silently killed the whole run — the crystal at the other end could
         // never take it over.
-        val live = { at: BlockPos -> !level.hasNeighborSignal(at) }
+        val blocks = ground.blocks
+        val live = { at: BlockPos -> !blocks.hasNeighborSignal(at) }
         for (at in crystals) {
             if (!live(at)) continue
-            pulling += Arcs.runsDrivenFrom(level, at, Arcs::attracts, live)
-            pushing += Arcs.runsDrivenFrom(level, at, Arcs::repels, live)
+            pulling += Arcs.runsDrivenFrom(blocks, at, Arcs::attracts, live)
+            pushing += Arcs.runsDrivenFrom(blocks, at, Arcs::repels, live)
             // **And nothing special for a charged one** (Jonah, 2026-09-09). A charged crystal powers
             // copper exactly as an ordinary one does and is simply worth twice as much doing it — and
             // since a lightning rod *is* copper, a rod stood on a pile is already a conducting mass of one
             // block driven by the crystal under it. Every arrangement the design describes falls out of
             // the rules that were here; the only thing the lightning does that is its own is [struck].
-            Arcs.massDrivenFrom(level, at, live)?.let { biting += it }
+            Arcs.massDrivenFrom(blocks, at, live)?.let { biting += it }
         }
-        return Machines(pulling, pushing, biting)
+        val drivesAnything = pulling.isNotEmpty() || pushing.isNotEmpty() || biting.isNotEmpty()
+        return if (drivesAnything) Machines(ground, pulling, pushing, biting) else null
     }
 
     /** What a level is standing on, between beats. Server-side only, so a plain weak map does. */
-    private val standing = WeakHashMap<Level, Machines>()
+    private val standing = WeakHashMap<Level, List<Machines>>()
+
+    /**
+     * What a machine's blocks are part of: the level, or something carried through it, whose places are its own and are
+     * turned to the world's to be felt.
+     */
+    private sealed interface Ground {
+        val blocks: SignalGetter
+
+        /** Whether it is no longer there, as a structure set down since is not. */
+        val isGone: Boolean
+
+        fun toTheWorld(here: Vec3): Vec3
+
+        /** [heading], a direction here, as the world has it. */
+        fun turnedToTheWorld(heading: Vec3): Vec3
+
+        /** Whatever [wanted] is in [box], a box here. */
+        fun entitiesIn(box: AABB, wanted: (Entity) -> Boolean): List<Entity>
+
+        /** [entity]'s box as it is here. */
+        fun boxOf(entity: Entity): AABB
+
+        fun spendACharge(crystals: Collection<BlockPos>)
+
+        class Standing(private val level: ServerLevel) : Ground {
+            override val blocks: SignalGetter get() = level
+            override val isGone: Boolean get() = false
+            override fun toTheWorld(here: Vec3): Vec3 = here
+            override fun turnedToTheWorld(heading: Vec3): Vec3 = heading
+            override fun entitiesIn(box: AABB, wanted: (Entity) -> Boolean): List<Entity> = level.getEntities(null as Entity?, box, wanted)
+            override fun boxOf(entity: Entity): AABB = entity.boundingBox
+            override fun spendACharge(crystals: Collection<BlockPos>) = Arcs.spendACharge(level, crystals)
+        }
+
+        class Carried(private val level: ServerLevel, private val structure: CarriedStructure) : Ground {
+            override val blocks: SignalGetter = CarriedBlocksView(structure)
+            override val isGone: Boolean get() = !structure.carrier.isAlive
+            override fun toTheWorld(here: Vec3): Vec3 = structure.toTheWorld(here)
+            override fun turnedToTheWorld(heading: Vec3): Vec3 = structure.turnedToTheWorld(heading)
+
+            override fun entitiesIn(box: AABB, wanted: (Entity) -> Boolean): List<Entity> =
+                level.getEntities(structure.carrier, structure.aroundInTheWorld(box)) { wanted(it) && boxOf(it).intersects(box) }
+
+            /** As wide and as tall as it is in the world, about where its middle is here, however the structure is turned. */
+            override fun boxOf(entity: Entity): AABB {
+                val box = entity.boundingBox
+                return AABB.ofSize(structure.fromTheWorld(box.center), box.xsize, box.ysize, box.zsize)
+            }
+
+            /** Clients are told only as a crystal goes flat, since they draw the whole structure again each time. */
+            override fun spendACharge(crystals: Collection<BlockPos>) = Arcs.spendACharge(blocks, crystals) { at, left ->
+                val was = structure.blocks[at] ?: return@spendACharge
+                structure.replace(StructureBlockInfo(at, left, was.nbt()), seen = left.getValue(ArcCrystalBlock.CHARGE) == ArcCrystalBlock.FLAT)
+            }
+        }
+    }
 
     private class Machines(
+        val ground: Ground,
         val pulling: List<Arcs.Run>,
         val pushing: List<Arcs.Run>,
         val biting: List<Arcs.Run>,
     )
 
-    private fun drive(level: ServerLevel, machines: Machines) {
-        field(level, machines.pulling, TOWARD)
-        field(level, machines.pushing, AWAY)
+    private fun drive(level: ServerLevel, machines: List<Machines>) {
+        field(level, machines.flatMap { machine -> machine.pulling.map { it to machine.ground } }, TOWARD)
+        field(level, machines.flatMap { machine -> machine.pushing.map { it to machine.ground } }, AWAY)
         val showing = level.gameTime % LOOKED_FOR_EVERY == 0L
-        for (run in machines.biting) {
-            val rods = Arcs.rodsOn(level, run.blocks)
+        for (machine in machines) for (run in machine.biting) {
+            val rods = Arcs.rodsOn(machine.ground.blocks, run.blocks)
             // On the slow beat rather than every tick: a live assembly says it is live whether or not
             // there is anything standing in it, and saying so sixty times a second would be a light.
-            if (showing) showItIsLive(level, run, rods)
-            bite(level, run, rods)
+            if (showing) showItIsLive(level, machine.ground, run, rods)
+            bite(level, machine.ground, run, rods)
         }
     }
 
@@ -144,26 +232,26 @@ object ChargedMetal {
      * **Gathered per entity before anything is moved**, because the rule is the strongest run rather than
      * all of them: applying each run as it is found would have summed them, and a builder cannot see a sum.
      */
-    private fun field(level: ServerLevel, runs: List<Arcs.Run>, sense: Double) {
+    private fun field(level: ServerLevel, runs: List<Pair<Arcs.Run, Ground>>, sense: Double) {
         if (runs.isEmpty()) return
-        val over = HashMap<Entity, MutableList<Arcs.Run>>()
-        for (run in runs) {
+        val over = HashMap<Entity, MutableMap<Arcs.Run, Ground>>()
+        for ((run, ground) in runs) {
             val beam = beamOf(run) ?: continue
             // Spectators only are exempt. A creative player is *not*, and that is deliberate: creative is how
             // this gets looked at, and a field somebody cannot feel while testing it is a field nobody can tune.
-            for (entity in level.getEntities(null as Entity?, beam) { !it.isSpectator }) {
+            for (entity in ground.entitiesIn(beam) { !it.isSpectator }) {
                 if (isCaged(entity)) {
                     if (entity is ServerPlayer) AgeTriggers.CAGED_FROM_A_FIELD.trigger(entity)
                     continue
                 }
-                over.getOrPut(entity) { mutableListOf() } += run
+                over.getOrPut(entity) { mutableMapOf() }[run] = ground
             }
         }
         // **[Arcs.strongest] rather than a second max written here.** The rule that a field is the best
         // single run and never a sum is stated once, in the place that explains it; reimplementing the
         // comparison inline left the documented rule and the applied rule as two pieces of code.
-        for ((entity, reaching) in over) Arcs.strongest(reaching)?.let { shove(entity, it, sense) }
-        if (level.gameTime % LOOKED_FOR_EVERY == 0L) runs.forEach { showTheBeam(level, it, sense) }
+        for ((entity, reaching) in over) Arcs.strongest(reaching.keys)?.let { shove(entity, it, reaching.getValue(it), sense) }
+        if (level.gameTime % LOOKED_FOR_EVERY == 0L) runs.forEach { (run, ground) -> showTheBeam(level, ground, run, sense) }
     }
 
     /**
@@ -182,8 +270,8 @@ object ChargedMetal {
      *
      * It falls off down the beam, so the far end is a nudge and the mouth of it is a yank.
      */
-    private fun shove(entity: Entity, run: Arcs.Run, sense: Double) {
-        val along = alongOf(run) ?: return
+    private fun shove(entity: Entity, run: Arcs.Run, ground: Ground, sense: Double) {
+        val along = alongOf(run, ground) ?: return
         // **The same everywhere in the beam** (Jonah, 2026-09-09). It used to fall off down the length,
         // which is the physics and the wrong call: what a builder can see is where the field starts and
         // stops, not that it is two thirds as strong three blocks in, so the gradient only made the reach
@@ -204,8 +292,8 @@ object ChargedMetal {
         }
     }
 
-    private fun alongOf(run: Arcs.Run): Vec3? =
-        run.along?.let { Vec3.atLowerCornerOf(it.unitVec3i) }
+    private fun alongOf(run: Arcs.Run, ground: Ground): Vec3? =
+        run.along?.let { ground.turnedToTheWorld(Vec3.atLowerCornerOf(it.unitVec3i)) }
 
     /**
      * What a charged mass of copper does to whatever is in reach of it.
@@ -219,7 +307,7 @@ object ChargedMetal {
      * per entity would need bookkeeping that goes stale the moment something despawns; the world's own
      * clock says the same thing and forgets nothing.
      */
-    private fun bite(level: ServerLevel, run: Arcs.Run, rods: Set<BlockPos>) {
+    private fun bite(level: ServerLevel, ground: Ground, run: Arcs.Run, rods: Set<BlockPos>) {
         val force = run.force.coerceAtMost(MOST_FORCE)
         if (level.gameTime % bitesEvery(force) != 0L) return
         val hurt = bitesFor(force)
@@ -227,13 +315,13 @@ object ChargedMetal {
         // **A mast adds range; it does not replace the contact.** A rod turns a fence into a turret, so
         // the fence has to go on being a fence — leaning on the metal itself was still a way to be hurt
         // before anybody stood a rod on it and stays one afterwards.
-        val struck = (touching(level, run) + thrownAt(level, rods))
+        val struck = (touching(ground, run) + thrownAt(level, ground, rods))
             .filter { it.hurtServer(level, source, hurt) }
         if (struck.isEmpty()) return
-        val from = throwsFrom(rods, run, struck.first().position())
+        val from = throwsFrom(ground, rods, run, struck.first().position())
         for (entity in struck) ArcBolt.thrown(level, from, entity.boundingBox.center)
         struck.filter { it !is Player && it.isDeadOrDying }.forEach { creditTheKill(level, it) }
-        spendACharge(level, run)
+        spendACharge(ground, run)
     }
 
     /** Credits a kill to each player within [CREDITED_WITHIN] of the victim, since a bite has no attacker. */
@@ -250,10 +338,10 @@ object ChargedMetal {
      * The charge leaves from the highest thing on the assembly, which is what a rod is for and what makes
      * a turret read as a turret; a bare fence bites from wherever you are leaning on it.
      */
-    private fun throwsFrom(rods: Set<BlockPos>, run: Arcs.Run, victim: Vec3): Vec3 {
-        val tip = rods.maxByOrNull { it.y }
-        if (tip != null) return Vec3.atCenterOf(tip)
-        return Vec3.atCenterOf(run.blocks.minByOrNull { it.distToCenterSqr(victim) } ?: run.blocks.first())
+    private fun throwsFrom(ground: Ground, rods: Set<BlockPos>, run: Arcs.Run, victim: Vec3): Vec3 {
+        fun middleOf(block: BlockPos) = ground.toTheWorld(Vec3.atCenterOf(block))
+        val tip = rods.map(::middleOf).maxByOrNull { it.y }
+        return tip ?: run.blocks.map(::middleOf).minBy { it.distanceToSqr(victim) }
     }
 
     /**
@@ -263,16 +351,16 @@ object ChargedMetal {
      * which is the wrong moment to find out. Sparse and random rather than steady — a few blocks of the
      * mass a turn, on the vanilla random-tick feel — so a long fence twinkles rather than glows.
      */
-    private fun showItIsLive(level: ServerLevel, run: Arcs.Run, rods: Set<BlockPos>) {
+    private fun showItIsLive(level: ServerLevel, ground: Ground, run: Arcs.Run, rods: Set<BlockPos>) {
         for (block in run.blocks) {
             if (level.random.nextInt(A_BLOCK_SPARKS_ONE_TURN_IN) != 0) continue
-            val at = sparkOn(level, block) ?: continue
+            val at = ground.toTheWorld(sparkOn(ground.blocks, block, level.random) ?: continue)
             level.sendParticles(ARC_GREEN, at.x, at.y, at.z, ONE_SPARK, NONE, NONE, NONE, NONE)
         }
         // **And every rod's own point, every turn.** A mast is the business end and the one part of a
         // build a player is meant to read at a glance, so it does not twinkle — it burns.
         for (rod in rods) {
-            val point = pointOf(level, rod)
+            val point = ground.toTheWorld(pointOf(ground.blocks, rod))
             level.sendParticles(
                 ParticleTypes.ELECTRIC_SPARK,
                 point.x,
@@ -291,18 +379,18 @@ object ChargedMetal {
      * Where [block] shows a spark: its middle where it can be seen into, as bars and grates can, or else just off one of
      * its faces that nothing covers, at random; null where every face is covered.
      */
-    private fun sparkOn(level: ServerLevel, block: BlockPos): Vec3? {
-        if (!level.getBlockState(block).canOcclude()) return Vec3.atCenterOf(block)
-        val open = Direction.entries.filterNot { level.getBlockState(block.relative(it)).canOcclude() }
+    private fun sparkOn(blocks: BlockGetter, block: BlockPos, random: RandomSource): Vec3? {
+        if (!blocks.getBlockState(block).canOcclude()) return Vec3.atCenterOf(block)
+        val open = Direction.entries.filterNot { blocks.getBlockState(block.relative(it)).canOcclude() }
         if (open.isEmpty()) return null
-        val face = open[level.random.nextInt(open.size)].unitVec3i
-        fun along(outward: Int) = if (outward != 0) outward * OFF_THE_FACE else (level.random.nextDouble() - HALF) * ACROSS_A_FACE
+        val face = open[random.nextInt(open.size)].unitVec3i
+        fun along(outward: Int) = if (outward != 0) outward * OFF_THE_FACE else (random.nextDouble() - HALF) * ACROSS_A_FACE
         return Vec3.atCenterOf(block).add(along(face.x), along(face.y), along(face.z))
     }
 
     /** The sharp end of a rod, which is where it points rather than where it sits. */
-    private fun pointOf(level: ServerLevel, rod: BlockPos): Vec3 {
-        val facing = level.getBlockState(rod).getValue(BlockStateProperties.FACING)
+    private fun pointOf(blocks: BlockGetter, rod: BlockPos): Vec3 {
+        val facing = blocks.getBlockState(rod).getValue(BlockStateProperties.FACING)
         return Vec3.atCenterOf(rod).add(Vec3.atLowerCornerOf(facing.unitVec3i).scale(HALF))
     }
 
@@ -312,10 +400,11 @@ object ChargedMetal {
      * A fence is rarely a cuboid, and the box around an L covers the whole yard inside the corner: read
      * off the box, a copper wall round a field would have bitten everything standing in the field.
      */
-    private fun touching(level: ServerLevel, run: Arcs.Run): Set<LivingEntity> {
-        val near = level.getEntities(null as Entity?, around(run).inflate(AN_ARC)) { it is LivingEntity }
+    private fun touching(ground: Ground, run: Arcs.Run): Set<LivingEntity> {
+        val near = ground.entitiesIn(around(run).inflate(AN_ARC)) { it is LivingEntity }
         return near.filterIsInstanceTo(LinkedHashSet<LivingEntity>()).filterTo(LinkedHashSet()) { entity ->
-            run.blocks.any { entity.boundingBox.intersects(AABB(it).inflate(AN_ARC)) }
+            val box = ground.boxOf(entity)
+            run.blocks.any { box.intersects(AABB(it).inflate(AN_ARC)) }
         }
     }
 
@@ -323,10 +412,10 @@ object ChargedMetal {
      * And whatever the mast reaches, **measured from the tip** — a ball round it rather than a box, so a
      * stack of rods reads as one thing throwing rather than as a cube nobody can see the edges of.
      */
-    private fun thrownAt(level: ServerLevel, rods: Set<BlockPos>): Set<LivingEntity> {
+    private fun thrownAt(level: ServerLevel, ground: Ground, rods: Set<BlockPos>): Set<LivingEntity> {
         val throws = Arcs.reachOfAMast(rods.size)
         if (throws <= NONE) return emptySet()
-        val tip = Vec3.atCenterOf(rods.maxBy { it.y })
+        val tip = rods.map { ground.toTheWorld(Vec3.atCenterOf(it)) }.maxBy { it.y }
         val around = AABB.ofSize(tip, throws * 2, throws * 2, throws * 2)
         return level.getEntities(null as Entity?, around) { it is LivingEntity }
             .filterIsInstanceTo(LinkedHashSet<LivingEntity>())
@@ -334,7 +423,7 @@ object ChargedMetal {
     }
 
     /** What a bite costs the crystal feeding it: one charge, as every use pays. A pull or a push spends nothing. */
-    private fun spendACharge(level: ServerLevel, run: Arcs.Run) = Arcs.spendACharge(level, Arcs.crystalsAround(level, run.blocks))
+    private fun spendACharge(ground: Ground, run: Arcs.Run) = ground.spendACharge(Arcs.crystalsAround(ground.blocks, run.blocks))
 
     /**
      * A bolt coming down on a pile of arc crystal, which fills it (design §7.1.2).
@@ -427,9 +516,9 @@ object ChargedMetal {
      * Drawn moving with the sense of the field, so a puller draws inward and a pusher outward and the two
      * are told apart without a tooltip.
      */
-    private fun showTheBeam(level: ServerLevel, run: Arcs.Run, sense: Double) {
-        val along = alongOf(run) ?: return
-        val end = Vec3.atCenterOf(run.blocks.last())
+    private fun showTheBeam(level: ServerLevel, ground: Ground, run: Arcs.Run, sense: Double) {
+        val along = alongOf(run, ground) ?: return
+        val end = ground.toTheWorld(Vec3.atCenterOf(run.blocks.last()))
         // **Down the whole beam, so its reach is visible rather than inferred.** A field nobody can see
         // the end of is a field a builder has to discover by walking into it; this is the only thing that
         // says where it stops. Drifting with the sense, so a puller and a pusher are told apart by

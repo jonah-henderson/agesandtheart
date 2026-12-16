@@ -13,6 +13,7 @@ import co.voik.agesandtheart.location
 import co.voik.agesandtheart.platform.Services
 import co.voik.ephemeris.sky.LevelAppearance
 import io.netty.buffer.ByteBuf
+import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
@@ -64,14 +65,16 @@ data class LinkFromAnOpenBook(val book: BookBeingRead) : CustomPacketPayload {
 
         fun handle(player: ServerPlayer, request: LinkFromAnOpenBook) {
             val level = player.level()
-            val (stack, keeper) = when (val book = request.book) {
-                is BookBeingRead.OnALectern -> LecternBooks.openBookSeenBy(player, book.pos) to book.pos
-                is BookBeingRead.OnAStand -> BookStands.openBookSeenBy(player, book.pos, book.place) to book.pos
-                else -> null to null
+            fun kept(at: BlockPos) = level.getBlockEntity(at)?.setChanged()
+            val (stack, keep) = when (val book = request.book) {
+                is BookBeingRead.OnALectern -> LecternBooks.openBookSeenBy(player, book.pos) to { _: ItemStack -> kept(book.pos) }
+                is BookBeingRead.OnAStand -> BookStands.openBookSeenBy(player, book.pos, book.place) to { _: ItemStack -> kept(book.pos) }
+                is BookBeingRead.OnSomethingCarried ->
+                    CarriedBooks.openBookSeenBy(player, book) to { stamped: ItemStack -> CarriedBooks.keep(level, book, stamped) }
+                else -> null to { _: ItemStack -> }
             }
             // A descriptive book is stamped with its Age the first time it links, and whatever holds it keeps the stamp.
-            val went = stack != null && Linking.go(player, level, stack)
-            if (went) keeper?.let { level.getBlockEntity(it)?.setChanged() } else Linking.endedWithoutGoing(player)
+            if (stack != null && Linking.go(player, level, stack)) keep(stack) else Linking.endedWithoutGoing(player)
         }
     }
 }
