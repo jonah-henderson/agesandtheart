@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
+import net.minecraft.util.RandomSource
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Player
@@ -86,6 +87,18 @@ class LinkingBookReceptacleBlock(properties: Properties) : BaseEntityBlock(prope
         return InteractionResult.SUCCESS
     }
 
+    /** Set down with its frame by something that carried them, it looks to its portal once the rest of the frame is there. */
+    override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
+        super.onPlace(state, level, pos, oldState, movedByPiston)
+        if (movedByPiston && state.getValue(HAS_BOOK)) level.scheduleTick(pos, this, A_TICK)
+    }
+
+    /** Lights the portal its book holds open, which is left behind when a frame is carried off. */
+    override fun tick(state: BlockState, level: ServerLevel, pos: BlockPos, random: RandomSource) {
+        val book = (level.getBlockEntity(pos) as? LinkingBookReceptacleBlockEntity)?.book ?: return
+        LinkingPortals.open(level, pos, book)
+    }
+
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
         builder.add(HAS_BOOK)
     }
@@ -94,6 +107,7 @@ class LinkingBookReceptacleBlock(properties: Properties) : BaseEntityBlock(prope
 
         val HAS_BOOK: BooleanProperty = BlockStateProperties.HAS_BOOK
 
+        private const val A_TICK = 1
         private const val VOLUME = 1.0f
         private const val PITCH = 1.0f
 

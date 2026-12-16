@@ -94,7 +94,10 @@ object BeamDrawing {
     private const val END_ON = 1.0e-6
 
     fun extract(shining: ShinesABeam, level: Level?, state: BeamRenderState, partialTicks: Float) {
-        state.segments = shining.path.segments
+        // A beam is kept by where it is in the world, so one saved on a block since carried off, as a contraption of
+        // Create's carries it, is not this block's to draw.
+        val startsHere = shining.path.segments.firstOrNull()?.from == state.blockPos
+        state.segments = if (startsHere) shining.path.segments else emptyList()
         val gameTime = level?.gameTime ?: 0L
         state.animationTime = Math.floorMod(gameTime, ANIMATION_CYCLE).toFloat() + partialTicks
         state.gameTime = gameTime

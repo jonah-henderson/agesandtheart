@@ -1155,15 +1155,13 @@ class BookFinderBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Book
         startedAt = input.getLongOr(STARTED_KEY, 0L)
         path = readPath(input, PATH_KEY)
         carried = input.read(CARRIED_KEY, ItemStack.CODEC).orElse(ItemStack.EMPTY)
-        errand = readSlot(input, ERRAND_KEY)
+        errand = readSlot(input, ERRAND_KEY, OLD_ERRAND_KEY)
         isOpen = input.getBooleanOr(OPEN_KEY, false)
-        home = readSlot(input, HOME_KEY)
+        home = readSlot(input, HOME_KEY, OLD_HOME_KEY)
         outward = readPath(input, OUTWARD_KEY)
-        timetable = input.read(TIMETABLE_KEY, Codec.LONG.listOf()).map { flat ->
-            flat.chunked(RESERVATION_LONGS).filter { it.size == RESERVATION_LONGS }.map { (x, y, z, from, until) ->
-                Reservation(BlockPos(x.toInt(), y.toInt(), z.toInt()), from, until)
-            }
-        }.orElse(emptyList())
+        timetable = readTimetable(input, TIMETABLE_KEY)?.map { it.copy(space = AsFaced.placeIn(blockPos, facing, it.space)) }
+            ?: readTimetable(input, OLD_TIMETABLE_KEY)
+            ?: emptyList()
         isMakingWay = input.getBooleanOr(MAKING_WAY_KEY, false)
         isSendingHome = input.getBooleanOr(SENDING_HOME_KEY, false)
         sendingHomeSince = input.getLongOr(SENDING_HOME_SINCE_KEY, 0L)
@@ -1174,7 +1172,10 @@ class BookFinderBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Book
         writeTheFrame(output, carried)
         home?.let { writeSlot(output, HOME_KEY, it) }
         outward?.let { writePath(output, OUTWARD_KEY, it) }
-        val flatTimetable = timetable.flatMap { listOf(it.space.x.toLong(), it.space.y.toLong(), it.space.z.toLong(), it.from, it.until) }
+        val flatTimetable = timetable.flatMap {
+            val space = AsFaced.placeFrom(blockPos, facing, it.space)
+            listOf(space.x.toLong(), space.y.toLong(), space.z.toLong(), it.from, it.until)
+        }
         output.store(TIMETABLE_KEY, Codec.LONG.listOf(), flatTimetable)
         output.putBoolean(MAKING_WAY_KEY, isMakingWay)
         output.putBoolean(SENDING_HOME_KEY, isSendingHome)
@@ -1199,13 +1200,25 @@ class BookFinderBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Book
         output.putBoolean(OPEN_KEY, isOpen)
     }
 
+    private fun readTimetable(input: ValueInput, key: String): List<Reservation>? =
+        input.read(key, Codec.LONG.listOf()).map { flat ->
+            flat.chunked(RESERVATION_LONGS).filter { it.size == RESERVATION_LONGS }.map { (x, y, z, from, until) ->
+                Reservation(BlockPos(x.toInt(), y.toInt(), z.toInt()), from, until)
+            }
+        }.orElse(null)
+
+    /** The slot saved under [key] as the finder has it ([AsFaced]), or under [oldKey] as it was in the world. */
+    private fun readSlot(input: ValueInput, key: String, oldKey: String): ShelfSlot? =
+        readSlot(input, key)?.let { it.copy(shelf = AsFaced.placeIn(blockPos, facing, it.shelf)) } ?: readSlot(input, oldKey)
+
     private fun readSlot(input: ValueInput, key: String): ShelfSlot? =
         input.read(key, Codec.INT.listOf()).map { ints ->
             if (ints.size == SLOT_INTS) ShelfSlot(BlockPos(ints[0], ints[1], ints[2]), ints[3].coerceIn(0, SLOTS - 1)) else null
         }.orElse(null)
 
     private fun writeSlot(output: ValueOutput, key: String, slot: ShelfSlot) {
-        output.store(key, Codec.INT.listOf(), listOf(slot.shelf.x, slot.shelf.y, slot.shelf.z, slot.slot))
+        val shelf = AsFaced.placeFrom(blockPos, facing, slot.shelf)
+        output.store(key, Codec.INT.listOf(), listOf(shelf.x, shelf.y, shelf.z, slot.slot))
     }
 
     override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
@@ -1259,11 +1272,16 @@ class BookFinderBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Book
         private const val STARTED_KEY = "started_at"
         private const val PATH_KEY = "path"
         private const val CARRIED_KEY = "carried"
-        private const val ERRAND_KEY = "errand"
+        private const val ERRAND_KEY = "errand_as_faced"
         private const val OPEN_KEY = "open"
-        private const val HOME_KEY = "home"
+        private const val HOME_KEY = "home_as_faced"
         private const val OUTWARD_KEY = "outward"
-        private const val TIMETABLE_KEY = "timetable"
+        private const val TIMETABLE_KEY = "timetable_as_faced"
+
+        /** The same three by their places in the world, as they were saved before [AsFaced]. */
+        private const val OLD_ERRAND_KEY = "errand"
+        private const val OLD_HOME_KEY = "home"
+        private const val OLD_TIMETABLE_KEY = "timetable"
         private const val MAKING_WAY_KEY = "making_way"
         private const val SENDING_HOME_KEY = "sending_home"
         private const val SENDING_HOME_SINCE_KEY = "sending_home_since"

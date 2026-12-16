@@ -551,6 +551,8 @@ class BookLiftShelfBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(B
     var row = 1
         private set
 
+    private val facing: Direction get() = blockState.getValue(BookLiftShelfBlock.FACING)
+
     /** The frame running the lift this shelf hangs in. */
     private var controllerPos: BlockPos = BlockPos.ZERO
 
@@ -579,7 +581,9 @@ class BookLiftShelfBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(B
         chain = input.read(CHAIN_KEY, BlockState.CODEC).orElse(Blocks.IRON_CHAIN.defaultBlockState())
         column = input.getIntOr(COLUMN_KEY, 0).coerceIn(0, 1)
         row = input.getIntOr(ROW_KEY, 1).coerceIn(1, BookLiftLoop.LONGEST_CHAIN)
-        controllerPos = input.read(CONTROLLER_KEY, BlockPos.CODEC).orElse(blockPos.below(row))
+        controllerPos = input.read(CONTROLLER_KEY, BlockPos.CODEC).map { AsFaced.placeIn(blockPos, facing, it) }
+            .or { input.read(OLD_CONTROLLER_KEY, BlockPos.CODEC) }
+            .orElse(blockPos.below(row))
     }
 
     override fun saveAdditional(output: ValueOutput) {
@@ -587,7 +591,7 @@ class BookLiftShelfBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(B
         output.store(CHAIN_KEY, BlockState.CODEC, chain)
         output.putInt(COLUMN_KEY, column)
         output.putInt(ROW_KEY, row)
-        output.store(CONTROLLER_KEY, BlockPos.CODEC, controllerPos)
+        output.store(CONTROLLER_KEY, BlockPos.CODEC, AsFaced.placeFrom(blockPos, facing, controllerPos))
     }
 
     override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
@@ -598,7 +602,10 @@ class BookLiftShelfBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(B
         const val CHAIN_KEY = "chain"
         const val COLUMN_KEY = "column"
         const val ROW_KEY = "row"
-        const val CONTROLLER_KEY = "controller"
+        const val CONTROLLER_KEY = "controller_as_faced"
+
+        /** The frame's place in the world, as it was saved before [AsFaced]. */
+        const val OLD_CONTROLLER_KEY = "controller"
     }
 }
 
@@ -1076,8 +1083,12 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
         books.clear()
         ContainerHelper.loadAllItems(input, books)
         val chainLength = input.getIntOr(CHAIN_KEY, 0).coerceIn(0, BookLiftLoop.LONGEST_CHAIN)
-        towardThePartner = input.read(PARTNER_KEY, Direction.CODEC).orElse(Direction.EAST)
-        runBy = input.read(RUN_BY_KEY, BlockPos.CODEC).orElse(null)
+        towardThePartner = input.read(PARTNER_KEY, Direction.CODEC).map { AsFaced.directionIn(facing, it) }
+            .or { input.read(OLD_PARTNER_KEY, Direction.CODEC) }
+            .orElse(Direction.EAST)
+        runBy = input.read(RUN_BY_KEY, BlockPos.CODEC).map { AsFaced.placeIn(blockPos, facing, it) }
+            .or { input.read(OLD_RUN_BY_KEY, BlockPos.CODEC) }
+            .orElse(null)
         val span = input.getIntOr(SPAN_KEY, 1).coerceIn(1, BookLiftLoop.WIDEST_SPAN)
         loop = if (chainLength > 0) BookLiftLoop(chainLength, span) else null
         placedAt = input.getLongOr(PLACED_KEY, 0L)
@@ -1099,8 +1110,8 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
         output.putInt(CHAIN_KEY, loop?.chainLength ?: 0)
         output.putInt(SPAN_KEY, loop?.span ?: 1)
         output.putLong(PLACED_KEY, placedAt)
-        output.store(PARTNER_KEY, Direction.CODEC, towardThePartner)
-        runBy?.let { output.store(RUN_BY_KEY, BlockPos.CODEC, it) }
+        output.store(PARTNER_KEY, Direction.CODEC, AsFaced.directionFrom(facing, towardThePartner))
+        runBy?.let { output.store(RUN_BY_KEY, BlockPos.CODEC, AsFaced.placeFrom(blockPos, facing, it)) }
         output.putInt(SHIFT_KEY, shift)
         output.store(OPEN_KEY, Codec.INT.listOf(), opened.sorted())
         output.putInt(DIRECTION_KEY, direction)
@@ -1146,8 +1157,12 @@ class BookLiftBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(BookLi
         const val PLACED_JUST_NOW = Long.MAX_VALUE
         private const val SHIFT_KEY = "shift"
         private const val OPEN_KEY = "open"
-        private const val PARTNER_KEY = "toward_the_partner"
-        private const val RUN_BY_KEY = "run_by"
+        private const val PARTNER_KEY = "toward_the_partner_as_faced"
+        private const val RUN_BY_KEY = "run_by_as_faced"
+
+        /** Both as they were in the world, as they were saved before [AsFaced]. */
+        private const val OLD_PARTNER_KEY = "toward_the_partner"
+        private const val OLD_RUN_BY_KEY = "run_by"
         private const val DIRECTION_KEY = "direction"
         private const val ASKED_KEY = "asked"
         private const val CONTINUOUS_KEY = "continuous"
