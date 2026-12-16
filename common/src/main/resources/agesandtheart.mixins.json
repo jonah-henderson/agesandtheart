@@ -17,6 +17,7 @@
     "DelayedCrashMixin",
     "DragonHoldingPatternMixin",
     "DragonPhaseAccessor",
+    "EmptyLevelTickersMixin",
     "EnderDragonMixin",
     "EntityCollidersMixin",
     "EntityFluidInteractionMixin",

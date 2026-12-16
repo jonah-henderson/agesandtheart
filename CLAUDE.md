@@ -344,7 +344,7 @@ When shared code needs something loader-specific, it goes through an interface, 
   `client/ClientPayloads` (clientbound handlers) and `client/AgeFluidLooks` (fluid models). A new hook is a
   line in one of those; a new event is a function there and one line per loader.
 
-**4. Sixty-nine Mixins and four accessors in `common`, one more in `fabric`, all Java.**
+**4. Seventy Mixins and four accessors in `common`, one more in `fabric`, all Java.**
 `common/src/main/resources/agesandtheart.mixins.json` declares the shared ones, and each earned its place by there being no loader event that carries what it needs. Each carries its own argument in-file; read that before touching one.
 
 - **`ServerPlayerMixin`** — the learned-word set. Four injectors: `readAdditionalSaveData` / `addAdditionalSaveData` persist it, `restoreFrom` carries it through death, and `initMenu` attaches the `ContainerListener` that notices a page arriving in the inventory. That last one is vanilla's own `inventory_changed` seam, which is why it beats polling.
@@ -356,6 +356,9 @@ When shared code needs something loader-specific, it goes through an interface, 
   too, NeoForge's cancels but cannot tell a teleport, and neither sees what a structure places in a chunk
   being generated.
 - **`ServerLevelMixin`** — local difficulty near a wound (§5.1). No event exists on either loader: difficulty is computed on demand and returned by value, so this one method is the only place it exists.
+- **`EmptyLevelTickersMixin`** — a level with nobody in it takes the block entities of unloaded chunks off its list, which
+  vanilla only does as it ticks the rest. Anything that went on loading chunks there piled them up, and the next player to
+  arrive met millions. Neither loader has an event for a level that is not ticking.
 - **`ServerGamePacketListenerImplMixin`** — a player a tornado holds up is not kicked for flying
   (`TornadoWinds.isHeldUp`). Its orbit keeps a player off the ground as long as it pleases, past the eighty ticks a
   server allows; `getMaximumFlyingTicks` is the one method that says how long anything may float, and neither loader
