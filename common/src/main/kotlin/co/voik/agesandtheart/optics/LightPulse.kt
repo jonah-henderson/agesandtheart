@@ -21,17 +21,23 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.SteppedInterpolationHandler
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.Level
+import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
+import java.util.Optional
+import kotlin.math.abs
 
 /**
  * Whoever rides a laser in astrite boots, as others see them: a pulse of light running along it ([LightRiding], Jonah).
  *
  * It carries them as a vehicle does, their eyes at its middle, a block a tick from the middle of one block to the middle
  * of the next ([LitWays]), so it turns corners exactly and goes wherever light fits. Where light divides it takes the way
- * nearest their look. Nothing hurts them meanwhile, and they stand in no beam's way.
+ * nearest their look, which their client shows them ahead of time ([wayAhead]). Nothing hurts them meanwhile, and they stand in no beam's way.
+ *
+ * A dispersion lens throws them out of its front, the way they look within its cone ([Dispersion.throwOutOf]), and only a
+ * fall lower than the lens hurts them.
  *
  * Where the light runs out they are let out of it: flung on out of an open end, set down before anything in the way. They
  * come out only where they have room, and turn back at a conduit's dead end that has none. Light that goes out under them
@@ -53,6 +59,14 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
     var travelling: Direction
         get() = entityData.get(TRAVELLING)
         private set(value) = entityData.set(TRAVELLING, value)
+
+    /** Where light next divides straight ahead and the ways on from there, as a set of bits by direction, for its rider's client. */
+    private var dividesAt: Optional<BlockPos>
+        get() = entityData.get(DIVIDES_AT)
+        set(value) = entityData.set(DIVIDES_AT, value)
+    private var waysFromThere: Int
+        get() = entityData.get(WAYS_FROM_THERE)
+        set(value) = entityData.set(WAYS_FROM_THERE, value)
 
     /** The way it last moved, kept on the client to lie along while it is still. */
     var lastMoved: Vec3 = Vec3(0.0, 1.0, 0.0)
@@ -84,10 +98,25 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
     override fun defineSynchedData(builder: SynchedEntityData.Builder) {
         builder.define(COLOUR, ARGB.opaque(AgeContent.ASTRITE_TINT))
         builder.define(TRAVELLING, Direction.NORTH)
+        builder.define(DIVIDES_AT, Optional.empty())
+        builder.define(WAYS_FROM_THERE, 0)
     }
 
     /** Through every place it was, one after another, rather than straight to the last: a corner is turned, not cut. */
     override fun createInterpolationHandler(): InterpolationHandler = SteppedInterpolationHandler.create(this)
+
+    /** Where light next divides straight ahead, and which way whoever looks [look] would take there, or null where it does not. */
+    fun wayAhead(look: Vec3): Pair<BlockPos, Direction>? {
+        val at = dividesAt.orElse(null) ?: return null
+        val ways = Direction.entries.filter { waysFromThere and (1 shl it.ordinal) != 0 }
+        return if (ways.isEmpty()) null else at to nearest(look, ways)
+    }
+
+    private fun lookAhead(level: ServerLevel) {
+        val divide = LitWays.nextDivide(level, cell, travelling, SHOWN_WITHIN)
+        dividesAt = Optional.ofNullable(divide?.first)
+        waysFromThere = divide?.second.orEmpty().sumOf { 1 shl it.ordinal }
+    }
 
     override fun tick() {
         super.tick()
@@ -111,15 +140,22 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
             letOut(rider, room, if (wayOut == Leaving.JUMPING) jumpedOutWith(rider) else Vec3.ZERO)
             return
         }
+        val state = level.getBlockState(cell)
+        val beforeTheLens = if (state.block is DispersionLensBlock) roomBefore(rider, state) else null
+        if (beforeTheLens != null) {
+            letOut(rider, beforeTheLens, Dispersion.throwOutOf(state, rider.lookAngle))
+            rider.setIgnoreFallDamageFromCurrentImpulse(true, beforeTheLens)
+            return
+        }
         val onward = LitWays.onwardFrom(level, cell, travelling)
         if (onward.isEmpty()) runOut(level, rider, room) else goOn(level, rider, onward)
+        if (!isRemoved) lookAhead(level)
     }
 
     /** On into the next block, by whichever of [onward] is nearest [rider]'s look. */
     private fun goOn(level: ServerLevel, rider: LivingEntity, onward: List<Direction>) {
         darkFor = 0
-        val look = rider.lookAngle
-        travelling = onward.maxBy { look.dot(it.unitVec3) }
+        travelling = nearest(rider.lookAngle, onward)
         LitWays.colourBetween(level, cell, travelling)?.let { colour = it }
         cell = cell.relative(travelling)
         setPos(Vec3.atCenterOf(cell))
@@ -188,6 +224,14 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
         return standing ?: roomy.firstOrNull()
     }
 
+    /** Where [rider] has room to be thrown from before the lens in [state] here, their feet, their eyes nearest its middle. */
+    private fun roomBefore(rider: LivingEntity, state: BlockState): Vec3? {
+        val before = cell.relative(state.getValue(DispersionLensBlock.FACING))
+        return FEET_FROM_THE_BLOCK.map { Vec3(before.x + HALF, before.y + it, before.z + HALF) }
+            .filter { hasRoom(rider, it) }
+            .minByOrNull { abs(it.y + rider.eyeHeight - (before.y + HALF)) }
+    }
+
     private fun hasRoom(rider: LivingEntity, feet: Vec3): Boolean {
         val half = rider.bbWidth / 2.0
         val body = AABB(feet.x - half, feet.y, feet.z - half, feet.x + half, feet.y + rider.bbHeight, feet.z + half)
@@ -237,6 +281,16 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
         private val COLOUR: EntityDataAccessor<Int> = SynchedEntityData.defineId(LightPulse::class.java, EntityDataSerializers.INT)
         private val TRAVELLING: EntityDataAccessor<Direction> =
             SynchedEntityData.defineId(LightPulse::class.java, EntityDataSerializers.DIRECTION)
+        private val DIVIDES_AT: EntityDataAccessor<Optional<BlockPos>> =
+            SynchedEntityData.defineId(LightPulse::class.java, EntityDataSerializers.OPTIONAL_BLOCK_POS)
+        private val WAYS_FROM_THERE: EntityDataAccessor<Int> =
+            SynchedEntityData.defineId(LightPulse::class.java, EntityDataSerializers.INT)
+
+        /** The one of [ways] whoever looks [look] goes. */
+        private fun nearest(look: Vec3, ways: List<Direction>): Direction = ways.maxBy { look.dot(it.unitVec3) }
+
+        /** How far ahead of its rider the way they would take is shown, in blocks. */
+        const val SHOWN_WITHIN = 16
 
         /** Whether [entity] is riding light, and so is light itself. */
         @JvmStatic

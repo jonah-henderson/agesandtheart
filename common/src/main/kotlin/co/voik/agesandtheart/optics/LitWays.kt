@@ -18,7 +18,8 @@ import java.util.WeakHashMap
  * told which that is (Jonah). Unfocused light carries nobody.
  *
  * A reflector turns whoever rides into it. A splitter, a merger, a rime crystal, an emitter, a receiver and a conduit lead
- * on by every lit side that takes or gives light, and the rider chooses.
+ * on by every lit side that takes or gives light, and the rider chooses. A shining dispersion lens is come into at its back
+ * and led on from by nothing: it throws whoever comes ([LightPulse]).
  */
 object LitWays {
 
@@ -63,6 +64,21 @@ object LitWays {
         return ways.filter { isLit(level, cell, it) }
     }
 
+    /**
+     * The next place light divides straight ahead of whoever is in [cell] going [travelling], [cell] itself among them, and
+     * the ways on from it; null where it turns, ends or runs on [within] blocks first.
+     */
+    fun nextDivide(level: ServerLevel, cell: BlockPos, travelling: Direction, within: Int): Pair<BlockPos, List<Direction>>? {
+        var at = cell
+        repeat(within + 1) {
+            val onward = onwardFrom(level, at, travelling)
+            if (onward.size > 1) return at to onward
+            if (onward.singleOrNull() != travelling) return null
+            at = at.relative(travelling)
+        }
+        return null
+    }
+
     /** Whether a full light passes between [cell] and the block [toward] it, either way. */
     fun isLit(level: ServerLevel, cell: BlockPos, toward: Direction): Boolean = colourBetween(level, cell, toward) != null
 
@@ -94,8 +110,8 @@ object LitWays {
     private fun isJoined(conduit: BlockState, toward: Direction, beside: BlockState): Boolean {
         val isBlocked = !OpticalConduitBlock.carriesLight(conduit) ||
             (beside.block is OpticalConduitBlock && !OpticalConduitBlock.carriesLight(beside))
-        // A lens spreads whoever it lets out, which is not built yet.
-        return !isBlocked && beside.block !is DispersionLensBlock && OpticalConduitBlock.joins(conduit, toward, beside)
+        val isADarkLens = beside.block is DispersionLensBlock && !DispersionLensBlock.isShining(beside)
+        return !isBlocked && !isADarkLens && OpticalConduitBlock.joins(conduit, toward, beside)
     }
 
     /** Whether a laser may come or go by the [face] of what stands at [pos]. */
@@ -104,6 +120,7 @@ object LitWays {
         is BeamSplitterBlock, is BeamMergerBlock -> OpticPorts.of(state).any { it.face == face }
         is RimeCrystalBlock -> face != state.getValue(BlockStateProperties.FACING).opposite
         is AstriteEmitterBlock -> true
+        is DispersionLensBlock -> DispersionLensBlock.isShining(state) && face == DispersionLensBlock.conduitSide(state)
         is BeamReceiverBlock -> face == state.getValue(BeamReceiverBlock.FACING)
         else -> Beam.passes(state, level, pos)
     }

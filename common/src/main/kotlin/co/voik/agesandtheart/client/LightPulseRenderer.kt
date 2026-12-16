@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer
 import net.minecraft.client.renderer.entity.EntityRendererProvider
 import net.minecraft.client.renderer.entity.state.EntityRenderState
 import net.minecraft.client.renderer.state.level.CameraRenderState
+import net.minecraft.core.Direction
 import net.minecraft.world.phys.Vec3
 
 class LightPulseRenderState : EntityRenderState() {
@@ -17,11 +18,15 @@ class LightPulseRenderState : EntityRenderState() {
 
     /** The conduits whoever looks out from it is inside of, or none. */
     var conduitsAround: List<InsideConduits.Within> = emptyList()
+
+    /** Where light divides ahead of its rider, from here, and the way they would take there; null for anyone else. */
+    var wayAhead: Pair<Vec3, Direction>? = null
 }
 
 /**
  * Whoever is riding a laser, as they are seen ([BeamDrawing.submitPulse]), and for the rider looking out from it the
- * inside of the conduits they go through ([InsideConduits]). Their own body is not drawn.
+ * inside of the conduits they go through ([InsideConduits]), and the way they would take where light next divides,
+ * brightening as they near it ([BeamDrawing.submitWayAhead]). Their own body is not drawn.
  */
 class LightPulseRenderer(context: EntityRendererProvider.Context) :
     EntityRenderer<LightPulse, LightPulseRenderState>(context) {
@@ -36,8 +41,12 @@ class LightPulseRenderer(context: EntityRendererProvider.Context) :
         state.along = entity.lastMoved
         state.colour = Rgba.of(entity.colour)
         val minecraft = Minecraft.getInstance()
-        val isLookedOutOf = minecraft.options.cameraType.isFirstPerson && minecraft.cameraEntity?.vehicle === entity
-        state.conduitsAround = if (isLookedOutOf) InsideConduits.around(entity.level(), entity.getPosition(partialTicks)) else emptyList()
+        val rider = minecraft.cameraEntity?.takeIf { it.vehicle === entity }
+        val here = entity.getPosition(partialTicks)
+        state.wayAhead = rider?.getViewVector(partialTicks)?.let(entity::wayAhead)
+            ?.let { (at, way) -> Vec3.atCenterOf(at).subtract(here) to way }
+        val isLookedOutOf = minecraft.options.cameraType.isFirstPerson && rider != null
+        state.conduitsAround = if (isLookedOutOf) InsideConduits.around(entity.level(), here) else emptyList()
     }
 
     override fun submit(
@@ -46,6 +55,7 @@ class LightPulseRenderer(context: EntityRendererProvider.Context) :
         InsideConduits.submit(poseStack, collector, state.conduitsAround, state.colour)
         val cameraFromIt = camera.pos.subtract(state.x, state.y, state.z)
         BeamDrawing.submitPulse(poseStack, collector, state.along, state.colour, cameraFromIt)
+        state.wayAhead?.let { (at, way) -> BeamDrawing.submitWayAhead(poseStack, collector, at, way, state.colour, cameraFromIt) }
     }
 
     private companion object {

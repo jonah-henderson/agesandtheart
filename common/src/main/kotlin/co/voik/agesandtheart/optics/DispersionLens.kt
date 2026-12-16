@@ -161,6 +161,8 @@ class DispersionLensBlock(properties: Properties) : BaseEntityBlock(properties) 
         /** Which of its models: the housing the world draws, or a set of petals its renderer slides. */
         val PIECE: EnumProperty<LensPiece> = EnumProperty.create("piece", LensPiece::class.java)
 
+        fun isShining(state: BlockState): Boolean = state.getValue(SHINING) != SlottedCrystal.NONE
+
         /** The one side a conduit joins it by: its back. */
         fun conduitSide(state: BlockState): Direction = state.getValue(FACING).opposite
 
@@ -425,6 +427,9 @@ object Dispersion {
 
     private const val OFF_THE_FACE = 0.001
 
+    /** How fast each aperture throws whoever rides into it, in blocks a tick: far from the narrowest, a step from the widest. */
+    private val THROWS_AT = listOf(3.0, 2.0, 1.2, 0.5)
+
     /** The light a lens sends out for [fed]: half of it, the price of spreading it. */
     fun dispersed(fed: Light): Light = fed.sharedBetween(2)
 
@@ -436,6 +441,21 @@ object Dispersion {
         val opened = aperture.coerceIn(0, APERTURES - 1).toDouble() / (APERTURES - 1)
         val onHalfALight = NARROWEST_REACH + (WIDEST_REACH - NARROWEST_REACH) * opened
         return onHalfALight * out.intensity.coerceAtMost(MOST_LIGHT_OUT) / HALF_A_LIGHT
+    }
+
+    /**
+     * How whoever rides light into a lens in [state] is thrown out of it (Jonah): the way they [look] where that is within
+     * its cone, or as near to it as the cone goes, and the faster the narrower it is.
+     */
+    fun throwOutOf(state: BlockState, look: Vec3): Vec3 {
+        val aperture = state.getValue(DispersionLensBlock.APERTURE)
+        val forward = state.getValue(DispersionLensBlock.FACING).unitVec3
+        val ahead = look.dot(forward)
+        val aside = look.subtract(forward.scale(ahead))
+        val spread = spreadAt(aperture)
+        val isWithin = ahead > 0.0 && aside.length() <= ahead * spread
+        val way = if (isWithin) look else forward.add(aside.normalize().scale(spread))
+        return way.normalize().scale(THROWS_AT[aperture.coerceIn(THROWS_AT.indices)])
     }
 
     fun nextAperture(aperture: Int, wider: Boolean): Int = Math.floorMod(aperture + if (wider) 1 else -1, APERTURES)

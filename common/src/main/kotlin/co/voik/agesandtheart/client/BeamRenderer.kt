@@ -3,6 +3,7 @@ package co.voik.agesandtheart.client
 import co.voik.agesandtheart.optics.Beam
 import co.voik.agesandtheart.optics.AimedRun
 import co.voik.agesandtheart.optics.BeamSegment
+import co.voik.agesandtheart.optics.LightPulse
 import co.voik.agesandtheart.optics.LightRun
 import co.voik.agesandtheart.optics.CarriedLight
 import co.voik.agesandtheart.optics.CarriesLight
@@ -232,6 +233,32 @@ object BeamDrawing {
         val ends = listOf(LaserEnd(head, null), LaserEnd(Vec3.ZERO, null))
         endGlows(poseStack, collector, ends, colour, shimmer = 1f, cameraFromIt, PULSE)
     }
+
+    /**
+     * The way whoever rides light would take where it divides at [at], lit up from there toward [way]: a bright length of
+     * laser, and a flare leaning into it, which is seen from inside a conduit too. The nearer it is, the brighter.
+     */
+    fun submitWayAhead(
+        poseStack: PoseStack, collector: SubmitNodeCollector, at: Vec3, way: Direction, colour: Rgba, cameraFromOrigin: Vec3,
+    ) {
+        val farOff = (at.length() / LightPulse.SHOWN_WITHIN).coerceIn(0.0, 1.0).toFloat()
+        val strength = Strength(WAY_WIDTH, brightness = WAY_BRIGHTNESS * (1f - farOff * WAY_DIMS_BY), WAY_WHITENESS, flicker = 0f)
+        collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFogOverWater) { pose, buffer ->
+            laserBody(
+                pose.pose(), buffer, at, at.add(way.unitVec3), colour, 1f, Temper.PLAIN, wavering = 0L, gameTime = 0L, cameraFromOrigin,
+                strength,
+            )
+        }
+        endGlows(poseStack, collector, listOf(LaserEnd(at.add(way.unitVec3.scale(WAY_LEANS)), null)), colour, shimmer = 1f, cameraFromOrigin, strength)
+    }
+
+    private const val WAY_WIDTH = 1.6
+    private const val WAY_BRIGHTNESS = 1.8f
+    private const val WAY_WHITENESS = 0.3f
+
+    /** How much of its brightness it lacks when first shown, and how far its flare leans, in blocks: within a conduit's walls. */
+    private const val WAY_DIMS_BY = 0.85f
+    private const val WAY_LEANS = 0.2
 
     private val PULSE = Strength(widthScale = 1.9, brightness = 1.6f, extraWhiteness = 0.2f, flicker = 0f)
     private const val PULSE_LENGTH = 1.1
