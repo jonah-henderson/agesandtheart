@@ -4,6 +4,7 @@ import co.voik.agesandtheart.content.ArcHover;
 import co.voik.agesandtheart.worldgen.fissure.StarFissureFall;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -16,8 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Lets a star fissure take a player through the ground under it, and keeps a hover on arc crystal boots at its own
- * pace when sprinting.
+ * Lets a star fissure take a player through the ground under it, keeps a hover on arc crystal boots at its own pace
+ * when sprinting, and lets a fall in them hurt.
  *
  * <p><b>Why a Mixin.</b> A tear is one block deep and a player is nearly two, so the eyes can only be
  * inside one if the body is somewhere the world would not otherwise allow. The permission for that is
@@ -111,6 +112,26 @@ public abstract class PlayerMixin {
         Player player = (Player) (Object) this;
         if (ArcHover.INSTANCE.isHovering(player) && !player.isPassenger()) {
             callback.setReturnValue(player.getAbilities().getFlyingSpeed());
+        }
+    }
+
+    /**
+     * A fall in arc crystal boots hurts as any other does, unless they are hovering (Jonah).
+     *
+     * <p>Vanilla spares whoever may fly from falls altogether, and a wearer near a solid block may. The fall is asked
+     * about again with the permission held back, rather than the one read redirected, since NeoForge reads it another
+     * way; the second time round it is gone, so this does not answer again.
+     */
+    @Inject(method = "causeFallDamage", at = @At("HEAD"), cancellable = true)
+    private void agesandtheart$fallingInTheBoots(
+            double distance, float multiplier, DamageSource source, CallbackInfoReturnable<Boolean> callback) {
+        Player player = (Player) (Object) this;
+        if (!ArcHover.INSTANCE.isFallingInTheBoots(player)) return;
+        player.getAbilities().mayfly = false;
+        try {
+            callback.setReturnValue(player.causeFallDamage(distance, multiplier, source));
+        } finally {
+            player.getAbilities().mayfly = true;
         }
     }
 }

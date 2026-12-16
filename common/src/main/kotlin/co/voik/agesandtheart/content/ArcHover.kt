@@ -18,7 +18,8 @@ import kotlin.math.sqrt
  * Arc crystal boots hold their wearer up as the crystal holds itself off every block (Jonah): creative's flight,
  * double-tapped jump and all, at a builder's pace ([HOVER_SPEED]), wherever a solid block lies within [REACH] in any
  * direction, sprinting no faster. Supercharged crystal holds them from [SUPERCHARGED_REACH], and spends no charge doing
- * it. Hovering wears the boots a point a second, unless arc crystal is what holds them up.
+ * it. Hovering wears the boots a point a second, unless arc crystal is what holds them up. A fall hurts as ever unless
+ * they are hovering (Jonah), which `PlayerMixin` sees to.
  *
  * The server grants the flight and takes it back, and tells whoever can see a wearer whether they are hovering; the
  * client sinks the wearer near the edge of the reach and draws the signs (`client/ArcHoverLooks`). `PlayerMixin` keeps
@@ -121,6 +122,10 @@ object ArcHover {
         val flightIsTheirsAnyway = player.isCreative || player.isSpectator
         return !flightIsTheirsAnyway && wornBy(player) && player.abilities.flying
     }
+
+    /** Whether [player] may fly only because the boots let them, and is not flying: a fall then is a fall. */
+    fun isFallingInTheBoots(player: Player): Boolean =
+        player.abilities.mayfly && !player.abilities.flying && GRANTED in player.entityTags()
 
     /** Whoever can see [player] told when they begin or stop hovering, so the signs are drawn for everyone. */
     private fun tellWhetherHovering(player: ServerPlayer) {
