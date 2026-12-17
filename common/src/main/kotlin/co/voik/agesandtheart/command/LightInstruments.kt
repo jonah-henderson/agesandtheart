@@ -3,6 +3,8 @@ package co.voik.agesandtheart.command
 import co.voik.agesandtheart.BlockLightFlood
 import co.voik.agesandtheart.age.Report
 import co.voik.agesandtheart.optics.LevelLight
+import co.voik.agesandtheart.optics.LightNetworks
+import co.voik.agesandtheart.optics.OpticalConduitBlock
 import co.voik.agesandtheart.optics.OpticsMap
 import co.voik.agesandtheart.optics.OpticsView
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
@@ -60,7 +62,7 @@ internal object LightInstruments {
 
     /**
      * `/age optics <pos>` — **what light knows of a place without loading it** ([OpticsMap]): whether [POS_ARGUMENT] is
-     * loaded, what is remembered there, and where the beam of a source standing there would end, read from the world where
+     * loaded, what is remembered there, what light a conduit there carries, and where the beam of a source standing there would end, read from the world where
      * it is loaded and from memory where it is not.
      */
     private fun opticsSubcommand(): LiteralArgumentBuilder<CommandSourceStack> =
@@ -84,6 +86,10 @@ internal object LightInstruments {
         report.fact("loaded", isLoaded) { if (isLoaded) "loaded" else "not loaded" }
         val remembered = (map.opticAt(pos) ?: map.stateAt(pos))?.toString() ?: "nothing"
         report.fact("remembered", remembered) { "remembered: $remembered" }
+        if (OpticalConduitBlock.isLaidThrough(view.getBlockState(pos))) {
+            val carried = LightNetworks.carriedIn(level, pos)?.intensity ?: 0
+            report.fact("carries", carried) { "carries a light of $carried" }
+        }
         if (view.isKnown(pos) && OpticsMap.sendsToward(view.getBlockState(pos)) != null) {
             val way = OpticsMap.wayFrom(view, pos)
             val ends = way.ends.map { "${it.x} ${it.y} ${it.z}" }.sorted()

@@ -181,8 +181,6 @@ class BeamOnServerCheck : FunSpec({
         set(x + 2, Z - 1, "agesandtheart:sunlight_collector[facing=south]")
         server.sprint(SETTLING_TICKS)
         check(lit(x + 1, Z + 5) && lit(x + 3, Z + 5)) { "each emitter's half of two collectors' light did not light its receiver" }
-        fun carries(collectorX: Int) = passes("if data block $collectorX $Y ${Z - 1} carried")
-        check(carries(x) != carries(x + 2)) { "the network's light was not carried by exactly one of its two collectors" }
     }
 
     test("red and lime light mixed in a network light a receiver asking yellow, and not one asking red") {
@@ -384,7 +382,7 @@ class BeamOnServerCheck : FunSpec({
         set(x, Z + 1, "agesandtheart:optical_conduit")
         set(x - 4, Z, "agesandtheart:sunlight_collector[facing=east]")
         fun isEmpty() = passes("if data block ${x + 3} $Y $Z {stored:0}")
-        fun firstFeeds() = passes("if data block $x $Y $Z carried")
+        fun firstFeeds() = !inWorld("age optics ${x + 1} $Y $Z").contains("carries a light of 0")
         server.sprint(SETTLING_TICKS)
         repeat(RING_LOOKS) {
             server.sprint(RING_LOOKS_EVERY_TICKS)

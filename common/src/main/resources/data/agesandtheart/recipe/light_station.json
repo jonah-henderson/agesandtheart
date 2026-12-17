@@ -1,0 +1,18 @@
+{
+  "_comment": "[AI] Stand-in: two wings of astrite over a pad of it, a lens between to gather whoever stands there, conduit beneath to carry them. Ratios are unbalanced.",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "A": "agesandtheart:astrite_shard",
+    "L": "agesandtheart:astrite_lens",
+    "C": "agesandtheart:optical_conduit"
+  },
+  "pattern": [
+    "A A",
+    "ALA",
+    "ACA"
+  ],
+  "result": {
+    "id": "agesandtheart:light_station"
+  }
+}

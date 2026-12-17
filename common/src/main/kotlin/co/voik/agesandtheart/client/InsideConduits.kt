@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.client
 
+import co.voik.agesandtheart.optics.LightPulse
 import co.voik.agesandtheart.optics.OpticalConduitBlock
 import co.voik.ephemeris.Rgba
 import com.mojang.blaze3d.vertex.PoseStack
@@ -32,6 +33,15 @@ import org.joml.Vector3f
 object InsideConduits {
     /** A conduit to draw the inside of, [from] the rider. */
     class Within(val from: Vec3, val state: BlockState)
+
+    /** The conduit or station whoever looks out from light they ride is in just now, or null where they are in none. */
+    fun lookedOutOf(partialTicks: Float): BlockPos? {
+        val minecraft = Minecraft.getInstance()
+        val pulse = minecraft.cameraEntity?.vehicle as? LightPulse ?: return null
+        if (!minecraft.options.cameraType.isFirstPerson) return null
+        return BlockPos.containing(pulse.getPosition(partialTicks))
+            .takeIf { OpticalConduitBlock.isLaidThrough(pulse.level().getBlockState(it)) }
+    }
 
     /** The conduits joined to the one [eye] is in, nearest first, or none where it is in none. */
     fun around(level: Level, eye: Vec3): List<Within> {
@@ -114,11 +124,14 @@ object InsideConduits {
     private val INWARD = listOf(3, 2, 1, 0)
     private val TRIANGLES_INWARD = listOf(3, 2, 1, 3, 1, 0)
 
+    /** What the light in a conduit, and the pulse they are, keep of their brightness to whoever rides there, who looks out past them. */
+    const val LIGHT_KEPT_FROM_WITHIN = 0.15f
+
     private const val MOST_DRAWN = 64
     private const val UNTINTED = -1
     private const val ANY_SEED = 0L
 
     /** How brightly the light carried shines on the glass, and how far off it that is laid, in blocks. */
-    private const val SHINES_ON_GLASS = 0.12f
+    private const val SHINES_ON_GLASS = 0.04f
     private const val OFF_THE_WALL = 0.004
 }

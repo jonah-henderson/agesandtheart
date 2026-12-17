@@ -116,6 +116,31 @@ class LightSolveCheck : FunSpec({
         )
         check(solution.stored.single() == Light.FULL) { "a cluster fed itself" }
     }
+
+    test("by night a capacitor keeps a line of light stations fully lit for the little they take") {
+        val night = LightSolve.solve(listOf(NetworkIn(emptyList(), outputs = 0, dischargeFaces = listOf(0), stations = 3)), listOf(full))
+        check(night.networks.single().carried?.intensity == Light.FULL) { "a line of stations on a full capacitor was not fully lit" }
+        check(night.stored.single() == CapacitorBlock.CAPACITY - 3 * LightSolve.A_STATION_TAKES) { "three stations did not take what three do" }
+        val short = ClusterIn(stored = 2 * LightSolve.A_STATION_TAKES, capacity = CapacitorBlock.CAPACITY)
+        val dry = LightSolve.solve(listOf(NetworkIn(emptyList(), outputs = 0, dischargeFaces = listOf(0), stations = 3)), listOf(short))
+        check(dry.networks.single().carried?.isStrongEnough != true) { "stations short of what they take were lit" }
+    }
+
+    test("stations take from what is left to charge with, and never from an output") {
+        val charging = LightSolve.solve(listOf(NetworkIn(sunlight(), outputs = 0, chargeFaces = listOf(0), stations = 1)), listOf(empty))
+        check(charging.stored.single() == Light.FULL - LightSolve.A_STATION_TAKES) { "a station took nothing from a line charging a capacitor" }
+        val feeding = LightSolve.solve(listOf(NetworkIn(sunlight(), outputs = 1, stations = 1)), emptyList())
+        check(feeding.networks.single().toEachOutput?.intensity == Light.FULL) { "a station took light from a laser" }
+    }
+
+    test("a line its own light only half lights is made up to a full light for its stations") {
+        val dawn = LightSolve.solve(
+            listOf(NetworkIn(listOf(Light(Light.FULL / 2, RimeColour.WHITE)), outputs = 0, dischargeFaces = listOf(0), stations = 1)),
+            listOf(full),
+        )
+        check(dawn.networks.single().carried?.intensity == Light.FULL) { "a half-lit line of stations was not made up to a full light" }
+        check(dawn.stored.single() == CapacitorBlock.CAPACITY - LightSolve.A_STATION_TAKES) { "making it up cost more than the station takes" }
+    }
 }) {
     private companion object {
         const val TWELVE_SECONDS = 240

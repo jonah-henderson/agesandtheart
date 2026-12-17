@@ -3,6 +3,7 @@ package co.voik.agesandtheart.mixin.client;
 import co.voik.agesandtheart.client.BlinkPortals;
 import co.voik.agesandtheart.client.CarriedShines;
 import co.voik.agesandtheart.client.FissureField;
+import co.voik.agesandtheart.client.LightInConduits;
 import co.voik.agesandtheart.client.StarFissureVeil;
 import co.voik.agesandtheart.client.WoundField;
 import co.voik.agesandtheart.client.light.DeepLights;
@@ -17,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Draws the Age's wounds, in one submission rather than one per wound, and the other glows drawn the same way: the
- * deep's lights, the star fissures, the veil, a blink's portals and the light carried optics shine.
+ * deep's lights, the star fissures, the veil, a blink's portals, the light in conduits and the light carried optics shine.
  *
  * <p>A Mixin because the alternatives are per-loader and this is not: Fabric's world-render events and
  * NeoForge's {@code RenderLevelStageEvent} are different objects with different stages, where the seam
@@ -49,6 +50,8 @@ public class LevelRendererMixin {
         StarFissureVeil.INSTANCE.submit(poseStack, submitNodes, levelRenderState.cameraRenderState.pos);
         // And the portals of phasmium boots, with the ghost of one being aimed seen through the walls in the way.
         BlinkPortals.INSTANCE.submit(poseStack, submitNodes, levelRenderState.cameraRenderState.pos);
+        // And the light in every conduit in sight, however far off what lights it.
+        LightInConduits.INSTANCE.submit(poseStack, submitNodes, levelRenderState.cameraRenderState.pos);
         // And the light of emitters and lenses a contraption carries, which lies any way and so is no block's to draw.
         CarriedShines.INSTANCE.submit(poseStack, submitNodes, levelRenderState.cameraRenderState.pos);
     }

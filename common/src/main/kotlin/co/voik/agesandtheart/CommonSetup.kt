@@ -34,6 +34,7 @@ import co.voik.agesandtheart.age.phenomena.PhenomenaCeiling
 import co.voik.agesandtheart.age.phenomena.StormFootprints
 import co.voik.agesandtheart.age.phenomena.StormSightings
 import co.voik.agesandtheart.optics.LevelLight
+import co.voik.agesandtheart.optics.SeenConduits
 import co.voik.agesandtheart.page.PageLearning
 import co.voik.agesandtheart.book.BookFinders
 import co.voik.agesandtheart.book.panel.PanelMapViews
@@ -127,6 +128,8 @@ object CommonSetup {
         ArcHover.tick(server)
         // And whoever blinked on phasmium boots, put through their portal once it has opened.
         PhasmiumBlink.tick(server)
+        // And what light the conduits anybody can see carry, which keeps their lines worked.
+        SeenConduits.tick(server)
         // And the optics joined to some that tick and too far off to tick themselves, before anybody rides their light.
         LevelLight.tick(server)
         // And whoever jumped or fell into a laser in astrite boots, taken into it.
@@ -195,12 +198,14 @@ object CommonSetup {
      */
     fun chunkLoaded(level: ServerLevel, chunk: ChunkAccess) {
         Wounds.stocked(level, chunk)
+        SeenConduits.stocked(level, chunk)
         Worsening.chunkArrived(level, chunk.pos)
     }
 
     /** A chunk unloading on the server. */
     fun chunkUnloaded(level: ServerLevel, at: ChunkPos) {
         Wounds.emptied(level, at)
+        SeenConduits.emptied(level, at)
         Worsening.chunkLeft(level, at)
     }
 

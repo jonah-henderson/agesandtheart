@@ -114,13 +114,10 @@ class CapacitorBlock(properties: Properties) : BaseEntityBlock(properties) {
     }
 }
 
-class CapacitorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optics.CAPACITOR_ENTITY, pos, state), CarriesLight, RemembersForLight {
+class CapacitorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optics.CAPACITOR_ENTITY, pos, state), RemembersForLight {
 
     /** Its share of its cluster's store, in percent-ticks. Lost with it when it is broken. */
     var stored: Int = 0
-        private set
-
-    override var carried: CarriedLight? = null
         private set
 
     /** What a comparator read off it last, so it tells its neighbours only when that changes. */
@@ -138,7 +135,6 @@ class CapacitorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optic
     fun tick(level: ServerLevel) {
         LevelLight.of(level).ticked(level, worldPosition)
         LightNetworks.settleAround(level, worldPosition)
-        carry(level, LightNetworks.carriedFrom(level, worldPosition))
         val fullness = CapacitorBlock.fullnessOf(level, worldPosition)
         val fill = CapacitorBlock.fillFor(fullness)
         if (blockState.getValue(CapacitorBlock.FILL) != fill) {
@@ -151,23 +147,14 @@ class CapacitorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optic
         }
     }
 
-    private fun carry(level: ServerLevel, carriedNow: CarriedLight?) {
-        if (carriedNow == carried) return
-        carried = carriedNow
-        setChanged()
-        level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
-    }
-
     override fun loadAdditional(input: ValueInput) {
         super.loadAdditional(input)
         stored = input.getIntOr(STORED_KEY, 0)
-        carried = input.read(CARRIED_KEY, CarriedLight.CODEC).orElse(null)
     }
 
     override fun saveAdditional(output: ValueOutput) {
         super.saveAdditional(output)
         output.putInt(STORED_KEY, stored)
-        carried?.let { output.store(CARRIED_KEY, CarriedLight.CODEC, it) }
     }
 
     override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
@@ -177,6 +164,5 @@ class CapacitorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optic
     companion object {
         /** What it holds, by this name among what it saves. */
         const val STORED_KEY = "stored"
-        private const val CARRIED_KEY = "carried"
     }
 }

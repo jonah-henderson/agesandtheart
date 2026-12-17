@@ -3,6 +3,7 @@ package co.voik.agesandtheart.optics
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.component.DataComponents
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.util.RandomSource
@@ -132,6 +133,11 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
         if (state.getValue(POWERED) != isPowered) level.setBlock(pos, state.setValue(POWERED, isPowered), UPDATE_CLIENTS)
     }
 
+    override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
+        super.onPlace(state, level, pos, oldState, movedByPiston)
+        if (level is ServerLevel) SeenConduits.placed(level, pos)
+    }
+
     override fun updateShape(
         state: BlockState,
         level: LevelReader,
@@ -191,6 +197,15 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
         /** Whether [state] is a conduit light can pass through: a conduit with no redstone signal. */
         fun carriesLight(state: BlockState): Boolean = state.block is OpticalConduitBlock && !state.getValue(POWERED)
 
+        /** Whether a network is laid through [state]: a conduit, or a station, which is laid through as a plain one. */
+        fun isLaidThrough(state: BlockState): Boolean = state.block is OpticalConduitBlock || state.block is LightStationBlock
+
+        /** Whether a network's light runs on through [state]: a conduit with no redstone signal, or a station. */
+        fun runsLight(state: BlockState): Boolean = carriesLight(state) || state.block is LightStationBlock
+
+        private fun stripeOf(state: BlockState): ConduitStripe =
+            if (state.block is OpticalConduitBlock) state.getValue(STRIPE) else ConduitStripe.NONE
+
         private const val NEAR = 4.0
         private const val FAR = 12.0
         private const val EDGE = 16.0
@@ -212,10 +227,17 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
 
         fun joinedProperty(direction: Direction): BooleanProperty = PipeBlock.PROPERTY_BY_DIRECTION.getValue(direction)
 
-        /** Whether a conduit in [state] joins [neighbour], the block toward [direction]. */
+        /**
+         * Whether a conduit or a station in [state] joins [neighbour], the block toward [direction]. A station joins conduits
+         * and its own other half, and nothing else.
+         */
         fun joins(state: BlockState, direction: Direction, neighbour: BlockState): Boolean {
-            val isAConduitItJoins = neighbour.block is OpticalConduitBlock && state.getValue(STRIPE).joins(neighbour.getValue(STRIPE))
-            return isAConduitItJoins || joinsEndpoint(direction, neighbour)
+            val isAStation = state.block is LightStationBlock
+            return when {
+                isAStation && neighbour.block is LightStationBlock -> LightStationBlock.isItsOtherHalf(state, direction, neighbour)
+                isLaidThrough(neighbour) -> stripeOf(state).joins(stripeOf(neighbour))
+                else -> !isAStation && joinsEndpoint(direction, neighbour)
+            }
         }
 
         /** Whether a conduit joins [endpoint], the block toward [towardEndpoint]: only on one of the endpoint's [joiningSides]. */

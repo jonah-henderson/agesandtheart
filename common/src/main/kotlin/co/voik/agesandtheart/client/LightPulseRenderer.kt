@@ -19,6 +19,9 @@ class LightPulseRenderState : EntityRenderState() {
     /** The conduits whoever looks out from it is inside of, or none. */
     var conduitsAround: List<InsideConduits.Within> = emptyList()
 
+    /** How much of its brightness it is drawn with: little to whoever looks out from it within a conduit. */
+    var kept: Float = 1f
+
     /** Where light divides ahead of its rider, from here, and the way they would take there; null for anyone else. */
     var wayAhead: Pair<Vec3, Direction>? = null
 }
@@ -46,6 +49,8 @@ class LightPulseRenderer(context: EntityRendererProvider.Context) :
         state.wayAhead = rider?.getViewVector(partialTicks)?.let(entity::wayAhead)
             ?.let { (at, way) -> Vec3.atCenterOf(at).subtract(here) to way }
         val isLookedOutOf = minecraft.options.cameraType.isFirstPerson && rider != null
+        val isWithinAConduit = isLookedOutOf && InsideConduits.lookedOutOf(partialTicks) != null
+        state.kept = if (isWithinAConduit) InsideConduits.LIGHT_KEPT_FROM_WITHIN else 1f
         state.conduitsAround = if (isLookedOutOf) InsideConduits.around(entity.level(), here) else emptyList()
     }
 
@@ -54,7 +59,7 @@ class LightPulseRenderer(context: EntityRendererProvider.Context) :
     ) {
         InsideConduits.submit(poseStack, collector, state.conduitsAround, state.colour)
         val cameraFromIt = camera.pos.subtract(state.x, state.y, state.z)
-        BeamDrawing.submitPulse(poseStack, collector, state.along, state.colour, cameraFromIt)
+        BeamDrawing.submitPulse(poseStack, collector, state.along, state.colour, cameraFromIt, state.kept)
         state.wayAhead?.let { (at, way) -> BeamDrawing.submitWayAhead(poseStack, collector, at, way, state.colour, cameraFromIt) }
     }
 

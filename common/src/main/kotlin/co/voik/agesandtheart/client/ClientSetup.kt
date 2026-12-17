@@ -97,6 +97,7 @@ object ClientSetup {
     fun chunkUnloaded(level: ClientLevel, at: ChunkPos) {
         Wounds.emptied(level, at)
         FissureField.emptied(level, at)
+        LightInConduits.emptied(level, at)
         TintedLights.emptied(level, at)
         DeepLights.emptied(level, at)
         WornGrindstones.emptied(level, at)
@@ -127,6 +128,7 @@ object ClientSetup {
         DeskModel.forget()
         Wounds.forget()
         FissureField.forget()
+        LightInConduits.forget()
         TintedLights.forget()
         DeepLights.forget()
         WornGrindstones.forget()

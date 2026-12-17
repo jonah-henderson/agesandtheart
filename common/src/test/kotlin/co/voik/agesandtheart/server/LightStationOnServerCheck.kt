@@ -1,0 +1,132 @@
+package co.voik.agesandtheart.server
+
+import co.voik.agesandtheart.optics.Light
+import io.kotest.core.annotation.Tags
+import io.kotest.core.spec.style.FunSpec
+
+/**
+ * Being carried from one light station to another (`optics/LightStation`, `optics/LightRoutes`): past a station on the way
+ * and a fork the rider looks down, into the one they are bound for; round by the long way where the short one is cut under
+ * them; and let out where there is no way left. Riders are armour stands, since choosing a station is a player's to do.
+ */
+@Tags(NEEDS_SERVER)
+class LightStationOnServerCheck : FunSpec({
+    val server = DrivenServer.shared
+
+    fun inWorld(command: String) = server.run("execute in minecraft:overworld run $command")
+
+    fun passes(test: String) = inWorld("execute $test").startsWith("Test passed")
+
+    fun set(x: Int, z: Int, block: String, y: Int = Y) = inWorld("setblock $x $y $z $block")
+
+    fun conduit(x: Int, z: Int) = set(x, z, "agesandtheart:optical_conduit")
+
+    fun station(x: Int) {
+        set(x, Z, "agesandtheart:light_station[half=lower]")
+        set(x, Z, "agesandtheart:light_station[half=upper]", y = Y + 1)
+    }
+
+    fun isLit(x: Int) = passes("if block $x $Y $Z agesandtheart:light_station[lit=true]")
+
+    /**
+     * Stations at [x], four east and eight east of it, joined by conduit and lit by a capacitor nothing else takes from: a
+     * branch two blocks along to a dead end, and past the middle station a longer way round to the last one's north side.
+     */
+    fun line(x: Int) {
+        inWorld("forceload add ${x - 2} ${Z - 8} ${x + 12} ${Z + 4}")
+        server.waitUntil("the stations' chunks loading") {
+            passes("if loaded ${x - 2} $Y ${Z - 8}") && passes("if loaded ${x + 12} $Y ${Z + 4}")
+        }
+        inWorld("fill ${x - 2} ${Y - 1} ${Z - 8} ${x + 12} ${Y - 1} ${Z + 4} minecraft:stone")
+        for (along in listOf(0, 4, 8)) station(x + along)
+        for (along in listOf(1, 2, 3, 5, 6, 7)) conduit(x + along, Z)
+        for (aside in 1..6) conduit(x + 2, Z - aside)
+        for (aside in 1..3) conduit(x + 5, Z - aside)
+        for (along in 6..8) conduit(x + along, Z - 3)
+        for (aside in 1..2) conduit(x + 8, Z - aside)
+        set(x, Z + 1, "agesandtheart:capacitor[facing=west]{stored:100000}")
+        conduit(x + 1, Z + 1)
+        server.sprint(SETTLING_TICKS)
+        check(listOf(0, 4, 8).all { isLit(x + it) }) { "a station on a lit line is dark" }
+    }
+
+    /** Somebody looking north, down the branch, bound for the last station. */
+    fun send(name: String, x: Int) = inWorld(
+        "summon agesandtheart:light_pulse $x.5 $Y.5 $Z.5 {cell:[I;$x,$Y,$Z],travelling:\"east\",bound_for:[I;${x + 8},$Y,$Z]," +
+            "Passengers:[{id:\"minecraft:armor_stand\",Rotation:[180f,0f],Tags:[\"$name\"]}]}",
+    )
+
+    fun isInside(name: String, x: Int) = passes("positioned $x.5 $Y.125 $Z.5 if entity @e[tag=$name,distance=..0.2]")
+
+    fun isStillRidden() = passes("if entity @e[type=agesandtheart:light_pulse]")
+
+    /** Runs [whileRiding] once [name] has been a moment on the way from the station at [x], and then sees them to the end of it. */
+    fun rideWith(name: String, x: Int, whileRiding: () -> Unit) {
+        server.run("tick freeze")
+        try {
+            send(name, x)
+            server.step(TICKS_TO_THE_BRANCH)
+            whileRiding()
+        } finally {
+            server.run("tick unfreeze")
+        }
+        server.sprint(TICKS_TO_THE_END)
+        check(!isStillRidden()) { "$name was never let out" }
+    }
+
+    test("a rider is taken past a fork and a station between, and set down inside the one they are bound for") {
+        line(STRAIGHT_X)
+        rideWith(PASSENGER, STRAIGHT_X) {}
+        check(isInside(PASSENGER, STRAIGHT_X + 8)) { "the rider did not come out inside their station: ${server.run("data get entity @e[tag=$PASSENGER,limit=1] Pos")}" }
+    }
+
+    test("a rider whose way is cut under them goes round by another") {
+        line(ROUND_X)
+        rideWith(DIVERTED, ROUND_X) { set(ROUND_X + 6, Z, "minecraft:air") }
+        check(isInside(DIVERTED, ROUND_X + 8)) { "the rider did not go round: ${server.run("data get entity @e[tag=$DIVERTED,limit=1] Pos")}" }
+    }
+
+    test("a rider with no lit way left is let out, not carried on") {
+        line(CUT_X)
+        rideWith(CUT_OFF, CUT_X) {
+            set(CUT_X + 6, Z, "minecraft:air")
+            set(CUT_X + 5, Z - 2, "minecraft:air")
+        }
+        check(passes("positioned ${CUT_X + 5}.5 $Y.0 $Z.5 if entity @e[tag=$CUT_OFF,distance=..2.5]")) {
+            "the rider was not let out where their way was cut: ${server.run("data get entity @e[tag=$CUT_OFF,limit=1] Pos")}"
+        }
+    }
+
+    test("a capacitor keeps stations lit with nothing else on their line, and gives a very little for it") {
+        line(ALONE_X)
+        fun stored() = inWorld("data get block $ALONE_X $Y ${Z + 1} stored").substringAfterLast(' ').toInt()
+        val before = stored()
+        server.sprint(SETTLING_TICKS)
+        val taken = before - stored()
+        check(taken in SETTLING_TICKS..<Light.FULL * SETTLING_TICKS / 4) { "three stations took $taken in $SETTLING_TICKS ticks" }
+    }
+
+    test("a station broken from either half is gone whole") {
+        line(BROKEN_X)
+        set(BROKEN_X, Z, "minecraft:air", y = Y + 1)
+        set(BROKEN_X + 8, Z, "minecraft:air")
+        check(passes("if block $BROKEN_X $Y $Z minecraft:air")) { "a lower half was left standing" }
+        check(passes("if block ${BROKEN_X + 8} ${Y + 1} $Z minecraft:air")) { "an upper half was left standing" }
+    }
+}) {
+    private companion object {
+        const val Y = 180
+        const val Z = 3400
+        const val STRAIGHT_X = 3400
+        const val ROUND_X = 3440
+        const val CUT_X = 3480
+        const val BROKEN_X = 3520
+        const val ALONE_X = 3560
+        const val PASSENGER = "station_rider"
+        const val DIVERTED = "diverted_station_rider"
+        const val CUT_OFF = "cut_off_station_rider"
+        const val SETTLING_TICKS = 40
+        const val TICKS_TO_THE_BRANCH = 3
+        const val TICKS_TO_THE_END = 60
+    }
+}

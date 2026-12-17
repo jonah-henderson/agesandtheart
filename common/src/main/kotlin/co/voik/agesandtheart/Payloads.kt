@@ -58,6 +58,11 @@ import net.minecraft.network.codec.StreamCodec
 import co.voik.agesandtheart.worldgen.fissure.FallResumedPayload
 import co.voik.agesandtheart.station.MachineFillPayload
 import co.voik.agesandtheart.optics.CarriedShinePayload
+import co.voik.agesandtheart.optics.LightStationNamePayload
+import co.voik.agesandtheart.optics.LightStationPayload
+import co.voik.agesandtheart.optics.LightStationRidePayload
+import co.voik.agesandtheart.optics.LightStations
+import co.voik.agesandtheart.optics.SeenConduitsPayload
 import co.voik.agesandtheart.station.MachineRecipeLists
 import co.voik.agesandtheart.station.MachineCatalogPayload
 import co.voik.agesandtheart.age.consequence.ChargedCreaturePayload
@@ -144,6 +149,11 @@ object Payloads {
         Clientbound(ChargedCreaturePayload.TYPE, ChargedCreaturePayload.STREAM_CODEC),
         Clientbound(ArcHoverPayload.TYPE, ArcHoverPayload.STREAM_CODEC),
         Clientbound(CarriedShinePayload.TYPE, CarriedShinePayload.STREAM_CODEC),
+        Clientbound(SeenConduitsPayload.TYPE, SeenConduitsPayload.STREAM_CODEC),
+        // A light station's screen, the name typed on it, and the station chosen from it.
+        Clientbound(LightStationPayload.TYPE, LightStationPayload.STREAM_CODEC),
+        Serverbound(LightStationNamePayload.TYPE, LightStationNamePayload.STREAM_CODEC, LightStations::rename),
+        Serverbound(LightStationRidePayload.TYPE, LightStationRidePayload.STREAM_CODEC, LightStations::ride),
         Serverbound(MachineFillPayload.TYPE, MachineFillPayload.STREAM_CODEC, MachineRecipeLists::fill),
         // The linking panel (design 7.8.1). The chunk payload is the only one in the mod keyed to a registry
         // buffer, carrying vanilla's own chunk and light data straight through.

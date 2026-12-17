@@ -1,43 +1,19 @@
 package co.voik.agesandtheart.optics
 
-import com.mojang.serialization.Codec
-import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.BlockGetter
-import net.minecraft.util.ARGB
 import net.minecraft.world.level.block.state.BlockState
+import java.util.IdentityHashMap
 import java.util.WeakHashMap
-
-/**
- * The light a network of conduits carries: every conduit in it, the colour of all the light put in, and its [strength]
- * as a beam's is drawn ([BeamSegment.strength]).
- */
-data class CarriedLight(val conduits: Set<BlockPos>, val colour: Int, val strength: Int = 1) {
-    companion object {
-        val CODEC: Codec<CarriedLight> = RecordCodecBuilder.create { instance ->
-            instance.group(
-                BlockPos.CODEC.listOf().xmap({ it.toSet() }, { it.toList() }).fieldOf("conduits").forGetter(CarriedLight::conduits),
-                Codec.INT.fieldOf("colour").forGetter(CarriedLight::colour),
-                Codec.INT.optionalFieldOf("strength", 1).forGetter(CarriedLight::strength),
-            ).apply(instance, ::CarriedLight)
-        }
-    }
-}
-
-/** A block entity putting light into a network, kept on both sides so the light it carries can be drawn. */
-interface CarriesLight {
-    /** What its network carries, where it is the one that draws it, or null. */
-    val carried: CarriedLight?
-}
 
 /**
  * Light across optical conduits: everything joined to one network of them shares, at once, the light put into it, and
  * capacitor clusters store it and give it back across the networks they join ([LightSolve], design §7.4).
  *
  * Collectors and receivers a beam is reaching put light in; emitters and dispersion lenses fed by a conduit and receivers
- * no beam is reaching take it out, each asking for a full light. Everything joined through capacitors is solved together,
+ * no beam is reaching take it out, each asking for a full light, and light stations a very little. Everything joined through capacitors is solved together,
  * once a tick, the first time anything in it asks, and every other asker that tick reads what was found.
  *
  * No light is put into a network that an emitter drawing on it, or on a network its capacitors give into, has focused
@@ -54,9 +30,8 @@ object LightNetworks {
         val blocks: BlockGetter
         val now: Long
 
-        /** Whether what stands at [pos] can be told, and whether it ticks, as only what does can be seen to carry light. */
+        /** Whether what stands at [pos] can be told. */
         fun isKnown(pos: BlockPos): Boolean
-        fun isTicking(pos: BlockPos): Boolean
 
         /** What the capacitor at [capacitor] holds, and giving it its [share] of what its cluster was left with. */
         fun storedIn(capacitor: BlockPos): Int
@@ -77,7 +52,6 @@ object LightNetworks {
         override val blocks: BlockGetter get() = view
         override val now: Long get() = level.gameTime
         override fun isKnown(pos: BlockPos): Boolean = view.isKnown(pos)
-        override fun isTicking(pos: BlockPos): Boolean = light.isTicking(level, pos)
         override fun storedIn(capacitor: BlockPos): Int = view.storedIn(capacitor)
         override fun store(capacitor: BlockPos, share: Int) = view.store(capacitor, share)
 
@@ -95,7 +69,7 @@ object LightNetworks {
         }
 
         private fun gatheredAt(collector: BlockPos): Light? =
-            if (isTicking(collector)) (view.getBlockEntity(collector) as? SunlightCollectorBlockEntity)?.gathered(level)
+            if (light.isTicking(level, collector)) (view.getBlockEntity(collector) as? SunlightCollectorBlockEntity)?.gathered(level)
             else view.opticAt(collector)?.let { GatheredSunlight.remembered(level, it) }
 
         override fun receiverTakesLight(receiver: BlockPos): Boolean = light.arrivingAt(level, receiver) == null
@@ -107,13 +81,16 @@ object LightNetworks {
     /** Past this many networks joined through capacitors, none more is followed. */
     private const val MOST_NETWORKS_JOINED = 64
 
-    /** One network: its conduits, and the blocks it joins with the face it joins each at. */
-    data class Network(val conduits: Set<BlockPos>, val endpoints: Set<Endpoint>)
+    /** One network: its conduits, how many [stations] are among them, and the blocks it joins with the face it joins each at. */
+    data class Network(val conduits: Set<BlockPos>, val endpoints: Set<Endpoint>, val stations: Int = 0) {
+        /** The same for it from whichever of its conduits it is found, for as long as none is added or taken away. */
+        val id: Long by lazy { conduits.minOf { it.asLong() } }
+    }
 
     data class Endpoint(val pos: BlockPos, val face: Direction)
 
-    /** What a network carries this tick, and which endpoint draws it. */
-    private class Settled(val network: Network, val toEachOutput: Light?, val carried: Light?, val drawnBy: BlockPos?)
+    /** What a network carries this tick. */
+    private class Settled(val network: Network, val toEachOutput: Light?, val carried: Light?)
 
     /** Everything settled in one [LitBlocks.place] this tick. */
     private class Tick(val gameTime: Long) {
@@ -152,26 +129,15 @@ object LightNetworks {
     /** All the light the network of the conduit at [conduit] carries, or null where it carries none. */
     fun carriedIn(level: ServerLevel, conduit: BlockPos): Light? = settledAt(InALevel(level), conduit)?.carried
 
-    /**
-     * What the networks joined to [endpoint] carry, of those it is the one to draw ([Joined.drawerOf]), so each lit network
-     * is drawn once; null where there are none. Where it draws several, they are drawn together in the brightest one's
-     * light, but for an emitter, whose front is often another colour and is drawn alone. Only their conduits that are
-     * loaded are told.
-     */
-    fun carriedFrom(level: ServerLevel, endpoint: BlockPos): CarriedLight? {
+    /** A network some conduits asked about are of, what it carries, and which of them they are. */
+    data class Among(val network: Network, val carried: Light?, val conduits: List<BlockPos>)
+
+    /** The networks of [conduits], leaving out any that a signal blocks. */
+    fun among(level: ServerLevel, conduits: Collection<BlockPos>): List<Among> {
         val on = InALevel(level)
-        val state = on.blocks.getBlockState(endpoint)
-        val sides = when (state.block) {
-            is AstriteEmitterBlock -> listOf(state.getValue(AstriteEmitterBlock.FACING)) + AstriteEmitterBlock.drawingSides(state)
-            else -> OpticalConduitBlock.joiningSides(state).toList()
-        }
-        val drawnByIt = sides.mapNotNull { settledAt(on, endpoint.relative(it)) }.distinct()
-            .filter { it.drawnBy == endpoint && it.carried != null }
-        val isAnEmitter = state.block is AstriteEmitterBlock
-        val drawn = if (isAnEmitter) drawnByIt.take(1) else drawnByIt
-        val brightest = drawn.mapNotNull { it.carried }.maxByOrNull { it.intensity } ?: return null
-        val conduits = drawn.flatMap { it.network.conduits }.filter(level::isLoaded).toSet()
-        return CarriedLight(conduits, ARGB.opaque(brightest.colour.tint), BeamSegment.strengthOf(brightest))
+        val byNetwork = IdentityHashMap<Settled, MutableList<BlockPos>>()
+        for (conduit in conduits) settledAt(on, conduit)?.let { byNetwork.getOrPut(it) { mutableListOf() } += conduit }
+        return byNetwork.map { (settled, ofIt) -> Among(settled.network, settled.carried, ofIt) }.sortedBy { it.network.id }
     }
 
     /** Whether [endpoint] is an emitter's front, where it feeds a conduit. */
@@ -204,7 +170,7 @@ object LightNetworks {
     }
 
     private fun settledAt(on: LitBlocks, conduit: BlockPos): Settled? {
-        if (!OpticalConduitBlock.carriesLight(on.blocks.getBlockState(conduit))) return null
+        if (!OpticalConduitBlock.runsLight(on.blocks.getBlockState(conduit))) return null
         val tick = tickOf(on)
         tick.networks[conduit]?.let { return it }
         settle(on, tick, startConduit = conduit, startCapacitor = null)
@@ -222,7 +188,7 @@ object LightNetworks {
 
         for ((at, network) in joined.networks.withIndex()) {
             val out = solution.networks[at]
-            val settled = Settled(network, out.toEachOutput, out.carried, joined.drawerOf(network, out))
+            val settled = Settled(network, out.toEachOutput, out.carried)
             for (conduit in network.conduits) tick.networks[conduit] = settled
         }
         for ((at, cluster) in joined.clusters.withIndex()) {
@@ -244,7 +210,7 @@ object LightNetworks {
         private val waitingClusters = ArrayDeque<List<BlockPos>>()
 
         fun addNetwork(start: BlockPos) {
-            val isNew = start !in networkOf && OpticalConduitBlock.carriesLight(on.blocks.getBlockState(start))
+            val isNew = start !in networkOf && OpticalConduitBlock.runsLight(on.blocks.getBlockState(start))
             if (!isNew || networks.size >= MOST_NETWORKS_JOINED) return
             val network = networkFrom(on, start)
             for (conduit in network.conduits) networkOf[conduit] = networks.size
@@ -283,6 +249,7 @@ object LightNetworks {
                 outputs = others.filter { takesLightOut(on, network, it) }.map { it.pos }.distinct().size,
                 chargeFaces = clustersAt(network, CapacitorBlock::chargeFace),
                 dischargeFaces = clustersAt(network, CapacitorBlock::dischargeFace),
+                stations = network.stations,
             )
         }
 
@@ -316,23 +283,6 @@ object LightNetworks {
             capacity = cluster.size * CapacitorBlock.CAPACITY,
         )
 
-        /**
-         * The endpoint that draws the light [network] carries, the first by position of those that tick: one putting light
-         * into it, a collector, a lit receiver, an emitter or a capacitor that gave, or where none of those ticks, as the
-         * light comes from further than anything is loaded, any other that can.
-         */
-        fun drawerOf(network: Network, out: LightSolve.NetworkOut): BlockPos? {
-            val ticking = network.endpoints.filter { on.isTicking(it.pos) }
-            val putting = ticking.filter { endpoint ->
-                val isAGivingCapacitor = isACapacitor(endpoint.pos) &&
-                    endpoint.face == CapacitorBlock.dischargeFace(on.blocks.getBlockState(endpoint.pos)) &&
-                    (clusterOf[endpoint.pos]?.let { out.givenBy.containsKey(it) } == true)
-                isAGivingCapacitor || on.lightPutIn(endpoint, refusedBy(network)) != null
-            }
-            val drawing = putting.ifEmpty { ticking.filter { on.blocks.getBlockState(it.pos).block !is DispersionLensBlock } }
-            return drawing.minByOrNull { it.pos.asLong() }?.pos
-        }
-
         private fun isACapacitor(pos: BlockPos): Boolean = on.blocks.getBlockState(pos).block is CapacitorBlock
     }
 
@@ -349,8 +299,8 @@ object LightNetworks {
                 val nextState = on.blocks.getBlockState(next)
                 when {
                     !OpticalConduitBlock.joins(state, direction, nextState) -> {}
-                    nextState.block is OpticalConduitBlock && !OpticalConduitBlock.carriesLight(nextState) -> {}
-                    nextState.block is OpticalConduitBlock -> {
+                    OpticalConduitBlock.isLaidThrough(nextState) && !OpticalConduitBlock.runsLight(nextState) -> {}
+                    OpticalConduitBlock.isLaidThrough(nextState) -> {
                         conduits += next
                         waiting += next
                     }
@@ -358,7 +308,7 @@ object LightNetworks {
                 }
             }
         }
-        return Network(conduits, endpoints)
+        return Network(conduits, endpoints, conduits.count { LightStationBlock.footAt(on.blocks, it) == it })
     }
 
     private fun takesLightOut(on: LitBlocks, network: Network, endpoint: Endpoint): Boolean =

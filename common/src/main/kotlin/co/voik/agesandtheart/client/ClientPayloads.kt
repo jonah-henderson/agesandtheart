@@ -39,6 +39,8 @@ import co.voik.agesandtheart.station.MachineCatalogPayload
 import co.voik.agesandtheart.age.consequence.ChargedCreaturePayload
 import co.voik.agesandtheart.age.consequence.TemptationsHere
 import co.voik.agesandtheart.age.consequence.TemptationsHerePayload
+import co.voik.agesandtheart.optics.LightStationPayload
+import co.voik.agesandtheart.optics.SeenConduitsPayload
 import co.voik.agesandtheart.station.MachineRecipesPayload
 import co.voik.agesandtheart.worldgen.fissure.FallResumedPayload
 import net.minecraft.client.Minecraft
@@ -70,6 +72,7 @@ object ClientPayloads {
         Receiver(TunerProposalPayload.TYPE) { FrequencyTunerScreen.remember(it) },
         Receiver(ArchiveSyncPayload.TYPE) { ArchiveScreen.remember(it) },
         Receiver(BookFinderListPayload.TYPE) { BookFinderOpener.list(it) },
+        Receiver(LightStationPayload.TYPE) { LightStationOpener.open(it) },
         Receiver(ArchivePricesPayload.TYPE) { ArchiveScreen.remember(it) },
         Receiver(ArchiveStockPayload.TYPE) { ArchiveScreen.remember(it) },
         // The drop carries on from where it left off: where they are and how fast they were going came
@@ -88,6 +91,7 @@ object ClientPayloads {
         Receiver(ChargedCreaturePayload.TYPE) { ChargedCreaturesSeen.heard(it) },
         Receiver(ArcHoverPayload.TYPE) { ArcHoverLooks.heard(it) },
         Receiver(CarriedShinePayload.TYPE) { CarriedShines.heard(it) },
+        Receiver(SeenConduitsPayload.TYPE) { LightInConduits.heard(it) },
         Receiver(BlinkAimSeen.TYPE) { BlinkMotes.heard(it) },
         Receiver(BlinkPortalOpened.TYPE) { BlinkPortals.opened(it) },
         Receiver(MachineRecipesPayload.TYPE) { payload ->

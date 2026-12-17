@@ -17,7 +17,7 @@ import java.util.WeakHashMap
  * It also works the optics that do not tick, where they are joined to some that do (design §7.4): every emitter, merger,
  * collector and capacitor that light could pass between and one that ticks, by beams, conduits and capacitors. Each does
  * what it does when it ticks, as [OpticsMap] knows it, but for what needs the world around it: an armed laser neither
- * hurts nor burns. A line no part of which ticks stands still.
+ * hurts nor burns. A line no part of which ticks or is seen ([SeenConduits]) stands still.
  *
  * Read and written on the server thread only. Holds no reference to its level, which it is kept weakly by.
  */
@@ -27,7 +27,7 @@ class LevelLight private constructor() {
     private val arriving = HashMap<BlockPos, IncomingBeams>()
     private val feeding = HashMap<BlockPos, Fed>()
 
-    /** The optical blocks that ticked, and the conduits somebody rides, each with when it last did. */
+    /** The optical blocks that ticked, the stations among them, and the conduits somebody rides or sees, each with when it last did. */
     private val awake = HashMap<BlockPos, Long>()
 
     /**
@@ -48,7 +48,7 @@ class LevelLight private constructor() {
         OpticsMap.of(level).sourceTicked(level, pos)
     }
 
-    /** Told of a conduit whose light somebody is in, which keeps its line worked though nothing near it may tick. */
+    /** Told of a conduit whose light somebody is in or sees, or of a station, which keeps its line worked though nothing else near it may tick. */
     fun ridden(level: ServerLevel, conduit: BlockPos) {
         awake[conduit.immutable()] = level.gameTime
     }
@@ -150,7 +150,7 @@ class LevelLight private constructor() {
         private val feeders = map.Feeders(view)
 
         fun joinedToWhatTicks(): List<BlockPos> {
-            for (pos in awake.keys) if (view.getBlockState(pos).block is OpticalConduitBlock) lookAlong(pos) else found(pos)
+            for (pos in awake.keys) if (OpticalConduitBlock.isLaidThrough(view.getBlockState(pos))) lookAlong(pos) else found(pos)
             while (waiting.isNotEmpty() && optics.size < MOST_WORKED) lookFrom(waiting.removeFirst())
             return optics.filter { isWorked(view.getBlockState(it)) }
         }

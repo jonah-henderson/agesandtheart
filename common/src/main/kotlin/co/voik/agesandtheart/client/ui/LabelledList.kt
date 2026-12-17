@@ -125,6 +125,8 @@ class LabelledRow<T : Any>(
     private val indent: Int = 0,
     /** What is said beside it in a gutter on its left, asked as it is drawn; null where the list keeps no gutter. */
     private val badge: ((T) -> Badge?)? = null,
+    /** Whether its name is greyed, for what cannot be chosen now. */
+    private val isGreyed: Boolean = false,
 ) : ListLine<T>() {
 
     /** Where the name starts: past the gutter, where there is one. */
@@ -146,9 +148,10 @@ class LabelledRow<T : Any>(
         val font = Minecraft.getInstance().font
         if (hovered) graphics.fill(x, y, x + width, y + height, Palette.HOVER)
         val baseline = y + (FIRST_LINE_HEIGHT - font.lineHeight) / 2
+        val nameInk = if (isGreyed) Palette.FAINT else Palette.TEXT
         lines.forEachIndexed { index, line ->
             val indent = if (index == 0) 0 else WRAP_INDENT
-            graphics.text(font, line, x + textLeft + indent, baseline + index * font.lineHeight, Palette.TEXT, false)
+            graphics.text(font, line, x + textLeft + indent, baseline + index * font.lineHeight, nameInk, false)
         }
         val shown = badge?.invoke(value)
         val badgeX = x + TEXT_INSET + this.indent
@@ -233,6 +236,7 @@ class LabelledRow<T : Any>(
             indent: Int = 0,
             badge: ((T) -> Badge?)? = null,
             laidOutTooltip: (T) -> TooltipComponent? = { null },
+            isGreyed: Boolean = false,
         ): LabelledRow<T> {
             val font = Minecraft.getInstance().font
             val countWidth = if (count != null && count > 0) font.width("$count") + TEXT_INSET else 0
@@ -241,7 +245,7 @@ class LabelledRow<T : Any>(
             val width = labelWidth.coerceAtLeast(MINIMUM_LABEL_WIDTH)
             val lines = wrappings.getOrPut(label to width) { wrapLabel(label, width, WRAP_INDENT, font::width) }
             if (wrappings.size > MOST_WRAPPINGS_KEPT) wrappings.clear()
-            return LabelledRow(value, label, lines, count, onActivate, actions, tooltip, laidOutTooltip, indent, badge)
+            return LabelledRow(value, label, lines, count, onActivate, actions, tooltip, laidOutTooltip, indent, badge, isGreyed)
         }
 
         /**
@@ -310,7 +314,8 @@ class LabelledList<T : Any>(
         key: (T) -> Any = { it },
         actions: List<RowAction<T>> = emptyList(),
         tooltip: (T) -> List<Component> = { emptyList() },
-    ) = showGrouped(listOf(ListGroup(null, values)), label, count, key, actions, tooltip)
+        isGreyed: (T) -> Boolean = { false },
+    ) = showGrouped(listOf(ListGroup(null, values)), label, count, key, actions, tooltip, isGreyed = isGreyed)
 
     /**
      * [groups] in order, each under its heading — a value may stand in more than one — and each group's subgroups
@@ -328,8 +333,9 @@ class LabelledList<T : Any>(
         startsCollapsed: Boolean = false,
         badge: ((T) -> Badge?)? = null,
         laidOutTooltip: (T) -> TooltipComponent? = { null },
+        isGreyed: (T) -> Boolean = { false },
     ) {
-        reshow = { showGrouped(groups, label, count, key, actions, tooltip, startsCollapsed, badge, laidOutTooltip) }
+        reshow = { showGrouped(groups, label, count, key, actions, tooltip, startsCollapsed, badge, laidOutTooltip, isGreyed) }
         if (startsCollapsed != startedCollapsed) toggled.clear()
         startedCollapsed = startsCollapsed
         val wasSelected = (selected as? LabelledRow<T>)?.value?.let(key)
@@ -348,6 +354,7 @@ class LabelledList<T : Any>(
                 val row =
                     LabelledRow.wrapped(
                         value, label(value), count(value), onSelect, actions, rowWidth, tooltip, indent, badge, laidOutTooltip,
+                        isGreyed(value),
                     )
                 addEntry(row, LabelledRow.heightOf(row))
             }

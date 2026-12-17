@@ -57,6 +57,9 @@ object PanelViews {
         val lyingOpen: LyingOpen?,
     ) {
         val centre: ChunkPos get() = PanelRing.centreOf(around)
+
+        /** The chunks its viewer has been sent. */
+        val sent = HashSet<ChunkPos>()
     }
 
     /** A book lying open, and the world it lies in. */
@@ -230,6 +233,13 @@ object PanelViews {
         }
     }
 
+    /** Whoever has been sent [chunk] of [level] for a panel they have open, each with what stands for that one panel. */
+    fun sentChunk(level: ServerLevel, chunk: ChunkPos): List<Pair<ServerPlayer, Any>> {
+        if (watching.isEmpty()) return emptyList()
+        return watching.filterValues { it.dimension == level.dimension() && chunk in it.sent }
+            .mapNotNull { (viewer, watch) -> level.server.playerList.getPlayer(viewer)?.let { it to watch } }
+    }
+
     /** Whether anybody is watching [level] on a panel. */
     fun isWatched(level: ServerLevel): Boolean = watching.values.any { it.dimension == level.dimension() }
 
@@ -401,6 +411,7 @@ object PanelViews {
                         light = ClientboundLightUpdatePacketData(position, level.lightEngine, null, null),
                     ),
                 )
+                watch.sent += position
             }, server)
     }
 }

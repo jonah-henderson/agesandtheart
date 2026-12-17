@@ -4,6 +4,7 @@ import co.voik.agesandtheart.client.mirror.MirrorReflection;
 import co.voik.agesandtheart.age.consequence.Wounds;
 import co.voik.agesandtheart.client.WornGrindstones;
 import co.voik.agesandtheart.client.FissureField;
+import co.voik.agesandtheart.client.LightInConduits;
 import co.voik.agesandtheart.client.WoundField;
 import co.voik.agesandtheart.client.light.DeepLights;
 import co.voik.agesandtheart.client.light.TintedLights;
@@ -47,6 +48,7 @@ public class ClientLevelMixin {
         DeepLights.INSTANCE.noticed(level, pos, oldState, newState);
         WornGrindstones.INSTANCE.noticed(level, pos, oldState, newState);
         FissureField.INSTANCE.noticed(level, pos, oldState, newState);
+        LightInConduits.INSTANCE.noticed(level, pos, oldState, newState);
         MirrorReflection.INSTANCE.blockChanged(level, pos, oldState, newState);
     }
 }

@@ -64,7 +64,7 @@ object LightRiding {
         val (start, end) = laser.ends()
         val cell = BlockPos.containing(at.lerp(start.lerp(end, HALF), FROM_ITS_END))
         val alongIt = Direction.fromAxisAndDirection(laser.direction.axis, lookingAlong(player, laser.direction.axis))
-        val travelling = listOf(alongIt, alongIt.opposite).firstOrNull { LitWays.mayPass(level, cell, it) } ?: return
+        val travelling = listOf(alongIt, alongIt.opposite).firstOrNull { LitWays.loaded(level).mayPass(cell, it) } ?: return
         aloft.remove(player.uuid)
         player.resetFallDistance()
         LightPulse.takeIn(level, player, cell, travelling)

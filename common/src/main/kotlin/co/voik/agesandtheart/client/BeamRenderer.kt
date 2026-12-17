@@ -5,9 +5,7 @@ import co.voik.agesandtheart.optics.AimedRun
 import co.voik.agesandtheart.optics.BeamSegment
 import co.voik.agesandtheart.optics.LightPulse
 import co.voik.agesandtheart.optics.LightRun
-import co.voik.agesandtheart.optics.CarriedLight
-import co.voik.agesandtheart.optics.CarriesLight
-import co.voik.agesandtheart.optics.OpticalConduitBlock
+import co.voik.agesandtheart.optics.ConduitRuns
 import co.voik.agesandtheart.optics.ShinesABeam
 import co.voik.agesandtheart.optics.TakesBeams
 import net.minecraft.core.BlockPos
@@ -36,11 +34,6 @@ open class BeamRenderState : BlockEntityRenderState() {
     var diffuseCones: List<DiffuseCone> = emptyList()
     var animationTime: Float = 0f
     var gameTime: Long = 0L
-
-    /** The arms of the conduits carrying light this block draws, each from a conduit's centre to a side it joins. */
-    var carriedArms: List<Pair<Vec3, Vec3>> = emptyList()
-    var carriedColour: Int = 0
-    var carriedStrength: Int = 1
 }
 
 /**
@@ -181,57 +174,60 @@ object BeamDrawing {
         }
     }
 
-    fun extractCarried(carrying: CarriesLight, level: Level?, state: BeamRenderState, partialTicks: Float) {
-        val gameTime = level?.gameTime ?: 0L
-        state.animationTime = Math.floorMod(gameTime, ANIMATION_CYCLE).toFloat() + partialTicks
-        state.gameTime = gameTime
-        val carried = carrying.carried
-        state.carriedColour = carried?.colour ?: 0
-        state.carriedStrength = carried?.strength ?: 1
-        state.carriedArms = if (carried == null || level == null) emptyList() else carriedArmsOf(carried, level, state.blockPos)
-    }
+    /** The light of one network along [runs], at [kept] of its brightness; [network] keeps its flicker apart from others'. */
+    class Carried(val runs: List<ConduitRuns.Run>, val colour: Int, val strength: Int, val network: Long, val kept: Float)
 
-    private fun carriedArmsOf(carried: CarriedLight, level: Level, drawnAt: BlockPos): List<Pair<Vec3, Vec3>> {
-        val origin = Vec3.atLowerCornerOf(drawnAt)
-        return carried.conduits.flatMap { conduit ->
-            val conduitState = level.getBlockState(conduit)
-            if (conduitState.block !is OpticalConduitBlock) return@flatMap emptyList()
-            val centre = Vec3.atCenterOf(conduit).subtract(origin)
-            Direction.entries.filter { conduitState.getValue(OpticalConduitBlock.joinedProperty(it)) }
-                .map { joined -> centre to centre.add(Vec3.atLowerCornerOf(joined.unitVec3i).scale(MIDDLE)) }
-        }
-    }
-
-    /** The light [state]'s block draws in the conduits it carries through, as a plain laser down each arm. */
-    fun submitCarried(state: BeamRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, cameraPosition: Vec3) {
-        if (state.carriedArms.isEmpty()) return
-        val cameraFromOrigin = cameraPosition.subtract(Vec3.atLowerCornerOf(state.blockPos))
-        val colour = Rgba.of(state.carriedColour)
-        val strength = Strength.of(state.carriedStrength)
-        val flicker = strength.flickerAt(state.gameTime, state.blockPos.asLong())
-        val shimmer = shimmerAt(state.animationTime, Temper.PLAIN, state.gameTime) - flicker
+    /** The [light] networks of conduits carry, each as a plain laser down every run of it. The pose is the camera's, at [camera]. */
+    fun submitCarried(
+        poseStack: PoseStack, collector: SubmitNodeCollector, light: List<Carried>, camera: Vec3, gameTime: Long, partialTicks: Float,
+    ) {
+        val animationTime = Math.floorMod(gameTime, ANIMATION_CYCLE).toFloat() + partialTicks
         collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFog) { pose, buffer ->
-            for ((from, to) in state.carriedArms) {
-                laserBody(
-                    pose.pose(), buffer, from, to, colour, shimmer, Temper.PLAIN, wavering = 0L, state.gameTime, cameraFromOrigin,
-                    strength,
-                )
+            for (carried in light) {
+                val colour = Rgba.of(carried.colour)
+                val strength = Strength.of(carried.strength).keeping(carried.kept)
+                val shimmer = shimmerAt(animationTime, Temper.PLAIN, gameTime) - strength.flickerAt(gameTime, carried.network)
+                for (run in carried.runs) {
+                    for ((from, to) in piecesOf(run.from.subtract(camera), run.to.subtract(camera))) {
+                        laserBody(pose.pose(), buffer, from, to, colour, shimmer, Temper.PLAIN, wavering = 0L, gameTime, Vec3.ZERO, strength)
+                    }
+                }
             }
         }
     }
 
     /**
-     * A pulse of light in a beam or a conduit, as whoever rides one is seen ([LightPulseRenderer]): a thick bright length
-     * of laser [along] the way it is going and behind it, flaring at its head, with [cameraFromIt] the camera from there.
+     * The run [from] to [to] in pieces, shorter the nearer the camera at the origin: a tube is lit by how it faces the
+     * camera at its ends, so one drawn whole beside it would be dark along the middle.
      */
-    fun submitPulse(poseStack: PoseStack, collector: SubmitNodeCollector, along: Vec3, colour: Rgba, cameraFromIt: Vec3) {
+    private fun piecesOf(from: Vec3, to: Vec3): List<Pair<Vec3, Vec3>> {
+        val run = to.subtract(from)
+        val nearest = (-from.dot(run) / run.lengthSqr()).coerceIn(0.0, 1.0)
+        val away = from.add(run.scale(nearest)).length()
+        val pieces = ceil(run.length() / maxOf(SHORTEST_PIECE, away * PIECE_FOR_ITS_DISTANCE)).toInt().coerceAtLeast(1)
+        return List(pieces + 1) { from.lerp(to, it.toDouble() / pieces) }.zipWithNext()
+    }
+
+    /** How long a piece of a run in a conduit is drawn: at least this, in blocks, and this share of how far off it is. */
+    private const val SHORTEST_PIECE = 0.5
+    private const val PIECE_FOR_ITS_DISTANCE = 0.5
+
+    /**
+     * A pulse of light in a beam or a conduit, as whoever rides one is seen ([LightPulseRenderer]): a thick bright length
+     * of laser [along] the way it is going and behind it, flaring at its head, with [cameraFromIt] the camera from there,
+     * at [kept] of its brightness.
+     */
+    fun submitPulse(
+        poseStack: PoseStack, collector: SubmitNodeCollector, along: Vec3, colour: Rgba, cameraFromIt: Vec3, kept: Float = 1f,
+    ) {
+        val strength = PULSE.keeping(kept)
         val head = along.scale(PULSE_LENGTH * MIDDLE)
         val tail = head.reverse()
         collector.submitCustomGeometry(poseStack, AgeRenderTypes.lightThroughFogOverWater) { pose, buffer ->
-            laserBody(pose.pose(), buffer, tail, head, colour, 1f, Temper.PLAIN, wavering = 0L, gameTime = 0L, cameraFromIt, PULSE)
+            laserBody(pose.pose(), buffer, tail, head, colour, 1f, Temper.PLAIN, wavering = 0L, gameTime = 0L, cameraFromIt, strength)
         }
         val ends = listOf(LaserEnd(head, null), LaserEnd(Vec3.ZERO, null))
-        endGlows(poseStack, collector, ends, colour, shimmer = 1f, cameraFromIt, PULSE)
+        endGlows(poseStack, collector, ends, colour, shimmer = 1f, cameraFromIt, strength)
     }
 
     /**
@@ -321,6 +317,10 @@ object BeamDrawing {
         val extraWhiteness: Float,
         val flicker: Float,
     ) {
+        /** The same at [share] of its brightness. */
+        fun keeping(share: Float): Strength =
+            if (share == 1f) this else Strength(widthScale, brightness * share, extraWhiteness, flicker)
+
         /** How far it dims at [gameTime], held for [FLICKERS_EVERY] ticks, apart from other beams by [seed]. */
         fun flickerAt(gameTime: Long, seed: Long): Float {
             if (flicker == 0f) return 0f
@@ -654,38 +654,12 @@ class BeamRenderer<T> : BlockEntityRenderer<T, BeamRenderState> where T : BlockE
     ) {
         super.extractRenderState(shining, state, partialTicks, cameraPosition, breakProgress)
         BeamDrawing.extract(shining, shining.level, state, partialTicks)
-        if (shining is CarriesLight) BeamDrawing.extractCarried(shining, shining.level, state, partialTicks)
     }
 
     override fun submit(state: BeamRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         BeamDrawing.submit(state, poseStack, collector, camera.pos)
-        BeamDrawing.submitCarried(state, poseStack, collector, camera.pos)
     }
 
     /** A beam reaches well past its block, so it is drawn whether or not that block is in view. */
-    override fun shouldRenderOffScreen(): Boolean = true
-}
-
-/** What a receiver or capacitor draws: the light its network carries, where it is the one drawing it. */
-class CarriedLightRenderer<T> : BlockEntityRenderer<T, BeamRenderState> where T : BlockEntity, T : CarriesLight {
-
-    override fun createRenderState(): BeamRenderState = BeamRenderState()
-
-    override fun extractRenderState(
-        carrying: T,
-        state: BeamRenderState,
-        partialTicks: Float,
-        cameraPosition: Vec3,
-        breakProgress: ModelFeatureRenderer.CrumblingOverlay?,
-    ) {
-        super.extractRenderState(carrying, state, partialTicks, cameraPosition, breakProgress)
-        BeamDrawing.extractCarried(carrying, carrying.level, state, partialTicks)
-    }
-
-    override fun submit(state: BeamRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
-        BeamDrawing.submitCarried(state, poseStack, collector, camera.pos)
-    }
-
-    /** The conduits it draws in reach well past its block. */
     override fun shouldRenderOffScreen(): Boolean = true
 }

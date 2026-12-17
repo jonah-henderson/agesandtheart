@@ -123,19 +123,15 @@ class BeamReceiverBlock(properties: Properties) : BaseEntityBlock(properties) {
 }
 
 class BeamReceiverBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(Optics.RECEIVER_ENTITY, pos, state), CrystalHolder, TakesBeams, CarriesLight, RemembersForLight {
+    BlockEntity(Optics.RECEIVER_ENTITY, pos, state), CrystalHolder, TakesBeams, RemembersForLight {
 
     override var crystal: RimeColour? = null
-
-    override var carried: CarriedLight? = null
-        private set
 
     override fun addTo(remembered: RememberedOptic): RememberedOptic = remembered.copy(crystal = crystal)
 
     fun tick(level: ServerLevel) {
         val lightHere = LevelLight.of(level)
         lightHere.ticked(level, worldPosition)
-        carry(level, LightNetworks.carriedFrom(level, worldPosition))
         val light = lightHere.arrivingAt(level, worldPosition) ?: LightNetworks.lightFor(level, worldPosition)
         val isLit = light != null && isLitBy(light)
         showInState(level, isLit)
@@ -147,13 +143,6 @@ class BeamReceiverBlockEntity(pos: BlockPos, state: BlockState) :
             .setValue(BeamReceiverBlock.POWERED, isLit)
             .setValue(BeamReceiverBlock.CRYSTAL, SlottedCrystal.of(crystal))
         if (shown != blockState) level.setBlock(worldPosition, shown, Block.UPDATE_ALL)
-    }
-
-    private fun carry(level: ServerLevel, carriedNow: CarriedLight?) {
-        if (carriedNow == carried) return
-        carried = carriedNow
-        setChanged()
-        level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
     }
 
     private fun isLitBy(light: Light): Boolean {
@@ -168,20 +157,14 @@ class BeamReceiverBlockEntity(pos: BlockPos, state: BlockState) :
     override fun loadAdditional(input: ValueInput) {
         super.loadAdditional(input)
         crystal = CrystalHolder.load(input)
-        carried = input.read(CARRIED_KEY, CarriedLight.CODEC).orElse(null)
     }
 
     override fun saveAdditional(output: ValueOutput) {
         super.saveAdditional(output)
         CrystalHolder.save(this, output)
-        carried?.let { output.store(CARRIED_KEY, CarriedLight.CODEC, it) }
     }
 
     override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
 
     override fun getUpdateTag(registries: HolderLookup.Provider): CompoundTag = saveCustomOnly(registries)
-
-    private companion object {
-        const val CARRIED_KEY = "carried"
-    }
 }

@@ -125,7 +125,7 @@ class AstriteEmitterBlock(properties: Properties) : BaseEntityBlock(properties) 
 }
 
 class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(Optics.EMITTER_ENTITY, pos, state), CrystalHolder, ShinesABeam, TakesBeams, CarriesLight, MenuProvider,
+    BlockEntity(Optics.EMITTER_ENTITY, pos, state), CrystalHolder, ShinesABeam, TakesBeams, MenuProvider,
     ArmedBeams.PaysForBurning, RemembersForLight {
 
     override var crystal: RimeColour? = null
@@ -143,9 +143,6 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
     /** What the crystal joined to it arms its laser with, as last counted. */
     private var arc: Arc? = null
 
-    override var carried: CarriedLight? = null
-        private set
-
     override fun addTo(remembered: RememberedOptic): RememberedOptic =
         remembered.copy(crystal = crystal, isPutOut = wasPutOut ?: remembered.isPutOut)
 
@@ -155,7 +152,6 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         showCrystal(level)
         val feedsAConduit = level.getBlockState(worldPosition.relative(blockState.getValue(AstriteEmitterBlock.FACING))).block is OpticalConduitBlock
         lightHere.feeds(level, worldPosition, if (feedsAConduit) fed(level)?.copy(arc = null) else null)
-        carry(level, LightNetworks.carriedFrom(level, worldPosition))
         val traced = if (feedsAConduit) BeamPath.DARK else traced(level)
         Beam.deliver(level, worldPosition, traced)
         ArmedBeams.harm(level, traced.segments)
@@ -191,13 +187,6 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         val shown = SlottedCrystal.of(crystal)
         if (blockState.getValue(AstriteEmitterBlock.CRYSTAL) == shown) return
         level.setBlock(worldPosition, blockState.setValue(AstriteEmitterBlock.CRYSTAL, shown), Block.UPDATE_ALL)
-    }
-
-    private fun carry(level: ServerLevel, carriedNow: CarriedLight?) {
-        if (carriedNow == carried) return
-        carried = carriedNow
-        setChanged()
-        level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
     }
 
     /** One charge from the crystal powering it, and the arc it gives counted again. */
@@ -242,7 +231,6 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         crystal = CrystalHolder.load(input)
         burntSincePaid = input.getIntOr(BURNT_KEY, 0)
         path = BeamPath(input.read(SEGMENTS_KEY, BeamSegment.CODEC.listOf()).orElse(emptyList()), emptyList())
-        carried = input.read(CARRIED_KEY, CarriedLight.CODEC).orElse(null)
     }
 
     override fun saveAdditional(output: ValueOutput) {
@@ -250,7 +238,6 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
         CrystalHolder.save(this, output)
         if (burntSincePaid > 0) output.putInt(BURNT_KEY, burntSincePaid)
         if (path.segments.isNotEmpty()) output.store(SEGMENTS_KEY, BeamSegment.CODEC.listOf(), path.segments)
-        carried?.let { output.store(CARRIED_KEY, CarriedLight.CODEC, it) }
     }
 
     override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
@@ -260,6 +247,5 @@ class AstriteEmitterBlockEntity(pos: BlockPos, state: BlockState) :
     private companion object {
         const val SEGMENTS_KEY = "beam"
         const val BURNT_KEY = "burnt_since_paid"
-        const val CARRIED_KEY = "carried"
     }
 }

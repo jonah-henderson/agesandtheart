@@ -11,27 +11,32 @@ import kotlin.math.min
  * capacitors on it, or with none goes to the outputs too. Each cluster then fills the gaps its discharge faces reach, real
  * outputs first and other clusters' charge faces after, from what reached its charge faces this tick and then from its
  * store. A cluster never fills a charge face of one that can lead back to it, so no light is made from nothing.
+ *
+ * Light stations take [A_STATION_TAKES] each, after every output and before any capacitor charges. Where a network's own
+ * light falls short of a full one, a cluster that gives its stations theirs keeps the whole network lit at a full light,
+ * for that little and no more. They take nothing from an output: one that has only just enough would be lost for it.
  */
 internal object LightSolve {
 
+    /** What one light station takes a tick: a full capacitor keeps ten of them lit for ten minutes. */
+    const val A_STATION_TAKES = 1
+
     /**
-     * One network: the light put into it by collectors and beam-lit receivers, how many outputs take from it, and the
-     * cluster of each capacitor face joined to it.
+     * One network: the light put into it by collectors and beam-lit receivers, how many outputs take from it, the cluster
+     * of each capacitor face joined to it, and how many light stations stand on it.
      */
     data class NetworkIn(
         val ordinary: List<Light>,
         val outputs: Int,
         val chargeFaces: List<Int> = emptyList(),
         val dischargeFaces: List<Int> = emptyList(),
+        val stations: Int = 0,
     )
 
     data class ClusterIn(val stored: Int, val capacity: Int)
 
-    /**
-     * What a network carries this tick: what each of its outputs takes, all the light in it, for drawing, and how much
-     * each cluster gave into it.
-     */
-    data class NetworkOut(val toEachOutput: Light?, val carried: Light?, val givenBy: Map<Int, Int>)
+    /** What a network carries this tick: what each of its outputs takes, and all the light in it, for drawing and riding. */
+    data class NetworkOut(val toEachOutput: Light?, val carried: Light?)
 
     data class Solution(val networks: List<NetworkOut>, val stored: List<Int>)
 
@@ -40,11 +45,15 @@ internal object LightSolve {
         val ordinary = networks.map { Light.together(it.ordinary) }
         val toOutputs = IntArray(networks.size)
         val gap = IntArray(networks.size)
+        val stationsGap = IntArray(networks.size)
         for ((at, network) in networks.withIndex()) {
             val supply = ordinary[at]?.intensity ?: 0
             val demand = Light.FULL * network.outputs
             val served = min(supply, demand)
-            val surplus = supply - served
+            val stationsTake = network.stations * A_STATION_TAKES
+            val takenFromItsOwn = if (supply >= Light.FULL) min(supply - served, stationsTake) else 0
+            stationsGap[at] = stationsTake - takenFromItsOwn
+            val surplus = supply - served - takenFromItsOwn
             val chargesCapacitors = surplus > 0 && network.chargeFaces.isNotEmpty()
             if (chargesCapacitors) {
                 for ((cluster, share) in network.chargeFaces.zip(evenly(surplus, network.chargeFaces.size))) arriving[cluster] += share
@@ -54,6 +63,7 @@ internal object LightSolve {
         }
 
         val filled = Array(networks.size) { IntArray(clusters.size) }
+        val takenByStations = Array(networks.size) { IntArray(clusters.size) }
         val chained = Array(networks.size) { IntArray(clusters.size) }
         val stored = IntArray(clusters.size) { clusters[it].stored }
         val components = ClusterLoops.of(feedsOf(networks, clusters.size))
@@ -72,29 +82,40 @@ internal object LightSolve {
                     available -= fills[at]
                 }
 
-                val asks = chainAsks(networks, clusters, cluster, reached, faces, fills, componentOf, arriving, stored)
+                val faceRoom = reached.mapIndexed { at, network -> Light.FULL * faces.getValue(network) - fills[at] }
+                val stationsFills = shared(available, reached.mapIndexed { at, network -> min(stationsGap[network], faceRoom[at]) })
+                for ((at, network) in reached.withIndex()) {
+                    stationsGap[network] -= stationsFills[at]
+                    takenByStations[network][cluster] += stationsFills[at]
+                    available -= stationsFills[at]
+                }
+
+                val given = fills.zip(stationsFills, Int::plus)
+                val asks = chainAsks(networks, clusters, cluster, reached, faces, given, componentOf, arriving, stored)
                 val gives = shared(available, asks.map { it.amount })
-                for ((ask, given) in asks.zip(gives)) {
+                for ((ask, offered) in asks.zip(gives)) {
                     val room = clusters[ask.into].capacity - stored[ask.into] - arriving[ask.into]
-                    val taken = min(given, room.coerceAtLeast(0))
+                    val taken = min(offered, room.coerceAtLeast(0))
                     arriving[ask.into] += taken
                     chained[ask.network][cluster] += taken
                     available -= taken
                 }
 
-                val gave = (filled.indices).sumOf { network -> filled[network][cluster] + chained[network][cluster] }
+                val gave = networks.indices.sumOf { filled[it][cluster] + takenByStations[it][cluster] + chained[it][cluster] }
                 stored[cluster] = (stored[cluster] + arriving[cluster] - gave).coerceIn(0, clusters[cluster].capacity)
             }
         }
 
         val out = networks.indices.map { at ->
             val fromCapacitors = filled[at].sum()
-            val inTheNetwork = fromCapacitors + chained[at].sum()
+            val toStations = takenByStations[at].sum()
+            val inTheNetwork = fromCapacitors + toStations + chained[at].sum()
             val mixed = Light.together(listOfNotNull(ordinary[at], Light(inTheNetwork, RimeColour.WHITE).takeIf { inTheNetwork > 0 }))
+            val isKeptLitForStations = toStations > 0 && stationsGap[at] == 0
+            val carried = if (isKeptLitForStations) mixed?.copy(intensity = maxOf(mixed.intensity, Light.FULL)) else mixed
             val toEach = if (networks[at].outputs == 0 || mixed == null) null
             else mixed.copy(intensity = (toOutputs[at] + fromCapacitors) / networks[at].outputs)
-            val givenBy = clusters.indices.associateWith { filled[at][it] + chained[at][it] }.filterValues { it > 0 }
-            NetworkOut(toEach, mixed, givenBy)
+            NetworkOut(toEach, carried)
         }
         return Solution(out, stored.toList())
     }

@@ -118,12 +118,9 @@ class SunlightCollectorBlock(properties: Properties) : BaseEntityBlock(propertie
 }
 
 class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(Optics.COLLECTOR_ENTITY, pos, state), ShinesABeam, CarriesLight, RemembersForLight {
+    BlockEntity(Optics.COLLECTOR_ENTITY, pos, state), ShinesABeam, RemembersForLight {
 
     override var path: BeamPath = BeamPath.DARK
-        private set
-
-    override var carried: CarriedLight? = null
         private set
 
     /** The client's record of its focuser turning and its dish unfolding. Never saved. */
@@ -202,10 +199,8 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
         Beam.deliver(level, worldPosition, traced)
         Daylight.burnAlong(level, traced.segments)
         AstriteGolem.chargeAlong(level, traced.segments)
-        val carriedNow = if (feedsAConduit) LightNetworks.carriedFrom(level, worldPosition) else null
-        if (traced.segments == path.segments && carriedNow == carried) return
+        if (traced.segments == path.segments) return
         path = traced
-        carried = carriedNow
         setChanged()
         level.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
     }
@@ -229,7 +224,6 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
     override fun loadAdditional(input: ValueInput) {
         super.loadAdditional(input)
         path = BeamPath(input.read(SEGMENTS_KEY, BeamSegment.CODEC.listOf()).orElse(emptyList()), emptyList())
-        carried = input.read(CARRIED_KEY, CarriedLight.CODEC).orElse(null)
         placedAtGameTime = input.getLongOr(PLACED_KEY, NEVER_PLACED)
         isOpen = input.getBooleanOr(OPEN_KEY, false)
     }
@@ -237,7 +231,6 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
     override fun saveAdditional(output: ValueOutput) {
         super.saveAdditional(output)
         if (path.segments.isNotEmpty()) output.store(SEGMENTS_KEY, BeamSegment.CODEC.listOf(), path.segments)
-        carried?.let { output.store(CARRIED_KEY, CarriedLight.CODEC, it) }
     }
 
     override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
@@ -250,7 +243,6 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
 
     private companion object {
         const val SEGMENTS_KEY = "beam"
-        const val CARRIED_KEY = "carried"
         const val PLACED_KEY = "placed_at"
         const val OPEN_KEY = "open"
         const val UNFOLDED_UNKNOWN = -1

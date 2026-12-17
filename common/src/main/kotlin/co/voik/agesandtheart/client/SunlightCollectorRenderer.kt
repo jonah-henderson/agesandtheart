@@ -56,7 +56,6 @@ class SunlightCollectorRenderer(context: BlockEntityRendererProvider.Context) :
     ) {
         super.extractRenderState(collectorEntity, state, partialTicks, cameraPosition, breakProgress)
         BeamDrawing.extract(collectorEntity, collectorEntity.level, state, partialTicks)
-        BeamDrawing.extractCarried(collectorEntity, collectorEntity.level, state, partialTicks)
         val blockState = collectorEntity.blockState
         fun piece(piece: CollectorPiece) = blockState.setValue(SunlightCollectorBlock.PIECE, piece)
         blockModels.update(state.focuser, piece(CollectorPiece.FOCUSER), FOCUSER)
@@ -75,7 +74,6 @@ class SunlightCollectorRenderer(context: BlockEntityRendererProvider.Context) :
 
     override fun submit(state: SunlightCollectorRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         BeamDrawing.submit(state, poseStack, collector, camera.pos)
-        BeamDrawing.submitCarried(state, poseStack, collector, camera.pos)
         fun draw(model: BlockModelRenderState) =
             model.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, NO_OUTLINE)
 

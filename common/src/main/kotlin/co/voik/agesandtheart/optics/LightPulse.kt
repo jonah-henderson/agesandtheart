@@ -34,7 +34,12 @@ import kotlin.math.abs
  *
  * It carries them as a vehicle does, their eyes at its middle, a block a tick from the middle of one block to the middle
  * of the next ([LitWays]), so it turns corners exactly and goes wherever light fits. Where light divides it takes the way
- * nearest their look, which their client shows them ahead of time ([wayAhead]). Nothing hurts them meanwhile, and they stand in no beam's way.
+ * nearest their look, which their client shows them ahead of time ([wayAhead]). Nothing hurts them meanwhile, and they
+ * stand in no beam's way.
+ *
+ * Sent from a station to another ([LightStations]), it takes every turn for them and lets them out inside that one. Light
+ * that goes out on the way is waited for a moment, then gone round by another lit way, and where there is none they are
+ * let out at the first place with room.
  *
  * A dispersion lens throws them out of its front, the way they look within its cone ([Dispersion.throwOutOf]), and only a
  * fall lower than the lens hurts them.
@@ -93,6 +98,10 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
     /** Where its rider is being put down. */
     private var comingOutAt: Vec3? = null
 
+    /** The lower half of the station its rider is bound for, and the rest of the way there, or null and nothing for one who steers. */
+    private var boundFor: BlockPos? = null
+    private val route = ArrayDeque<Direction>()
+
     private enum class Leaving { JUMPING, DROPPING }
 
     override fun defineSynchedData(builder: SynchedEntityData.Builder) {
@@ -113,7 +122,7 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
     }
 
     private fun lookAhead(level: ServerLevel) {
-        val divide = LitWays.nextDivide(level, cell, travelling, SHOWN_WITHIN)
+        val divide = if (boundFor == null) LitWays.loaded(level).nextDivide(cell, travelling, SHOWN_WITHIN) else null
         dividesAt = Optional.ofNullable(divide?.first)
         waysFromThere = divide?.second.orEmpty().sumOf { 1 shl it.ordinal }
     }
@@ -147,16 +156,46 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
             rider.setIgnoreFallDamageFromCurrentImpulse(true, beforeTheLens)
             return
         }
-        val onward = LitWays.onwardFrom(level, cell, travelling)
-        if (onward.isEmpty()) runOut(level, rider, room) else goOn(level, rider, onward)
+        val station = boundFor
+        if (station != null) {
+            goOnToward(level, rider, station)
+        } else {
+            val onward = LitWays.loaded(level).onwardFrom(cell, travelling)
+            if (onward.isEmpty()) runOut(level, rider, room) else goOn(level, rider, nearest(rider.lookAngle, onward))
+        }
         if (!isRemoved) lookAhead(level)
     }
 
-    /** On into the next block, by whichever of [onward] is nearest [rider]'s look. */
-    private fun goOn(level: ServerLevel, rider: LivingEntity, onward: List<Direction>) {
+    /** On by the way to [station], found again where it has gone dark, or given up where there is no other. */
+    private fun goOnToward(level: ServerLevel, rider: LivingEntity, station: BlockPos) {
+        if (LightStationBlock.footAt(level, cell) == station) {
+            letOut(rider, LightStationBlock.insideOf(station), Vec3.ZERO)
+            return
+        }
+        if (takeNextStep(level, rider)) return
+        darkFor++
+        val mayComeBackOn = darkFor <= WAITS_FOR_LIGHT
+        if (mayComeBackOn && route.isNotEmpty()) return
+        route.clear()
+        route += LightRoutes.from(level, cell, travelling, station).orEmpty()
+        if (takeNextStep(level, rider) || mayComeBackOn) return
+        boundFor = null
+        leaving = Leaving.DROPPING
+    }
+
+    /** One block on along the [route], if light passes there. */
+    private fun takeNextStep(level: ServerLevel, rider: LivingEntity): Boolean {
+        val next = route.firstOrNull()?.takeIf { LitWays.loaded(level).isLit(cell, it) } ?: return false
+        route.removeFirst()
+        goOn(level, rider, next)
+        return true
+    }
+
+    /** On into the block [toward] this one. */
+    private fun goOn(level: ServerLevel, rider: LivingEntity, toward: Direction) {
         darkFor = 0
-        travelling = nearest(rider.lookAngle, onward)
-        LitWays.colourBetween(level, cell, travelling)?.let { colour = it }
+        travelling = toward
+        LitWays.loaded(level).colourBetween(cell, travelling)?.let { colour = it }
         cell = cell.relative(travelling)
         setPos(Vec3.atCenterOf(cell))
         if (rider is Player) LightRiding.wearFromRiding(rider)
@@ -165,7 +204,7 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
     /** At the end of the light, or where it has gone out. */
     private fun runOut(level: ServerLevel, rider: LivingEntity, room: Vec3?) {
         darkFor++
-        val isStillLit = LitWays.isLit(level, cell, travelling.opposite)
+        val isStillLit = LitWays.loaded(level).isLit(cell, travelling.opposite)
         // Whoever gets in was standing in the beam, which takes a moment to run on past where they were.
         val isSettled = ridden > WAITS_FOR_LIGHT
         val isAtAnEnd = isStillLit && isSettled
@@ -176,7 +215,7 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
             return
         }
         val ahead = AABB(cell).expandTowards(travelling.unitVec3)
-        val isOpenAhead = LitWays.mayPass(level, cell, travelling) && level.getEntities(this, ahead, Beam::stopsBeams).isEmpty()
+        val isOpenAhead = LitWays.loaded(level).mayPass(cell, travelling) && level.getEntities(this, ahead, Beam::stopsBeams).isEmpty()
         val flung = if (isOpenAhead && isStillLit) travelling.unitVec3.scale(LEAVES_AT) else Vec3.ZERO
         letOut(rider, room ?: lastRoom ?: rider.position(), flung)
     }
@@ -209,8 +248,10 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
      * Where [rider] has room to come out here, their feet, or null where there is none: in this block's own column, or
      * beside it where this block is in their way. Asking to leave, they come out nearest where they point or look; let out
      * by the light, back the way they came, so a receiver sets them down before it, and on a floor if any place has one.
+     * In a station, inside it.
      */
     private fun roomFor(rider: LivingEntity): Vec3? {
+        LightStationBlock.footAt(level(), cell)?.let(LightStationBlock::insideOf)?.takeIf { hasRoom(rider, it) }?.let { return it }
         val isAsked = leaving != null
         val look = towardTheirKeys(rider) ?: rider.lookAngle
         fun preference(side: Direction) = if (!isAsked && side == travelling.opposite) MOST_PREFERRED else look.dot(side.unitVec3)
@@ -269,12 +310,14 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
         output.store(CELL_KEY, BlockPos.CODEC, cell)
         output.store(TRAVELLING_KEY, Direction.CODEC, travelling)
         lastRoom?.let { output.store(LAST_ROOM_KEY, Vec3.CODEC, it) }
+        boundFor?.let { output.store(BOUND_FOR_KEY, BlockPos.CODEC, it) }
     }
 
     override fun readAdditionalSaveData(input: ValueInput) {
         cell = input.read(CELL_KEY, BlockPos.CODEC).orElse(blockPosition())
         travelling = input.read(TRAVELLING_KEY, Direction.CODEC).orElse(Direction.NORTH)
         lastRoom = input.read(LAST_ROOM_KEY, Vec3.CODEC).orElse(null)
+        boundFor = input.read(BOUND_FOR_KEY, BlockPos.CODEC).orElse(null)
     }
 
     companion object {
@@ -298,7 +341,18 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
 
         /** Takes [rider] into the light passing through [cell], to go [travelling]. */
         fun takeIn(level: ServerLevel, rider: LivingEntity, cell: BlockPos, travelling: Direction) {
-            val pulse = AgeContent.LIGHT_PULSE.create(level, EntitySpawnReason.TRIGGERED) ?: return
+            carry(level, rider, cell, travelling)
+        }
+
+        /** Takes [rider] in at the station at [from], to be carried by [route] to the one at [to]. */
+        fun send(level: ServerLevel, rider: LivingEntity, from: BlockPos, to: BlockPos, route: List<Direction>) {
+            val pulse = carry(level, rider, from, route.first()) ?: return
+            pulse.boundFor = to.immutable()
+            pulse.route += route
+        }
+
+        private fun carry(level: ServerLevel, rider: LivingEntity, cell: BlockPos, travelling: Direction): LightPulse? {
+            val pulse = AgeContent.LIGHT_PULSE.create(level, EntitySpawnReason.TRIGGERED) ?: return null
             pulse.cell = cell.immutable()
             pulse.travelling = travelling
             pulse.lastRoom = rider.position()
@@ -306,11 +360,13 @@ class LightPulse(type: EntityType<out LightPulse>, level: Level) : Entity(type, 
             level.addFreshEntity(pulse)
             rider.startRiding(pulse, true, true)
             level.playSound(null, pulse.x, pulse.y, pulse.z, SoundEvents.BEACON_POWER_SELECT, SoundSource.PLAYERS, VOLUME, PITCH)
+            return pulse
         }
 
         private const val CELL_KEY = "cell"
         private const val TRAVELLING_KEY = "travelling"
         private const val LAST_ROOM_KEY = "last_room"
+        private const val BOUND_FOR_KEY = "bound_for"
 
         private const val HALF = 0.5
         private const val DEGREES = (Math.PI / 180.0).toFloat()

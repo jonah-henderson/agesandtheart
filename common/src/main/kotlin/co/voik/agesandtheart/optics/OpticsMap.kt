@@ -269,7 +269,7 @@ class OpticsMap private constructor(private val chunks: HashMap<Long, Remembered
         /** Whether [state] is remembered wherever it stands, rather than only in a beam's way. */
         fun isRemembered(state: BlockState): Boolean = when (state.block) {
             is AstriteEmitterBlock, is SunlightCollectorBlock, is BeamMergerBlock, is BeamReceiverBlock, is DispersionLensBlock,
-            is OpticalConduitBlock, is CapacitorBlock,
+            is OpticalConduitBlock, is CapacitorBlock, is LightStationBlock,
             -> true
             else -> false
         }
