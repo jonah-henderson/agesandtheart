@@ -1,0 +1,33 @@
+package co.voik.agesandtheart.locomotion.ride
+
+import kotlin.math.abs
+
+/**
+ * The time a client draws rides by. The server corrects a client's game time about once a second, a tick or more at a
+ * jump; this runs on evenly and closes on the corrected time little by little, so a car never lurches for it.
+ */
+class RideClock {
+    var time: Double = 0.0
+        private set
+    private var isSet = false
+
+    /** A client tick on, the level's game time now [gameTime]. */
+    fun tick(gameTime: Long) {
+        val behindBy = gameTime - (time + 1)
+        if (!isSet || abs(behindBy) > TOO_FAR_OUT) {
+            time = gameTime.toDouble()
+            isSet = true
+            return
+        }
+        time += 1 + (behindBy * CLOSES_BY).coerceIn(-HURRIES_AT_MOST, HURRIES_AT_MOST)
+    }
+
+    private companion object {
+        /** How much of what it is out by is made up each tick, and the most it runs fast or slow meanwhile. */
+        const val CLOSES_BY = 0.02
+        const val HURRIES_AT_MOST = 0.5
+
+        /** Farther out than this, in ticks, it is set straight at once: a level just joined, or a server that stopped. */
+        const val TOO_FAR_OUT = 40.0
+    }
+}

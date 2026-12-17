@@ -95,3 +95,8 @@ include("neoforge")
 include("imaging:common")
 include("imaging:fabric")
 include("imaging:neoforge")
+
+// Ages and the Art: Locomotion, the rail cars, another companion (`notes/rail-cars.md`).
+include("locomotion:common")
+include("locomotion:fabric")
+include("locomotion:neoforge")

@@ -1,0 +1,15 @@
+{
+  "commands.agesandtheart_locomotion.anchor": "[AI] Anchor %s put down",
+  "commands.agesandtheart_locomotion.busy": "[AI] The car is busy, or at the end of its track",
+  "commands.agesandtheart_locomotion.cleared": "[AI] Anchors taken up",
+  "commands.agesandtheart_locomotion.laid": "[AI] Laid %s blocks of track",
+  "commands.agesandtheart_locomotion.no_lines": "[AI] There is no track in this world",
+  "commands.agesandtheart_locomotion.paced": "[AI] Its next run will be at that pace",
+  "commands.agesandtheart_locomotion.removed": "[AI] Track removed",
+  "commands.agesandtheart_locomotion.sent": "[AI] On its way",
+  "commands.agesandtheart_locomotion.too_few_anchors": "[AI] Put down two anchors at least",
+  "commands.agesandtheart_locomotion.turning": "[AI] Turning round",
+  "commands.agesandtheart_locomotion.where": "[AI] %s of %s blocks along, its floor at %s",
+  "config.agesandtheart_locomotion.turns_view": "[AI] Turn my view with the rail car",
+  "entity.agesandtheart_locomotion.rail_car": "[AI] Rail Car"
+}

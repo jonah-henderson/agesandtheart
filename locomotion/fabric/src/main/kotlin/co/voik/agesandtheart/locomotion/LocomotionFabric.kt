@@ -1,0 +1,35 @@
+package co.voik.agesandtheart.locomotion
+
+import co.voik.agesandtheart.Payloads
+import fuzs.forgeconfigapiport.fabric.api.v5.ConfigRegistry
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
+import net.minecraft.core.Registry
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.neoforged.fml.config.ModConfig
+
+fun init() {
+    LocomotionContent.entities.forEach { (id, type) -> Registry.register(BuiltInRegistries.ENTITY_TYPE, id, type) }
+    LocomotionPayloads.ROUTES.forEach { registerPayload(it) }
+    ServerTickEvents.END_SERVER_TICK.register(Locomotion::serverTick)
+    ServerLifecycleEvents.SERVER_STOPPED.register { Locomotion.serverStopped() }
+    CommandRegistrationCallback.EVENT.register { dispatcher, _, _ -> LocomotionCommand.register(dispatcher) }
+    ConfigRegistry.INSTANCE.register(Locomotion.MOD_ID, ModConfig.Type.CLIENT, LocomotionClientLook.SPEC)
+}
+
+/** As Ages and the Art registers its own: a client's payload is handled on the server thread. */
+private fun <T : CustomPacketPayload> registerPayload(route: Payloads.Route<T>) {
+    when (route) {
+        is Payloads.Clientbound -> PayloadTypeRegistry.clientboundPlay().register(route.type, route.codec)
+        is Payloads.Serverbound -> {
+            PayloadTypeRegistry.serverboundPlay().register(route.type, route.codec)
+            ServerPlayNetworking.registerGlobalReceiver(route.type) { payload, context ->
+                context.server().execute { route.handle(context.player(), payload) }
+            }
+        }
+    }
+}

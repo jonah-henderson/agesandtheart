@@ -1,0 +1,47 @@
+package co.voik.agesandtheart.locomotion
+
+import co.voik.agesandtheart.Payloads
+import net.minecraft.core.registries.Registries
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.server.level.ServerPlayer
+import net.neoforged.bus.api.IEventBus
+import net.neoforged.fml.ModContainer
+import net.neoforged.fml.common.Mod
+import net.neoforged.fml.config.ModConfig
+import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.RegisterCommandsEvent
+import net.neoforged.neoforge.event.server.ServerStoppedEvent
+import net.neoforged.neoforge.event.tick.ServerTickEvent
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
+import net.neoforged.neoforge.network.registration.PayloadRegistrar
+import net.neoforged.neoforge.registries.RegisterEvent
+
+@Mod(Locomotion.MOD_ID)
+class LocomotionNeoForge(eventBus: IEventBus, modContainer: ModContainer) {
+    init {
+        eventBus.addListener { event: RegisterEvent ->
+            event.register(Registries.ENTITY_TYPE) { helper -> LocomotionContent.entities.forEach { (id, type) -> helper.register(id, type) } }
+        }
+        eventBus.addListener { event: RegisterPayloadHandlersEvent ->
+            val registrar = event.registrar(PAYLOAD_VERSION)
+            LocomotionPayloads.ROUTES.forEach { registerPayload(registrar, it) }
+        }
+        NeoForge.EVENT_BUS.addListener { event: ServerTickEvent.Post -> Locomotion.serverTick(event.server) }
+        NeoForge.EVENT_BUS.addListener { _: ServerStoppedEvent -> Locomotion.serverStopped() }
+        NeoForge.EVENT_BUS.addListener { event: RegisterCommandsEvent -> LocomotionCommand.register(event.dispatcher) }
+        modContainer.registerConfig(ModConfig.Type.CLIENT, LocomotionClientLook.SPEC)
+    }
+
+    private fun <T : CustomPacketPayload> registerPayload(registrar: PayloadRegistrar, route: Payloads.Route<T>) {
+        when (route) {
+            is Payloads.Clientbound -> registrar.playToClient(route.type, route.codec)
+            is Payloads.Serverbound -> registrar.playToServer(route.type, route.codec) { payload, context ->
+                (context.player() as? ServerPlayer)?.let { route.handle(it, payload) }
+            }
+        }
+    }
+
+    private companion object {
+        const val PAYLOAD_VERSION = "1"
+    }
+}
