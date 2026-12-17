@@ -1,15 +1,15 @@
 {
-  "_comment": "[AI] A block of astrite between two lenses, tempered temperstone above and below (Jonah).",
+  "_comment": "[AI] A block of astrite between two conduits, tempered temperstone above and below (Jonah, 2026-12-17).",
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "A": "agesandtheart:astrite_block",
-    "L": "agesandtheart:astrite_lens",
-    "T": "agesandtheart:temperstone"
+    "T": "agesandtheart:temperstone",
+    "C": "agesandtheart:optical_conduit",
+    "A": "agesandtheart:astrite_block"
   },
   "pattern": [
     " T ",
-    "LAL",
+    "CAC",
     " T "
   ],
   "result": {

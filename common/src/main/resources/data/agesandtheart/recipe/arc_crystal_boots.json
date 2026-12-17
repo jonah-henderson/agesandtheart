@@ -1,15 +1,17 @@
 {
-  "_comment": [
-    "[AI] Arc crystal under a boot, shaped as the other boots are, with a lightning rod between for the charge it",
-    "holds the wearer up with."
-  ],
+  "_comment": "[AI] Copper boots, supercharged arc crystal under each (Jonah, 2026-12-17).",
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "key": {
-    "A": "agesandtheart:arc_crystal",
-    "L": "minecraft:leather_boots",
-    "R": "minecraft:lightning_rod"
+    "I": "minecraft:copper_ingot",
+    "C": "agesandtheart:charged_arc_crystal"
   },
-  "pattern": [" L ", "ARA"],
-  "result": { "id": "agesandtheart:arc_crystal_boots" }
+  "pattern": [
+    "I I",
+    "I I",
+    "C C"
+  ],
+  "result": {
+    "id": "agesandtheart:arc_crystal_boots"
+  }
 }

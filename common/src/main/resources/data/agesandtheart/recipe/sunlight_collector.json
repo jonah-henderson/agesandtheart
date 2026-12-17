@@ -1,16 +1,17 @@
 {
-  "_comment": "[AI] A dish of mirrors round a lens, on copper. Ratios are unbalanced.",
+  "_comment": "[AI] A dish of mirrors round a lens, over a sticky piston between two daylight detectors (Jonah, 2026-12-17).",
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
     "M": "agesandtheart:astrite_mirror",
     "L": "agesandtheart:astrite_lens",
-    "C": "minecraft:copper_ingot"
+    "D": "minecraft:daylight_detector",
+    "P": "minecraft:sticky_piston"
   },
   "pattern": [
     "MMM",
     "MLM",
-    "CCC"
+    "DPD"
   ],
   "result": {
     "id": "agesandtheart:sunlight_collector"

@@ -1,16 +1,16 @@
 {
-  "_comment": "[AI] A mirror held in glass. Ratios are unbalanced.",
+  "_comment": "[AI] A mirror between glass, in a gold housing (Jonah, 2026-12-17).",
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "A": "agesandtheart:astrite_shard",
-    "M": "agesandtheart:astrite_mirror",
-    "G": "minecraft:glass"
+    "I": "minecraft:gold_ingot",
+    "G": "minecraft:glass",
+    "M": "agesandtheart:astrite_mirror"
   },
   "pattern": [
-    "AGA",
+    "III",
     "GMG",
-    "AGA"
+    "III"
   ],
   "result": {
     "id": "agesandtheart:reflector"

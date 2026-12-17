@@ -1,14 +1,19 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "group": "agesandtheart_optical_conduit_stripe",
-  "ingredients": [
-    "agesandtheart:optical_conduit",
-    "minecraft:magenta_dye"
+  "key": {
+    "C": "agesandtheart:optical_conduit",
+    "D": "minecraft:magenta_dye"
+  },
+  "pattern": [
+    "CCC",
+    "CDC",
+    "CCC"
   ],
   "result": {
     "id": "agesandtheart:optical_conduit",
-    "count": 1,
+    "count": 8,
     "components": {
       "minecraft:block_state": {
         "stripe": "magenta"

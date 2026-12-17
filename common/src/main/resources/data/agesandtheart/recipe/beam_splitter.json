@@ -1,10 +1,15 @@
 {
-  "_comment": "[AI] A reflector half-silvered with a lens. Ratios are unbalanced.",
-  "type": "minecraft:crafting_shapeless",
+  "_comment": "[AI] A reflector with a lens before it and a lever to turn it (Jonah, 2026-12-17).",
+  "type": "minecraft:crafting_shaped",
   "category": "redstone",
-  "ingredients": [
-    "agesandtheart:reflector",
-    "agesandtheart:astrite_lens"
+  "key": {
+    "V": "minecraft:lever",
+    "L": "agesandtheart:astrite_lens",
+    "R": "agesandtheart:reflector"
+  },
+  "pattern": [
+    " V",
+    "LR"
   ],
   "result": {
     "id": "agesandtheart:beam_splitter"

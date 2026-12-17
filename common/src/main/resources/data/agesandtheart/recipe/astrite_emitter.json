@@ -1,16 +1,16 @@
 {
-  "_comment": "[AI] Stand-in: astrite round a lens, a daylight detector at the back to take sunlight in. Ratios are unbalanced.",
+  "_comment": "[AI] A lens before a reflector, conduit on its other three sides (Jonah, 2026-12-17).",
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "A": "agesandtheart:astrite_shard",
+    "C": "agesandtheart:optical_conduit",
     "L": "agesandtheart:astrite_lens",
-    "D": "minecraft:daylight_detector"
+    "R": "agesandtheart:reflector"
   },
   "pattern": [
-    "ALA",
-    "ALA",
-    "ADA"
+    " C ",
+    "LRC",
+    " C "
   ],
   "result": {
     "id": "agesandtheart:astrite_emitter"

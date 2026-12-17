@@ -1,15 +1,17 @@
 {
-  "_comment": [
-    "[AI] Astrite under a boot, shaped as the other boots are, with a lens between to focus whoever wears them into the",
-    "light they ride."
-  ],
+  "_comment": "[AI] Boots of astrite, a gold nugget over each (Jonah, 2026-12-17).",
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "key": {
-    "A": "agesandtheart:astrite_shard",
-    "L": "minecraft:leather_boots",
-    "O": "agesandtheart:astrite_lens"
+    "N": "minecraft:gold_nugget",
+    "A": "agesandtheart:astrite_shard"
   },
-  "pattern": [" L ", "AOA"],
-  "result": { "id": "agesandtheart:astrite_boots" }
+  "pattern": [
+    "N N",
+    "A A",
+    "A A"
+  ],
+  "result": {
+    "id": "agesandtheart:astrite_boots"
+  }
 }

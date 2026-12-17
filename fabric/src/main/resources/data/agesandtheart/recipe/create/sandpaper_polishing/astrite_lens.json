@@ -1,0 +1,16 @@
+{
+  "_comment": "[AI] A shard polished into a lens with sandpaper, by hand or by a deployer (Jonah, 2026-12-17).",
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:sandpaper_polishing",
+  "ingredient": "agesandtheart:astrite_shard",
+  "result": {
+    "id": "agesandtheart:astrite_lens"
+  }
+}

@@ -1,17 +1,18 @@
 {
-  "_comment": "[AI] Stand-in: astrite round a lens, glass across it to spread the light, a daylight detector at the back to take it in. Ratios are unbalanced.",
+  "_comment": "[AI] Panes down the front, a lens behind them in gold and iron, fed by conduit (Jonah, 2026-12-17).",
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "A": "agesandtheart:astrite_shard",
+    "P": "minecraft:glass_pane",
+    "G": "minecraft:gold_ingot",
+    "I": "minecraft:iron_ingot",
     "L": "agesandtheart:astrite_lens",
-    "G": "minecraft:glass",
-    "D": "minecraft:daylight_detector"
+    "C": "agesandtheart:optical_conduit"
   },
   "pattern": [
-    "GGG",
-    "ALA",
-    "ADA"
+    "PGI",
+    "PLC",
+    "PGI"
   ],
   "result": {
     "id": "agesandtheart:dispersion_lens"

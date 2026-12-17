@@ -1,12 +1,12 @@
 {
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_arc_crystal": {
+    "has_charged_arc_crystal": {
       "trigger": "minecraft:inventory_changed",
       "conditions": {
         "items": [
           {
-            "items": "agesandtheart:arc_crystal"
+            "items": "agesandtheart:charged_arc_crystal"
           }
         ]
       }
@@ -20,7 +20,7 @@
   },
   "requirements": [
     [
-      "has_arc_crystal",
+      "has_charged_arc_crystal",
       "has_the_recipe"
     ]
   ],
