@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.server
 
+import co.voik.agesandtheart.RUNS_LONG_TAG
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 
@@ -40,7 +41,7 @@ class StructureMaterialOnServerCheck : FunSpec({
         inAge(age, "forceload add ${x - REACH} ${z - REACH} ${x + REACH} ${z + REACH}")
     }
 
-    test("a village written of nether bricks is built of nether bricks") {
+    test("a village written of nether bricks is built of nether bricks").config(tags = setOf(RUNS_LONG_TAG)) {
         server.run("age write brickvillages $SEED age nether_bricks villages structures")
         val (x, z) = located("brickvillages", "structure #minecraft:village")
         generatedAround("brickvillages", x, z)
@@ -49,7 +50,7 @@ class StructureMaterialOnServerCheck : FunSpec({
         check(!server.saidSoFar().contains("StructureMaterials")) { "placing it threw: see the boot log" }
     }
 
-    test("a village whose cats stand outside the chunk being decorated still generates") {
+    test("a village whose cats stand outside the chunk being decorated still generates").config(tags = setOf(RUNS_LONG_TAG)) {
         // This seed's village has a cat in a piece chunks from its start, which the count of its blocks once
         // spawned and so deadlocked the generator: nothing ever came back.
         server.run("age write bluevillages $CAT_SEED age blue_wool villages structures")

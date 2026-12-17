@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.server
 
+import co.voik.agesandtheart.RUNS_LONG
 import co.voik.agesandtheart.age.word.JudgedBook
 import co.voik.agesandtheart.age.word.problemsWith
 import co.voik.agesandtheart.book.FoundBookKind
@@ -12,7 +13,7 @@ import io.kotest.core.spec.style.FunSpec
  * `torchflowers` — is words rather than pages nobody can read. Offline those books are skipped, so this is
  * the only place they are judged at all.
  */
-@Tags(NEEDS_SERVER)
+@Tags(NEEDS_SERVER, RUNS_LONG)
 class BookOnServerCheck : FunSpec({
     val server = DrivenServer.shared
 

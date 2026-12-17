@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.server
 
+import co.voik.agesandtheart.RUNS_LONG
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 
@@ -8,7 +9,7 @@ import io.kotest.core.spec.style.FunSpec
  * summon stands in for the paths that are not the spawner — a shrieker's warden, a spawner, a structure's
  * inhabitants — since every one of them goes through the same `addFreshEntity`.
  */
-@Tags(NEEDS_SERVER)
+@Tags(NEEDS_SERVER, RUNS_LONG)
 class StruckCreaturesOnServerCheck : FunSpec({
     val server = DrivenServer.shared
 

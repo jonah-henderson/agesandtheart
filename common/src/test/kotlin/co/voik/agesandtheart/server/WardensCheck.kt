@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.server
 
+import co.voik.agesandtheart.RUNS_LONG
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 
@@ -8,7 +9,7 @@ import io.kotest.core.spec.style.FunSpec
  * back into the ground. Two controls, since a warden that never tried to dig would pass: the overworld's goes, and
  * so does one in the same Age carrying the shrieker's tag.
  */
-@Tags(NEEDS_SERVER)
+@Tags(NEEDS_SERVER, RUNS_LONG)
 class WardensCheck : FunSpec({
 
     val server = DrivenServer.shared

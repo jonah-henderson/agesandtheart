@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.server
 
+import co.voik.agesandtheart.RUNS_LONG_TAG
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 
@@ -51,7 +52,7 @@ class VillagerLecternsOnServerCheck : FunSpec({
         check(becomesALibrarian("quill")) { "the villager never took the lectern, so nothing below shows anything" }
     }
 
-    test("a villager does not take a lectern holding a linking book") {
+    test("a villager does not take a lectern holding a linking book").config(tags = setOf(RUNS_LONG_TAG)) {
         penWith("linking", LINKING_X, "agesandtheart:linking_book")
         check(!becomesALibrarian("linking")) { "the villager took a lectern holding a linking book" }
         check(!holdsAJobSite("linking")) { "the villager holds the lectern as its job site" }
