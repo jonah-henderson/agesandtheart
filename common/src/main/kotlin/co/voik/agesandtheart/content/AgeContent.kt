@@ -2026,11 +2026,13 @@ object AgeContent {
     val ASTRITE_GOLEM: EntityType<AstriteGolem> = EntityType.Builder
         .of({ type, level -> AstriteGolem(type, level) }, MobCategory.MISC)
         .sized(GOLEM_WIDTH, GOLEM_HEIGHT)
+        .eyeHeight(GOLEM_EYE_HEIGHT)
         .build(ResourceKey.create(Registries.ENTITY_TYPE, ASTRITE_GOLEM_ID))
 
-    /** An iron golem's footprint, since it is drawn as one. */
+    /** An iron golem's footprint, and as tall as still goes where three blocks are clear: its head is drawn a little over. */
     private const val GOLEM_WIDTH = 1.4f
-    private const val GOLEM_HEIGHT = 2.7f
+    private const val GOLEM_HEIGHT = 2.95f
+    private const val GOLEM_EYE_HEIGHT = 2.85f
 
     private val HADALFISH_ID: Identifier = "hadalfish".location()
 

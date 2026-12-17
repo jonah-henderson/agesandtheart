@@ -52,6 +52,7 @@ import net.minecraft.world.entity.ai.targeting.TargetingConditions
 import net.minecraft.world.entity.monster.Monster
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.component.SwingAnimation
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 
@@ -63,7 +64,7 @@ import net.minecraft.world.phys.Vec3
  * told, teleporting when it cannot keep up, and fighting whatever attacks its owner. `AbstractGolem` is a
  * `PathfinderMob` on a different branch and carries what we do *not* want — village defence, offering
  * poppies, cracking — so extending the iron golem would have meant inheriting the wrong half and writing
- * the right half by hand. It borrows the iron golem's *appearance* and none of its behaviour.
+ * the right half by hand.
  *
  * **It cannot outrun you and is not meant to.** Its speed is a sprint and no more, so anything faster —
  * skates, an elytra, a horse — leaves it behind, and the teleport that [FollowOwnerGoal] already carries is
@@ -119,6 +120,9 @@ class AstriteGolem(type: EntityType<out AstriteGolem>, level: Level) : TamableAn
             val reaching = to.toIntOrNull()?.let(level()::getEntity) ?: return@mapNotNull null
             leaving to reaching
         }
+
+    /** How it moves as it is drawn, kept by the client. */
+    val motion = GolemMotion()
 
     /** How far toward the next shot the light around it has brought it, never saved. */
     private var refilled = 0f
@@ -315,6 +319,7 @@ class AstriteGolem(type: EntityType<out AstriteGolem>, level: Level) : TamableAn
 
     override fun tick() {
         super.tick()
+        if (level().isClientSide) motion.tick(isInSittingPose, shownShots.any { (from, _) -> from === this }, tickCount)
         val level = level() as? ServerLevel ?: return
         if (tickCount % LIGHT_READ_EVERY == 0) refillRate = refillRateIn(level)
         refillFromLight(if (beamLitUntil >= level.gameTime) maxOf(refillRate, beamRate) else refillRate)
@@ -324,6 +329,17 @@ class AstriteGolem(type: EntityType<out AstriteGolem>, level: Level) : TamableAn
         fadeShots(level)
         punt(level)
         slowWhenDrained()
+    }
+
+    override fun updateWalkAnimation(distance: Float) {
+        super.updateWalkAnimation(distance)
+        motion.walked(distance)
+    }
+
+    override fun swing(hand: InteractionHand, animation: SwingAnimation, sendToSwingingEntity: Boolean): Boolean {
+        val hasBegun = super.swing(hand, animation, sendToSwingingEntity)
+        if (hasBegun && level().isClientSide) motion.striking.start(tickCount)
+        return hasBegun
     }
 
     private fun refillFromLight(rate: Float) {

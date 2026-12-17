@@ -6,58 +6,62 @@ import co.voik.agesandtheart.content.RimeColour
 import co.voik.ephemeris.Rgba
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.math.Axis
-import net.minecraft.client.model.animal.golem.IronGolemModel
-import net.minecraft.client.model.geom.ModelLayers
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.entity.EntityRendererProvider
+import net.minecraft.client.renderer.entity.LivingEntityRenderer
 import net.minecraft.client.renderer.entity.MobRenderer
 import net.minecraft.client.renderer.entity.RenderLayerParent
 import net.minecraft.client.renderer.entity.layers.RenderLayer
-import net.minecraft.client.renderer.entity.state.IronGolemRenderState
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState
 import net.minecraft.client.renderer.item.ItemStackRenderState
-import net.minecraft.client.renderer.texture.OverlayTexture
+import net.minecraft.client.renderer.rendertype.RenderTypes
 import net.minecraft.client.renderer.state.level.CameraRenderState
+import net.minecraft.client.renderer.texture.OverlayTexture
 import net.minecraft.resources.Identifier
 import net.minecraft.util.ARGB
+import net.minecraft.world.entity.AnimationState
+import net.minecraft.world.entity.HumanoidArm
 import net.minecraft.world.item.ItemDisplayContext
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
-class AstriteGolemRenderState : IronGolemRenderState() {
+class AstriteGolemRenderState : LivingEntityRenderState() {
     /** How full its charge is, from 0 to 1. */
     var chargeShown: Float = 1f
 
-    /** Its shots, each from and to, from the pose's origin at its feet, while they are shown, and their colour. */
-    var shots: List<Pair<Vec3, Vec3>> = emptyList()
+    /** The colour of its charge lights and its face, and of its shots, which differ only while its charge is plain. */
+    var lightColour: Rgba = Rgba.WHITE
     var shotColour: Rgba = Rgba.WHITE
+
+    /** Its shots, each from and to, from the pose's origin at its feet, while they are shown. */
+    var shots: List<Pair<Vec3, Vec3>> = emptyList()
     var animationTime: Float = 0f
 
-    /** The weapon or tool it was given, in its right hand. */
+    /** How it moves ([co.voik.agesandtheart.content.GolemMotion]). */
+    var strides = 0f
+    var moving = 0f
+    var running = 0f
+    var rested = 0f
+    val striking = AnimationState()
+    val firing = AnimationState()
+
+    /** The weapon or tool it was given. */
     val heldItem = ItemStackRenderState()
 }
 
 /**
- * The golem, drawn as an iron one in a violet cast that dims as its charge runs down, and its lasers while shots are
- * shown: astrite's violet while its charge is plain, or else its charge's colour.
- *
- * **Vanilla's model and vanilla's texture**, which is the same bargain the rime crystal's tint and the
- * skates' leather make: it references Mojang's art rather than shipping any, and the asset pass will give
- * this its own. The tint is what keeps it from reading as an ordinary iron golem in the meantime.
- *
- * The state has to be `IronGolemRenderState` because the model is written against one; the flower and the
- * crackiness on it are simply left alone, this golem having neither.
+ * The golem, lit by its charge, and its lasers from its eye while shots are shown, both in its charge's colour. While
+ * that is plain the lights are white and the lasers astrite's violet.
  *
  * **Culled with its target**, as a guardian is with its beam: while a shot is shown its box for culling reaches the
  * target, so the laser is drawn while any of it is in view, the golem off screen or not.
  */
 class AstriteGolemRenderer(context: EntityRendererProvider.Context) :
-    MobRenderer<AstriteGolem, AstriteGolemRenderState, IronGolemModel>(
-        context,
-        IronGolemModel(context.bakeLayer(ModelLayers.IRON_GOLEM)),
-        SHADOW,
-    ) {
+    MobRenderer<AstriteGolem, AstriteGolemRenderState, AstriteGolemModel>(context, AstriteGolemModel.body(), SHADOW) {
 
     init {
+        addLayer(ChargeLights(this))
+        addLayer(FaceGlow(this))
         addLayer(HeldInItsHand(this))
     }
 
@@ -67,16 +71,36 @@ class AstriteGolemRenderer(context: EntityRendererProvider.Context) :
         super.extractRenderState(golem, state, partialTicks)
         state.chargeShown = golem.charge.toFloat() / golem.capacity
         state.animationTime = golem.tickCount + partialTicks
-        itemModelResolver.updateForLiving(state.heldItem, golem.mainHandItem, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, golem)
-        val colour = golem.chargeColour
-        state.shotColour = if (colour == RimeColour.WHITE) LASER_COLOUR else Rgba.of(ARGB.opaque(colour.tint))
+        itemModelResolver.updateForLiving(state.heldItem, golem.mainHandItem, HOLDING, golem)
+        val tint = golem.chargeColour.takeIf { it != RimeColour.WHITE }?.let { Rgba.of(ARGB.opaque(it.tint)) }
+        state.lightColour = tint ?: Rgba.WHITE
+        state.shotColour = tint ?: ASTRITE
+        extractMotion(golem, state, partialTicks)
         val feet = golem.getPosition(partialTicks)
         state.shots = golem.shownShots.map { (from, to) ->
-            val leaving = if (from === golem) Vec3(0.0, golem.bbHeight * FIRES_FROM_UP_THE_BODY, 0.0)
+            val leaving = if (from === golem) eyeOf(golem, partialTicks)
             else from.getPosition(partialTicks).add(0.0, from.bbHeight * HITS_UP_THE_BODY, 0.0).subtract(feet)
             leaving to to.getPosition(partialTicks).add(0.0, to.bbHeight * HITS_UP_THE_BODY, 0.0).subtract(feet)
         }
     }
+
+    private fun extractMotion(golem: AstriteGolem, state: AstriteGolemRenderState, partialTicks: Float) {
+        val motion = golem.motion
+        val isOnItsFeet = !golem.isPassenger && golem.isAlive
+        state.strides = motion.strides(partialTicks)
+        state.moving = if (isOnItsFeet) motion.moving(partialTicks) else 0f
+        state.running = motion.running(partialTicks)
+        state.rested = motion.rested(partialTicks)
+        state.striking.copyFrom(motion.striking)
+        state.firing.copyFrom(motion.firing)
+    }
+
+    /** The middle of its eye, from its feet, its head turned as it is. */
+    private fun eyeOf(golem: AstriteGolem, partialTicks: Float): Vec3 =
+        Vec3(0.0, NECK_UP, 0.0)
+            .add(golem.getUpVector(partialTicks).scale(EYE_UP_THE_HEAD))
+            .add(golem.getViewVector(partialTicks).scale(EYE_OUT_FRONT))
+            .scale(golem.scale.toDouble())
 
     override fun submit(state: AstriteGolemRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         super.submit(state, poseStack, collector, camera)
@@ -94,24 +118,18 @@ class AstriteGolemRenderer(context: EntityRendererProvider.Context) :
         return golem.shownShots.fold(body) { box, (_, to) -> box.minmax(to.getInterpolatedBoundingBox(partialTicks)) }
     }
 
-    override fun getTextureLocation(state: AstriteGolemRenderState): Identifier = BORROWED
-
-    override fun getModelTint(state: AstriteGolemRenderState): Int = DRAINED.lerp(ASTRITE, state.chargeShown).packed()
+    override fun getTextureLocation(state: AstriteGolemRenderState): Identifier = AstriteGolemModel.TEXTURE
 
     companion object {
-        private val BORROWED: Identifier = Identifier.withDefaultNamespace("textures/entity/iron_golem/iron_golem.png")
+        private val ASTRITE = Rgba.of(AgeContent.ASTRITE_TINT)
+        private val HOLDING =
+            if (AstriteGolemModel.HOLDS_IN == HumanoidArm.LEFT) ItemDisplayContext.THIRD_PERSON_LEFT_HAND
+            else ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
 
-        /**
-         * A violet a shade deeper than [co.voik.agesandtheart.content.AgeContent.ASTRITE_TINT], opaque, as an
-         * ARGB tint over the borrowed texture.
-         */
-        private val ASTRITE = Rgba.of(0xFF8C5CFF.toInt())
-
-        /** Its cast with no charge left: the violet nearly gone to grey. */
-        private val DRAINED = Rgba.of(0xFF5A5068.toInt())
-
-        private val LASER_COLOUR = Rgba.of(AgeContent.ASTRITE_TINT)
-        private const val FIRES_FROM_UP_THE_BODY = 0.75
+        /** Where its head turns, above its feet, and its eye from there: up the head, and just clear of its face. */
+        private const val NECK_UP = 41.0 / 16.0
+        private const val EYE_UP_THE_HEAD = 5.0 / 16.0
+        private const val EYE_OUT_FRONT = 5.5 / 16.0
         private const val HITS_UP_THE_BODY = 0.5
 
         private const val SHADOW = 0.7f
@@ -119,11 +137,70 @@ class AstriteGolemRenderer(context: EntityRendererProvider.Context) :
 }
 
 /**
- * What the golem was given, in its right hand: held as a player holds an item, at the end of the golem's longer arm, so
- * it swings with the arm.
+ * The lights that show its charge: dark glass, lit in its charge's colour from the lowest on its back up to its
+ * shoulders as it fills, each brightening as its share does.
  */
-private class HeldInItsHand(parent: RenderLayerParent<AstriteGolemRenderState, IronGolemModel>) :
-    RenderLayer<AstriteGolemRenderState, IronGolemModel>(parent) {
+private class ChargeLights(parent: RenderLayerParent<AstriteGolemRenderState, AstriteGolemModel>) :
+    RenderLayer<AstriteGolemRenderState, AstriteGolemModel>(parent) {
+
+    private val unlit = AstriteGolemModel.chargeLights()
+    private val stages = List(AstriteGolemModel.CHARGE_STAGES) { AstriteGolemModel.chargeLights(stage = it + 1) }
+
+    override fun submit(
+        poseStack: PoseStack,
+        collector: SubmitNodeCollector,
+        lightCoords: Int,
+        state: AstriteGolemRenderState,
+        yRot: Float,
+        xRot: Float,
+    ) {
+        if (state.isInvisible) return
+        val overlay = LivingEntityRenderer.getOverlayCoords(state, 0f)
+        collector.submitModel(
+            unlit, state, poseStack, RenderTypes.entityCutout(AstriteGolemModel.TEXTURE), lightCoords, overlay,
+            UNLIT, null, state.outlineColor,
+        )
+        stages.forEachIndexed { stage, lights ->
+            val lit = (state.chargeShown * stages.size - stage).coerceIn(0f, 1f)
+            if (lit <= 0f) return@forEachIndexed
+            collector.order(1).submitModel(
+                lights, state, poseStack, RenderTypes.eyes(AstriteGolemModel.TEXTURE), lightCoords, OverlayTexture.NO_OVERLAY,
+                state.lightColour.copy(alpha = lit).packed(), null, state.outlineColor,
+            )
+        }
+    }
+
+    private companion object {
+        const val UNLIT = 0xFF2A2030.toInt()
+    }
+}
+
+/** The light of its face, in its charge's colour, going out as it settles to rest. */
+private class FaceGlow(parent: RenderLayerParent<AstriteGolemRenderState, AstriteGolemModel>) :
+    RenderLayer<AstriteGolemRenderState, AstriteGolemModel>(parent) {
+
+    private val head = AstriteGolemModel.head()
+
+    override fun submit(
+        poseStack: PoseStack,
+        collector: SubmitNodeCollector,
+        lightCoords: Int,
+        state: AstriteGolemRenderState,
+        yRot: Float,
+        xRot: Float,
+    ) {
+        val lit = 1f - state.rested
+        if (state.isInvisible || lit <= 0f) return
+        collector.order(1).submitModel(
+            head, state, poseStack, RenderTypes.eyes(AstriteGolemModel.GLOW_TEXTURE), lightCoords, OverlayTexture.NO_OVERLAY,
+            state.lightColour.copy(alpha = lit).packed(), null, state.outlineColor,
+        )
+    }
+}
+
+/** What the golem was given, where its hand closes, so it swings with the arm. */
+private class HeldInItsHand(parent: RenderLayerParent<AstriteGolemRenderState, AstriteGolemModel>) :
+    RenderLayer<AstriteGolemRenderState, AstriteGolemModel>(parent) {
 
     override fun submit(
         poseStack: PoseStack,
@@ -135,26 +212,11 @@ private class HeldInItsHand(parent: RenderLayerParent<AstriteGolemRenderState, I
     ) {
         if (state.heldItem.isEmpty) return
         poseStack.pushPose()
-        parentModel.flowerHoldingArm.translateAndRotate(poseStack)
-        poseStack.translate(TO_A_PLAYERS_SHOULDER_X, TO_A_PLAYERS_SHOULDER_Y, 0f)
+        parentModel.translateToGrasp(poseStack)
+        // As vanilla turns an item into a player's hand.
         poseStack.rotateDegrees(Axis.XP, -90f)
         poseStack.rotateDegrees(Axis.YP, 180f)
-        poseStack.translate(IN_THE_HAND_X, IN_THE_HAND_Y, IN_THE_HAND_Z)
         state.heldItem.submit(poseStack, collector, lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor)
         poseStack.popPose()
-    }
-
-    private companion object {
-        /**
-         * From the golem's shoulder to where a player's would be for a hand at the golem's fist: the arm's centre is ten
-         * pixels further out than a player's, and its fist 17.5 further down.
-         */
-        const val TO_A_PLAYERS_SHOULDER_X = -10f / 16f
-        const val TO_A_PLAYERS_SHOULDER_Y = 17.5f / 16f
-
-        /** `ItemInHandLayer`'s own offsets from a player's shoulder to the item in their right hand. */
-        const val IN_THE_HAND_X = 1f / 16f
-        const val IN_THE_HAND_Y = 2f / 16f
-        const val IN_THE_HAND_Z = -10f / 16f
     }
 }
