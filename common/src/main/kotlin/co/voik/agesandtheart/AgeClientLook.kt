@@ -49,10 +49,7 @@ object AgeClientLook {
             .translation(translationOf("max_auroras"))
             .defineInRange("maxAuroras", Aurora.MOST_CURTAINS, NONE, Aurora.MOST_CURTAINS)
         turnsViewInLight = builder
-            .comment(
-                "[AI] Whether riding light in astrite boots turns your view to face the way you are going at each corner.",
-                "Turn it off if that makes you queasy.",
-            )
+            .comment("Riding light in astrite converters turns your camera to face the way you are going.")
             .translation(translationOf("turns_view_in_light"))
             .define("turnsViewInLight", true)
         builder.pop()

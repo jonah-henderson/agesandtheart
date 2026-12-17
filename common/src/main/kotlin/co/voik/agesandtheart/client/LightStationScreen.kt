@@ -28,8 +28,8 @@ object LightStationOpener {
 }
 
 /**
- * A light station's screen: its name, for anyone to change, and every other named station in the Age by name, searched as
- * the archive's pages are. Clicking one rides there in astrite boots; one no lit way leads to is greyed, and so is every
+ * A light station's screen: its name, for anyone to change, and every other named station on its network by name, searched
+ * as the archive's pages are. Clicking one rides there in astrite boots; one no lit way leads to is greyed, and so is every
  * one for whoever wears none.
  */
 class LightStationScreen(private val payload: LightStationPayload) : Screen(Optics.STATION.name) {
@@ -132,7 +132,7 @@ class LightStationScreen(private val payload: LightStationPayload) : Screen(Opti
         onClose()
     }
 
-    private fun translated(suffix: String): Component = Component.translatable("container.agesandtheart.light_station.$suffix")
+    private fun translated(suffix: String): Component = Component.translatable("container.agesandtheart.astrite_terminal.$suffix")
 
     private companion object {
         const val PANEL_WIDTH = 200

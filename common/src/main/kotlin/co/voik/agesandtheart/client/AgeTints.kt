@@ -168,7 +168,7 @@ object AgeTints {
         override fun relevantProperties(): Set<Property<*>> = setOf(DispersionLensBlock.SHINING)
 
         companion object {
-            // The item's glass is this grey too, in `items/dispersion_lens.json`, which lens_models.py writes.
+            // The item's glass is this grey too, in `items/astrite_disperser.json`, which lens_models.py writes.
             const val DARK_GLASS = 0x3C3C3C
             const val RIM_TINT_STRENGTH = 0.2f
             val LENS_GLASS = listOf(LensGlassTint(isRim = true), LensGlassTint(isRim = false))
@@ -177,7 +177,7 @@ object AgeTints {
 
     /** The light a capacitor holds, dark grey empty and whiter the fuller it is. */
     private object CapacitorLightTint : BlockTintSource {
-        // The item's is this grey too, in `items/capacitor.json`, which scripts/optics/capacitor_models.py writes.
+        // The item's is this grey too, in `items/astrite_capacitor.json`, which scripts/optics/capacitor_models.py writes.
         private const val EMPTY = 0x3C3C3C
 
         override fun color(state: BlockState): Int =

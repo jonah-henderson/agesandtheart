@@ -1,0 +1,41 @@
+{
+  "_comment": "[AI] Every stripe learned on first holding a conduit.",
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_the_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "agesandtheart:astrite_conduit"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_the_item"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "agesandtheart:astrite_conduit_white",
+      "agesandtheart:astrite_conduit_orange",
+      "agesandtheart:astrite_conduit_magenta",
+      "agesandtheart:astrite_conduit_light_blue",
+      "agesandtheart:astrite_conduit_yellow",
+      "agesandtheart:astrite_conduit_lime",
+      "agesandtheart:astrite_conduit_pink",
+      "agesandtheart:astrite_conduit_gray",
+      "agesandtheart:astrite_conduit_light_gray",
+      "agesandtheart:astrite_conduit_cyan",
+      "agesandtheart:astrite_conduit_purple",
+      "agesandtheart:astrite_conduit_blue",
+      "agesandtheart:astrite_conduit_brown",
+      "agesandtheart:astrite_conduit_green",
+      "agesandtheart:astrite_conduit_red",
+      "agesandtheart:astrite_conduit_black"
+    ]
+  }
+}

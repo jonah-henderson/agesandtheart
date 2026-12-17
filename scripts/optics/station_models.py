@@ -4,9 +4,9 @@ The light station's models and textures, from Jonah's Blockbench project.
 
     scripts/optics/station_models.py <path to optical_station.bbmodel>
 
-Writes `models/block/light_station_lower.json` and `..._upper.json`, and `..._glow.json` for each;
-`models/item/light_station.json`, `items/light_station.json` and `blockstates/light_station.json`; and two textures:
-`light_station.png` (the project's) and `light_station_glow.png` (below). Run it again whenever the project changes.
+Writes `models/block/astrite_terminal_lower.json` and `..._upper.json`, and `..._glow.json` for each;
+`models/item/astrite_terminal.json`, `items/astrite_terminal.json` and `blockstates/astrite_terminal.json`; and two textures:
+`astrite_terminal.png` (the project's) and `astrite_terminal_glow.png` (below). Run it again whenever the project changes.
 
 The project is modelled two blocks tall and open to the north, a conduit port on the back of each block, and is split
 here into the station's halves, each written as a block of its own. The `reference` group is never written.
@@ -19,8 +19,8 @@ import sys
 
 from housed_models import ASSETS, Project, comment, write
 
-TEXTURE = "agesandtheart:block/light_station"
-GLOW_TEXTURE = "agesandtheart:block/light_station_glow"
+TEXTURE = "agesandtheart:block/astrite_terminal"
+GLOW_TEXTURE = "agesandtheart:block/astrite_terminal_glow"
 MAGENTA = (255, 0, 255)
 COMMENT = comment("station_models.py")
 GROUPS = ["body", "wings", "ports"]
@@ -88,7 +88,7 @@ def blockstate():
     for half in HALVES:
         for model, when in ((half, {}), (f"{half}_glow", {"lit": "true"})):
             parts += [
-                {"when": {"half": half, "facing": facing, **when}, "apply": {"model": f"agesandtheart:block/light_station_{model}", **turn}}
+                {"when": {"half": half, "facing": facing, **when}, "apply": {"model": f"agesandtheart:block/astrite_terminal_{model}", **turn}}
                 for facing, turn in TURNS.items()
             ]
     return {"multipart": parts}
@@ -103,9 +103,9 @@ def main():
     glow_textures = {"glow": GLOW_TEXTURE, "particle": TEXTURE}
     for half, floor in HALVES.items():
         body = [lowered(project.element_of(e), floor) for e in elements if half_of(e) == half]
-        write(f"models/block/light_station_{half}.json", {"_comment": COMMENT, "textures": textures, "elements": body})
+        write(f"models/block/astrite_terminal_{half}.json", {"_comment": COMMENT, "textures": textures, "elements": body})
         glow = [lowered(over, floor) for e in glowing if half_of(e) == half for over in glow_over(project, e)]
-        write(f"models/block/light_station_{half}_glow.json", {"_comment": COMMENT, "textures": glow_textures, "elements": glow})
+        write(f"models/block/astrite_terminal_{half}_glow.json", {"_comment": COMMENT, "textures": glow_textures, "elements": glow})
         print(f"{half}: {len(body)} elements, {len(glow)} of them glowing")
 
     item = {
@@ -115,17 +115,17 @@ def main():
         "elements": [project.element_of(e) for e in elements],
         "display": DISPLAY,
     }
-    write("models/item/light_station.json", item)
-    write("items/light_station.json", {"model": {"type": "minecraft:model", "model": "agesandtheart:item/light_station"}})
-    write("blockstates/light_station.json", blockstate())
+    write("models/item/astrite_terminal.json", item)
+    write("items/astrite_terminal.json", {"model": {"type": "minecraft:model", "model": "agesandtheart:item/astrite_terminal"}})
+    write("blockstates/astrite_terminal.json", blockstate())
 
     textured = project.textured_with_astrite(project.texture(), elements, is_magenta)
-    textured.save(ASSETS / "textures/block/light_station.png")
+    textured.save(ASSETS / "textures/block/astrite_terminal.png")
     astrite_alone, modelled = textured.copy(), project.texture()
     for at in ((u, v) for v in range(project.height) for u in range(project.width)):
         if not is_magenta(modelled.getpixel(at)):
             astrite_alone.putpixel(at, (0, 0, 0, 0))
-    astrite_alone.save(ASSETS / "textures/block/light_station_glow.png")
+    astrite_alone.save(ASSETS / "textures/block/astrite_terminal_glow.png")
 
 
 main()

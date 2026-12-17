@@ -1,0 +1,18 @@
+{
+  "_comment": "[AI] Mirrors round an empty middle to stand in, conduit over it and gold at its feet (Jonah, 2026-12-17).",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "M": "agesandtheart:astrite_mirror",
+    "C": "agesandtheart:astrite_conduit",
+    "G": "minecraft:gold_ingot"
+  },
+  "pattern": [
+    "MCM",
+    "M M",
+    "GMG"
+  ],
+  "result": {
+    "id": "agesandtheart:astrite_terminal"
+  }
+}

@@ -3,9 +3,9 @@
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "C": "agesandtheart:optical_conduit",
+    "C": "agesandtheart:astrite_conduit",
     "L": "agesandtheart:astrite_lens",
-    "R": "agesandtheart:reflector"
+    "R": "agesandtheart:astrite_reflector"
   },
   "pattern": [
     " C ",

@@ -4,10 +4,10 @@ The capacitor's models and textures, from Jonah's Blockbench project.
 
     scripts/optics/capacitor_models.py <path to capacitor.bbmodel>
 
-Writes `models/block/capacitor.json`, `models/block/capacitor_joined_left.json` and `..._right.json`,
-`models/block/capacitor_glow/<fill>.json`, `models/item/capacitor.json`, `items/capacitor.json`,
-`blockstates/capacitor.json`, and three textures: `capacitor.png` (the project's), `capacitor_glow.png` and
-`capacitor_glints.png` (below). Run it again whenever the project changes.
+Writes `models/block/astrite_capacitor.json`, `models/block/astrite_capacitor_joined_left.json` and `..._right.json`,
+`models/block/astrite_capacitor_glow/<fill>.json`, `models/item/astrite_capacitor.json`, `items/astrite_capacitor.json`,
+`blockstates/astrite_capacitor.json`, and three textures: `astrite_capacitor.png` (the project's), `astrite_capacitor_glow.png` and
+`astrite_capacitor_glints.png` (below). Run it again whenever the project changes.
 
 The project is modelled with its output port to the north and its input port to the south, which the blockstate turns to
 the way the block faces, so its east is on the left of the way it faces. The `adjacent connection` group reaches from
@@ -24,9 +24,9 @@ from PIL import Image
 
 from housed_models import ASSETS, Project, comment, write
 
-TEXTURE = "agesandtheart:block/capacitor"
-GLOW_TEXTURE = "agesandtheart:block/capacitor_glow"
-GLINTS_TEXTURE = "agesandtheart:block/capacitor_glints"
+TEXTURE = "agesandtheart:block/astrite_capacitor"
+GLOW_TEXTURE = "agesandtheart:block/astrite_capacitor_glow"
+GLINTS_TEXTURE = "agesandtheart:block/astrite_capacitor_glints"
 MAGENTA = (255, 0, 255)
 WHITE = (255, 255, 255)
 COMMENT = comment("capacitor_models.py")
@@ -106,11 +106,11 @@ def parts(model, when=None):
 
 def blockstate():
     """The block turned the way it faces, its light as full as it is, and its connection to each side it is joined on."""
-    every = parts("agesandtheart:block/capacitor")
+    every = parts("agesandtheart:block/astrite_capacitor")
     for fill in range(FULLEST + 1):
-        every += parts(f"agesandtheart:block/capacitor_glow/{fill}", {"fill": str(fill)})
+        every += parts(f"agesandtheart:block/astrite_capacitor_glow/{fill}", {"fill": str(fill)})
     for side in ("left", "right"):
-        every += parts(f"agesandtheart:block/capacitor_joined_{side}", {f"joined_{side}": "true"})
+        every += parts(f"agesandtheart:block/astrite_capacitor_joined_{side}", {f"joined_{side}": "true"})
     return {"multipart": every}
 
 
@@ -137,19 +137,19 @@ def main():
     glints = widened(ends_of(project, light, "#glints"), GLINTS_OVER)
     housing = [project.element_of(element) for element in body if element is not light] + [glints]
     textures = {"0": TEXTURE, "glints": GLINTS_TEXTURE, "particle": TEXTURE}
-    write("models/block/capacitor.json", {"_comment": COMMENT, "textures": textures, "elements": housing})
+    write("models/block/astrite_capacitor.json", {"_comment": COMMENT, "textures": textures, "elements": housing})
 
     glass = ends_of(project, light, "#glow")
     glow_textures = {"glow": GLOW_TEXTURE, "particle": TEXTURE}
     for fill in range(FULLEST + 1):
         model = {"_comment": COMMENT, "textures": glow_textures, "elements": [glow(glass, fill)]}
-        write(f"models/block/capacitor_glow/{fill}.json", model)
+        write(f"models/block/astrite_capacitor_glow/{fill}.json", model)
 
     to_the_left = [project.element_of(element) for element in join]
     to_the_right = [mirrored(element) for element in to_the_left]
     join_textures = {"0": TEXTURE, "particle": TEXTURE}
     for side, elements in (("left", to_the_left), ("right", to_the_right)):
-        write(f"models/block/capacitor_joined_{side}.json", {"_comment": COMMENT, "textures": join_textures, "elements": elements})
+        write(f"models/block/astrite_capacitor_joined_{side}.json", {"_comment": COMMENT, "textures": join_textures, "elements": elements})
 
     item = {
         "_comment": COMMENT,
@@ -157,17 +157,17 @@ def main():
         "textures": {**textures, **glow_textures},
         "elements": housing + [glow(glass, 0)],
     }
-    write("models/item/capacitor.json", item)
+    write("models/item/astrite_capacitor.json", item)
     dark_glass = {"type": "minecraft:constant", "value": (DARK_GLASS | OPAQUE) - (1 << 32)}
-    item_definition = {"type": "minecraft:model", "model": "agesandtheart:item/capacitor", "tints": [dark_glass]}
-    write("items/capacitor.json", {"model": item_definition})
-    write("blockstates/capacitor.json", blockstate())
+    item_definition = {"type": "minecraft:model", "model": "agesandtheart:item/astrite_capacitor", "tints": [dark_glass]}
+    write("items/astrite_capacitor.json", {"model": item_definition})
+    write("blockstates/astrite_capacitor.json", blockstate())
 
     textured = project.textured_with_astrite(project.texture(), body + join, lambda pixel: pixel[:3] == MAGENTA)
-    textured.save(ASSETS / "textures/block/capacitor.png")
+    textured.save(ASSETS / "textures/block/astrite_capacitor.png")
     white, glints_alone = light_textures(project, light)
-    white.save(ASSETS / "textures/block/capacitor_glow.png")
-    glints_alone.save(ASSETS / "textures/block/capacitor_glints.png")
+    white.save(ASSETS / "textures/block/astrite_capacitor_glow.png")
+    glints_alone.save(ASSETS / "textures/block/astrite_capacitor_glints.png")
     print(f"{len(housing)} elements in the block, {len(join)} in its connection, {FULLEST + 1} models of its light")
 
 

@@ -1,0 +1,17 @@
+{
+  "_comment": "[AI] Boots of astrite, a gold nugget over each (Jonah, 2026-12-17).",
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "N": "minecraft:gold_nugget",
+    "A": "agesandtheart:astrite_shard"
+  },
+  "pattern": [
+    "N N",
+    "A A",
+    "A A"
+  ],
+  "result": {
+    "id": "agesandtheart:astrite_converters"
+  }
+}

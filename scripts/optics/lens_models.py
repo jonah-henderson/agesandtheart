@@ -4,11 +4,11 @@ The dispersion lens's models and textures, from Jonah's Blockbench project.
 
     scripts/optics/lens_models.py <path to dispersion_lens.bbmodel>
 
-Writes, for the housing and each set of petals (below), `models/block/dispersion_lens[_<petals>].json` and its glass,
-`..._glass.json` and `..._glass_lit.json`; `models/item/dispersion_lens.json`, `items/dispersion_lens.json` and
-`blockstates/dispersion_lens.json`; and four textures: `dispersion_lens.png` (the project's layers but its glints),
-`dispersion_lens_glass_rim.png` and `dispersion_lens_glass_core.png` (the lens glass, split as below) and
-`dispersion_lens_glints.png` (the `lens glints` layer). Run it again whenever the project changes.
+Writes, for the housing and each set of petals (below), `models/block/astrite_disperser[_<petals>].json` and its glass,
+`..._glass.json` and `..._glass_lit.json`; `models/item/astrite_disperser.json`, `items/astrite_disperser.json` and
+`blockstates/astrite_disperser.json`; and four textures: `astrite_disperser.png` (the project's layers but its glints),
+`astrite_disperser_glass_rim.png` and `astrite_disperser_glass_core.png` (the lens glass, split as below) and
+`astrite_disperser_glints.png` (the `lens glints` layer). Run it again whenever the project changes.
 
 The project is modelled facing north, the light spreading out of its north face, which the blockstate turns to the way
 it faces. The `body` group and the middle lens of the `lenses` group are the housing, which the world draws; the other
@@ -31,10 +31,10 @@ from PIL import Image
 
 from housed_models import ASSETS, CRYSTAL_COLOURS, Project, comment, facing_parts, write
 
-TEXTURE = "agesandtheart:block/dispersion_lens"
-RIM_TEXTURE = "agesandtheart:block/dispersion_lens_glass_rim"
-CORE_TEXTURE = "agesandtheart:block/dispersion_lens_glass_core"
-GLINTS_TEXTURE = "agesandtheart:block/dispersion_lens_glints"
+TEXTURE = "agesandtheart:block/astrite_disperser"
+RIM_TEXTURE = "agesandtheart:block/astrite_disperser_glass_rim"
+CORE_TEXTURE = "agesandtheart:block/astrite_disperser_glass_core"
+GLINTS_TEXTURE = "agesandtheart:block/astrite_disperser_glints"
 MAGENTA = (255, 0, 255)
 GLASS_AT_LEAST = 224
 COMMENT = comment("lens_models.py")
@@ -154,7 +154,7 @@ def only(texture, pixels):
 
 
 def model_name(piece, part=""):
-    name = "dispersion_lens" if piece == HOUSING else f"dispersion_lens_{piece}"
+    name = "astrite_disperser" if piece == HOUSING else f"astrite_disperser_{piece}"
     return f"{name}{part}"
 
 
@@ -210,20 +210,20 @@ def main():
         "textures": {**textures, **over_textures},
         "elements": every_body + every_over,
     }
-    write("models/item/dispersion_lens.json", item)
+    write("models/item/astrite_disperser.json", item)
     dark_glass = {"type": "minecraft:constant", "value": (DARK_GLASS | OPAQUE) - (1 << 32)}
     tints = [dark_glass] * (max(RIM_TINT, CORE_TINT) + 1)
-    item_definition = {"type": "minecraft:model", "model": "agesandtheart:item/dispersion_lens", "tints": tints}
-    write("items/dispersion_lens.json", {"model": item_definition})
-    write("blockstates/dispersion_lens.json", blockstate())
+    item_definition = {"type": "minecraft:model", "model": "agesandtheart:item/astrite_disperser", "tints": tints}
+    write("items/astrite_disperser.json", {"model": item_definition})
+    write("blockstates/astrite_disperser.json", blockstate())
 
     without_glints = project.texture_without(GLINTS_LAYER)
     everything = project.group("body") + lenses
     textured = project.textured_with_astrite(without_glints, everything, lambda pixel: pixel[:3] == MAGENTA)
-    textured.save(ASSETS / "textures/block/dispersion_lens.png")
-    only(without_glints, rim).save(ASSETS / "textures/block/dispersion_lens_glass_rim.png")
-    only(without_glints, core).save(ASSETS / "textures/block/dispersion_lens_glass_core.png")
-    only(layers[GLINTS_LAYER], glints).save(ASSETS / "textures/block/dispersion_lens_glints.png")
+    textured.save(ASSETS / "textures/block/astrite_disperser.png")
+    only(without_glints, rim).save(ASSETS / "textures/block/astrite_disperser_glass_rim.png")
+    only(without_glints, core).save(ASSETS / "textures/block/astrite_disperser_glass_core.png")
+    only(layers[GLINTS_LAYER], glints).save(ASSETS / "textures/block/astrite_disperser_glints.png")
     counts = ", ".join(f"{len(found)} {piece}" for piece, found in lenses_of.items())
     print(f"lenses: {counts}; {len(rim)} rim, {len(core)} core and {len(glints)} glint pixels")
 

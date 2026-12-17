@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.client
 
+import co.voik.agesandtheart.content.RimeColour
 import co.voik.agesandtheart.location
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.animation.AnimationDefinition
@@ -9,7 +10,7 @@ import net.minecraft.client.model.geom.builders.PartDefinition
 import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.HumanoidArm
 
-/** The astrite golem ([AstriteGolemShape]), in the body alone, or in its head or some of its charge lights alone, all moving as one. */
+/** The astrite golem ([AstriteGolemShape]), in the body alone, or its head or its charge lights alone, all moving as one. */
 class AstriteGolemModel private constructor(private val shows: (String) -> Boolean) : EntityModel<AstriteGolemRenderState>(
     AstriteGolemShape.createLayer().apply { mesh -> mesh.also { it.root.keepOnly(shows) } }.bakeRoot(),
 ) {
@@ -61,12 +62,13 @@ class AstriteGolemModel private constructor(private val shows: (String) -> Boole
 
     companion object {
         val TEXTURE: Identifier = "textures/entity/astrite_golem.png".location()
-        val GLOW_TEXTURE: Identifier = "textures/entity/astrite_golem_glow.png".location()
+
+        /** Its face, and nothing else of it, lit by each colour of charge. */
+        val LIT_FACES: Map<RimeColour, Identifier> =
+            RimeColour.entries.associateWith { "textures/entity/astrite_golem_face_${it.key}.png".location() }
         val HOLDS_IN: HumanoidArm =
             if (AstriteGolemShape.HOLDING_ARM == "left_arm") HumanoidArm.LEFT else HumanoidArm.RIGHT
 
-        /** How many stages its charge lights in, up its back and over its arms and shoulders. */
-        const val CHARGE_STAGES = 5
         private const val CHARGE = "charge_"
         private const val MILLIS_A_TICK = 50f
         private const val MILLIS_A_SECOND = 1000f
@@ -77,9 +79,6 @@ class AstriteGolemModel private constructor(private val shows: (String) -> Boole
         fun head() = AstriteGolemModel { it == "head" }
 
         fun chargeLights() = AstriteGolemModel { it.startsWith(CHARGE) }
-
-        /** The lights of one [stage] of its charge, counted from 1. */
-        fun chargeLights(stage: Int) = AstriteGolemModel { it.startsWith("$CHARGE$stage") }
 
         /** Takes the cubes off every part [shows] does not name, leaving the parts for the animations to move. */
         private fun PartDefinition.keepOnly(shows: (String) -> Boolean) {

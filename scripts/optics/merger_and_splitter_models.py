@@ -4,10 +4,10 @@ The beam merger's and beam splitter's models and their texture, from Jonah's Blo
 
     scripts/optics/merger_and_splitter_models.py <path to merger.bbmodel>
 
-Writes, for each of `beam_merger` and `beam_splitter`, `models/block/<block>.json`, `models/block/<block>_mirror.json`,
+Writes, for each of `astrite_merger` and `astrite_splitter`, `models/block/<block>.json`, `models/block/<block>_mirror.json`,
 the two turning focusers' `models/block/<block>_left_focuser.json` and `models/block/<block>_right_focuser.json`,
 `models/item/<block>.json`, `blockstates/<block>.json`, `blockstates/vertical_<block>.json` and
-`items/vertical_<block>.json`; and `textures/block/beam_merger.png` (the project's embedded texture), which both
+`items/vertical_<block>.json`; and `textures/block/astrite_merger.png` (the project's embedded texture), which both
 draw with. Run it again whenever the project changes.
 
 The project is modelled with its inputs across from each other, the T, and its handle up: the `output` group on the
@@ -28,7 +28,7 @@ import sys
 
 from housed_models import ASSETS, ON_ITS_SIDE, Project, comment, housing_parts, piece, write
 
-TEXTURE = "agesandtheart:block/beam_merger"
+TEXTURE = "agesandtheart:block/astrite_merger"
 COMMENT = comment("merger_and_splitter_models.py")
 MIRROR_ALPHA = 128
 
@@ -115,11 +115,11 @@ def main():
     mirror = project.written("mirror")
     output = project.group("output")
     write_block(
-        "beam_merger", housing, mirror + written(output), written(project.group("input2")),
+        "astrite_merger", housing, mirror + written(output), written(project.group("input2")),
         written(project.group("input1")),
     )
     write_block(
-        "beam_splitter",
+        "astrite_splitter",
         housing,
         mirror + written(turned(e, anticlockwise=True) for e in project.group("input1")),
         written(turned(e, anticlockwise=False) for e in output),
@@ -131,7 +131,7 @@ def main():
     shared = project.pixels_of(mirror_elements) & project.pixels_of(everything_else)
     assert not shared, f"the mirror shares {len(shared)} pixels of the texture with other faces"
     silvered = project.textured_with_astrite(project.texture(), mirror_elements, lambda _: True, alpha=MIRROR_ALPHA)
-    silvered.save(ASSETS / "textures/block/beam_merger.png")
+    silvered.save(ASSETS / "textures/block/astrite_merger.png")
     print(f"{len(housing)} housing elements, {len(output)} in a focuser")
 
 

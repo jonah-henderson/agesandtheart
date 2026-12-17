@@ -350,14 +350,14 @@
       }
     ]
   },
-  "block.sunlight_collector.servo": {
-    "subtitle": "subtitles.agesandtheart.sunlight_collector.servo",
+  "block.astrite_collector.servo": {
+    "subtitle": "subtitles.agesandtheart.astrite_collector.servo",
     "sounds": [
       "agesandtheart:collector_servo"
     ]
   },
-  "block.sunlight_collector.lock": {
-    "subtitle": "subtitles.agesandtheart.sunlight_collector.lock",
+  "block.astrite_collector.lock": {
+    "subtitle": "subtitles.agesandtheart.astrite_collector.lock",
     "sounds": [
       {
         "name": "agesandtheart:solar_collector_lock",

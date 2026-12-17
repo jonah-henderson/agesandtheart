@@ -23,7 +23,7 @@ class LightPastLoadedChunksOnServerCheck : FunSpec({
 
     fun set(x: Int, block: String) = inWorld("setblock $x $Y $Z $block")
 
-    fun isLit() = passes("if block $RECEIVER $Y $Z agesandtheart:beam_receiver[powered=true]")
+    fun isLit() = passes("if block $RECEIVER $Y $Z agesandtheart:astrite_receiver[powered=true]")
 
     fun told(x: Int) = inWorld("age optics $x $Y $Z")
 
@@ -49,10 +49,10 @@ class LightPastLoadedChunksOnServerCheck : FunSpec({
     test("a receiver stays lit by a line unloaded but for itself, out of the store it draws on") {
         load(CAPACITOR, RECEIVER)
         inWorld("fill $CAPACITOR $Y $Z $RECEIVER $Y $Z minecraft:air")
-        set(CAPACITOR, "agesandtheart:capacitor[facing=west]{stored:$FULL_STORE}")
-        set(CAPACITOR + 1, "agesandtheart:optical_conduit")
+        set(CAPACITOR, "agesandtheart:astrite_capacitor[facing=west]{stored:$FULL_STORE}")
+        set(CAPACITOR + 1, "agesandtheart:astrite_conduit")
         for (emitter in EMITTERS) set(emitter, "agesandtheart:astrite_emitter[facing=east]")
-        set(RECEIVER, "agesandtheart:beam_receiver[facing=west]")
+        set(RECEIVER, "agesandtheart:astrite_receiver[facing=west]")
         server.sprint(SETTLING_TICKS)
         isLit() shouldBe true
 

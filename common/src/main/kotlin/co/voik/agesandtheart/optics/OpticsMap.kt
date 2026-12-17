@@ -131,6 +131,12 @@ class OpticsMap private constructor(private val chunks: HashMap<Long, Remembered
         return wayFrom(view, source).also { fromItsChunk[source.immutable()] = it }
     }
 
+    /** Every laser there would be were every source in the level lit that can send one. */
+    fun lasersWereAllLit(view: OpticsView): List<BeamSegment> {
+        val sources = ways.values.flatMapTo(mutableSetOf()) { it.keys } + chunks.values.flatMap { it.sources }
+        return sources.filter { view.isKnown(it) && sendsALaser(view.getBlockState(it)) }.flatMap { followedFrom(view, it).segments }
+    }
+
     /** Every source near enough to each block to reach it, found once a chunk however many blocks are asked about. */
     inner class Feeders(private val view: OpticsView) {
         private val byEnd = HashMap<Long, Map<BlockPos, List<BlockPos>>>()
@@ -247,16 +253,23 @@ class OpticsMap private constructor(private val chunks: HashMap<Long, Remembered
         /** The way of the source at [source], read through [view], past whatever moves in it; none where no source stands. */
         fun wayFrom(view: OpticsView, source: BlockPos): Way {
             val met = LongOpenHashSet()
+            return Way(met, followedFrom(view, source, met::add).hits.map { it.pos }, view.now)
+        }
+
+        /** The beam of the source at [source] as it would be lit, each block it could meet told to [meeting]. */
+        private fun followedFrom(view: OpticsView, source: BlockPos, meeting: (Long) -> Unit = {}): BeamPath {
             val toward = if (view.isKnown(source)) sendsToward(view.getBlockState(source)) else null
-            if (toward == null) return Way(met, emptyList(), view.now)
+            if (toward == null) return BeamPath.DARK
             val noting = object : BeamGround {
                 override val blocks: BlockGetter get() = view
-                override fun isKnown(pos: BlockPos): Boolean = view.isKnown(pos).also { isKnown -> if (isKnown) met.add(pos.asLong()) }
+                override fun isKnown(pos: BlockPos): Boolean = view.isKnown(pos).also { isKnown -> if (isKnown) meeting(pos.asLong()) }
                 override fun firstInTheWay(start: Vec3, end: Vec3): Double? = null
             }
-            val followed = Beam.trace(noting, source, toward, FOLLOWED_AS, Beam.LASER_RANGE, diffuse = false)
-            return Way(met, followed.hits.map { it.pos }, view.now)
+            return Beam.trace(noting, source, toward, FOLLOWED_AS, Beam.LASER_RANGE, diffuse = false)
         }
+
+        /** Whether what [state] is may send a laser, where a collector sends only unfocused light. */
+        private fun sendsALaser(state: BlockState): Boolean = sendsToward(state) != null && state.block !is SunlightCollectorBlock
 
         /** The way what [state] is sends a beam out, or null where it sends none. */
         fun sendsToward(state: BlockState): Direction? = when (state.block) {

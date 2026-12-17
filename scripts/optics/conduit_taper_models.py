@@ -4,7 +4,7 @@ The conduit's tapered arms, from its plain ones.
 
     scripts/optics/conduit_taper_models.py
 
-Writes `models/block/optical_conduit/arm_<side>_tapered.json` for each side, read from `arm_<side>.json`. A conduit's arm
+Writes `models/block/astrite_conduit/arm_<side>_tapered.json` for each side, read from `arm_<side>.json`. A conduit's arm
 toward an emitter's front tapers in to the emitter's lens: the arm stops a pixel short of the block's face, and the last
 pixel is a neck the lens's width, drawn in the dark joint round the edge of the conduit's glass, with the step between
 them facing the lens. Run it again whenever the plain arms change.
@@ -13,7 +13,7 @@ import json
 
 from housed_models import ASSETS, write
 
-ARMS = "models/block/optical_conduit"
+ARMS = "models/block/astrite_conduit"
 SIDES = {
     "down": ("y", -1),
     "up": ("y", 1),

@@ -252,7 +252,7 @@ class NamedStations private constructor(private val names: MutableMap<BlockPos, 
     }
 
     companion object {
-        private const val NAME = "agesandtheart_light_stations"
+        private const val NAME = "agesandtheart_astrite_terminals"
 
         private val STATION_CODEC: Codec<Pair<BlockPos, String>> = RecordCodecBuilder.create { instance ->
             instance.group(

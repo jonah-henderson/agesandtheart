@@ -7,7 +7,7 @@ import io.kotest.core.spec.style.FunSpec
 /**
  * Being carried from one light station to another (`optics/LightStation`, `optics/LightRoutes`): past a station on the way
  * and a fork the rider looks down, into the one they are bound for; round by the long way where the short one is cut under
- * them; and let out where there is no way left. Riders are armour stands, since choosing a station is a player's to do.
+ * them; and let out where there is no way left. A station lists the named ones on its network, dark or lit. Riders are armour stands, since choosing a station is a player's to do.
  */
 @Tags(NEEDS_SERVER)
 class LightStationOnServerCheck : FunSpec({
@@ -19,15 +19,15 @@ class LightStationOnServerCheck : FunSpec({
 
     fun set(x: Int, z: Int, block: String, y: Int = Y) = inWorld("setblock $x $y $z $block")
 
-    fun conduit(x: Int, z: Int, y: Int = Y) = set(x, z, "agesandtheart:optical_conduit", y)
+    fun conduit(x: Int, z: Int, y: Int = Y) = set(x, z, "agesandtheart:astrite_conduit", y)
 
     /** A station at [x] open to the north, its ports to the south. */
     fun station(x: Int) {
-        set(x, Z, "agesandtheart:light_station[half=lower]")
-        set(x, Z, "agesandtheart:light_station[half=upper]", y = Y + 1)
+        set(x, Z, "agesandtheart:astrite_terminal[half=lower]")
+        set(x, Z, "agesandtheart:astrite_terminal[half=upper]", y = Y + 1)
     }
 
-    fun isLit(x: Int) = passes("if block $x $Y $Z agesandtheart:light_station[lit=true]")
+    fun isLit(x: Int) = passes("if block $x $Y $Z agesandtheart:astrite_terminal[lit=true]")
 
     /**
      * Stations at [x], four east and eight east of it, their backs to one conduit lit by a capacitor nothing else takes
@@ -45,20 +45,20 @@ class LightStationOnServerCheck : FunSpec({
         for (aside in 2..4) conduit(x + 5, Z + aside)
         for (along in 6..8) conduit(x + along, Z + 4)
         for (aside in 2..3) conduit(x + 8, Z + aside)
-        set(x - 1, Z + 1, "agesandtheart:capacitor[facing=west]{stored:100000}")
+        set(x - 1, Z + 1, "agesandtheart:astrite_capacitor[facing=west]{stored:100000}")
         server.sprint(SETTLING_TICKS)
         check(listOf(0, 4, 8).all { isLit(x + it) }) { "a station on a lit line is dark" }
     }
 
     /** Somebody looking north, down the branch, bound for the last station. */
     fun send(name: String, x: Int) = inWorld(
-        "summon agesandtheart:light_pulse $x.5 $Y.5 $Z.5 {cell:[I;$x,$Y,$Z],travelling:\"south\",bound_for:[I;${x + 8},$Y,$Z]," +
+        "summon agesandtheart:player_light_pulse $x.5 $Y.5 $Z.5 {cell:[I;$x,$Y,$Z],travelling:\"south\",bound_for:[I;${x + 8},$Y,$Z]," +
             "Passengers:[{id:\"minecraft:armor_stand\",Rotation:[180f,0f],Tags:[\"$name\"]}]}",
     )
 
     fun isInside(name: String, x: Int) = passes("positioned $x.5 $Y.0625 $Z.5 if entity @e[tag=$name,distance=..0.2]")
 
-    fun isStillRidden() = passes("if entity @e[type=agesandtheart:light_pulse]")
+    fun isStillRidden() = passes("if entity @e[type=agesandtheart:player_light_pulse]")
 
     /** Runs [whileRiding] once [name] has been a moment on the way from the station at [x], and then sees them to the end of it. */
     fun rideWith(name: String, x: Int, whileRiding: () -> Unit) {
@@ -111,7 +111,7 @@ class LightStationOnServerCheck : FunSpec({
         val x = PORTS_X + 8
         fun joins(side: String, toX: Int, toZ: Int, y: Int): Boolean {
             conduit(toX, toZ, y)
-            return passes("if block $toX $y $toZ agesandtheart:optical_conduit[$side=true]")
+            return passes("if block $toX $y $toZ agesandtheart:astrite_conduit[$side=true]")
         }
         for (y in listOf(Y, Y + 1)) {
             check(joins("north", x, Z + 1, y)) { "a conduit did not join the back at $y" }
@@ -119,6 +119,34 @@ class LightStationOnServerCheck : FunSpec({
             check(!joins("west", x + 1, Z, y)) { "a conduit joined the side at $y" }
         }
         check(!joins("down", x, Z, Y + 2)) { "a conduit joined the top" }
+    }
+
+    test("a station lists those joined to it by conduit and laser, lit or dark, and no others") {
+        val x = LISTED_X
+        inWorld("forceload add ${x - 2} ${Z - 2} ${x + 14} ${Z + 4}")
+        server.waitUntil("the listed stations' chunks loading") { passes("if loaded ${x - 2} $Y $Z") && passes("if loaded ${x + 14} $Y $Z") }
+        fun lists(at: Int) = server.run("execute in minecraft:overworld run age optics $at $Y $Z").substringAfter("lists: ").lines().first()
+        fun settle() = server.sprint(SETTLING_TICKS)
+        for ((along, name) in listOf(0 to NEAR, 8 to FAR, 12 to APART)) {
+            station(x + along)
+            inWorld("data merge block ${x + along} $Y $Z {name:\"$name\"}")
+            conduit(x + along, Z + 1)
+        }
+        conduit(x + 1, Z + 1)
+        set(x + 2, Z + 1, "agesandtheart:astrite_emitter[facing=east]")
+        set(x + 6, Z + 1, "agesandtheart:astrite_receiver[facing=west]")
+        conduit(x + 7, Z + 1)
+        settle()
+        check(lists(x) == "$FAR (dark)") { "the near station lists ${lists(x)}" }
+        check(lists(x + 8) == "$NEAR (dark)") { "the far station lists ${lists(x + 8)}" }
+
+        set(x - 1, Z + 1, "agesandtheart:astrite_capacitor[facing=west]{stored:100000}")
+        settle()
+        check(lists(x) == "$FAR (lit)") { "the near station lists ${lists(x)} once lit" }
+
+        set(x + 4, Z + 1, "minecraft:stone")
+        settle()
+        check(lists(x) == "nothing") { "the near station lists ${lists(x)} with the laser walled off" }
     }
 
     test("a station broken from either half is gone whole") {
@@ -138,6 +166,10 @@ class LightStationOnServerCheck : FunSpec({
         const val BROKEN_X = 3520
         const val ALONE_X = 3560
         const val PORTS_X = 3600
+        const val LISTED_X = 3640
+        const val NEAR = "Near"
+        const val FAR = "Far"
+        const val APART = "Apart"
         const val PASSENGER = "station_rider"
         const val DIVERTED = "diverted_station_rider"
         const val CUT_OFF = "cut_off_station_rider"

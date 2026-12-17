@@ -27,19 +27,19 @@ object Optics {
     val LENS_ID: Identifier = "astrite_lens".location()
     val MIRROR_ID: Identifier = "astrite_mirror".location()
     val EMITTER_ID: Identifier = "astrite_emitter".location()
-    val RECEIVER_ID: Identifier = "beam_receiver".location()
-    val REFLECTOR_ID: Identifier = "reflector".location()
-    val COLLECTOR_ID: Identifier = "sunlight_collector".location()
-    val CONDUIT_ID: Identifier = "optical_conduit".location()
-    val SPLITTER_ID: Identifier = "beam_splitter".location()
-    val MERGER_ID: Identifier = "beam_merger".location()
-    val VERTICAL_REFLECTOR_ID: Identifier = "vertical_reflector".location()
-    val VERTICAL_SPLITTER_ID: Identifier = "vertical_beam_splitter".location()
-    val VERTICAL_MERGER_ID: Identifier = "vertical_beam_merger".location()
-    val DISPERSION_LENS_ID: Identifier = "dispersion_lens".location()
+    val RECEIVER_ID: Identifier = "astrite_receiver".location()
+    val REFLECTOR_ID: Identifier = "astrite_reflector".location()
+    val COLLECTOR_ID: Identifier = "astrite_collector".location()
+    val CONDUIT_ID: Identifier = "astrite_conduit".location()
+    val SPLITTER_ID: Identifier = "astrite_splitter".location()
+    val MERGER_ID: Identifier = "astrite_merger".location()
+    val VERTICAL_REFLECTOR_ID: Identifier = "vertical_astrite_reflector".location()
+    val VERTICAL_SPLITTER_ID: Identifier = "vertical_astrite_splitter".location()
+    val VERTICAL_MERGER_ID: Identifier = "vertical_astrite_merger".location()
+    val DISPERSION_LENS_ID: Identifier = "astrite_disperser".location()
     val DISPERSED_LIGHT_ID: Identifier = "dispersed_light".location()
-    val CAPACITOR_ID: Identifier = "capacitor".location()
-    val STATION_ID: Identifier = "light_station".location()
+    val CAPACITOR_ID: Identifier = "astrite_capacitor".location()
+    val STATION_ID: Identifier = "astrite_terminal".location()
 
     private const val STRENGTH = 3.0f
     private const val CONDUIT_STRENGTH = 0.5f
@@ -180,8 +180,8 @@ object Optics {
         CAPACITOR_ID to CAPACITOR_ITEM,
         STATION_ID to STATION_ITEM,
     )
-    private val COLLECTOR_SERVO_SOUND_ID: Identifier = "block.sunlight_collector.servo".location()
-    private val COLLECTOR_LOCK_SOUND_ID: Identifier = "block.sunlight_collector.lock".location()
+    private val COLLECTOR_SERVO_SOUND_ID: Identifier = "block.astrite_collector.servo".location()
+    private val COLLECTOR_LOCK_SOUND_ID: Identifier = "block.astrite_collector.lock".location()
 
     /** A collector's servo, driving its neck and leaves out or in, and each leaf locking as it comes fully out. */
     val COLLECTOR_SERVO_SOUND: SoundEvent = SoundEvent.createVariableRangeEvent(COLLECTOR_SERVO_SOUND_ID)

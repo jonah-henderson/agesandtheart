@@ -4,11 +4,11 @@ The sunlight collector's models, from Jonah's Blockbench project.
 
     scripts/optics/collector_models.py <path to sunlight_collector.bbmodel>
 
-Writes `models/block/sunlight_collector.json` (the base and collar, which the world draws, the same whichever way it
+Writes `models/block/astrite_collector.json` (the base and collar, which the world draws, the same whichever way it
 faces),
-`models/block/sunlight_collector_<piece>.json` for each piece its renderer turns (`SunlightCollectorRenderer`),
-`models/item/sunlight_collector.json` (folded away, its leaves stowed), `blockstates/sunlight_collector.json` and
-`textures/block/sunlight_collector.png`. The project's magenta stands in for astrite: those pixels are written as the
+`models/block/astrite_collector_<piece>.json` for each piece its renderer turns (`SunlightCollectorRenderer`),
+`models/item/astrite_collector.json` (folded away, its leaves stowed), `blockstates/astrite_collector.json` and
+`textures/block/astrite_collector.png`. The project's magenta stands in for astrite: those pixels are written as the
 astrite block's, laid on the centre and the leaves as a block's top would be, centred, so run this again when either
 changes.
 
@@ -35,7 +35,7 @@ import numpy as np
 
 from housed_models import ASSETS, Project, comment, write
 
-TEXTURE = "agesandtheart:block/sunlight_collector"
+TEXTURE = "agesandtheart:block/astrite_collector"
 MAGENTA = (255, 0, 255)
 COMMENT = comment("collector_models.py")
 
@@ -270,24 +270,24 @@ def main():
         return {"_comment": COMMENT, "textures": {"0": TEXTURE, "particle": TEXTURE}, "elements": elements}
 
     for name, elements in pieces.items():
-        path = "models/block/sunlight_collector.json" if name == "base" else f"models/block/sunlight_collector_{name}.json"
+        path = "models/block/astrite_collector.json" if name == "base" else f"models/block/astrite_collector_{name}.json"
         write(path, model(elements))
 
     folded = {"base": 0, "focuser": 0, "neck": NECK_SINK, "centre": NECK_SINK + DISH_SEATING}
     item_elements = [lowered(e, by) if by else e for name, by in folded.items() for e in pieces[name]]
-    write("models/item/sunlight_collector.json", {"parent": "minecraft:block/block", **model(item_elements)})
+    write("models/item/astrite_collector.json", {"parent": "minecraft:block/block", **model(item_elements)})
 
     def variant(name):
-        return {"model": "agesandtheart:block/sunlight_collector" + ("" if name == "base" else f"_{name}")}
+        return {"model": "agesandtheart:block/astrite_collector" + ("" if name == "base" else f"_{name}")}
 
-    write("blockstates/sunlight_collector.json", {"variants": {f"piece={name}": variant(name) for name in pieces}})
+    write("blockstates/astrite_collector.json", {"variants": {f"piece={name}": variant(name) for name in pieces}})
 
     astrite_on = project.group("mirror") + [centred(e) for e in [centre, *leaves]]
     textured = project.textured_with_astrite(project.texture(), astrite_on, lambda pixel: pixel[:3] == MAGENTA)
     assert MAGENTA not in {colour[:3] for _, colour in textured.getcolors(textured.width * textured.height)}, (
         "the texture has magenta on a piece that wears no astrite"
     )
-    textured.save(ASSETS / "textures/block/sunlight_collector.png")
+    textured.save(ASSETS / "textures/block/astrite_collector.png")
     print(", ".join(f"{len(elements)} {name}" for name, elements in pieces.items()))
     print(f"the dish reaches down to {lowest_beside:.2f} pixels beside the collector and up to {highest:.2f}")
     print(f"the dish is posed tilted {tilt_of(centre_turn):.1f} degrees; CollectorMotion.STEEPEST_TILT is {STEEPEST_TILT}")

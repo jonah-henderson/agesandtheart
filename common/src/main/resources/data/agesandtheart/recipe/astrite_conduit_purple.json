@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "group": "agesandtheart_astrite_conduit_stripe",
+  "key": {
+    "C": "agesandtheart:astrite_conduit",
+    "D": "minecraft:purple_dye"
+  },
+  "pattern": [
+    "CCC",
+    "CDC",
+    "CCC"
+  ],
+  "result": {
+    "id": "agesandtheart:astrite_conduit",
+    "count": 8,
+    "components": {
+      "minecraft:block_state": {
+        "stripe": "purple"
+      }
+    }
+  }
+}

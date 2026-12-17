@@ -1,0 +1,18 @@
+{
+  "_comment": "[AI] A block of astrite between two conduits, tempered temperstone above and below (Jonah, 2026-12-17).",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "T": "agesandtheart:temperstone",
+    "C": "agesandtheart:astrite_conduit",
+    "A": "agesandtheart:astrite_block"
+  },
+  "pattern": [
+    " T ",
+    "CAC",
+    " T "
+  ],
+  "result": {
+    "id": "agesandtheart:astrite_capacitor"
+  }
+}

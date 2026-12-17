@@ -42,9 +42,9 @@ class OpticsMapOnServerCheck : FunSpec({
         inWorld("fill $X $Y ${Z - 12} ${X + 22} $Y $Z minecraft:air")
         set(emitter.first, emitter.second, "agesandtheart:astrite_emitter[facing=east]{crystal:\"red\"}")
         set(X + 10, Z, "minecraft:blue_stained_glass")
-        set(corner.first, corner.second, "agesandtheart:reflector[mirror=north_west]")
-        set(receiver.first, receiver.second, "agesandtheart:beam_receiver[facing=south]")
-        set(X + 2, Z - 1, "agesandtheart:capacitor[facing=east]{stored:1234}")
+        set(corner.first, corner.second, "agesandtheart:astrite_reflector[mirror=north_west]")
+        set(receiver.first, receiver.second, "agesandtheart:astrite_receiver[facing=south]")
+        set(X + 2, Z - 1, "agesandtheart:astrite_capacitor[facing=east]{stored:1234}")
         server.sprint(SETTLING_TICKS)
         val end = "ends against: ${receiver.first} $Y ${receiver.second}"
         told(emitter.first, emitter.second) shouldContain end

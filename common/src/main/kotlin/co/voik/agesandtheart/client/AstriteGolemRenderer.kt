@@ -29,7 +29,9 @@ class AstriteGolemRenderState : LivingEntityRenderState() {
     /** How full its charge is, from 0 to 1. */
     var chargeShown: Float = 1f
 
-    /** The colour of its charge lights and its face, and of its shots, which differ only while its charge is plain. */
+    var chargeColour: RimeColour = RimeColour.WHITE
+
+    /** The colour of its charge lights, and of its shots, which differ only while its charge is plain. */
     var lightColour: Rgba = Rgba.WHITE
     var shotColour: Rgba = Rgba.WHITE
 
@@ -72,6 +74,7 @@ class AstriteGolemRenderer(context: EntityRendererProvider.Context) :
         state.chargeShown = golem.charge.toFloat() / golem.capacity
         state.animationTime = golem.tickCount + partialTicks
         itemModelResolver.updateForLiving(state.heldItem, golem.mainHandItem, HOLDING, golem)
+        state.chargeColour = golem.chargeColour
         val tint = golem.chargeColour.takeIf { it != RimeColour.WHITE }?.let { Rgba.of(ARGB.opaque(it.tint)) }
         state.lightColour = tint ?: Rgba.WHITE
         state.shotColour = tint ?: ASTRITE
@@ -136,15 +139,11 @@ class AstriteGolemRenderer(context: EntityRendererProvider.Context) :
     }
 }
 
-/**
- * The lights that show its charge: dark glass, lit in its charge's colour from the lowest on its back up to its
- * shoulders as it fills, each brightening as its share does.
- */
+/** The lights that show its charge, in its charge's colour, all dimming together to dark glass as it empties. */
 private class ChargeLights(parent: RenderLayerParent<AstriteGolemRenderState, AstriteGolemModel>) :
     RenderLayer<AstriteGolemRenderState, AstriteGolemModel>(parent) {
 
-    private val unlit = AstriteGolemModel.chargeLights()
-    private val stages = List(AstriteGolemModel.CHARGE_STAGES) { AstriteGolemModel.chargeLights(stage = it + 1) }
+    private val lights = AstriteGolemModel.chargeLights()
 
     override fun submit(
         poseStack: PoseStack,
@@ -157,17 +156,14 @@ private class ChargeLights(parent: RenderLayerParent<AstriteGolemRenderState, As
         if (state.isInvisible) return
         val overlay = LivingEntityRenderer.getOverlayCoords(state, 0f)
         collector.submitModel(
-            unlit, state, poseStack, RenderTypes.entityCutout(AstriteGolemModel.TEXTURE), lightCoords, overlay,
+            lights, state, poseStack, RenderTypes.entityCutout(AstriteGolemModel.TEXTURE), lightCoords, overlay,
             UNLIT, null, state.outlineColor,
         )
-        stages.forEachIndexed { stage, lights ->
-            val lit = (state.chargeShown * stages.size - stage).coerceIn(0f, 1f)
-            if (lit <= 0f) return@forEachIndexed
-            collector.order(1).submitModel(
-                lights, state, poseStack, RenderTypes.eyes(AstriteGolemModel.TEXTURE), lightCoords, OverlayTexture.NO_OVERLAY,
-                state.lightColour.copy(alpha = lit).packed(), null, state.outlineColor,
-            )
-        }
+        if (state.chargeShown <= 0f) return
+        collector.order(1).submitModel(
+            lights, state, poseStack, RenderTypes.eyes(AstriteGolemModel.TEXTURE), lightCoords, OverlayTexture.NO_OVERLAY,
+            state.lightColour.copy(alpha = state.chargeShown).packed(), null, state.outlineColor,
+        )
     }
 
     private companion object {
@@ -191,9 +187,10 @@ private class FaceGlow(parent: RenderLayerParent<AstriteGolemRenderState, Astrit
     ) {
         val lit = 1f - state.rested
         if (state.isInvisible || lit <= 0f) return
+        val face = AstriteGolemModel.LIT_FACES.getValue(state.chargeColour)
         collector.order(1).submitModel(
-            head, state, poseStack, RenderTypes.eyes(AstriteGolemModel.GLOW_TEXTURE), lightCoords, OverlayTexture.NO_OVERLAY,
-            state.lightColour.copy(alpha = lit).packed(), null, state.outlineColor,
+            head, state, poseStack, RenderTypes.eyes(face), lightCoords, OverlayTexture.NO_OVERLAY,
+            Rgba.WHITE.copy(alpha = lit).packed(), null, state.outlineColor,
         )
     }
 }

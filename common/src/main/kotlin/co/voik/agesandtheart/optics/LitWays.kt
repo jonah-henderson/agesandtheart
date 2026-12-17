@@ -23,7 +23,8 @@ import java.util.WeakHashMap
  * half of it nothing else is joined to. A shining dispersion lens is come into at its back and led on from by nothing: it
  * throws whoever comes ([LightPulse]).
  *
- * Asked of what is [loaded], for whoever is in it, or of what is [remembered] too, for where it leads.
+ * Asked of what is [loaded], for whoever is in it, or of what is [remembered] too, for where it leads; or of what is
+ * [laidOut], for where it would lead were all of it lit.
  */
 class LitWays private constructor(
     private val level: ServerLevel,
@@ -31,6 +32,8 @@ class LitWays private constructor(
     private val isKnown: (BlockPos) -> Boolean,
     /** Whether each conduit asked about is somebody's, whose line is to be kept worked ([LevelLight.ridden]). */
     private val isRidden: Boolean,
+    /** Whether a way counts though no light is on it, or a conduit on it is shut. */
+    private val countsTheDark: Boolean,
     private val laserAcross: (BlockPos, Direction) -> Int?,
 ) {
 
@@ -42,20 +45,20 @@ class LitWays private constructor(
             joinsItsSides(state) -> Direction.entries.filter { it != travelling.opposite }
             else -> listOf(travelling)
         }
-        return ways.filter { isLit(cell, it) && !endsInItsOtherHalf(cell, state, it) }
+        return ways.filter { isAWay(cell, it) && !endsInItsOtherHalf(cell, state, it) }
     }
 
     /** The ways on for whoever starts from the station at [station]. */
     fun outOf(station: BlockPos): List<Direction> {
         val state = blocks.getBlockState(station)
-        return Direction.entries.filter { isLit(station, it) && !endsInItsOtherHalf(station, state, it) }
+        return Direction.entries.filter { isAWay(station, it) && !endsInItsOtherHalf(station, state, it) }
     }
 
     /** Whether the way [toward] from a station's half at [cell] leads into its other half and no further. */
     private fun endsInItsOtherHalf(cell: BlockPos, state: BlockState, toward: Direction): Boolean {
         val half = cell.relative(toward)
         if (!LightStationBlock.isItsOtherHalf(state, toward, blocks.getBlockState(half))) return false
-        return Direction.entries.none { it != toward.opposite && isLit(half, it) }
+        return Direction.entries.none { it != toward.opposite && isAWay(half, it) }
     }
 
     /**
@@ -71,6 +74,12 @@ class LitWays private constructor(
             at = at.relative(travelling)
         }
         return null
+    }
+
+    private fun isAWay(cell: BlockPos, toward: Direction): Boolean {
+        if (!countsTheDark) return isLit(cell, toward)
+        val isByConduit = listOf(cell, cell.relative(toward)).any { OpticalConduitBlock.isLaidThrough(blocks.getBlockState(it)) }
+        return mayPass(cell, toward) && (isByConduit || laserAcross(cell, toward) != null)
     }
 
     /** Whether a full light passes between [cell] and the block [toward] it, either way. */
@@ -102,8 +111,9 @@ class LitWays private constructor(
     }
 
     private fun isJoined(conduit: BlockState, toward: Direction, beside: BlockState): Boolean {
-        val isBlocked = !OpticalConduitBlock.runsLight(conduit) ||
+        val isShut = !OpticalConduitBlock.runsLight(conduit) ||
             (OpticalConduitBlock.isLaidThrough(beside) && !OpticalConduitBlock.runsLight(beside))
+        val isBlocked = isShut && !countsTheDark
         val isADarkLens = beside.block is DispersionLensBlock && !DispersionLensBlock.isShining(beside)
         return !isBlocked && !isADarkLens && OpticalConduitBlock.joins(conduit, toward, beside)
     }
@@ -160,7 +170,7 @@ class LitWays private constructor(
 
         /** The ways through what is loaded in [level], which is all anybody can be carried through. */
         fun loaded(level: ServerLevel): LitWays =
-            LitWays(level, level, level::isLoaded, isRidden = true) { cell, toward ->
+            LitWays(level, level, level::isLoaded, isRidden = true, countsTheDark = false) { cell, toward ->
                 lasersIn(level).firstOrNull { it.crosses(cell, toward) }?.colour
             }
 
@@ -168,16 +178,25 @@ class LitWays private constructor(
          * The ways through everything in [level], as it is remembered where it is not loaded. Every laser is laid out once
          * first, so this is for following many ways at one moment and not for keeping.
          */
-        fun remembered(level: ServerLevel): LitWays {
-            val view = OpticsView(level, OpticsMap.of(level))
+        fun remembered(level: ServerLevel): LitWays =
+            over(level, OpticsView(level, OpticsMap.of(level)), lasersIn(level), countsTheDark = false)
+
+        /** The same as it would be were everything in [level] lit and no conduit shut. */
+        fun laidOut(level: ServerLevel): LitWays {
+            val map = OpticsMap.of(level)
+            val view = OpticsView(level, map)
+            return over(level, view, map.lasersWereAllLit(view).asSequence(), countsTheDark = true)
+        }
+
+        private fun over(level: ServerLevel, view: OpticsView, lasers: Sequence<BeamSegment>, countsTheDark: Boolean): LitWays {
             val crossed = HashMap<Pair<BlockPos, Direction>, Int>()
-            for (laser in lasersIn(level)) {
+            for (laser in lasers) {
                 for (along in laser.shiftedStart.toInt() - 1..(laser.shiftedStart + laser.length).toInt() + 1) {
                     val cell = laser.from.relative(laser.direction, along)
                     if (laser.crosses(cell, laser.direction)) crossed[cell to laser.direction] = laser.colour
                 }
             }
-            return LitWays(level, view, view::isKnown, isRidden = false) { cell, toward ->
+            return LitWays(level, view, view::isKnown, isRidden = false, countsTheDark) { cell, toward ->
                 crossed[cell to toward] ?: crossed[cell.relative(toward) to toward.opposite]
             }
         }

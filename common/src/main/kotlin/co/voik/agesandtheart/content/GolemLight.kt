@@ -94,7 +94,7 @@ object GolemLight {
  * frozen.
  */
 object Frozen {
-    val EFFECT_ID: Identifier = "frozen".location()
+    val EFFECT_ID: Identifier = "immobilized".location()
 
     const val FROZEN = 1
     const val THAWING = 0
@@ -136,7 +136,7 @@ object Frozen {
  * over its head while it is.
  */
 object Muddled {
-    val EFFECT_ID: Identifier = "muddled".location()
+    val EFFECT_ID: Identifier = "confused".location()
 
     const val LASTS_FOR = 100
 

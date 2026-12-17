@@ -16,8 +16,13 @@ object LightRoutes {
     private const val MOST_STEPS = 200_000
 
     /** The lower half of every station light leads to from the one at [station]. */
-    fun stationsReachedFrom(level: ServerLevel, station: BlockPos): Set<BlockPos> {
-        val ways = LitWays.remembered(level)
+    fun stationsReachedFrom(level: ServerLevel, station: BlockPos): Set<BlockPos> =
+        stationsAlong(LitWays.remembered(level), station)
+
+    /** The lower half of every station on the same network as the one at [station], whether light leads there now or not. */
+    fun stationsJoinedTo(level: ServerLevel, station: BlockPos): Set<BlockPos> = stationsAlong(LitWays.laidOut(level), station)
+
+    private fun stationsAlong(ways: LitWays, station: BlockPos): Set<BlockPos> {
         val reached = mutableSetOf<BlockPos>()
         follow(ways, station, ways.outOf(station)) { cell ->
             LightStationBlock.footAt(ways.blocks, cell)?.let { reached += it }

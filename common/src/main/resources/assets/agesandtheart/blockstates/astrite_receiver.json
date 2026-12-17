@@ -1,0 +1,116 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "facing": "north"
+      },
+      "apply": {
+        "model": "agesandtheart:block/astrite_receiver"
+      }
+    },
+    {
+      "when": {
+        "facing": "east"
+      },
+      "apply": {
+        "model": "agesandtheart:block/astrite_receiver",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south"
+      },
+      "apply": {
+        "model": "agesandtheart:block/astrite_receiver",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west"
+      },
+      "apply": {
+        "model": "agesandtheart:block/astrite_receiver",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up"
+      },
+      "apply": {
+        "model": "agesandtheart:block/astrite_receiver",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "down"
+      },
+      "apply": {
+        "model": "agesandtheart:block/astrite_receiver",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/astrite_receiver_crystal"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/astrite_receiver_crystal",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/astrite_receiver_crystal",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/astrite_receiver_crystal",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/astrite_receiver_crystal",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart:block/astrite_receiver_crystal",
+        "x": 90
+      }
+    }
+  ]
+}

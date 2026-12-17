@@ -18,14 +18,19 @@ import net.minecraft.world.phys.Vec3
 object LightStations {
     const val LONGEST_NAME = 50
 
-    /** Opens the screen of the station whose lower half is at [station], on every other named one in [level]. */
+    /** Opens the screen of the station whose lower half is at [station], on every other named one on its network. */
     fun openFor(player: ServerPlayer, level: ServerLevel, station: BlockPos) {
         val here = level.getBlockEntity(station) as? LightStationBlockEntity ?: return
+        Services.NETWORK.sendToPlayer(player, LightStationPayload(station, here.name, listedFrom(level, station)))
+    }
+
+    /** Every other named station on the network of the one at [station], by name. */
+    fun listedFrom(level: ServerLevel, station: BlockPos): List<ListedStation> {
         val lit = LightRoutes.stationsReachedFrom(level, station)
-        val others = NamedStations.of(level).standing(level).filterKeys { it != station }
+        val joined = LightRoutes.stationsJoinedTo(level, station) + lit
+        return NamedStations.of(level).standing(level).filterKeys { it in joined }
             .map { (at, name) -> ListedStation(at, name, at in lit) }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, ListedStation::name).thenBy { it.at })
-        Services.NETWORK.sendToPlayer(player, LightStationPayload(station, here.name, others))
     }
 
     fun rename(player: ServerPlayer, payload: LightStationNamePayload) {
@@ -48,7 +53,7 @@ object LightStations {
         return if (isNear) player.level().getBlockEntity(station) as? LightStationBlockEntity else null
     }
 
-    private const val WENT_DARK = "block.agesandtheart.light_station.went_dark"
+    private const val WENT_DARK = "block.agesandtheart.astrite_terminal.went_dark"
 
     /** How near its user has to be to what their screen is of, in blocks. */
     private const val USED_WITHIN = 8.0
@@ -66,12 +71,12 @@ data class ListedStation(val at: BlockPos, val name: String, val isLit: Boolean)
     }
 }
 
-/** The station at [station], called [name], and every [others] in its level, sent to whoever used it, whose screen opens. */
+/** The station at [station], called [name], and the [others] on its network, sent to whoever used it, whose screen opens. */
 data class LightStationPayload(val station: BlockPos, val name: String, val others: List<ListedStation>) : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<LightStationPayload> = TYPE
 
     companion object {
-        val TYPE: CustomPacketPayload.Type<LightStationPayload> = CustomPacketPayload.Type("light_station".location())
+        val TYPE: CustomPacketPayload.Type<LightStationPayload> = CustomPacketPayload.Type("astrite_terminal".location())
         val STREAM_CODEC: StreamCodec<ByteBuf, LightStationPayload> = StreamCodec.composite(
             BlockPos.STREAM_CODEC, LightStationPayload::station,
             ByteBufCodecs.STRING_UTF8, LightStationPayload::name,
@@ -86,7 +91,7 @@ data class LightStationNamePayload(val station: BlockPos, val name: String) : Cu
     override fun type(): CustomPacketPayload.Type<LightStationNamePayload> = TYPE
 
     companion object {
-        val TYPE: CustomPacketPayload.Type<LightStationNamePayload> = CustomPacketPayload.Type("light_station_name".location())
+        val TYPE: CustomPacketPayload.Type<LightStationNamePayload> = CustomPacketPayload.Type("astrite_terminal_name".location())
         val STREAM_CODEC: StreamCodec<ByteBuf, LightStationNamePayload> = StreamCodec.composite(
             BlockPos.STREAM_CODEC, LightStationNamePayload::station,
             ByteBufCodecs.stringUtf8(LightStations.LONGEST_NAME), LightStationNamePayload::name,
@@ -100,7 +105,7 @@ data class LightStationRidePayload(val station: BlockPos, val to: BlockPos) : Cu
     override fun type(): CustomPacketPayload.Type<LightStationRidePayload> = TYPE
 
     companion object {
-        val TYPE: CustomPacketPayload.Type<LightStationRidePayload> = CustomPacketPayload.Type("light_station_ride".location())
+        val TYPE: CustomPacketPayload.Type<LightStationRidePayload> = CustomPacketPayload.Type("astrite_terminal_ride".location())
         val STREAM_CODEC: StreamCodec<ByteBuf, LightStationRidePayload> = StreamCodec.composite(
             BlockPos.STREAM_CODEC, LightStationRidePayload::station,
             BlockPos.STREAM_CODEC, LightStationRidePayload::to,

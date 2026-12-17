@@ -7,17 +7,19 @@ The astrite golem's shape and movements, from its rigged Blockbench project.
 Writes `client/AstriteGolemShape.kt`, its bones, cubes and animations as vanilla's entity models are written, and copies
 the texture to `textures/entity/astrite_golem.png`. Run it again whenever the project or its texture changes.
 
-The face is painted lit, white laid over a dark lens and the frame around it. That light is taken off it here and
-written as `astrite_golem_glow.png`, white and as clear as it is faint, for the game to lay back on, tinted or not at all.
+The face is painted lit, white laid over a dark lens and the frame around it. That light is taken off it here, and laid
+back on in each colour a charge can be as `astrite_golem_face_<colour>.png`: the lens as it is painted, and the frame
+fading out from it, for the game to show at full bright over the unlit face.
 
 What the game asks of the project, by name:
-- bones `golem`, `hips`, `pelvis`, `torso`, `head`, `left_arm`, `right_arm`, and `charge_...` for what lights as it
-  charges: `charge_1` first, up to `charge_5`, with anything after the number (`charge_4_left`) lighting alongside;
+- bones `golem`, `hips`, `pelvis`, `torso`, `head`, `left_arm`, `right_arm`, and any named `charge_...` for what
+  its charge lights;
 - animations `walk` and `run`, each one whole stride, the right foot landing first; `idle`; `rest`, from standing to
   switched off; `strike_held`, `strike_bare` and `fire`. Keyframes are linear or smooth (catmull-rom);
 - a null object `weapon_grasp_point` in the arm that holds what it is given, where the hand closes.
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -26,7 +28,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 SHAPE = ROOT / "common/src/main/kotlin/co/voik/agesandtheart/client/AstriteGolemShape.kt"
 TEXTURE = ROOT / "common/src/main/resources/assets/agesandtheart/textures/entity/astrite_golem.png"
-GLOW = TEXTURE.with_name("astrite_golem_glow.png")
+COLOURS = ROOT / "common/src/main/kotlin/co/voik/agesandtheart/content/RimeColour.kt"
 GRASP = "weapon_grasp_point"
 ANIMATIONS = ["walk", "run", "idle", "rest", "strike_held", "strike_bare", "fire"]
 ORIGIN = [0.0, 0.0, 0.0]
@@ -36,6 +38,10 @@ FRAME = (0x8E, 0x71, 0x90)
 LENS = (0x2C, 0x0A, 0x30)
 FRAME_WIDTH = 2
 WHITE = 255
+
+# How much light on the frame shows as fully as the lens does, and how soon it fades where there is less.
+FRAME_FULLY_LIT = 0.29
+FRAME_FADES = 0.7
 
 # Where an entity model's own origin lies, above the ground.
 FEET_BELOW = 24.0
@@ -147,20 +153,30 @@ class Shape:
         return f"Keyframe({number(frame['time'])}, KeyframeAnimations.{value}, {SMOOTHING[frame['interpolation']]})"
 
 
-def split_the_glow(texture, head):
-    """[texture] with the [head]'s face unlit, and the light that was on it."""
-    unlit, glow = texture.copy(), Image.new("RGBA", texture.size)
+def faces(texture, head):
+    """[texture] with the [head]'s face unlit, and for each colour of light the face lit by it, at full bright."""
+    unlit = texture.copy()
+    lit = {colour: Image.new("RGBA", texture.size) for colour in tints()}
     width, height, depth = (int(end - start) for start, end in zip(head["from"], head["to"]))
     left, top = head["uv_offset"][0] + depth, head["uv_offset"][1] + depth
     for x in range(width):
         for y in range(height):
-            inset = min(x, y, width - 1 - x, height - 1 - y)
-            base = FRAME if inset < FRAME_WIDTH else LENS
-            lit = texture.getpixel((left + x, top + y))
-            light = sum(value - dark for value, dark in zip(lit, base)) / sum(WHITE - dark for dark in base)
-            unlit.putpixel((left + x, top + y), (*base, WHITE))
-            glow.putpixel((left + x, top + y), (WHITE, WHITE, WHITE, round(WHITE * min(max(light, 0), 1))))
-    return unlit, glow
+            at = left + x, top + y
+            is_frame = min(x, y, width - 1 - x, height - 1 - y) < FRAME_WIDTH
+            base = FRAME if is_frame else LENS
+            light = sum(value - dark for value, dark in zip(texture.getpixel(at), base)) / sum(WHITE - dark for dark in base)
+            light = min(max(light, 0), 1)
+            shown = min(light / FRAME_FULLY_LIT, 1) ** FRAME_FADES if is_frame else 1
+            unlit.putpixel(at, (*base, WHITE))
+            for colour, tint in tints().items():
+                lit[colour].putpixel(at, (*(round(dark + (bright - dark) * light) for dark, bright in zip(base, tint)), round(WHITE * shown)))
+    return unlit, lit
+
+
+def tints():
+    """Each colour a charge can be, as `RimeColour` has it, with plain light pure white."""
+    found = re.findall(r'^    [A-Z]+\("(\w+)", 0x([0-9A-F]{6}), \d+\)', COLOURS.read_text(), re.MULTILINE)
+    return {key: tuple(bytes.fromhex(tint)) for key, tint in found} | {"white": (WHITE, WHITE, WHITE)}
 
 
 def main(project_file, texture_file):
@@ -220,9 +236,10 @@ internal object AstriteGolemShape {{
 ''')
     TEXTURE.parent.mkdir(parents=True, exist_ok=True)
     head = next(shape.elements[child] for child in shape.head["children"] if isinstance(child, str))
-    unlit, glow = split_the_glow(Image.open(texture_file).convert("RGBA"), head)
+    unlit, lit = faces(Image.open(texture_file).convert("RGBA"), head)
     unlit.save(TEXTURE)
-    glow.save(GLOW)
+    for colour, face in lit.items():
+        face.save(TEXTURE.with_name(f"astrite_golem_face_{colour}.png"))
     print(f"{len(shape.bones)} bones, {len(ANIMATIONS)} animations, held in the {arm} at {grasp}")
 
 

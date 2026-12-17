@@ -837,7 +837,7 @@ object AgeContent {
     /** A boot's, as the skates' and the climbers' are. */
     private const val HOVER_BOOT_DURABILITY = 195
 
-    private val ASTRITE_BOOTS_ID: Identifier = "astrite_boots".location()
+    private val ASTRITE_BOOTS_ID: Identifier = "astrite_converters".location()
 
     /** Astrite under a boot — see [LightRiding] for what wearing them does. Equippable rather than armour, as the skates are. */
     val ASTRITE_BOOTS: Item = Item(
@@ -1961,7 +1961,7 @@ object AgeContent {
         .clientTrackingRange(LIGHT_PULSE_TRACKING_CHUNKS)
         .updateInterval(1)
         .fireImmune()
-        .build(ResourceKey.create(Registries.ENTITY_TYPE, "light_pulse".location()))
+        .build(ResourceKey.create(Registries.ENTITY_TYPE, "player_light_pulse".location()))
 
     private const val LIGHT_PULSE_SIZE = 0.25f
     private const val LIGHT_PULSE_TRACKING_CHUNKS = 10
@@ -2086,7 +2086,7 @@ object AgeContent {
         Ejecta.ID to EJECTA,
         "drifting_ore".location() to DRIFTING_ORE,
         "arc_bolt".location() to ARC_BOLT,
-        "light_pulse".location() to LIGHT_PULSE,
+        "player_light_pulse".location() to LIGHT_PULSE,
     ) + PalmWood.entities
 
     /**

@@ -43,7 +43,6 @@ import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal
-import net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal
 import net.minecraft.world.entity.ai.goal.target.OwnerHurtByTargetGoal
@@ -212,7 +211,7 @@ class AstriteGolem(type: EntityType<out AstriteGolem>, level: Level) : TamableAn
 
     override fun registerGoals() {
         goalSelector.addGoal(SWIMMING, FloatGoal(this))
-        goalSelector.addGoal(BEING_TOLD, SitWhenOrderedToGoal(this))
+        goalSelector.addGoal(BEING_TOLD, PoweredOffGoal())
         goalSelector.addGoal(FIRING, FiringGoal())
         // **Swinging faster than vanilla's twenty ticks**, which is the one part of "harder-hitting" that
         // is not an attribute: `MeleeAttackGoal` hard-codes its interval, so it takes a subclass to say.
@@ -574,6 +573,29 @@ class AstriteGolem(type: EntityType<out AstriteGolem>, level: Level) : TamableAn
     private fun publishShots() {
         val shown = shotsShown.joinToString(SHOT_BETWEEN) { "${it.from.id}$SHOT_TO${it.to.id}" }
         if (shown != entityData.get(SHOTS)) entityData.set(SHOTS, shown)
+    }
+
+    /**
+     * Doing nothing at all while it is switched off: vanilla's sitting still looks about, and gets up by itself to defend
+     * its owner.
+     */
+    private inner class PoweredOffGoal : Goal() {
+        init {
+            flags = EnumSet.of(Flag.JUMP, Flag.MOVE, Flag.LOOK)
+        }
+
+        override fun canUse(): Boolean = isOrderedToSit && onGround() && !isInWater
+
+        override fun canContinueToUse(): Boolean = isOrderedToSit
+
+        override fun start() {
+            navigation.stop()
+            isInSittingPose = true
+        }
+
+        override fun stop() {
+            isInSittingPose = false
+        }
     }
 
     /** Standing to fire at what it fights from past arm's reach, or to mend its owner; [shoot] fires. */

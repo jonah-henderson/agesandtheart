@@ -119,7 +119,7 @@ class GolemOnServerCheck : FunSpec({
         val x = CHARGED_RED_X
         field(x)
         inWorld("time set noon")
-        inWorld("setblock $x $Y $Z agesandtheart:sunlight_collector[facing=east]")
+        inWorld("setblock $x $Y $Z agesandtheart:astrite_collector[facing=east]")
         inWorld("setblock ${x + 2} $Y $Z minecraft:red_stained_glass")
         inWorld("summon agesandtheart:astrite_golem ${x + 5.5} $Y ${Z + 0.5} {laser_charge:0,NoAI:1b,Tags:[\"beamed_golem\"]}")
         server.sprint(REFILLING_TICKS)
@@ -132,7 +132,7 @@ class GolemOnServerCheck : FunSpec({
         val x = TURNED_X
         field(x)
         inWorld("time set noon")
-        inWorld("setblock $x $Y $Z agesandtheart:sunlight_collector[facing=east]")
+        inWorld("setblock $x $Y $Z agesandtheart:astrite_collector[facing=east]")
         inWorld("setblock ${x + 2} $Y $Z minecraft:blue_stained_glass")
         inWorld("summon agesandtheart:astrite_golem ${x + 5.5} $Y ${Z + 0.5} {NoAI:1b,Tags:[\"turning_golem\"]}")
         server.sprint(REFILLING_TICKS)
@@ -144,7 +144,7 @@ class GolemOnServerCheck : FunSpec({
         clear("turning_golem")
     }
 
-    for ((colour, effect) in listOf("cyan" to "frozen", "magenta" to "muddled")) {
+    for ((colour, effect) in listOf("cyan" to "immobilized", "magenta" to "confused")) {
         test("a $colour golem turns from a $effect zombie to one that is not") {
             val x = if (colour == "cyan") SECOND_FREEZE_X else SECOND_MUDDLE_X
             coloured(x, colour, "turning_${colour}_golem")
@@ -174,8 +174,8 @@ class GolemOnServerCheck : FunSpec({
         coloured(MAGENTA_X, "magenta", "magenta_golem")
         zombie(MAGENTA_X + 10, Z, "magenta_zombie")
         server.sprint(A_SHOT_OR_TWO)
-        check(isHurt("cyan_zombie") && has("cyan_zombie", "frozen")) { "a zombie shot cyan was not frozen" }
-        check(isHurt("magenta_zombie") && has("magenta_zombie", "muddled")) { "a zombie shot magenta was not muddled" }
+        check(isHurt("cyan_zombie") && has("cyan_zombie", "immobilized")) { "a zombie shot cyan was not frozen" }
+        check(isHurt("magenta_zombie") && has("magenta_zombie", "confused")) { "a zombie shot magenta was not muddled" }
         clear("cyan_golem", "cyan_zombie", "magenta_golem", "magenta_zombie")
     }
 

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "piece=base": {
+      "model": "agesandtheart:block/astrite_collector"
+    },
+    "piece=focuser": {
+      "model": "agesandtheart:block/astrite_collector_focuser"
+    },
+    "piece=neck": {
+      "model": "agesandtheart:block/astrite_collector_neck"
+    },
+    "piece=centre": {
+      "model": "agesandtheart:block/astrite_collector_centre"
+    },
+    "piece=leaf": {
+      "model": "agesandtheart:block/astrite_collector_leaf"
+    }
+  }
+}
