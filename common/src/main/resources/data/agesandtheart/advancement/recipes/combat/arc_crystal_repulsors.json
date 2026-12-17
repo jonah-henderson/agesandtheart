@@ -14,7 +14,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipes": "agesandtheart:arc_crystal_boots"
+        "recipes": "agesandtheart:arc_crystal_repulsors"
       }
     }
   },
@@ -26,7 +26,7 @@
   ],
   "rewards": {
     "recipes": [
-      "agesandtheart:arc_crystal_boots"
+      "agesandtheart:arc_crystal_repulsors"
     ]
   }
 }

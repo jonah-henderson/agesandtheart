@@ -10,7 +10,7 @@ import net.minecraft.world.item.component.TooltipDisplay
 import net.minecraft.world.level.block.Block
 import java.util.function.Consumer
 
-/** An empty grammar guide in hand, saying what it is for and whether it has been studied in part. */
+/** An empty grammar guide in hand, saying what it is for and how far it is studied. */
 class EmptyGrammarGuideItem(block: Block, properties: Properties) : BlockItem(block, properties) {
 
     @Suppress("OVERRIDE_DEPRECATION")
@@ -22,13 +22,13 @@ class EmptyGrammarGuideItem(block: Block, properties: Properties) : BlockItem(bl
         flag: TooltipFlag,
     ) {
         builder.accept(Component.translatable(HINT).withStyle(ChatFormatting.GRAY))
-        if (stack.getOrDefault(AgeComponents.GRAMMAR_STUDIED, 0) > 0) {
-            builder.accept(Component.translatable(PARTLY_STUDIED).withStyle(ChatFormatting.GRAY))
+        stack.get(AgeComponents.GRAMMAR_STUDIED)?.let { progress ->
+            builder.accept(Component.translatable(PROGRESS, progress.percent).withStyle(ChatFormatting.GRAY))
         }
     }
 
     private companion object {
         const val HINT = "item.agesandtheart.empty_grammar_guide.hint"
-        const val PARTLY_STUDIED = "item.agesandtheart.empty_grammar_guide.partly_studied"
+        const val PROGRESS = "item.agesandtheart.empty_grammar_guide.progress"
     }
 }

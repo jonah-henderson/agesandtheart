@@ -223,7 +223,7 @@ object AgeContent {
 
     private val UNINTELLIGIBLE_PAGE_ID: Identifier = "unintelligible_page".location()
 
-    val UNINTELLIGIBLE_PAGE: Item = UnintelligiblePageItem(
+    val UNINTELLIGIBLE_PAGE: Item = Item(
         Item.Properties().setId(ResourceKey.create(Registries.ITEM, UNINTELLIGIBLE_PAGE_ID)).cookingFuel(BURNS_AS_A_SHEET),
     )
 
@@ -383,7 +383,7 @@ object AgeContent {
     private val PHASMIUM_GRAINS_ID: Identifier = "phasmium_grains".location()
     private val PHASMIUM_ID: Identifier = "phasmium".location()
     private val PHASMIUM_BLOCK_ID: Identifier = "phasmium_block".location()
-    private val PHASMIUM_BOOTS_ID: Identifier = "phasmium_boots".location()
+    private val PHASMIUM_BOOTS_ID: Identifier = "phasmium_warpers".location()
 
     /**
      * The hot skin inside a deep-sea vent — see [VentLiningBlock] for the one rule that makes it a design.
@@ -717,7 +717,7 @@ object AgeContent {
     private val ARC_CRYSTAL_BLOCK_ID: Identifier = "arc_crystal_block".location()
     private val CHARGED_ARC_CRYSTAL_ID: Identifier = "charged_arc_crystal".location()
     private val CHARGED_ARC_CRYSTAL_BLOCK_ID: Identifier = "charged_arc_crystal_block".location()
-    private val ARC_CRYSTAL_BOOTS_ID: Identifier = "arc_crystal_boots".location()
+    private val ARC_CRYSTAL_BOOTS_ID: Identifier = "arc_crystal_repulsors".location()
 
     /**
      * **Arc crystal** — what a charged Age's drifting ore comes apart into (design §7.1.2).

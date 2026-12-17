@@ -207,13 +207,8 @@ object AgeConfig {
             .translation(translationOf("dries_leather"))
             .define("driesLeather", true)
         builder.pop()
-        builder.comment("[AI] Arc crystal").translation(translationOf(ARC_CRYSTAL)).push(ARC_CRYSTAL)
+        builder.comment("Arc crystal").translation(translationOf(ARC_CRYSTAL)).push(ARC_CRYSTAL)
         chargesInABlock = builder
-            .comment(
-                "[AI] How many charges a bolt leaves in a block of arc crystal, and a crafted block of supercharged arc",
-                "crystal holds. Each laser burn, copper bite, faster machine run or doubled compounding spends one",
-                "charge of one block. Blocks already charged keep what they hold.",
-            )
             .translation(translationOf("charges_in_a_block"))
             .defineInRange("chargesInABlock", DEFAULT_CHARGES_IN_A_BLOCK, FEWEST_CHARGES_IN_A_BLOCK, ArcCrystalBlock.MOST_CHARGES)
         builder.pop()

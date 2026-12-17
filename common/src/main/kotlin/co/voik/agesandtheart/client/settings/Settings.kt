@@ -44,9 +44,8 @@ object SettingsReading {
     private fun settingOf(value: ModConfigSpec.ConfigValue<*>): Setting {
         val spec = value.spec
         val name = spec.translationKey?.let(::translatedOrNull) ?: Component.literal(readable(value.path.last()))
-        // `<name>.tooltip`, as NeoForge's own screen looks for, and the spec's comment (the file's, in English) failing it.
-        val description = spec.translationKey?.let { translatedOrNull("$it.tooltip") }
-            ?: Component.literal(spec.comment.orEmpty().lines().joinToString(" ", transform = String::trim))
+        // `<name>.tooltip`, as NeoForge's own screen looks for; a setting whose name says enough has none.
+        val description = spec.translationKey?.let { translatedOrNull("$it.tooltip") } ?: Component.empty()
         return Setting(value, name, description)
     }
 

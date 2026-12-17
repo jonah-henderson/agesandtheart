@@ -9,12 +9,18 @@ block agesandtheart:arc_crystal
 block agesandtheart:arc_crystal_block
 block agesandtheart:archive
 block agesandtheart:astrite_block
+block agesandtheart:astrite_capacitor
+block agesandtheart:astrite_collector
+block agesandtheart:astrite_conduit
+block agesandtheart:astrite_disperser
 block agesandtheart:astrite_emitter
-block agesandtheart:astrite_mirror
-block agesandtheart:astrite_shard
 block agesandtheart:astrite_merger
+block agesandtheart:astrite_mirror
 block agesandtheart:astrite_receiver
+block agesandtheart:astrite_reflector
+block agesandtheart:astrite_shard
 block agesandtheart:astrite_splitter
+block agesandtheart:astrite_terminal
 block agesandtheart:blue_rime_crystal
 block agesandtheart:book_carousel
 block agesandtheart:book_finder
@@ -24,7 +30,6 @@ block agesandtheart:book_lift_shelf
 block agesandtheart:book_wheel
 block agesandtheart:bookbinder
 block agesandtheart:bookstand
-block agesandtheart:astrite_capacitor
 block agesandtheart:charged_arc_crystal
 block agesandtheart:coconut
 block agesandtheart:collapsing_fissure
@@ -37,7 +42,6 @@ block agesandtheart:dead_paper_tree_sapling
 block agesandtheart:deep_bubble_column
 block agesandtheart:deep_water
 block agesandtheart:dispersed_light
-block agesandtheart:astrite_disperser
 block agesandtheart:drying_rack
 block agesandtheart:empty_grammar_guide
 block agesandtheart:fine_ink
@@ -59,7 +63,6 @@ block agesandtheart:linking_portal
 block agesandtheart:magenta_rime_crystal
 block agesandtheart:masterwork_ink
 block agesandtheart:observation_device
-block agesandtheart:astrite_conduit
 block agesandtheart:orange_rime_crystal
 block agesandtheart:overgrowth
 block agesandtheart:palm_button
@@ -92,7 +95,6 @@ block agesandtheart:potted_palm_sapling
 block agesandtheart:pulper
 block agesandtheart:raw_temperstone
 block agesandtheart:red_rime_crystal
-block agesandtheart:astrite_reflector
 block agesandtheart:scarab_nest
 block agesandtheart:scarab_pillar
 block agesandtheart:scorched_temperstone
@@ -101,7 +103,6 @@ block agesandtheart:star_fissure
 block agesandtheart:stripped_palm_log
 block agesandtheart:stripped_palm_wood
 block agesandtheart:stripped_paper_tree_log
-block agesandtheart:astrite_collector
 block agesandtheart:surveying_device
 block agesandtheart:temperstone
 block agesandtheart:thorn_vine
@@ -110,8 +111,8 @@ block agesandtheart:transcriber
 block agesandtheart:unstable_plasma
 block agesandtheart:vent_lining
 block agesandtheart:vertical_astrite_merger
-block agesandtheart:vertical_astrite_splitter
 block agesandtheart:vertical_astrite_reflector
+block agesandtheart:vertical_astrite_splitter
 block agesandtheart:white_rime_crystal
 block agesandtheart:white_sand
 block agesandtheart:white_sandstone
@@ -121,19 +122,22 @@ block agesandtheart:yellow_rime_crystal
 block_entity_type agesandtheart:advanced_analysis_machine
 block_entity_type agesandtheart:analysis_machine
 block_entity_type agesandtheart:archive
+block_entity_type agesandtheart:astrite_capacitor
+block_entity_type agesandtheart:astrite_collector
+block_entity_type agesandtheart:astrite_disperser
 block_entity_type agesandtheart:astrite_emitter
-block_entity_type agesandtheart:astrite_mirror
 block_entity_type agesandtheart:astrite_merger
+block_entity_type agesandtheart:astrite_mirror
 block_entity_type agesandtheart:astrite_receiver
+block_entity_type agesandtheart:astrite_reflector
 block_entity_type agesandtheart:astrite_splitter
+block_entity_type agesandtheart:astrite_terminal
 block_entity_type agesandtheart:book_finder
 block_entity_type agesandtheart:book_lift_frame
 block_entity_type agesandtheart:book_lift_shelf
 block_entity_type agesandtheart:book_wheel
 block_entity_type agesandtheart:bookbinder
 block_entity_type agesandtheart:bookstand
-block_entity_type agesandtheart:astrite_capacitor
-block_entity_type agesandtheart:astrite_disperser
 block_entity_type agesandtheart:drying_rack
 block_entity_type agesandtheart:empty_grammar_guide
 block_entity_type agesandtheart:fusion_compounder
@@ -141,12 +145,10 @@ block_entity_type agesandtheart:grammar_guide
 block_entity_type agesandtheart:linking_book_receptacle
 block_entity_type agesandtheart:observation_device
 block_entity_type agesandtheart:paper_tree_root
-block_entity_type agesandtheart:astrite_reflector
 block_entity_type agesandtheart:scarab_nest
 block_entity_type agesandtheart:scarab_pillar
 block_entity_type agesandtheart:star_fissure
 block_entity_type agesandtheart:station
-block_entity_type agesandtheart:astrite_collector
 block_entity_type agesandtheart:toolbox
 block_entity_type agesandtheart:transcriber
 block_entity_type agesandtheart:writers_desk
@@ -154,15 +156,21 @@ block_states agesandtheart:advanced_analysis_machine 32
 block_states agesandtheart:algae 32
 block_states agesandtheart:analysis_machine 3
 block_states agesandtheart:arc_crystal 1
-block_states agesandtheart:arc_crystal_block 8
+block_states agesandtheart:arc_crystal_block 16
 block_states agesandtheart:archive 1
 block_states agesandtheart:astrite_block 2
-block_states agesandtheart:astrite_emitter 36
+block_states agesandtheart:astrite_capacitor 384
+block_states agesandtheart:astrite_collector 20
+block_states agesandtheart:astrite_conduit 15232
+block_states agesandtheart:astrite_disperser 864
+block_states agesandtheart:astrite_emitter 54
+block_states agesandtheart:astrite_merger 384
 block_states agesandtheart:astrite_mirror 6
+block_states agesandtheart:astrite_receiver 108
+block_states agesandtheart:astrite_reflector 192
 block_states agesandtheart:astrite_shard 24
-block_states agesandtheart:astrite_merger 72
-block_states agesandtheart:astrite_receiver 72
-block_states agesandtheart:astrite_splitter 72
+block_states agesandtheart:astrite_splitter 384
+block_states agesandtheart:astrite_terminal 16
 block_states agesandtheart:blue_rime_crystal 48
 block_states agesandtheart:book_carousel 1512
 block_states agesandtheart:book_finder 192
@@ -172,7 +180,6 @@ block_states agesandtheart:book_lift_shelf 40
 block_states agesandtheart:book_wheel 168
 block_states agesandtheart:bookbinder 8
 block_states agesandtheart:bookstand 56
-block_states agesandtheart:astrite_capacitor 30
 block_states agesandtheart:charged_arc_crystal 1
 block_states agesandtheart:coconut 1
 block_states agesandtheart:collapsing_fissure 1
@@ -185,7 +192,6 @@ block_states agesandtheart:dead_paper_tree_sapling 2
 block_states agesandtheart:deep_bubble_column 4
 block_states agesandtheart:deep_water 16
 block_states agesandtheart:dispersed_light 8
-block_states agesandtheart:astrite_disperser 144
 block_states agesandtheart:drying_rack 8
 block_states agesandtheart:empty_grammar_guide 1
 block_states agesandtheart:fine_ink 16
@@ -207,7 +213,6 @@ block_states agesandtheart:linking_portal 2
 block_states agesandtheart:magenta_rime_crystal 48
 block_states agesandtheart:masterwork_ink 16
 block_states agesandtheart:observation_device 3
-block_states agesandtheart:astrite_conduit 2176
 block_states agesandtheart:orange_rime_crystal 48
 block_states agesandtheart:overgrowth 4
 block_states agesandtheart:palm_button 24
@@ -240,7 +245,6 @@ block_states agesandtheart:potted_palm_sapling 1
 block_states agesandtheart:pulper 3
 block_states agesandtheart:raw_temperstone 1
 block_states agesandtheart:red_rime_crystal 48
-block_states agesandtheart:astrite_reflector 72
 block_states agesandtheart:scarab_nest 1
 block_states agesandtheart:scarab_pillar 1
 block_states agesandtheart:scorched_temperstone 1
@@ -249,7 +253,6 @@ block_states agesandtheart:star_fissure 1
 block_states agesandtheart:stripped_palm_log 3
 block_states agesandtheart:stripped_palm_wood 3
 block_states agesandtheart:stripped_paper_tree_log 3
-block_states agesandtheart:astrite_collector 8
 block_states agesandtheart:surveying_device 3
 block_states agesandtheart:temperstone 1
 block_states agesandtheart:thorn_vine 324
@@ -257,9 +260,9 @@ block_states agesandtheart:toolbox 56
 block_states agesandtheart:transcriber 1
 block_states agesandtheart:unstable_plasma 624
 block_states agesandtheart:vent_lining 1
-block_states agesandtheart:vertical_astrite_merger 72
-block_states agesandtheart:vertical_astrite_splitter 72
-block_states agesandtheart:vertical_astrite_reflector 72
+block_states agesandtheart:vertical_astrite_merger 384
+block_states agesandtheart:vertical_astrite_reflector 192
+block_states agesandtheart:vertical_astrite_splitter 384
 block_states agesandtheart:white_rime_crystal 48
 block_states agesandtheart:white_sand 1
 block_states agesandtheart:white_sandstone 1
@@ -280,6 +283,7 @@ data_component_type agesandtheart:book_written_at
 data_component_type agesandtheart:cover_layout
 data_component_type agesandtheart:grammar_studied
 data_component_type agesandtheart:link_target
+data_component_type agesandtheart:map_drawn_in
 data_component_type agesandtheart:notebook_pages
 data_component_type agesandtheart:notebook_selected
 data_component_type agesandtheart:page_drawn_for
@@ -301,6 +305,7 @@ entity_type agesandtheart:meteor
 entity_type agesandtheart:meteor_storm
 entity_type agesandtheart:palm_boat
 entity_type agesandtheart:palm_chest_boat
+entity_type agesandtheart:player_light_pulse
 entity_type agesandtheart:sand_column
 entity_type agesandtheart:scarab
 entity_type agesandtheart:tornado
@@ -318,15 +323,23 @@ item agesandtheart:algae
 item agesandtheart:analysis_machine
 item agesandtheart:arc_crystal
 item agesandtheart:arc_crystal_block
+item agesandtheart:arc_crystal_repulsors
 item agesandtheart:archive
 item agesandtheart:astrite_block
+item agesandtheart:astrite_capacitor
+item agesandtheart:astrite_collector
+item agesandtheart:astrite_conduit
+item agesandtheart:astrite_converters
+item agesandtheart:astrite_disperser
 item agesandtheart:astrite_emitter
 item agesandtheart:astrite_lens
-item agesandtheart:astrite_mirror
-item agesandtheart:astrite_shard
 item agesandtheart:astrite_merger
+item agesandtheart:astrite_mirror
 item agesandtheart:astrite_receiver
+item agesandtheart:astrite_reflector
+item agesandtheart:astrite_shard
 item agesandtheart:astrite_splitter
+item agesandtheart:astrite_terminal
 item agesandtheart:blue_rime_crystal
 item agesandtheart:book_carousel
 item agesandtheart:book_finder
@@ -335,7 +348,6 @@ item agesandtheart:book_lift_frame
 item agesandtheart:book_wheel
 item agesandtheart:bookbinder
 item agesandtheart:bookstand
-item agesandtheart:astrite_capacitor
 item agesandtheart:carapace_powder
 item agesandtheart:charged_arc_crystal
 item agesandtheart:charged_arc_crystal_block
@@ -356,7 +368,6 @@ item agesandtheart:cyan_rime_crystal
 item agesandtheart:dead_paper_tree_log
 item agesandtheart:dead_paper_tree_sapling
 item agesandtheart:descriptive_book
-item agesandtheart:astrite_disperser
 item agesandtheart:drying_rack
 item agesandtheart:empty_grammar_guide
 item agesandtheart:fine_ink_bottle
@@ -387,7 +398,6 @@ item agesandtheart:masterwork_ink_bucket
 item agesandtheart:masterwork_paper
 item agesandtheart:notebook
 item agesandtheart:observation_device
-item agesandtheart:astrite_conduit
 item agesandtheart:orange_rime_crystal
 item agesandtheart:overgrowth
 item agesandtheart:page
@@ -417,6 +427,7 @@ item agesandtheart:paper_tree_sapling
 item agesandtheart:phasmium
 item agesandtheart:phasmium_block
 item agesandtheart:phasmium_grains
+item agesandtheart:phasmium_warpers
 item agesandtheart:pitchstone
 item agesandtheart:pitchstone_boots
 item agesandtheart:pitchstone_chestplate
@@ -430,7 +441,6 @@ item agesandtheart:pulp
 item agesandtheart:pulper
 item agesandtheart:raw_temperstone
 item agesandtheart:red_rime_crystal
-item agesandtheart:astrite_reflector
 item agesandtheart:rime_skates
 item agesandtheart:roasted_carapace
 item agesandtheart:scarab_carapace
@@ -444,7 +454,6 @@ item agesandtheart:star_fissure
 item agesandtheart:stripped_palm_log
 item agesandtheart:stripped_palm_wood
 item agesandtheart:stripped_paper_tree_log
-item agesandtheart:astrite_collector
 item agesandtheart:sunlit_age_survey
 item agesandtheart:surveying_device
 item agesandtheart:temperstone
@@ -456,8 +465,8 @@ item agesandtheart:unintelligible_page
 item agesandtheart:unstable_plasma
 item agesandtheart:vent_lining
 item agesandtheart:vertical_astrite_merger
-item agesandtheart:vertical_astrite_splitter
 item agesandtheart:vertical_astrite_reflector
+item agesandtheart:vertical_astrite_splitter
 item agesandtheart:wet_paper_sheet
 item agesandtheart:white_rime_crystal
 item agesandtheart:white_sand
@@ -474,6 +483,8 @@ loot_function_type agesandtheart:write_found_book
 loot_pool_entry_type agesandtheart:survey_report
 map_decoration_type agesandtheart:lost_library
 menu agesandtheart:archive
+menu agesandtheart:astrite_emitter
+menu agesandtheart:book_lift_frame
 menu agesandtheart:bookbinder
 menu agesandtheart:crystal_viewer
 menu agesandtheart:empty_grammar_guide
@@ -488,20 +499,31 @@ menu agesandtheart:supply_bin
 menu agesandtheart:toolbox
 menu agesandtheart:transcriber
 menu agesandtheart:writers_desk
+mob_effect agesandtheart:confused
 mob_effect agesandtheart:crushing_pressure
 mob_effect agesandtheart:crushing_resistance
 mob_effect agesandtheart:dazzled
+mob_effect agesandtheart:immobilized
+payload agesandtheart:arc_hover
 payload agesandtheart:archive_prices
 payload agesandtheart:archive_stock
 payload agesandtheart:archive_sync
 payload agesandtheart:archive_withdraw
 payload agesandtheart:archive_write
+payload agesandtheart:astrite_terminal
+payload agesandtheart:astrite_terminal_name
+payload agesandtheart:astrite_terminal_ride
+payload agesandtheart:blink
+payload agesandtheart:blink_aim
+payload agesandtheart:blink_aim_seen
+payload agesandtheart:blink_portal
 payload agesandtheart:blizzard
 payload agesandtheart:book_finder_fetch
 payload agesandtheart:book_finder_list
 payload agesandtheart:book_held_open
 payload agesandtheart:book_stand_ask
 payload agesandtheart:bookbinder_rename
+payload agesandtheart:carried_shine
 payload agesandtheart:cataclysm
 payload agesandtheart:charged_creature
 payload agesandtheart:client_build
@@ -537,6 +559,7 @@ payload agesandtheart:panel_map_request
 payload agesandtheart:panel_of_an_end
 payload agesandtheart:panel_open
 payload agesandtheart:panel_weather
+payload agesandtheart:seen_conduits
 payload agesandtheart:server_build
 payload agesandtheart:storm_sightings
 payload agesandtheart:tears
@@ -580,6 +603,8 @@ sound_event agesandtheart:asteroid_shock
 sound_event agesandtheart:asteroid_winter
 sound_event agesandtheart:blizzard_exposed
 sound_event agesandtheart:blizzard_sheltered
+sound_event agesandtheart:block.astrite_collector.lock
+sound_event agesandtheart:block.astrite_collector.servo
 sound_event agesandtheart:block.book_finder.extractor
 sound_event agesandtheart:block.book_finder.junction
 sound_event agesandtheart:block.book_finder.surface

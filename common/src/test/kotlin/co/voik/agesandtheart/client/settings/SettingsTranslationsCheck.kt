@@ -31,7 +31,7 @@ class SettingsTranslationsCheck : FunSpec({
         listOf(sectionKey) + values.flatMap { value ->
             val name = checkNotNull(value.spec.translationKey) { "${value.path} has no translation key in its spec" }
             val choices = (value.default as? Enum<*>)?.declaringJavaClass?.enumConstants.orEmpty()
-            listOf(name, "$name.tooltip") + choices.map { "$name.${it.name.lowercase(Locale.ROOT)}" }
+            listOf(name) + choices.map { "$name.${it.name.lowercase(Locale.ROOT)}" }
         }
     }
 

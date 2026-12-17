@@ -1,0 +1,13 @@
+{
+  "_comment": "[AI] A finished guide copied into an empty one, however far that was studied, so it is only ever studied into being once.",
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "agesandtheart:grammar_guide",
+    "agesandtheart:empty_grammar_guide"
+  ],
+  "result": {
+    "id": "agesandtheart:grammar_guide",
+    "count": 2
+  }
+}

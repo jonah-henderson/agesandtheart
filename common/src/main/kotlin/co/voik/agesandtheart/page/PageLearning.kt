@@ -5,7 +5,7 @@ import co.voik.agesandtheart.advancement.LearnedBy
 import co.voik.agesandtheart.content.AgeComponents
 import co.voik.agesandtheart.content.AgeContent
 import co.voik.agesandtheart.content.NotebookItem
-import co.voik.agesandtheart.content.UnintelligiblePageItem
+import co.voik.agesandtheart.content.UnintelligiblePages
 import co.voik.agesandtheart.platform.Services
 import net.minecraft.resources.Identifier
 import net.minecraft.server.level.ServerLevel
@@ -51,7 +51,7 @@ object PageLearning {
         override fun slotChanged(container: AbstractContainerMenu, slotIndex: Int, itemStack: ItemStack) {
             val slot = container.getSlot(slotIndex)
             if (slot is ResultSlot) return
-            val cleared = UnintelligiblePageItem.clearedOfGoneWords(slot.item, Vocabulary.of(player.level().server))
+            val cleared = UnintelligiblePages.clearedOfGoneWords(slot.item, Vocabulary.of(player.level().server))
             if (cleared != null) return slot.set(cleared)
             if (slot.container !== player.inventory) return
             val held = slot.item

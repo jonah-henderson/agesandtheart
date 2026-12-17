@@ -121,12 +121,13 @@ class EmptyGrammarGuideBlockEntity(pos: BlockPos, state: BlockState) :
 
     override fun applyImplicitComponents(components: DataComponentGetter) {
         super.applyImplicitComponents(components)
-        studied = components.getOrDefault(AgeComponents.GRAMMAR_STUDIED, 0)
+        studied = components.get(AgeComponents.GRAMMAR_STUDIED)?.studied ?: 0
     }
 
     override fun collectImplicitComponents(components: DataComponentMap.Builder) {
         super.collectImplicitComponents(components)
-        if (studied > 0) components.set(AgeComponents.GRAMMAR_STUDIED, studied)
+        val server = (level as? ServerLevel)?.server ?: return
+        if (studied > 0) components.set(AgeComponents.GRAMMAR_STUDIED, GrammarProgress(studied, GrammarStudy.of(server).full))
     }
 
     /** The progress travels as the item's component, so the block's own copy is not written twice. */

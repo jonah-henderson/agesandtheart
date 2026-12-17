@@ -6,7 +6,6 @@ import net.minecraft.core.particles.ParticleOptions
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.FriendlyByteBuf
-import net.minecraft.network.chat.Component
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.resources.Identifier
@@ -139,8 +138,6 @@ object Taming {
         if (!isTheSign) return null
         val wasHeldAt = heldAt(mob)
         if (wasHeldAt == null) hold(mob) else mob.removeTag(holdingTag(wasHeldAt))
-        val message = if (wasHeldAt == null) HOLDS else FOLLOWS
-        player.sendOverlayMessage(Component.translatable(message, mob.displayName))
         return InteractionResult.SUCCESS
     }
 
@@ -164,8 +161,6 @@ object Taming {
 
     private const val OWNER_TAG = "agesandtheart.tamed_by:"
     private const val HOLDING_TAG = "agesandtheart.holding:"
-    private const val HOLDS = "creature.agesandtheart.holds"
-    private const val FOLLOWS = "creature.agesandtheart.follows"
     private const val SHOWN = 7
     private const val HEARTS_AT = 0.8
     private const val PARTICLE_SPEED = 0.02

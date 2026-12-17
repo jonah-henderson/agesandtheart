@@ -3,6 +3,7 @@ package co.voik.agesandtheart.content
 import co.voik.agesandtheart.age.readout.ReadoutClause
 import co.voik.agesandtheart.book.CoverLayout
 import co.voik.agesandtheart.book.LinkTarget
+import co.voik.agesandtheart.desk.GrammarProgress
 import co.voik.agesandtheart.desk.PageArchive
 import co.voik.agesandtheart.location
 import com.mojang.serialization.Codec
@@ -106,10 +107,10 @@ object AgeComponents {
         .networkSynchronized(PageArchive.STREAM_CODEC)
         .build()
 
-    /** How far an empty grammar guide is studied, in points, carried on the item when the block is broken. */
-    val GRAMMAR_STUDIED: DataComponentType<Int> = DataComponentType.builder<Int>()
-        .persistent(Codec.INT)
-        .networkSynchronized(ByteBufCodecs.VAR_INT)
+    /** How far an empty grammar guide is studied, carried on the item when the block is broken. */
+    val GRAMMAR_STUDIED: DataComponentType<GrammarProgress> = DataComponentType.builder<GrammarProgress>()
+        .persistent(GrammarProgress.CODEC)
+        .networkSynchronized(GrammarProgress.STREAM_CODEC)
         .build()
 
     /** The sentence a Descriptive Book carries, in order — page order is word order. */
