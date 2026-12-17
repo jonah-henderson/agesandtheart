@@ -49,8 +49,8 @@ import net.minecraft.world.phys.shapes.VoxelShape
  * Using it opens its screen, where it is named and any other named station its light leads to is chosen, and its wearer is
  * carried there ([LightPulse]) and let out inside that one.
  *
- * Both halves run as plain conduit does ([OpticalConduitBlock.runsLight]), joined to each other and to conduits on every
- * side, and to nothing else. Light, and whoever rides it somewhere else, goes on through.
+ * Both halves run as plain conduit does ([OpticalConduitBlock.runsLight]), joined to each other and to a conduit at the
+ * port on the back of each, and to nothing else. Light, and whoever rides it somewhere else, goes on through.
  */
 class LightStationBlock(properties: Properties) : BaseEntityBlock(properties) {
 
@@ -64,11 +64,12 @@ class LightStationBlock(properties: Properties) : BaseEntityBlock(properties) {
         builder.add(HALF, FACING, LIT)
     }
 
-    /** Where there is room above for the upper half, open toward whoever places it. */
+    /** Where there is room above for the upper half, open toward whoever places it, or its back to a conduit it is put against. */
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState? {
         val above = context.clickedPos.above()
         val hasRoomAbove = above.y < context.level.maxY && context.level.getBlockState(above).canBeReplaced(context)
-        return if (hasRoomAbove) defaultBlockState().setValue(FACING, context.horizontalDirection.opposite) else null
+        if (!hasRoomAbove) return null
+        return OpticalConduitBlock.turnedToJoin(defaultBlockState().setValue(FACING, context.horizontalDirection.opposite), context, FACING)
     }
 
     override fun setPlacedBy(level: Level, pos: BlockPos, state: BlockState, placer: LivingEntity?, stack: ItemStack) {
@@ -136,6 +137,9 @@ class LightStationBlock(properties: Properties) : BaseEntityBlock(properties) {
         /** Whether light that can be ridden runs through it. */
         val LIT: BooleanProperty = BlockStateProperties.LIT
 
+        /** The side of either half its conduit port is on. */
+        fun conduitSide(state: BlockState): Direction = state.getValue(FACING).opposite
+
         private fun towardItsOtherHalf(state: BlockState): Direction =
             if (state.getValue(HALF) == DoubleBlockHalf.LOWER) Direction.UP else Direction.DOWN
 
@@ -156,18 +160,20 @@ class LightStationBlock(properties: Properties) : BaseEntityBlock(properties) {
 
         private const val BLOCK = 16.0
         private const val MIDDLE = 0.5
-        private const val PAD_THICKNESS = 2.0
-        private const val WING_THICKNESS = 1.0
+        private const val PAD_THICKNESS = 1.0
 
-        /** A wing to either side, from [bottom] up, as deep as the model's. */
-        private fun wings(bottom: Double, top: Double, front: Double, back: Double): VoxelShape = Shapes.or(
-            box(0.0, bottom, front, WING_THICKNESS, top, back),
-            box(BLOCK - WING_THICKNESS, bottom, front, BLOCK, top, back),
+        /** What each half has above the pad, as the model: the back, its conduit port, and a wing curving round to either side. */
+        private val BACK_AND_WINGS: VoxelShape = Shapes.or(
+            box(3.0, 0.0, 13.0, 13.0, BLOCK, 15.0),
+            box(4.0, 4.0, 15.0, 12.0, 12.0, BLOCK),
+            box(1.0, 4.0, 12.0, 3.0, 12.0, 14.0),
+            box(0.0, 4.0, 6.0, 1.0, 12.0, 12.0),
+            box(13.0, 4.0, 12.0, 15.0, 12.0, 14.0),
+            box(15.0, 4.0, 6.0, BLOCK, 12.0, 12.0),
         )
-
         private val LOWER_SHAPES: Map<Direction, VoxelShape> =
-            Shapes.rotateHorizontal(Shapes.or(box(0.0, 0.0, 0.0, BLOCK, PAD_THICKNESS, BLOCK), wings(PAD_THICKNESS, BLOCK, 2.0, 14.0)))
-        private val UPPER_SHAPES: Map<Direction, VoxelShape> = Shapes.rotateHorizontal(wings(0.0, 14.0, 4.0, 14.0))
+            Shapes.rotateHorizontal(Shapes.or(box(0.0, 0.0, 0.0, BLOCK, PAD_THICKNESS, BLOCK), BACK_AND_WINGS))
+        private val UPPER_SHAPES: Map<Direction, VoxelShape> = Shapes.rotateHorizontal(BACK_AND_WINGS)
     }
 }
 

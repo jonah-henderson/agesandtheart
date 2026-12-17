@@ -55,6 +55,9 @@ object LightInConduits {
         ridden = null
     }
 
+    /** The colour of the light in the conduit at [at], or null where it is dark or is none. */
+    fun colourAt(level: Level, at: BlockPos): Int? = litAround(level, at).firstOrNull { at in it.told.conduits }?.told?.colour
+
     private fun litAround(level: Level, at: BlockPos): List<Lit> = byLevel[level]?.get(ChunkPos.pack(at)).orEmpty()
 
     fun submit(poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {

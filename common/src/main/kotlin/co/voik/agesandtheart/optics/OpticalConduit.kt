@@ -203,9 +203,6 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
         /** Whether a network's light runs on through [state]: a conduit with no redstone signal, or a station. */
         fun runsLight(state: BlockState): Boolean = carriesLight(state) || state.block is LightStationBlock
 
-        private fun stripeOf(state: BlockState): ConduitStripe =
-            if (state.block is OpticalConduitBlock) state.getValue(STRIPE) else ConduitStripe.NONE
-
         private const val NEAR = 4.0
         private const val FAR = 12.0
         private const val EDGE = 16.0
@@ -228,15 +225,17 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
         fun joinedProperty(direction: Direction): BooleanProperty = PipeBlock.PROPERTY_BY_DIRECTION.getValue(direction)
 
         /**
-         * Whether a conduit or a station in [state] joins [neighbour], the block toward [direction]. A station joins conduits
-         * and its own other half, and nothing else.
+         * Whether a conduit or a station in [state] joins [neighbour], the block toward [direction]. A station joins a conduit
+         * at its back and its own other half, and nothing else.
          */
         fun joins(state: BlockState, direction: Direction, neighbour: BlockState): Boolean {
             val isAStation = state.block is LightStationBlock
+            val isBesideAConduit = neighbour.block is OpticalConduitBlock
             return when {
-                isAStation && neighbour.block is LightStationBlock -> LightStationBlock.isItsOtherHalf(state, direction, neighbour)
-                isLaidThrough(neighbour) -> stripeOf(state).joins(stripeOf(neighbour))
-                else -> !isAStation && joinsEndpoint(direction, neighbour)
+                isAStation && isBesideAConduit -> direction in joiningSides(state)
+                isAStation -> LightStationBlock.isItsOtherHalf(state, direction, neighbour)
+                isBesideAConduit -> state.getValue(STRIPE).joins(neighbour.getValue(STRIPE))
+                else -> joinsEndpoint(direction, neighbour)
             }
         }
 
@@ -245,12 +244,14 @@ class OpticalConduitBlock(properties: Properties) : Block(properties) {
 
         /**
          * Every side of an optical block a conduit joins: a capacitor's charge and discharge faces, every side of an
-         * emitter, every side of a receiver but its receiving face, or the one [joiningSide].
+         * emitter, every side of a receiver but its receiving face, the back of either half of a station, or the one
+         * [joiningSide].
          */
         fun joiningSides(endpoint: BlockState): Set<Direction> = when (endpoint.block) {
             is CapacitorBlock -> setOf(CapacitorBlock.chargeFace(endpoint), CapacitorBlock.dischargeFace(endpoint))
             is AstriteEmitterBlock -> Direction.entries.toSet()
             is BeamReceiverBlock -> BeamReceiverBlock.conduitSides(endpoint).toSet()
+            is LightStationBlock -> setOf(LightStationBlock.conduitSide(endpoint))
             else -> setOfNotNull(joiningSide(endpoint))
         }
 
