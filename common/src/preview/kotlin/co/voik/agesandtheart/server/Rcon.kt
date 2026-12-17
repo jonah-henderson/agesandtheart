@@ -50,7 +50,8 @@ class Rcon(host: String, port: Int, password: String) : AutoCloseable {
         val answer = StringBuilder(first.body)
         while (true) {
             val packet = receive()
-            if (packet.requestId == sentinel) return answer.toString()
+            // NeoForge ends every reply with a newline.
+            if (packet.requestId == sentinel) return answer.removeSuffix("\n").toString()
             answer.append(packet.body)
         }
     }

@@ -512,7 +512,12 @@ class DriftingOre(type: EntityType<out DriftingOre>, level: Level) : Entity(type
             SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.INT)
         private val STRUCK: EntityDataAccessor<Float> =
             SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.FLOAT)
-        private val SHAKING = ShakingKeys(DriftingOre::class.java)
+        private val SHAKING = ShakingKeys(
+            ticksLeft = SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.INT),
+            strength = SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.FLOAT),
+            bearing = SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.FLOAT),
+            firstWay = SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.INT),
+        )
         private val CHARGED: EntityDataAccessor<Boolean> =
             SynchedEntityData.defineId(DriftingOre::class.java, EntityDataSerializers.BOOLEAN)
 

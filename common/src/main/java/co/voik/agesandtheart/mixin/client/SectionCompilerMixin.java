@@ -16,13 +16,14 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  *
  * <p>Only the loop that walks a section's blocks is redirected, so a block left out is simply not meshed:
  * its neighbours still cull their faces against the real world, which is what keeps the rest of the
- * section looking as it did. Runs on the section-building threads, which is why the cut is volatile.
+ * section looking as it did. NeoForge adds a second {@code compile} that the first calls, which holds the loop there, so
+ * both are searched. Runs on the section-building threads, which is why the cut is volatile.
  */
 @Mixin(SectionCompiler.class)
 public class SectionCompilerMixin {
 
     @Redirect(
-            method = "compile",
+            method = "compile*",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/renderer/chunk/RenderSectionRegion;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))

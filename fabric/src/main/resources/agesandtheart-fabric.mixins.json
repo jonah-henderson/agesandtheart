@@ -2,6 +2,9 @@
   "required": true,
   "package": "co.voik.agesandtheart.mixin.fabric",
   "compatibilityLevel": "JAVA_${java_version}",
+  "mixins": [
+    "CreatureSpawnRulesMixin"
+  ],
   "client": [
     "client.RendererManagerMixin"
   ],

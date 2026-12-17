@@ -344,7 +344,7 @@ When shared code needs something loader-specific, it goes through an interface, 
   `client/ClientPayloads` (clientbound handlers) and `client/AgeFluidLooks` (fluid models). A new hook is a
   line in one of those; a new event is a function there and one line per loader.
 
-**4. Seventy Mixins and four accessors in `common`, one more in `fabric`, all Java.**
+**4. Seventy Mixins and four accessors in `common`, two more in `fabric`, all Java.**
 `common/src/main/resources/agesandtheart.mixins.json` declares the shared ones, and each earned its place by there being no loader event that carries what it needs. Each carries its own argument in-file; read that before touching one.
 
 - **`ServerPlayerMixin`** — the learned-word set. Four injectors: `readAdditionalSaveData` / `addAdditionalSaveData` persist it, `restoreFrom` carries it through death, and `initMenu` attaches the `ContainerListener` that notices a page arriving in the inventory. That last one is vanilla's own `inventory_changed` seam, which is why it beats polling.
@@ -391,7 +391,7 @@ When shared code needs something loader-specific, it goes through an interface, 
 - **`ItemRemainderAccessor`** — contained plasma leaves its empty unit in a furnace. `Properties.craftRemainder` builds its template at once and needs the remainder registered, where ours are all built before any is registered; the field is final and its getter too, so it is set in `CommonSetup.afterContentRegistered`.
 - **`client/LevelRendererMixin`** — draws the Age's wounds in one submission. Declared under the config's `"client"` array, not `"mixins"`. The loader alternatives exist here (Fabric's world-render events, NeoForge's `RenderLevelStageEvent`) and are declined deliberately: they are different objects with different stages where the vanilla seam is identical on both sides.
 - **`MerchantResultSlotMixin`** and **`MerchantQuickMoveMixin`** — a page or notebook bought unwritten gets its word at the instant of purchase. An offer's `given_item_modifiers` run once for a stack handed out many times, so the draw cannot live there; and `quickMoveStack` merges into the inventory *before* calling `onTake`, so the shift-click path needs its own seam.
-- **`fabric/.../mixin/fabric/client/RendererManagerMixin`** — the **only Mixin outside `common`**, declared by its own `agesandtheart-fabric.mixins.json`, and the only one that targets another mod. Fabric API's Indigo redirects chunk building away from `ModelBlockRenderer`, so coloured light needs a second seam on that loader; the registry takes exactly one renderer plug-in and Indigo has it, so what is handed out is decorated instead. `TintingRenderer` carries the argument and the alternatives. **A Fabric-only Mixin needs the Fabric config** — the common one ships in both jars, so a target that exists on only one loader cannot go in it.
+- **`fabric/.../mixin/fabric/client/RendererManagerMixin`** — declared by `agesandtheart-fabric.mixins.json`, as both Mixins outside `common` are, and the only one that targets another mod. Fabric API's Indigo redirects chunk building away from `ModelBlockRenderer`, so coloured light needs a second seam on that loader; the registry takes exactly one renderer plug-in and Indigo has it, so what is handed out is decorated instead. `TintingRenderer` carries the argument and the alternatives. **A Fabric-only Mixin needs the Fabric config** — the common one ships in both jars, so a target that exists on only one loader cannot go in it.
 - **`client/MainRenderTargetMixin`** — the linking panel's world render lands on the panel's target instead of the window. `LevelRenderer.renderLevel` hard-codes `getMainRenderTarget()` and sizes its whole frame graph from it, there is no parameter or event on either loader, and `Minecraft.mainRenderTarget` is `private final`. The redirect is live only inside `PanelTarget.redirecting`. It is the **only** Mixin a panel in a book needs: everything else it borrows from the client has a public setter, and `BorrowedFrame` is where that is done. A panel on a book lying open — on a lectern, or fallen where somebody linked from it — takes one more, **`client/GameRendererMixin`**, which renders it from the head of `extractGui` — the phase `BookScreen` renders its own in — since a book lying open has no screen to lend it the frame.
 - **`client/LevelLoadingScreenMixin`** — a link's picture behind vanilla's loading screen, which replaces the
   transit the moment the player is moved (`LinkTransit`). Vanilla picks that background from the destination
@@ -432,8 +432,8 @@ When shared code needs something loader-specific, it goes through an interface, 
 - **`FlowingFluidMixin`** — an ebbing tide does not refill itself. The ebb takes the sea above where the
   tide stands and vanilla's infinite-water rule turned the flows back into sources as fast as they drained;
   this refuses that conversion only for the sea's water in the open, inside the tide's band and above where
-  it stands (`Tide.holdsBack`), since `canConvertToSource` takes no position and its caller `getNewLiquid`
-  does. Water still flows there; it only cannot become new sea.
+  it stands (`Tide.holdsBack`), by counting no source beside
+  such a block in `getNewLiquid`, the one call both loaders make there. Water still flows there; it only cannot become new sea.
 - **`LiquidBlockMixin`** — water and ink boil away in a plasma sea's heat (`content/PlasmaBoil`), within the haze's
   sixteen blocks. `shouldSpreadLiquid` is where vanilla answers liquids meeting, and both `onPlace` and
   `neighborChanged` ask it, so it sees a bucket poured, every block of a flow and a source once anything beside it
@@ -503,7 +503,9 @@ When shared code needs something loader-specific, it goes through an interface, 
   asking the generator, is sent to it, so a structure there keeps half its own creatures as every other does. Fabric has no natural-spawning event and NeoForge's
   spawn-placement event is per type at registration rather than per level. The chunk-generation pass is ours
   already (`ChunkGenerationSpawns`) and frees itself. A creature asked for in herds is placed by a cow's rules at the
-  same three seams (`generation/HerdedSpawns`). **`IncongruousResidentsMixin`** puts something else in place of half the
+  same three seams (`generation/HerdedSpawns`). The creature's own rule is each loader's
+  to pass over: **`fabric/.../CreatureSpawnRulesMixin`** there, and `MobSpawnEvent.PositionCheck` on NeoForge, which asks it
+  from its own code. **`IncongruousResidentsMixin`** puts something else in place of half the
   creatures a structure is built with there (a witch hut's witch and cat), at the region's `addFreshEntity`, which no
   loader's entity event sees while a chunk is generated. **`MixinsRegisteredCheck` holds every Mixin class listed in
   the config** — an unlisted one is never applied and nothing says so.

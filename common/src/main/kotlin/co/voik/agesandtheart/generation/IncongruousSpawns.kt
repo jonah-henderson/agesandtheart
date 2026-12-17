@@ -24,7 +24,7 @@ import java.math.BigInteger
 /**
  * What an `incongruous inhabitants` Age lets live anywhere: every creature its
  * biomes offer is offered everywhere, and turns up past its own placement rules — fish on hillsides, cows in caves,
- * monsters at noon. `NaturalSpawnerMixin` asks [anywhere] at vanilla's two checks and the creature's own.
+ * monsters at noon. `NaturalSpawnerMixin` asks [anywhere] at vanilla's two checks, and each loader [overrulesTheCreature] at the creature's own.
  *
  * **Scarabs keep their own rules**, and their own places: they are a reward, found where they belong.
  * What vanilla keeps regardless is the peaceful rule and the collision checks, so nothing spawns inside a wall.
@@ -44,6 +44,11 @@ object IncongruousSpawns {
         val generator = (level as? ServerLevel)?.chunkSource?.generator as? AgeChunkGenerator ?: return false
         return generator.incongruity.spawns && type !== AgeContent.SCARAB
     }
+
+    /** Whether [type] spawns in [level] without its own spawn rule being asked: where it may [anywhere], or comes in herds. */
+    @JvmStatic
+    fun overrulesTheCreature(level: ServerLevel, type: EntityType<*>): Boolean =
+        anywhere(level, type) || HerdedSpawns.isHerded(level, type)
 
     /** Whether [type] may spawn at all at [level]'s difficulty — the one rule kept past [anywhere]. */
     @JvmStatic

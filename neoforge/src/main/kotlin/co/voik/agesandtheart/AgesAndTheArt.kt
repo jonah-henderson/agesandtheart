@@ -12,6 +12,7 @@ import co.voik.agesandtheart.generation.Ages
 import co.voik.agesandtheart.generation.WorldgenCodecs
 import co.voik.agesandtheart.content.AgeComponents
 import co.voik.agesandtheart.content.AgeContent
+import co.voik.agesandtheart.generation.IncongruousSpawns
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent
 import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent
 import co.voik.agesandtheart.platform.NeoForgeDeepWater
@@ -44,6 +45,7 @@ import net.neoforged.neoforge.network.registration.HandlerThread
 import net.neoforged.neoforge.network.registration.PayloadRegistrar
 import net.minecraft.server.network.ConfigurationTask
 import net.minecraft.server.network.ServerConfigurationPacketListenerImpl
+import net.minecraft.world.entity.EntitySpawnReason
 import java.util.function.Consumer
 import net.neoforged.neoforge.registries.RegisterEvent
 import net.minecraft.world.entity.EntityType
@@ -51,6 +53,7 @@ import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.SpawnPlacementType
 import net.minecraft.world.entity.SpawnPlacements
 import net.minecraft.world.level.levelgen.Heightmap
+import net.neoforged.neoforge.event.entity.living.MobSpawnEvent
 
 @Mod(Constants.MOD_ID)
 class AgesAndTheArt(eventBus: IEventBus, modContainer: ModContainer) {
@@ -99,6 +102,7 @@ class AgesAndTheArt(eventBus: IEventBus, modContainer: ModContainer) {
         NeoForge.EVENT_BUS.addListener(::onChunkUnload)
         NeoForge.EVENT_BUS.addListener(::onEntityJoinLevel)
         NeoForge.EVENT_BUS.addListener(::onEntityLeaveLevel)
+        NeoForge.EVENT_BUS.addListener(::onSpawnPositionCheck)
     }
 
     /**
@@ -424,6 +428,17 @@ class AgesAndTheArt(eventBus: IEventBus, modContainer: ModContainer) {
 
     private fun onEntityLeaveLevel(event: EntityLeaveLevelEvent) {
         if (event.level is ServerLevel) CommonSetup.entityUnloaded(event.entity)
+    }
+
+    /** A creature's own spawn rule passed over where its Age says so, as `CreatureSpawnRulesMixin` does on Fabric. */
+    private fun onSpawnPositionCheck(event: MobSpawnEvent.PositionCheck) {
+        val isUndecidedAndNatural = event.spawnType == EntitySpawnReason.NATURAL &&
+            event.result == MobSpawnEvent.PositionCheck.Result.DEFAULT
+        if (!isUndecidedAndNatural) return
+        val isOverruled = IncongruousSpawns.overrulesTheCreature(event.level.level, event.entity.type)
+        if (isOverruled && event.entity.checkSpawnObstruction(event.level)) {
+            event.result = MobSpawnEvent.PositionCheck.Result.SUCCEED
+        }
     }
 
     private fun onRegisterCommands(event: RegisterCommandsEvent) {

@@ -7,10 +7,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.SpawnPlacements;
-import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.NaturalSpawner;
 import net.minecraft.world.level.ServerLevelAccessor;
@@ -26,9 +24,9 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * <p><b>Why a mixin, and what was checked first.</b> A natural spawn passes three rules before it is made: the
  * placement its type was registered with ({@code SpawnPlacements.isSpawnPositionOk} — on the ground, in water,
  * in lava), the type's own predicate ({@code SpawnPlacements.checkSpawnRules} — dark enough, grass underfoot), and
- * the creature's ({@code Mob.checkSpawnRules}). Neither loader has an event between them and the spawn: Fabric
- * has none for natural spawning at all, and NeoForge's spawn-placement event fires per type at registration,
- * not per level. The menu is ours already ({@code AgeChunkGenerator.getMobsAt}); these are the rules after it.
+ * the creature's ({@code Mob.checkSpawnRules}). The first two are answered here: Fabric has no event for natural spawning at
+ * all, and NeoForge's spawn-placement event fires per type at registration, not per level. The third is each loader's, since
+ * NeoForge asks it from its own code: {@code CreatureSpawnRulesMixin} on Fabric, {@code MobSpawnEvent.PositionCheck} there. The menu is ours already ({@code AgeChunkGenerator.getMobsAt}); these are the rules after it.
  *
  * <p>The peaceful rule is kept, and so are the collision checks, so nothing spawns inside a wall. Everywhere
  * that is not such an Age, and for a scarab anywhere, vanilla's own answer is returned untouched.
@@ -76,19 +74,6 @@ public abstract class NaturalSpawnerMixin {
                 && SpawnPlacements.checkSpawnRules(HerdedSpawns.PLACED_AS, level, reason, at, random);
         }
         return SpawnPlacements.checkSpawnRules(type, level, reason, at, random);
-    }
-
-    @Redirect(
-        method = "isValidPositionForMob",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/world/entity/Mob;checkSpawnRules(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/world/entity/EntitySpawnReason;)Z"
-        )
-    )
-    private static boolean agesandtheart$willingAnywhere(Mob mob, LevelAccessor level, EntitySpawnReason reason) {
-        boolean ruledByAnother = level instanceof ServerLevel server
-            && (IncongruousSpawns.anywhere(server, mob.getType()) || HerdedSpawns.isHerded(server, mob.getType()));
-        return ruledByAnother || mob.checkSpawnRules(level, reason);
     }
 
     @Redirect(

@@ -5,8 +5,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FlowingFluid;
+import net.minecraft.world.level.material.FluidState;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
@@ -20,32 +20,18 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * stands. Water still flows there as ever; it only cannot become new sea. Everywhere else, the rule is
  * vanilla's.
  *
- * <p><b>A Mixin because the rule knows no position.</b> {@code canConvertToSource(ServerLevel)} is the one
- * switch, and it takes the level alone; its only caller is {@code getNewLiquid}, which has the position, so
- * the call is redirected there. The gamerule it reads is server-wide, and neither loader has an event for a
- * fluid choosing its next state.
+ * <p><b>A Mixin because the rule knows no position.</b> {@code canConvertToSource(ServerLevel)} takes the level alone, and
+ * NeoForge's {@code CreateFluidSourceEvent} the neighbour's position rather than that of the block becoming a source.
+ * {@code getNewLiquid} has it and counts the sources beside, so there none is counted: the one call both loaders make.
  */
 @Mixin(FlowingFluid.class)
 public abstract class FlowingFluidMixin {
 
-    @Shadow
-    protected abstract boolean canConvertToSource(ServerLevel level);
-
     @Redirect(
         method = "getNewLiquid",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/world/level/material/FlowingFluid;canConvertToSource(Lnet/minecraft/server/level/ServerLevel;)Z"
-        )
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/FluidState;isSource()Z")
     )
-    private boolean agesandtheart$notWhereTheTideHoldsItBack(
-        FlowingFluid fluid,
-        ServerLevel level,
-        ServerLevel sameLevel,
-        BlockPos at,
-        BlockState state
-    ) {
-        if (Tide.INSTANCE.holdsBack(level, at, fluid)) return false;
-        return this.canConvertToSource(level);
+    private boolean agesandtheart$notWhereTheTideHoldsItBack(FluidState beside, ServerLevel level, BlockPos at, BlockState state) {
+        return beside.isSource() && !Tide.INSTANCE.holdsBack(level, at, (FlowingFluid) (Object) this);
     }
 }

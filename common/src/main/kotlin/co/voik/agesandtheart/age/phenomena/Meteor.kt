@@ -659,7 +659,12 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         private const val CYCLE_KEY = "cycle_period"
         private val TOUGHNESS: EntityDataAccessor<Float> =
             SynchedEntityData.defineId(Meteor::class.java, EntityDataSerializers.FLOAT)
-        private val SHAKING = ShakingKeys(Meteor::class.java)
+        private val SHAKING = ShakingKeys(
+            ticksLeft = SynchedEntityData.defineId(Meteor::class.java, EntityDataSerializers.INT),
+            strength = SynchedEntityData.defineId(Meteor::class.java, EntityDataSerializers.FLOAT),
+            bearing = SynchedEntityData.defineId(Meteor::class.java, EntityDataSerializers.FLOAT),
+            firstWay = SynchedEntityData.defineId(Meteor::class.java, EntityDataSerializers.INT),
+        )
         private val SIZE: EntityDataAccessor<Float> =
             SynchedEntityData.defineId(Meteor::class.java, EntityDataSerializers.FLOAT)
         private const val SIZE_KEY = "size"

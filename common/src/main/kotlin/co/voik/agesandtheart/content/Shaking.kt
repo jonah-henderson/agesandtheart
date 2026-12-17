@@ -1,19 +1,21 @@
 package co.voik.agesandtheart.content
 
 import net.minecraft.network.syncher.EntityDataAccessor
-import net.minecraft.network.syncher.EntityDataSerializers
 import net.minecraft.network.syncher.SynchedEntityData
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
 import kotlin.math.atan2
 
-/** The synced keys an entity's [Shaking] is held in, defined once per entity class. */
-class ShakingKeys(owner: Class<out Entity>) {
-    val ticksLeft: EntityDataAccessor<Int> = SynchedEntityData.defineId(owner, EntityDataSerializers.INT)
-    val strength: EntityDataAccessor<Float> = SynchedEntityData.defineId(owner, EntityDataSerializers.FLOAT)
-    val bearing: EntityDataAccessor<Float> = SynchedEntityData.defineId(owner, EntityDataSerializers.FLOAT)
-    val firstWay: EntityDataAccessor<Int> = SynchedEntityData.defineId(owner, EntityDataSerializers.INT)
-
+/**
+ * The synced keys an entity's [Shaking] is held in, which the entity's own class must define: NeoForge refuses any defined
+ * from another.
+ */
+class ShakingKeys(
+    val ticksLeft: EntityDataAccessor<Int>,
+    val strength: EntityDataAccessor<Float>,
+    val bearing: EntityDataAccessor<Float>,
+    val firstWay: EntityDataAccessor<Int>,
+) {
     fun define(builder: SynchedEntityData.Builder) {
         builder.define(ticksLeft, 0)
         builder.define(strength, 0.0f)
