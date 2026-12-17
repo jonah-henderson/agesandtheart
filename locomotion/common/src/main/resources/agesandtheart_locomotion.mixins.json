@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "co.voik.agesandtheart.locomotion.mixin",
+  "compatibilityLevel": "JAVA_${java_version}",
+  "mixins": [
+    "PlayerMixin"
+  ],
+  "client": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
