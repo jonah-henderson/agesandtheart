@@ -192,7 +192,7 @@ class GolemOnServerCheck : FunSpec({
 })
 
 private const val Y = 220
-private const val Z = -9200
+private const val Z = -9400
 private const val FIRING_X = -11000
 private const val REFILLING_X = -11100
 private const val RED_X = -12200
