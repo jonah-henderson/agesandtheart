@@ -43,6 +43,9 @@ object PhasmiumBlink {
 
     val STOPS_BLINKS: TagKey<Block> = TagKey.create(Registries.BLOCK, "stops_blinks".location())
 
+    /** The key a blink is aimed on, by the name its binding goes under. */
+    const val AIM_KEY = "key.agesandtheart.blink"
+
     /** How far a blink reaches from the eye, walls passed through included. */
     const val REACH = 12.0
 

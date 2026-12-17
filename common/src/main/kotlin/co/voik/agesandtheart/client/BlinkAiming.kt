@@ -14,7 +14,7 @@ import net.minecraft.client.Minecraft
  */
 object BlinkAiming {
 
-    val KEY = KeyMapping("key.agesandtheart.blink", InputConstants.KEY_V, KeyMapping.Category.MOVEMENT)
+    val KEY = KeyMapping(PhasmiumBlink.AIM_KEY, InputConstants.KEY_V, KeyMapping.Category.MOVEMENT)
 
     private var isBeingAimed = false
 

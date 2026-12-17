@@ -87,10 +87,12 @@ import co.voik.agesandtheart.worldgen.structure.DoorstepPiece
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType
 import net.minecraft.world.level.levelgen.structure.StructureType
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor
+import net.minecraft.ChatFormatting
 import net.minecraft.core.Holder
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
+import net.minecraft.network.chat.Component
 import net.minecraft.world.effect.MobEffect
 import net.minecraft.world.flag.FeatureFlags
 import net.minecraft.world.inventory.ContainerLevelAccess
@@ -825,8 +827,12 @@ object AgeContent {
                     .setAsset(ResourceKey.create(EquipmentAssets.ROOT_ID, ARC_CRYSTAL_BOOTS_ID))
                     .setEquipSound(SoundEvents.ARMOR_EQUIP_LEATHER)
                     .build(),
-            ),
+            )
+            .attributes(whatTheyDoWhenWorn(ARC_CRYSTAL_BOOTS_ID, JUMP_KEY)),
     )
+
+    /** Vanilla's own name for its jump key, whose class only the client has. */
+    private const val JUMP_KEY = "key.jump"
 
     /** A boot's, as the skates' and the climbers' are. */
     private const val HOVER_BOOT_DURABILITY = 195
@@ -846,8 +852,26 @@ object AgeContent {
                     .setAsset(ResourceKey.create(EquipmentAssets.ROOT_ID, ASTRITE_BOOTS_ID))
                     .setEquipSound(SoundEvents.ARMOR_EQUIP_LEATHER)
                     .build(),
-            ),
+            )
+            .attributes(whatTheyDoWhenWorn(ASTRITE_BOOTS_ID)),
     )
+
+    /**
+     * An item's own line under vanilla's "When worn:", `item.<namespace>.<path>.when_worn`, where vanilla writes what
+     * armour does, naming whatever each of [keys] is bound to. It is the text of a modifier of nothing, which is the only
+     * thing vanilla writes there.
+     */
+    private fun whatTheyDoWhenWorn(item: Identifier, vararg keys: String): ItemAttributeModifiers = ItemAttributeModifiers.builder()
+        .add(
+            Attributes.MOVEMENT_SPEED,
+            AttributeModifier(item, 0.0, AttributeModifier.Operation.ADD_VALUE),
+            EquipmentSlotGroup.ARMOR,
+            ItemAttributeModifiers.Display.override(
+                Component.translatable(item.toLanguageKey("item", "when_worn"), *keys.map(Component::keybind).toTypedArray())
+                    .withStyle(ChatFormatting.BLUE),
+            ),
+        )
+        .build()
 
     /** Leather's, since the boot is what takes the enchantment. */
     private const val HOVER_BOOT_ENCHANTABILITY = 15
@@ -963,7 +987,8 @@ object AgeContent {
                     .setAsset(ResourceKey.create(EquipmentAssets.ROOT_ID, TEMPERSTONE_CLIMBERS_ID))
                     .setEquipSound(SoundEvents.ARMOR_EQUIP_GENERIC)
                     .build(),
-            ),
+            )
+            .attributes(whatTheyDoWhenWorn(TEMPERSTONE_CLIMBERS_ID)),
     )
 
     /**
@@ -983,7 +1008,8 @@ object AgeContent {
                     .setAsset(ResourceKey.create(EquipmentAssets.ROOT_ID, PHASMIUM_BOOTS_ID))
                     .setEquipSound(SoundEvents.ARMOR_EQUIP_LEATHER)
                     .build(),
-            ),
+            )
+            .attributes(whatTheyDoWhenWorn(PHASMIUM_BOOTS_ID, PhasmiumBlink.AIM_KEY)),
     )
 
     /** A boot's, as the skates' and the climbers' are. */
