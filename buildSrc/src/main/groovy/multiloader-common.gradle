@@ -95,7 +95,6 @@ base {
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(libs.versions.java.get())
     withSourcesJar()
-    withJavadocJar()
 }
 
 kotlin {
@@ -148,7 +147,7 @@ repositories {
 
 // Declare capabilities on the outgoing configurations.
 // Read more about capabilities here: https://docs.gradle.org/current/userguide/component_capabilities.html#sec:declaring-additional-capabilities-for-a-local-component
-['apiElements', 'runtimeElements', 'sourcesElements', 'javadocElements'].each { variant ->
+['apiElements', 'runtimeElements', 'sourcesElements'].each { variant ->
     configurations."$variant".outgoing {
         // **Gradle's implicit `group:name` has to be restated once anything else is declared**, because
         // declaring any capability removes it. Without it an ordinary dependency on one of these projects
@@ -201,16 +200,10 @@ dokka {
     }
 }
 
-// Prevent the default javadoc task from running, as Dokka is
-// responsible for generating the docs now
+// Dokka writes the docs, and only when asked: `dokkaGeneratePublicationJavadoc`. Run as part of `build`, it took the
+// machine from the tests beside it.
 tasks.named("javadoc", Javadoc) {
     enabled = false
-}
-
-// Make the javadoc jar take in the Dokka output. The task that produces it is
-// `dokkaGeneratePublicationJavadoc` in Dokka 2 — `dokkaJavadoc` no longer exists.
-tasks.named("javadocJar", Jar) {
-    from(tasks.named("dokkaGeneratePublicationJavadoc"))
 }
 
 processResources {
