@@ -30,8 +30,9 @@ class DryingOnServerCheck : FunSpec({
     /** A rack with [item] hung at its first [spots] spots, one to each, roofed with stone where its upper half would stand. */
     fun rackIn(age: String?, x: Int, item: String, spots: Int = 1) {
         loaded(age, x)
-        inLevel(age, "setblock $x $RACK_Y 0 agesandtheart:drying_rack")
+        // The roof first, or the rack may stand its upper half up before it, and lose it and break.
         inLevel(age, "setblock $x ${RACK_Y + 1} 0 minecraft:stone")
+        inLevel(age, "setblock $x $RACK_Y 0 agesandtheart:drying_rack")
         repeat(spots) { slot -> inLevel(age, "item replace block $x $RACK_Y 0 container.$slot with $item") }
     }
 

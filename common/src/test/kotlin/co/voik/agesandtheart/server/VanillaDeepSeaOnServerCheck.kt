@@ -28,7 +28,8 @@ class VanillaDeepSeaOnServerCheck : FunSpec({
 
     /** A deep ocean's position in [age], with every chunk [reach] blocks around it generated. */
     fun deepOceanIn(age: String, reach: Int): Pair<Int, Int> {
-        val found = inAge(age, "locate biome #minecraft:is_deep_ocean")
+        // From one place, where the server's own is the spawn of a world made at random.
+        val found = inAge(age, "execute positioned 0 64 0 run locate biome #minecraft:is_deep_ocean")
         val (x, z) = Regex("""\[(-?\d+), [^,]+, (-?\d+)]""").find(found)?.destructured ?: error("no deep ocean: $found")
         // A forceload returns once its chunks are generated, decorated and settled.
         inAge(age, "forceload add ${x.toInt() - reach} ${z.toInt() - reach} ${x.toInt() + reach} ${z.toInt() + reach}")
