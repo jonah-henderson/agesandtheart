@@ -31,7 +31,7 @@ object BuildMatch {
 
     /** For a client without the mod, which has no lang file of ours, hence plain text. */
     val NOT_INSTALLED: Component = Component.literal(
-        "This server runs Ages and the Art.\n\n" +
+        "[AI] This server runs Ages and the Art.\n\n" +
             "Start Minecraft from the Prism instance you were given, and it will set everything up.",
     )
 
@@ -63,13 +63,13 @@ object BuildMatch {
         val explanation = when (comparison) {
             Comparison.PLAYS_TOGETHER -> return null
             Comparison.CLIENT_IS_BEHIND ->
-                "Your copy of Ages and the Art is older than the server's.\n\n" +
+                "[AI] Your copy of Ages and the Art is older than the server's.\n\n" +
                     "Close Minecraft and press Play again; it updates itself on launch."
             Comparison.CLIENT_IS_AHEAD ->
-                "The server is running an older Ages and the Art than yours.\n\n" +
+                "[AI] The server is running an older Ages and the Art than yours.\n\n" +
                     "It hasn't been updated yet, so let whoever runs it know."
             Comparison.UNRELATED ->
-                "Your copy of Ages and the Art doesn't match the server's.\n\n" +
+                "[AI] Your copy of Ages and the Art doesn't match the server's.\n\n" +
                     "Close Minecraft and press Play again; it updates itself on launch.\n" +
                     "If that doesn't help, let whoever runs the server know."
         }
