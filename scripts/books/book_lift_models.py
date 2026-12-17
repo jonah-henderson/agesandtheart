@@ -113,7 +113,7 @@ def element_of(e, texture_keys, uv_scale, offset=(0, 0, 0), tint=None, lit=False
         out["rotation"] = {"angle": number(rotation[axes[0]]), "axis": "xyz"[axes[0]], "origin": moved(e["origin"], offset)}
     if lit:
         out["light_emission"] = 15
-        out["shade"] = False
+        out["shade_direction_override"] = "up"
     faces = {}
     for name in ["north", "east", "south", "west", "up", "down"]:
         face = e["faces"][(faces_from or {}).get(name, name)]

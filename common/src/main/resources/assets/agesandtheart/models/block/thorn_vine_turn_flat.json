@@ -26,7 +26,7 @@
         ],
         "rescale": true
       },
-      "shade": false,
+      "shade_direction_override": "up",
       "faces": {
         "east": {
           "uv": [
@@ -69,7 +69,7 @@
         ],
         "rescale": true
       },
-      "shade": false,
+      "shade_direction_override": "up",
       "faces": {
         "east": {
           "uv": [
@@ -112,7 +112,7 @@
         ],
         "rescale": true
       },
-      "shade": false,
+      "shade_direction_override": "up",
       "faces": {
         "north": {
           "uv": [
@@ -155,7 +155,7 @@
         ],
         "rescale": true
       },
-      "shade": false,
+      "shade_direction_override": "up",
       "faces": {
         "north": {
           "uv": [
