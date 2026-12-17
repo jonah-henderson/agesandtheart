@@ -21,11 +21,12 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo
 
 /**
- * An emitter or a dispersion lens at work while something carries it, from the light of the capacitors carried with it
- * over the conduits between them. Each is kept for as long as its block is carried, and ticked on the server.
+ * An emitter, a dispersion lens or a capacitor at work while something carries it, from the light of the collectors and
+ * capacitors carried with it over the conduits between them. Each is kept for as long as its block is carried, and ticked
+ * on the server.
  *
- * Nothing else puts light into a network being carried: no beam reaches into one, and a collector on board gathers
- * nothing until it is set down.
+ * Nothing else puts light into a network being carried: no beam reaches into one, and a collector gives its light only to a
+ * conduit it is joined to.
  */
 sealed class CarriedOptic(protected val at: BlockPos) {
     private var told: CarriedShine? = null
@@ -61,12 +62,18 @@ sealed class CarriedOptic(protected val at: BlockPos) {
     protected fun knownBy(structure: CarriedStructure): BlockPos = at.above(ABOVE_ANY_WORLD + structure.carrier.id * EACH_ITS_OWN)
 
     /** The blocks of [structure] as networks are laid through them. */
-    private class OnBoard(level: ServerLevel, private val structure: CarriedStructure, override val blocks: BlockGetter) : LightNetworks.LitBlocks {
+    protected class OnBoard(
+        private val level: ServerLevel, private val structure: CarriedStructure, override val blocks: BlockGetter,
+    ) : LightNetworks.LitBlocks {
         override val place: Any get() = structure.carrier
         override val now: Long = level.gameTime
         override fun isKnown(pos: BlockPos): Boolean = true
         override fun storedIn(capacitor: BlockPos): Int = structure.blocks[capacitor]?.nbt()?.getIntOr(CapacitorBlockEntity.STORED_KEY, 0) ?: 0
-        override fun lightPutIn(endpoint: LightNetworks.Endpoint, refusing: Set<BlockPos>): Light? = null
+        override fun lightPutIn(endpoint: LightNetworks.Endpoint, refusing: Set<BlockPos>): Light? {
+            val isACollector = blocks.getBlockState(endpoint.pos).block is SunlightCollectorBlock
+            return if (isACollector) GatheredSunlight.carried(level, structure, endpoint.pos) else null
+        }
+
         override fun receiverTakesLight(receiver: BlockPos): Boolean = false
 
         /** Kept in what it has saved, so it is set down with what is left; shown only as its fill changes, which redraws the structure. */
@@ -92,6 +99,7 @@ sealed class CarriedOptic(protected val at: BlockPos) {
         fun of(state: BlockState, at: BlockPos): CarriedOptic? = when (state.block) {
             is AstriteEmitterBlock -> CarriedEmitter(at)
             is DispersionLensBlock -> CarriedLens(at)
+            is CapacitorBlock -> CarriedCapacitor(at)
             else -> null
         }
     }
@@ -212,6 +220,14 @@ class CarriedLens(at: BlockPos) : CarriedOptic(at) {
         const val LIGHTS_SOMETHING_ELSE = 1.0
         const val CAST_AT_MOST_EVERY = 5L
     }
+}
+
+/** A capacitor being carried, filling from the collectors on board whether or not anything there is taking light. */
+class CarriedCapacitor(at: BlockPos) : CarriedOptic(at) {
+    override fun tick(level: ServerLevel, structure: CarriedStructure) =
+        LightNetworks.settleAround(OnBoard(level, structure, CarriedBlocksView(structure)), at)
+
+    override fun putOut(level: ServerLevel, structure: CarriedStructure) = Unit
 }
 
 /**

@@ -157,8 +157,10 @@ object LightNetworks {
     }
 
     /** Settles the capacitor cluster at [capacitor] this tick, with every network joined to it, if nothing has yet. */
-    fun settleAround(level: ServerLevel, capacitor: BlockPos) {
-        val on = InALevel(level)
+    fun settleAround(level: ServerLevel, capacitor: BlockPos) = settleAround(InALevel(level), capacitor)
+
+    /** The same where the capacitor stands among blocks [on] that may not be a level's. */
+    fun settleAround(on: LitBlocks, capacitor: BlockPos) {
         val tick = tickOf(on)
         if (capacitor !in tick.clustered) settle(on, tick, startConduit = null, startCapacitor = capacitor)
     }

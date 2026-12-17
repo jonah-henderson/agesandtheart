@@ -131,7 +131,7 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
 
     /**
      * Whether its dish is open, as the server decides: room to unfold ([CollectorRoom]) and sunlight to gather. Its
-     * clients unfold and fold the dish by it. Sent to them; never saved.
+     * clients unfold and fold the dish by it. Saved, so one carried off or set down is shown as it was.
      */
     var isOpen = false
         private set
@@ -231,15 +231,13 @@ class SunlightCollectorBlockEntity(pos: BlockPos, state: BlockState) :
     override fun saveAdditional(output: ValueOutput) {
         super.saveAdditional(output)
         if (path.segments.isNotEmpty()) output.store(SEGMENTS_KEY, BeamSegment.CODEC.listOf(), path.segments)
+        output.putBoolean(OPEN_KEY, isOpen)
     }
 
     override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
 
     override fun getUpdateTag(registries: HolderLookup.Provider): CompoundTag =
-        saveCustomOnly(registries).also {
-            it.putLong(PLACED_KEY, placedAtGameTime)
-            it.putBoolean(OPEN_KEY, isOpen)
-        }
+        saveCustomOnly(registries).also { it.putLong(PLACED_KEY, placedAtGameTime) }
 
     private companion object {
         const val SEGMENTS_KEY = "beam"

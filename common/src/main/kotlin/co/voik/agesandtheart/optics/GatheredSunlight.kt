@@ -1,6 +1,8 @@
 package co.voik.agesandtheart.optics
 
 import co.voik.agesandtheart.age.aspect.SunLight
+import co.voik.agesandtheart.compat.CarriedBlocksView
+import co.voik.agesandtheart.compat.CarriedStructure
 import co.voik.agesandtheart.content.RimeColour
 import co.voik.ephemeris.Rgba
 import co.voik.ephemeris.sky.Appearance
@@ -13,6 +15,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.LightLayer
 import net.minecraft.world.level.biome.Biome
+import net.minecraft.world.phys.Vec3
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -31,6 +34,19 @@ object GatheredSunlight {
         if (!seesTheSky(level, pos)) return null
         val sky = LevelLooks.anywhere(level)?.sky ?: SkySpec.VANILLA
         return under(sky, level.defaultClockTime, weatherAt(level, pos.above()))
+    }
+
+    /**
+     * What the collector at [pos] among [structure]'s blocks gathers where it is now, or null where it gathers nothing: as
+     * one standing there would, while it is near enough upright, has its room on board and nothing on board covers it.
+     */
+    fun carried(level: Level, structure: CarriedStructure, pos: BlockPos): Light? {
+        val isUpright = structure.turnedToTheWorld(UP).y >= UPRIGHT_ENOUGH
+        val isCovered = structure.blocks.any { (other, block) ->
+            other.x == pos.x && other.z == pos.z && other.y > pos.y && !block.state().propagatesSkylightDown()
+        }
+        val canGather = isUpright && !isCovered && CollectorRoom.isClearAround(CarriedBlocksView(structure), pos)
+        return if (canGather) at(level, BlockPos.containing(structure.toTheWorld(Vec3.atCenterOf(pos)))) else null
     }
 
     /** What the collector remembered as [collector] gathers now, where [level] is not loaded. */
@@ -94,6 +110,11 @@ object GatheredSunlight {
 
     /** Sky light, of 15, at which a collector sees the sky: three blocks under an overhang still does. */
     private const val SEES_THE_SKY = 12
+
+    private val UP = Vec3(0.0, 1.0, 0.0)
+
+    /** How far up a carried collector's top must point to gather, of 1 straight up: it may lean a third of the way over. */
+    private const val UPRIGHT_ENOUGH = 0.5
 
     /** Degrees above the horizon by which a sun gives all its light. */
     private const val RISEN_BY = 15.0f

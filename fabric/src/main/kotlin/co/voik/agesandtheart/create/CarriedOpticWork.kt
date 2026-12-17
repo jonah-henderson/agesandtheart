@@ -10,7 +10,7 @@ import com.zurrtum.create.content.trains.entity.CarriageContraption
 import net.minecraft.server.level.ServerLevel
 
 /**
- * Emitters and dispersion lenses at work on a moving contraption of Create's, as its drills and saws are ([CarriedOptic]).
+ * Emitters, dispersion lenses and capacitors at work on a moving contraption of Create's, as its drills and saws are ([CarriedOptic]).
  * Contraption controls switch them off as they do those, and setting the contraption down puts them out. So does
  * a carriage being part way through a portal, when nothing of Create's on it works either.
  *
@@ -19,7 +19,7 @@ import net.minecraft.server.level.ServerLevel
 object CarriedOpticWork : MovementBehaviour() {
 
     fun makeKnown() {
-        for (optic in listOf(Optics.EMITTER, Optics.DISPERSION_LENS)) REGISTRY.register(optic, this)
+        for (optic in listOf(Optics.EMITTER, Optics.DISPERSION_LENS, Optics.CAPACITOR)) REGISTRY.register(optic, this)
     }
 
     override fun tick(context: MovementContext) {
