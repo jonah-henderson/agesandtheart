@@ -1,0 +1,53 @@
+[feature] the astrite update! added a new optics system that gives new purpose to astrite
+[feature] collectors: focus sunlight into a beam for further use
+[feature] conduits: contain beams and lasers
+[feature] emitters: focus sunlight from collectors into lasers. can be charged or supercharged with arc crystal blocks
+[feature] reflectors, splitters and mergers: bounce light around wherever you will
+[feature] receivers: emit a redstone signal when a laser hits them. can feed the received light into conduits
+[feature] dispersers: project light over a wide area
+[feature] capacitors: take light from a conduit over day and can release it at night to run your lasers 24/7
+[feature] mirrors: used to make a lot of the machines, but can also be hung up
+[feature] rime crystals can change laser colours. insert one into an emitter or receiver, or shine a light into a raw crystal
+[feature] total astrite golem rework. now they shoot lasers. charge them up with light (sunlight and lasers are best). try charging them with different coloured light. they can also hold weapons
+[feature] total grammar guide rework: build an empty one and complete it by sacrificing spare pages and reports. once it's finished, you can trade extra pages for new words
+[feature] added UI for machines that have special requirements
+[feature] copper blocks now conduct arc crystal charge
+[feature] supercharged arc crystals now have beneficial effects on most machines. get those blocks struck by tempests
+[feature] planetary rings are now fully drawn and have some natural colours when colour is not specified
+[feature] reworked meteors, they now come from Ages with planetary rings
+[feature] large meteors sometimes leave a cluster of astrite behind
+[feature] added astrite converters (boots). they let you ride your light beams
+[feature] added astrite terminals. turn your light beams into a proper transit system
+[feature] added arc crystal repulsors (boots). limited hovering around solid blocks, now you can build down
+[feature] added phasmium warpers (boots). teleport at will, including through walls
+[feature] maps now show which Age they came from in their tooltip
+[feature] added Create to the modpack. go forth and automate
+[balance] added more charges to supercharged arc crystal
+[balance] reduced chance for tempests to strike floating arc crystal
+[balance] "meteors" is now a rare word
+[balance] reworked cameras and slide carousels to use the new astrite items in their recipes
+[balance] asteroid impacts happen after 5 minutes instead of 3 days
+[balance] "[colour] age" now colours most things instead of absolutely everything
+[balance] temperstone climbers can now climb any surface, but it costs durability to climb anything other than temperstone
+[bugfix] fixed error highlights on words at the writer's desk in multiple places instead of just on the word that caused the problem
+[bugfix] fixed specific words unnecessarily clashing with general words that should be able to yield
+[bugfix] fixed some cases where materials/blocks would not be recognised
+[bugfix] fixed some instances of water and lava floating in underground chambers
+[bugfix] fixed some cases of rivers behaving badly near terrain boundaries
+[bugfix] fixed new meteor impact craters preventing meteors from digging down deep
+[bugfix] fixed meteor sky lights disappearing if you run far, far away from them
+[bugfix] fixed some issues with particles near open book panels
+[bugfix] fixed some layout issues with large tooltips
+[bugfix] fixed some coloured light issues
+[bugfix] fixed wind and rain sound effects being audible even deep underground
+[bugfix] fixed a crash with improved transparency turned on
+[bugfix] fixed a crash with linking books in certain circumstances
+[bugfix] fixed overworld weather leaking into Ages on login
+[bugfix] fixed meteors not being able to be pushed around
+[bugfix] fixed cave-ins only occurring on the surface
+[bugfix] fixed verdant ages only growing dark forests
+[bugfix] fixed "[biome] age" not properly biasing generation mainly towards that biome
+[bugfix] lots of miscellaneous vocabulary fixes
+[performance] reduced number of items that meteor storms drop
+[performance] improved performance of coloured light routines
+[performance] improved performance when returning to an Age that hasn't been loaded in a long time
