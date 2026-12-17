@@ -11,6 +11,7 @@ import co.voik.agesandtheart.book.BookWheels
 import co.voik.agesandtheart.book.Bookstands
 import co.voik.agesandtheart.content.RimeColour
 import co.voik.agesandtheart.client.light.TintedLights
+import co.voik.agesandtheart.optics.CapacitorBlock
 import co.voik.agesandtheart.optics.DispersedLightBlock
 import co.voik.agesandtheart.optics.DispersionLensBlock
 import co.voik.agesandtheart.optics.OpticalConduitBlock
@@ -86,6 +87,7 @@ object AgeTints {
         registrar(listOf(SlottedCrystalTint), Optics.EMITTER)
         registrar(listOf(SlottedCrystalTint), Optics.RECEIVER)
         registrar(LensGlassTint.LENS_GLASS, Optics.DISPERSION_LENS)
+        registrar(listOf(CapacitorLightTint), Optics.CAPACITOR)
         registrar(
             listOf(BlockTintSources.constant(opaque(AgeContent.GLOOMGRIT_TINT))),
             AgeContent.GLOOMGRIT_CLUSTER,
@@ -171,6 +173,17 @@ object AgeTints {
             const val RIM_TINT_STRENGTH = 0.2f
             val LENS_GLASS = listOf(LensGlassTint(isRim = true), LensGlassTint(isRim = false))
         }
+    }
+
+    /** The light a capacitor holds, dark grey empty and whiter the fuller it is. */
+    private object CapacitorLightTint : BlockTintSource {
+        // The item's is this grey too, in `items/capacitor.json`, which scripts/optics/capacitor_models.py writes.
+        private const val EMPTY = 0x3C3C3C
+
+        override fun color(state: BlockState): Int =
+            ARGB.srgbLerp(state.getValue(CapacitorBlock.FILL).toFloat() / CapacitorBlock.FULLEST, opaque(EMPTY), opaque(UNTINTED))
+
+        override fun relevantProperties(): Set<Property<*>> = setOf(CapacitorBlock.FILL)
     }
 
     private object AlgaeTint : BlockTintSource {

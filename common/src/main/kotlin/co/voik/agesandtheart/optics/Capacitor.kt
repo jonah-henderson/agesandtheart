@@ -8,9 +8,12 @@ import net.minecraft.network.protocol.Packet
 import net.minecraft.network.protocol.game.ClientGamePacketListener
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.util.RandomSource
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
+import net.minecraft.world.level.LevelReader
+import net.minecraft.world.level.ScheduledTickAccess
 import net.minecraft.world.level.block.BaseEntityBlock
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.DirectionalBlock
@@ -21,35 +24,77 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker
 import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
+import net.minecraft.world.level.block.state.properties.BooleanProperty
 import net.minecraft.world.level.block.state.properties.EnumProperty
 import net.minecraft.world.level.block.state.properties.IntegerProperty
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
+import net.minecraft.world.phys.shapes.CollisionContext
+import net.minecraft.world.phys.shapes.Shapes
+import net.minecraft.world.phys.shapes.VoxelShape
 import kotlin.math.ceil
 
 /**
  * A capacitor (design §7.4): light stored from a conduit at its charge face, turned to whoever placed it, and given out
  * of a conduit at its discharge face, directly opposite. Capacitors side by side are one cluster sharing one store; what
  * each takes and gives is worked out by [LightNetworks]. A comparator reads the whole cluster, and how full it is shows
- * as [FILL].
+ * as [FILL]. It is drawn joined to a capacitor on its left or right; every other side meets its neighbour as it is.
  */
 class CapacitorBlock(properties: Properties) : BaseEntityBlock(properties) {
 
     init {
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(FILL, 0))
+        val facingNorth = stateDefinition.any().setValue(FACING, Direction.NORTH)
+        registerDefaultState(facingNorth.setValue(FILL, 0).setValue(JOINED_LEFT, false).setValue(JOINED_RIGHT, false))
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(FACING, FILL)
+        builder.add(FACING, FILL, JOINED_LEFT, JOINED_RIGHT)
     }
 
-    override fun rotate(state: BlockState, rotation: Rotation): BlockState = state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
+    override fun rotate(state: BlockState, rotation: Rotation): BlockState = carried(state, rotation::rotate)
 
-    override fun mirror(state: BlockState, mirror: Mirror): BlockState = rotate(state, mirror.getRotation(state.getValue(FACING)))
+    override fun mirror(state: BlockState, mirror: Mirror): BlockState = carried(state, mirror::mirror)
+
+    /** [state] with each of its sides where [to] carries it. */
+    private fun carried(state: BlockState, to: (Direction) -> Direction): BlockState {
+        val joinedSides = listOf(JOINED_LEFT to leftOf(state), JOINED_RIGHT to leftOf(state).opposite)
+            .filter { (joined, _) -> state.getValue(joined) }
+            .map { (_, side) -> to(side) }
+        return joinedWhere(state.setValue(FACING, to(state.getValue(FACING)))) { side -> side in joinedSides }
+    }
 
     /** Its charge face toward whoever placed it, or discharging into a conduit it is put against. */
-    override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
-        OpticalConduitBlock.turnedToJoin(defaultBlockState().setValue(FACING, context.nearestLookingDirection.opposite), context, FACING)
+    override fun getStateForPlacement(context: BlockPlaceContext): BlockState {
+        val towardThePlacer = defaultBlockState().setValue(FACING, context.nearestLookingDirection.opposite)
+        val turned = OpticalConduitBlock.turnedToJoin(towardThePlacer, context, FACING)
+        return joinedWhere(turned) { side -> context.level.getBlockState(context.clickedPos.relative(side)).block is CapacitorBlock }
+    }
+
+    override fun updateShape(
+        state: BlockState,
+        level: LevelReader,
+        ticks: ScheduledTickAccess,
+        pos: BlockPos,
+        directionToNeighbour: Direction,
+        neighbourPos: BlockPos,
+        neighbourState: BlockState,
+        random: RandomSource,
+    ): BlockState {
+        val isBesideACapacitor = neighbourState.block is CapacitorBlock
+        return when (directionToNeighbour) {
+            leftOf(state) -> state.setValue(JOINED_LEFT, isBesideACapacitor)
+            leftOf(state).opposite -> state.setValue(JOINED_RIGHT, isBesideACapacitor)
+            else -> state
+        }
+    }
+
+    override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape {
+        val joinedSides = listOfNotNull(
+            leftOf(state).takeIf { state.getValue(JOINED_LEFT) },
+            leftOf(state).opposite.takeIf { state.getValue(JOINED_RIGHT) },
+        )
+        return SHAPES.getValue(leftOf(state).axis).getValue(joinedSides.toSet())
+    }
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = CapacitorBlockEntity(pos, state)
 
@@ -60,18 +105,23 @@ class CapacitorBlock(properties: Properties) : BaseEntityBlock(properties) {
     override fun hasAnalogOutputSignal(state: BlockState): Boolean = true
 
     override fun getAnalogOutputSignal(state: BlockState, level: Level, pos: BlockPos, direction: Direction): Int =
-        if (level is ServerLevel) signalFor(fullnessOf(level, pos)) else 0
+        if (level is ServerLevel) fillFor(fullnessOf(level, pos)) else 0
 
     companion object {
         /** Its charge face. */
         val FACING: EnumProperty<Direction> = DirectionalBlock.FACING
 
         private const val TICKS_IN_A_MINUTE = 1200
-        private const val FILL_STEPS = 4
-        private const val STRONGEST_SIGNAL = 15
 
-        /** How full its cluster is, in quarters rounded up: nought only when empty. */
-        val FILL: IntegerProperty = IntegerProperty.create("fill", 0, FILL_STEPS)
+        /** How full its cluster is at most, as a comparator reads it and as it glows. */
+        const val FULLEST = 15
+
+        /** How full its cluster is, in fifteenths rounded up: nought only when empty. */
+        val FILL: IntegerProperty = IntegerProperty.create("fill", 0, FULLEST)
+
+        /** Whether another capacitor is beside it, to the left or right of the way it faces ([leftOf]). */
+        val JOINED_LEFT: BooleanProperty = BooleanProperty.create("joined_left")
+        val JOINED_RIGHT: BooleanProperty = BooleanProperty.create("joined_right")
 
         /** What one capacitor holds: a minute of 100% light, in percent-ticks. */
         const val CAPACITY = Light.FULL * TICKS_IN_A_MINUTE
@@ -108,9 +158,38 @@ class CapacitorBlock(properties: Properties) : BaseEntityBlock(properties) {
             return stored.toDouble() / (cluster.size.toLong() * CAPACITY)
         }
 
-        fun fillFor(fullness: Double): Int = ceil(fullness * FILL_STEPS).toInt().coerceIn(0, FILL_STEPS)
+        fun fillFor(fullness: Double): Int = ceil(fullness * FULLEST).toInt().coerceIn(0, FULLEST)
 
-        fun signalFor(fullness: Double): Int = ceil(fullness * STRONGEST_SIGNAL).toInt().coerceIn(0, STRONGEST_SIGNAL)
+        /** The side to the left of the way it faces, which facing up or down is the east: its model turns no other way. */
+        private fun leftOf(state: BlockState): Direction {
+            val facing = state.getValue(FACING)
+            return if (facing.axis.isHorizontal) facing.counterClockWise else Direction.EAST
+        }
+
+        private fun joinedWhere(state: BlockState, isJoinedToward: (Direction) -> Boolean): BlockState = state
+            .setValue(JOINED_LEFT, isJoinedToward(leftOf(state)))
+            .setValue(JOINED_RIGHT, isJoinedToward(leftOf(state).opposite))
+
+        private const val EDGE = 16.0
+        private const val BODY_NEAR = 2.0
+        private const val JOIN_NEAR = 4.0
+
+        /** Its body, with what reaches from it to each side joined, by the axis those sides lie on. */
+        private val SHAPES: Map<Direction.Axis, Map<Set<Direction>, VoxelShape>> =
+            listOf(Direction.EAST, Direction.SOUTH).associate { side ->
+                val body = if (side == Direction.EAST) Block.box(BODY_NEAR, 0.0, 0.0, EDGE - BODY_NEAR, EDGE, EDGE)
+                else Block.box(0.0, 0.0, BODY_NEAR, EDGE, EDGE, EDGE - BODY_NEAR)
+                val joins = listOf(setOf(), setOf(side), setOf(side.opposite), setOf(side, side.opposite))
+                side.axis to joins.associateWith { joined -> joined.map(::joinToward).fold(body, Shapes::or) }
+            }
+
+        private fun joinToward(side: Direction): VoxelShape = when (side) {
+            Direction.WEST -> Block.box(0.0, JOIN_NEAR, JOIN_NEAR, BODY_NEAR, EDGE - JOIN_NEAR, EDGE - JOIN_NEAR)
+            Direction.EAST -> Block.box(EDGE - BODY_NEAR, JOIN_NEAR, JOIN_NEAR, EDGE, EDGE - JOIN_NEAR, EDGE - JOIN_NEAR)
+            Direction.NORTH -> Block.box(JOIN_NEAR, JOIN_NEAR, 0.0, EDGE - JOIN_NEAR, EDGE - JOIN_NEAR, BODY_NEAR)
+            Direction.SOUTH -> Block.box(JOIN_NEAR, JOIN_NEAR, EDGE - BODY_NEAR, EDGE - JOIN_NEAR, EDGE - JOIN_NEAR, EDGE)
+            Direction.UP, Direction.DOWN -> error("a capacitor joins to its left and right, which are never up or down")
+        }
     }
 }
 
@@ -119,9 +198,6 @@ class CapacitorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optic
     /** Its share of its cluster's store, in percent-ticks. Lost with it when it is broken. */
     var stored: Int = 0
         private set
-
-    /** What a comparator read off it last, so it tells its neighbours only when that changes. */
-    private var lastSignal = -1
 
     override fun addTo(remembered: RememberedOptic): RememberedOptic = remembered.copy(stored = stored)
 
@@ -135,15 +211,9 @@ class CapacitorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Optic
     fun tick(level: ServerLevel) {
         LevelLight.of(level).ticked(level, worldPosition)
         LightNetworks.settleAround(level, worldPosition)
-        val fullness = CapacitorBlock.fullnessOf(level, worldPosition)
-        val fill = CapacitorBlock.fillFor(fullness)
+        val fill = CapacitorBlock.fillFor(CapacitorBlock.fullnessOf(level, worldPosition))
         if (blockState.getValue(CapacitorBlock.FILL) != fill) {
             level.setBlock(worldPosition, blockState.setValue(CapacitorBlock.FILL, fill), Block.UPDATE_ALL)
-        }
-        val signal = CapacitorBlock.signalFor(fullness)
-        if (signal != lastSignal) {
-            lastSignal = signal
-            level.updateNeighbourForOutputSignal(worldPosition, blockState.block)
         }
     }
 

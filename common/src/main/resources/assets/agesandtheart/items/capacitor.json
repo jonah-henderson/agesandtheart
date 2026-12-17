@@ -1,1 +1,12 @@
-{ "model": { "type": "minecraft:model", "model": "agesandtheart:block/capacitor_fill_0" } }
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "agesandtheart:item/capacitor",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": -12829636
+      }
+    ]
+  }
+}

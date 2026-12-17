@@ -321,6 +321,9 @@ class BeamOnServerCheck : FunSpec({
         server.sprint(SETTLING_TICKS)
         check(passes("unless data block ${x + 1} $Y ${Z + 1} {stored:0}")) { "the capacitor fed by nothing did not share its neighbour's store" }
         check(passes("if block ${x + 2} $Y ${Z + 1} minecraft:comparator[powered=true]")) { "a comparator on the unfed capacitor did not read the shared store" }
+        val areDrawnJoined = passes("if block $x $Y ${Z + 1} agesandtheart:capacitor[joined_right=true,joined_left=false]") &&
+            passes("if block ${x + 1} $Y ${Z + 1} agesandtheart:capacitor[joined_left=true,joined_right=false]")
+        check(areDrawnJoined) { "two capacitors side by side were not joined on the sides they share" }
     }
 
     test("an emitter with a conduit at its front feeds that network in its crystal's colour instead of firing") {

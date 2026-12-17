@@ -5,6 +5,7 @@ import net.minecraft.core.registries.Registries
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
 import net.minecraft.sounds.SoundEvent
+import net.minecraft.util.Mth
 import net.minecraft.world.flag.FeatureFlags
 import net.minecraft.world.inventory.MenuType
 import net.minecraft.world.item.BlockItem
@@ -46,8 +47,8 @@ object Optics {
 
     private const val STATION_LIGHT = 7
 
-    /** How much brighter a capacitor glows for each quarter it is full. */
-    private const val LIGHT_A_FILL_STEP = 3
+    /** How brightly a full capacitor lights what is round it. */
+    private const val CAPACITOR_LIGHT = 12
 
     /** Vanilla's own light block's: never broken by hand, never by a blast. */
     private const val UNBREAKABLE = -1.0f
@@ -88,7 +89,9 @@ object Optics {
             .lightLevel { DispersedLightBlock.BRIGHTNESS },
     )
     val CAPACITOR: CapacitorBlock = CapacitorBlock(
-        properties(CAPACITOR_ID).lightLevel { state -> state.getValue(CapacitorBlock.FILL) * LIGHT_A_FILL_STEP },
+        properties(CAPACITOR_ID).noOcclusion().lightLevel { state ->
+            Mth.positiveCeilDiv(state.getValue(CapacitorBlock.FILL) * CAPACITOR_LIGHT, CapacitorBlock.FULLEST)
+        },
     )
     val CONDUIT: OpticalConduitBlock = OpticalConduitBlock(
         properties(CONDUIT_ID).strength(CONDUIT_STRENGTH).sound(SoundType.GLASS).noOcclusion().isRedstoneConductor { _, _, _ -> false },
