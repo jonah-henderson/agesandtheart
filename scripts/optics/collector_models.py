@@ -7,10 +7,10 @@ The sunlight collector's models, from Jonah's Blockbench project.
 Writes `models/block/sunlight_collector.json` (the base and collar, which the world draws, the same whichever way it
 faces),
 `models/block/sunlight_collector_<piece>.json` for each piece its renderer turns (`SunlightCollectorRenderer`),
-`models/item/sunlight_collector.json` (folded away, its leaves stowed) and `blockstates/sunlight_collector.json`; and,
-once the project has a texture, `textures/block/sunlight_collector.png`. Until then each piece stands in a vanilla
-texture of its own. The top faces of the centre and the leaves are always the astrite block's own texture, laid as a
-block's top would be, centred. Run it again whenever the project changes.
+`models/item/sunlight_collector.json` (folded away, its leaves stowed), `blockstates/sunlight_collector.json` and
+`textures/block/sunlight_collector.png`. The project's magenta stands in for astrite: those pixels are written as the
+astrite block's, laid on the centre and the leaves as a block's top would be, centred, so run this again when either
+changes.
 
 The project's groups, modelled with the output on the north face and the dish posed facing the sun:
 
@@ -36,21 +36,8 @@ import numpy as np
 from housed_models import ASSETS, Project, comment, write
 
 TEXTURE = "agesandtheart:block/sunlight_collector"
+MAGENTA = (255, 0, 255)
 COMMENT = comment("collector_models.py")
-
-# The vanilla texture each piece wears until the project has its own.
-STAND_INS = {
-    "base": "minecraft:block/polished_deepslate",
-    "focuser": "minecraft:block/cut_copper",
-    "mirror": "agesandtheart:block/astrite_block",
-    "collar": "minecraft:block/iron_block",
-    "neck": "minecraft:block/chiseled_copper",
-    "centre": "minecraft:block/gold_block",
-    "leaf": "minecraft:block/light_blue_concrete",
-}
-
-# What the centre's and the leaves' top faces always wear.
-ASTRITE = "agesandtheart:block/astrite_block"
 
 # What `SunlightCollectorRenderer` and `CollectorMotion` take the pose to be, in pixels and degrees.
 DISH_PIVOT = (8, 29.93232, 8)
@@ -59,6 +46,7 @@ LEAF_INCLINE = 15
 STOWED_SHIFT = 11.24106
 FLAT_LIFT = 2.90008
 NECK_SINK = 12
+DISH_SEATING = 0.5
 LEAF_STACKING = 0.1
 UP = np.array([0, 1, 0])
 LEAF_SLOTS = 8
@@ -96,14 +84,12 @@ def posed_corners(e, turn, about):
     return sorted(tuple(np.round(turn @ (p - about) + about, 2)) for p in corners(e))
 
 
-def topped_with_astrite(element):
-    """The Java model [element] with its top face the astrite block's, centred on it."""
-    (x1, _, z1), (x2, _, z2) = element["from"], element["to"]
+def centred(e):
+    """The element [e] moved level to the middle of a block, where the astrite block's texture is centred on its top."""
+    (x1, y1, z1), (x2, y2, z2) = e["from"], e["to"]
     width, depth = x2 - x1, z2 - z1
-    assert width <= 16 and depth <= 16, "a top face wider than a block cannot wear one block's texture"
     left, top = (16 - width) / 2, (16 - depth) / 2
-    up = {"uv": [left, top, left + width, top + depth], "texture": "#astrite"}
-    return {**element, "faces": {**element["faces"], "up": up}}
+    return {**e, "from": [left, y1, top], "to": [left + width, y2, top + depth]}
 
 
 def unrotated(e):
@@ -194,7 +180,7 @@ def check_dish_keeps_to_its_room(centre, south):
                     lifted = (1 - inclined) * (FLAT_LIFT + stacked)
                     moved = leaf + [0, lifted, -(1 - slid_out) * STOWED_SHIFT]
                     poses.append(moved @ (turned @ rotation_y(swing) @ rotation_x(-LEAF_INCLINE * inclined)).T)
-    reached = np.concatenate(poses) + pivot
+    reached = np.concatenate(poses) + pivot - [0, DISH_SEATING, 0]
     beside = (reached[:, 0] < 0) | (reached[:, 0] > 16) | (reached[:, 2] < 0) | (reached[:, 2] > 16)
     lowest_beside = reached[beside, 1].min()
     assert lowest_beside >= 16, (
@@ -215,14 +201,22 @@ def check_neck_sinks_to_the_ground(project):
     )
 
 
-def sunk_by_the_neck(element):
-    """The Java model [element] lowered as the neck lowers it at rest."""
-    def lowered(corner):
-        return [corner[0], corner[1] - NECK_SINK, corner[2]]
+def check_dish_rests_on_the_neck(project, centre):
+    """The dish is drawn lower than it is modelled until the flat centre's underside meets the neck's top."""
+    gap = centre["from"][1] - max(e["to"][1] for e in project.group("neck"))
+    assert abs(gap - DISH_SEATING) < TOLERANCE, (
+        f"the flat centre is modelled {gap:.5f} above the neck; SunlightCollectorRenderer.DISH_SEATING says {DISH_SEATING}"
+    )
+
+
+def lowered(element, by):
+    """The Java model [element] drawn [by] pixels lower."""
+    def moved_down(corner):
+        return [corner[0], corner[1] - by, corner[2]]
     rotation = element.get("rotation")
-    moved = {**element, "from": lowered(element["from"]), "to": lowered(element["to"])}
+    moved = {**element, "from": moved_down(element["from"]), "to": moved_down(element["to"])}
     if rotation:
-        moved["rotation"] = {**rotation, "origin": lowered(rotation["origin"])}
+        moved["rotation"] = {**rotation, "origin": moved_down(rotation["origin"])}
     return moved
 
 
@@ -251,14 +245,9 @@ def check_leaves(leaves, south, centre_turn):
 
 def main():
     project = Project(sys.argv[1])
-    is_textured = bool(project.project["textures"])
 
-    def written(group, key):
-        return project.written(group, texture=f"#{key}", untextured_too=not is_textured)
-
-    def flat_and_topped_with_astrite(element, key):
-        written_flat = project.element_of(unrotated(element), texture=f"#{key}", untextured_too=not is_textured)
-        return topped_with_astrite(written_flat)
+    def written_flat(element):
+        return project.element_of(unrotated(element))
 
     centre, centre_turn = the_centre(project)
     leaves = project.group("leaves")
@@ -266,45 +255,40 @@ def main():
     check_leaves(leaves, south, centre_turn)
     check_flat_leaf_fits_the_centre(centre, south)
     check_neck_sinks_to_the_ground(project)
+    check_dish_rests_on_the_neck(project, centre)
     lowest_beside, highest = check_dish_keeps_to_its_room(centre, south)
 
     pieces = {
-        "base": ({"base", "collar"}, written("base", "base") + written("collar", "collar")),
-        "focuser": ({"focuser", "mirror"}, written("output_focuser", "focuser") + written("mirror", "mirror")),
-        "neck": ({"neck"}, written("neck", "neck")),
-        "centre": ({"centre", "astrite"}, [flat_and_topped_with_astrite(centre, "centre")]),
-        "leaf": ({"leaf", "astrite"}, [flat_and_topped_with_astrite(south, "leaf")]),
+        "base": project.written("base") + project.written("collar"),
+        "focuser": project.written("output_focuser") + project.written("mirror"),
+        "neck": project.written("neck"),
+        "centre": [written_flat(centre)],
+        "leaf": [written_flat(south)],
     }
 
-    def textures(keys):
-        def texture_of(key):
-            return ASTRITE if key == "astrite" else TEXTURE if is_textured else STAND_INS[key]
+    def model(elements):
+        return {"_comment": COMMENT, "textures": {"0": TEXTURE, "particle": TEXTURE}, "elements": elements}
 
-        named = {key: texture_of(key) for key in sorted(keys)}
-        return {**named, "particle": TEXTURE if is_textured else STAND_INS["base"]}
-
-    def model(keys, elements):
-        return {"_comment": COMMENT, "textures": textures(keys), "elements": elements}
-
-    for name, (keys, elements) in pieces.items():
+    for name, elements in pieces.items():
         path = "models/block/sunlight_collector.json" if name == "base" else f"models/block/sunlight_collector_{name}.json"
-        write(path, model(keys, elements))
+        write(path, model(elements))
 
-    folded = ["base", "focuser", "neck", "centre"]
-    sunk = {"neck", "centre"}
-    item_keys = set().union(*(pieces[name][0] for name in folded))
-    item_elements = [sunk_by_the_neck(e) if name in sunk else e for name in folded for e in pieces[name][1]]
-    write("models/item/sunlight_collector.json", {"parent": "minecraft:block/block", **model(item_keys, item_elements)})
+    folded = {"base": 0, "focuser": 0, "neck": NECK_SINK, "centre": NECK_SINK + DISH_SEATING}
+    item_elements = [lowered(e, by) if by else e for name, by in folded.items() for e in pieces[name]]
+    write("models/item/sunlight_collector.json", {"parent": "minecraft:block/block", **model(item_elements)})
 
     def variant(name):
         return {"model": "agesandtheart:block/sunlight_collector" + ("" if name == "base" else f"_{name}")}
 
     write("blockstates/sunlight_collector.json", {"variants": {f"piece={name}": variant(name) for name in pieces}})
 
-    if is_textured:
-        project.texture().save(ASSETS / "textures/block/sunlight_collector.png")
-    counts = ", ".join(f"{len(elements)} {name}" for name, (_, elements) in pieces.items())
-    print(f"{counts}; {'textured' if is_textured else 'standing in vanilla textures'}")
+    astrite_on = project.group("mirror") + [centred(e) for e in [centre, *leaves]]
+    textured = project.textured_with_astrite(project.texture(), astrite_on, lambda pixel: pixel[:3] == MAGENTA)
+    assert MAGENTA not in {colour[:3] for _, colour in textured.getcolors(textured.width * textured.height)}, (
+        "the texture has magenta on a piece that wears no astrite"
+    )
+    textured.save(ASSETS / "textures/block/sunlight_collector.png")
+    print(", ".join(f"{len(elements)} {name}" for name, elements in pieces.items()))
     print(f"the dish reaches down to {lowest_beside:.2f} pixels beside the collector and up to {highest:.2f}")
     print(f"the dish is posed tilted {tilt_of(centre_turn):.1f} degrees; CollectorMotion.STEEPEST_TILT is {STEEPEST_TILT}")
 

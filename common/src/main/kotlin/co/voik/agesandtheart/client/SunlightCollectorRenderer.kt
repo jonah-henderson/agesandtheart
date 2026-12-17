@@ -82,7 +82,7 @@ class SunlightCollectorRenderer(context: BlockEntityRendererProvider.Context) :
         poseStack.pushPose()
         poseStack.translate(0f, -sunkBy, 0f)
         submitTurnedAboutTheMiddle(state.neck, state.dish.yaw, poseStack, ::draw)
-        poseStack.translate(DISH_PIVOT_X, DISH_PIVOT_Y, DISH_PIVOT_Z)
+        poseStack.translate(DISH_PIVOT_X, DISH_PIVOT_Y - DISH_SEATING, DISH_PIVOT_Z)
         poseStack.rotate(Quaternionf().rotationY(state.dish.yaw).rotateX(-state.dish.tilt))
         poseStack.pushPose()
         poseStack.translate(-DISH_PIVOT_X, -DISH_PIVOT_Y, -DISH_PIVOT_Z)
@@ -127,6 +127,9 @@ class SunlightCollectorRenderer(context: BlockEntityRendererProvider.Context) :
         const val DISH_PIVOT_X = 8f * PIXEL
         const val DISH_PIVOT_Y = 29.93232f * PIXEL
         const val DISH_PIVOT_Z = 8f * PIXEL
+
+        /** How far the dish is drawn below where it is modelled, so that lying flat its centre rests on the neck. */
+        const val DISH_SEATING = 0.5f * PIXEL
 
         /**
          * How far a leaf is drawn in from where it is modelled, stowed: its outer edge (18.24 pixels out from the
