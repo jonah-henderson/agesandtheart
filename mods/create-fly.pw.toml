@@ -1,0 +1,13 @@
+name = "Create Fly"
+filename = "create-fly-26.3-6.0.9-3.jar"
+side = "both"
+
+[download]
+url = "https://cdn.modrinth.com/data/dKvj0eNn/versions/uVANN3XY/create-fly-26.3-6.0.9-3.jar"
+hash-format = "sha512"
+hash = "ae22bf2d68ba42a50642b051fd7f6bc4bc39757290a731b66cdb54dab6939ba91b4f722834e2e6b10f8288bf0ae536ab588471b7bf5f638fb175ea520a6bbc39"
+
+[update]
+[update.modrinth]
+mod-id = "dKvj0eNn"
+version = "uVANN3XY"
