@@ -572,6 +572,10 @@ class Release:
         for line in server.stdout:
             if wanted in line:
                 return
+            # A mod's own printout, such as Create's complaint that a config it is about to write is missing on a
+            # first boot. A server that fails still stops, and the end of its output fails below.
+            if "[STDERR]" in line:
+                continue
             if "Exception" in line or "/ERROR]" in line:
                 fail(f"{failure}: {line.strip()} (see {SMOKE_SERVER / 'logs/latest.log'})")
         fail(f"{failure} (see {SMOKE_SERVER / 'logs/latest.log'})")
