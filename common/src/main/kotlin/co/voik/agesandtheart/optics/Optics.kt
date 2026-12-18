@@ -59,7 +59,6 @@ object Optics {
         .mapColor(MapColor.COLOR_PURPLE)
         .strength(STRENGTH)
         .sound(SoundType.AMETHYST)
-        .requiresCorrectToolForDrops()
 
     private fun itemFor(block: Block, id: Identifier): Item =
         BlockItem(block, Item.Properties().setId(ResourceKey.create(Registries.ITEM, id)).useBlockDescriptionPrefix())
