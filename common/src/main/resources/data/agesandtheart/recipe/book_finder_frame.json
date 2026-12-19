@@ -1,7 +1,8 @@
 {
   "_comment": [
     "[AI] The track a book finder's frame runs on, one over each shelf it may reach (Jonah, 2026-11-19): temperstone at",
-    "the corners, astrite shards down the sides and across the bottom, and a rime crystal of any colour at the top."
+    "the corners, astrite shards down the sides and across the bottom, and a rime crystal of any colour at the top. It",
+    "makes four (Jonah, 2026-12-18), astrite and temperstone being wanted for more now."
   ],
   "type": "minecraft:crafting_shaped",
   "category": "misc",
@@ -17,6 +18,6 @@
   },
   "result": {
     "id": "agesandtheart:book_finder_frame",
-    "count": 1
+    "count": 4
   }
 }
