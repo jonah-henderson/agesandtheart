@@ -5,7 +5,6 @@ import net.minecraft.network.syncher.EntityDataAccessor
 import net.minecraft.network.syncher.EntityDataSerializers
 import net.minecraft.network.syncher.SynchedEntityData
 import net.minecraft.server.level.ServerLevel
-import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.damagesource.DamageSource
@@ -45,9 +44,6 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     var poseBefore: CarPose? = null
         private set
 
-    /** Whether the key that last worked it has been let go. */
-    private var hasLetGo = true
-
     override fun defineSynchedData(builder: SynchedEntityData.Builder) {
         builder.define(LINE_ID, 0)
     }
@@ -67,16 +63,6 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         LinesSeen.line(level(), lineId)?.let { hang(it.poseAt(LinesSeen.clock.time)) }
     }
 
-    /** Its first rider's movement keys, until it has controls of its own: forward sends it, left or right turns it round. */
-    fun heedKeys(lines: RailLines, level: ServerLevel) {
-        val keys = (firstPassenger as? ServerPlayer)?.lastClientInput ?: return
-        val turns = keys.left != keys.right
-        if (!keys.forward && !turns) hasLetGo = true
-        if (!hasLetGo) return
-        val isWorked = if (keys.forward) lines.send(lineId, level) else turns && lines.turnRound(lineId, level)
-        if (isWorked) hasLetGo = false
-    }
-
     override fun interact(player: Player, hand: InteractionHand, location: Vec3): InteractionResult {
         if (player.isSecondaryUseActive || !canAddPassenger(player)) return InteractionResult.PASS
         if (!level().isClientSide && !player.startRiding(this)) return InteractionResult.PASS
@@ -91,17 +77,29 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     }
 
     /**
-     * The nearest place around it with room to stand: one on ground first, then one with ground a short drop below, then
-     * any. Where there is none, in its own room, wherever the rider fits, and on its floor if nowhere.
+     * The nearest place around it with room to stand, on the platform's side at a dock: one on ground first, then one with
+     * ground a short drop below, then any. Where there is none, in its own room, wherever the rider fits, and on its floor if
+     * nowhere.
      */
     override fun getDismountLocationForPassenger(passenger: LivingEntity): Vec3 {
         val here = pose ?: return position()
-        val around = WAYS_OUT.map(here::placeFromFloor).filter { hasRoom(passenger, it) }
+        val exit = platformSide()
+        fun isOnThePlatformSide(place: Vec3) = exit != null && place.subtract(here.placeFromFloor()).dot(exit) > 0
+        val roomy = WAYS_OUT.map(here::placeFromFloor).filter { hasRoom(passenger, it) }
+        val around = roomy.filter(::isOnThePlatformSide) + roomy.filterNot(::isOnThePlatformSide)
         return around.firstOrNull { hasGroundWithin(passenger, it, A_STEP_DOWN) }
             ?: around.firstOrNull { hasGroundWithin(passenger, it, A_SAFE_DROP) }
             ?: around.firstOrNull()
             ?: WITHIN.map(here::placeFromFloor).firstOrNull { hasRoom(passenger, it) }
             ?: here.placeFromFloor()
+    }
+
+    /** The way out at the dock it stands at, if it stands at one. */
+    private fun platformSide(): Vec3? {
+        val level = level() as? ServerLevel ?: return null
+        val lines = RailLines.of(level)
+        val dock = lines[lineId]?.let { lines.dockStoodAt(it, level) } ?: return null
+        return DockBlock.exitSideOf(level.getBlockState(dock))?.unitVec3
     }
 
     private fun hasRoom(passenger: LivingEntity, feet: Vec3): Boolean = level().noCollision(passenger, bodyAt(passenger, feet, 0.0))

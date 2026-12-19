@@ -34,6 +34,15 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
     /** Where [within], measured from the middle of its floor, is in the world. */
     fun placeFromFloor(within: Vec3 = Vec3.ZERO): Vec3 = place(floor.add(within))
 
+    /** Where [world] is in its own space, measured from the middle of its floor: [placeFromFloor] undone. */
+    fun fromFloorOf(world: Vec3): Vec3 = turnedBack(world.subtract(heldAt)).subtract(floor)
+
+    /** The way [world], a direction in the world, points in its own space. */
+    fun turnedBack(world: Vec3): Vec3 {
+        val within = Quaterniond(turned).conjugate().transform(Vector3d(world.x, world.y, world.z))
+        return Vec3(within.x, within.y, within.z)
+    }
+
     companion object {
         private const val DEGREES = 180.0 / PI
 

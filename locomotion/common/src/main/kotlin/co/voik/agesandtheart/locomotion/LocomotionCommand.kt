@@ -8,6 +8,7 @@ import com.mojang.brigadier.context.CommandContext
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
 import net.minecraft.world.phys.Vec3
 import kotlin.math.roundToInt
@@ -23,6 +24,8 @@ object LocomotionCommand {
 
     /** How far before whoever lays it a ready-made course starts, so its car is not about them. */
     private const val STARTS_AHEAD_BY = 4.0
+
+    private const val RIGHT_TURN = 90.0
 
     /** How far from the source an anchor may be to have a car put at it. */
     private const val ANCHOR_REACH = 8.0
@@ -41,7 +44,7 @@ object LocomotionCommand {
         )
     }
 
-    /** `course <name>`, or `course <name> <style>`: anchors laid as the course has them, track between, and a car at the first. */
+    /** `course <name>`, or `course <name> <style>`: anchors laid as the course has them, docks at its ends with their platforms to the right, track between, and a car at the first. */
     private fun courseSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
         val course = Commands.literal("course")
         for (ready in Course.entries) {
@@ -59,7 +62,9 @@ object LocomotionCommand {
         val anchors = course.anchorsFrom(start, ahead).map(BlockPos::containing)
         val inTheWay = anchors.firstOrNull { !level.getBlockState(it).canBeReplaced() && !isAnAnchor(source, it) }
         if (inTheWay != null) return source.refuse("in_the_way", inTheWay.toShortString())
-        anchors.forEach { level.setBlockAndUpdate(it, LocomotionContent.TRACK_ANCHOR_BLOCK.defaultBlockState()) }
+        val dock = LocomotionContent.DOCK_BLOCK.defaultBlockState().setValue(DockBlock.FACING, Direction.fromYRot(source.rotation.y + RIGHT_TURN))
+        val ends = setOf(anchors.first(), anchors.last())
+        anchors.forEach { level.setBlockAndUpdate(it, if (it in ends) dock else LocomotionContent.TRACK_ANCHOR_BLOCK.defaultBlockState()) }
         val tracks = Tracks.of(level)
         anchors.zipWithNext().forEach { (from, to) -> tracks.link(from, to, style, level, longest = Double.MAX_VALUE) }
         val chain = tracks.network.chainThrough(anchors.first()) ?: return source.refuse("no_anchor_near")
@@ -122,7 +127,7 @@ object LocomotionCommand {
     }
 
     private fun isAnAnchor(source: CommandSourceStack, at: BlockPos): Boolean =
-        source.level.getBlockState(at).`is`(LocomotionContent.TRACK_ANCHOR_BLOCK)
+        TrackAnchorBlock.holdsTrack(source.level.getBlockState(at))
 
     /** Where track built as [style] runs for a car's floor to be at [feet]. */
     private fun trackFor(feet: Vec3, style: TrackStyle): Vec3 = feet.subtract(style.floor)

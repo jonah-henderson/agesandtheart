@@ -21,6 +21,9 @@ import net.neoforged.neoforge.registries.RegisterEvent
 class LocomotionNeoForge(eventBus: IEventBus, modContainer: ModContainer) {
     init {
         eventBus.addListener { event: RegisterEvent ->
+            event.register(Registries.DATA_COMPONENT_TYPE) { helper ->
+                LocomotionContent.dataComponents.forEach { (id, type) -> helper.register(id, type) }
+            }
             event.register(Registries.BLOCK) { helper -> LocomotionContent.blocks.forEach { (id, block) -> helper.register(id, block) } }
             event.register(Registries.ITEM) { helper -> LocomotionContent.items.forEach { (id, item) -> helper.register(id, item) } }
             event.register(Registries.BLOCK_ENTITY_TYPE) { helper ->

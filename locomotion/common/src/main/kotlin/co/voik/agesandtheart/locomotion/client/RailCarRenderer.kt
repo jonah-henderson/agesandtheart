@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.client
 
+import co.voik.agesandtheart.locomotion.CarControl
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailCar
 import co.voik.agesandtheart.locomotion.ride.CarPose
@@ -7,6 +8,7 @@ import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Rails
 import co.voik.agesandtheart.locomotion.track.TrackStyle
 import com.mojang.blaze3d.vertex.PoseStack
+import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.entity.EntityRenderer
 import net.minecraft.client.renderer.entity.EntityRendererProvider
@@ -21,6 +23,7 @@ import org.joml.Quaternionf
 class RailCarRenderState : EntityRenderState() {
     var turned: Quaternionf? = null
     var style: TrackStyle = TrackStyle.ONE_RAIL_HANGING
+    var pointedAt: CarControl? = null
 }
 
 /**
@@ -41,6 +44,8 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         state.turned = if (now != null && before != null) between(before, now, partialTicks) else null
         val line = LinesSeen.line(entity.level(), entity.lineId)
         state.style = line?.style ?: TrackStyle.ONE_RAIL_HANGING
+        val isRiddenHere = Minecraft.getInstance().player?.vehicle === entity
+        state.pointedAt = if (isRiddenHere) CarControlsView.pointedAt else null
     }
 
     private fun between(before: CarPose, now: CarPose, partialTicks: Float): Quaternionf =
@@ -52,10 +57,24 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         // Its floor is where the entity is, and it turns about where it is held.
         poseStack.rotate(turned)
         submitBoxes(CABIN, state, poseStack, collector)
+        submitControls(state, poseStack, collector)
         poseStack.translate(-state.style.floor.x, -state.style.floor.y, -state.style.floor.z)
         submitBoxes(heldBy(state.style), state, poseStack, collector)
         poseStack.popPose()
         super.submit(state, poseStack, collector, camera)
+    }
+
+    /** The console and its controls, the one a rider points at drawn bright. */
+    private fun submitControls(state: RailCarRenderState, poseStack: PoseStack, collector: SubmitNodeCollector) {
+        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(CONSOLE_TEXTURE)) { pose, buffer ->
+            Boxes.box(pose, buffer, state.lightCoords, CarControl.CONSOLE)
+        }
+        for (control in CarControl.entries) {
+            val colour = if (control == state.pointedAt) Boxes.WHITE else RESTING_CONTROL
+            collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(CONTROL_TEXTURES.getValue(control))) { pose, buffer ->
+                Boxes.box(pose, buffer, state.lightCoords, control.box, colour)
+            }
+        }
     }
 
     private fun submitBoxes(boxes: List<Pair<Identifier, List<AABB>>>, state: RailCarRenderState, poseStack: PoseStack, collector: SubmitNodeCollector) {
@@ -71,6 +90,10 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         const val MONORAIL_THICKNESS = TrackDrawing.MONORAIL_THICKNESS
 
         fun block(name: String): Identifier = Identifier.withDefaultNamespace("textures/block/$name.png")
+
+        val CONSOLE_TEXTURE = block("polished_blackstone")
+        val CONTROL_TEXTURES: Map<CarControl, Identifier> = mapOf(CarControl.GO to block("gold_block"), CarControl.TURN to block("copper_block"))
+        val RESTING_CONTROL = 0xFFA0A0A0.toInt()
 
         /** A box measured from the middle of the floor, as the whole cabin is. */
         fun fromTheFloor(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double) =

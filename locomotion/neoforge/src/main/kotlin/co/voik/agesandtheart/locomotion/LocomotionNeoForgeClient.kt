@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
+import co.voik.agesandtheart.locomotion.client.CarControlsView
 import co.voik.agesandtheart.locomotion.client.TrackKeys
 import co.voik.agesandtheart.locomotion.client.TrackLayingView
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent
@@ -32,6 +33,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             event.registerCategory(TrackKeys.CATEGORY)
             TrackKeys.ALL.forEach(event::register)
         }
+        NeoForge.EVENT_BUS.addListener { _: ClientTickEvent.Pre -> CarControlsView.beforeTick(Minecraft.getInstance()) }
         NeoForge.EVENT_BUS.addListener { _: ClientTickEvent.Post ->
             ViewInCar.tick(Minecraft.getInstance())
             TrackLayingView.tick(Minecraft.getInstance())

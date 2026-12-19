@@ -1,0 +1,20 @@
+{
+  "_comment": "Gold and iron blocks stand in until the model pass; the tongue points to the platform.",
+  "variants": {
+    "facing=north": {
+      "model": "agesandtheart_locomotion:block/dock"
+    },
+    "facing=east": {
+      "model": "agesandtheart_locomotion:block/dock",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "agesandtheart_locomotion:block/dock",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "agesandtheart_locomotion:block/dock",
+      "y": 270
+    }
+  }
+}

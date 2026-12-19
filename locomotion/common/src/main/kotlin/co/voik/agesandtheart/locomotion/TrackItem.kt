@@ -45,7 +45,8 @@ class TrackItem(val style: TrackStyle, properties: Properties) : Item(properties
     companion object {
         fun message(what: String, vararg about: Any): Component = Component.translatable("track.${Locomotion.MOD_ID}.$what", *about)
 
-        fun isAnAnchor(level: Level, at: BlockPos): Boolean = level.getBlockState(at).`is`(LocomotionContent.TRACK_ANCHOR_BLOCK)
+        /** Whether there is an anchor at [at]: a dock is one too. */
+        fun isAnAnchor(level: Level, at: BlockPos): Boolean = TrackAnchorBlock.holdsTrack(level.getBlockState(at))
 
         /** Placing an anchor where [hit] is: in the block hit where it may be replaced, else in the one before the face hit. */
         fun placementFor(player: Player, hand: InteractionHand, hit: BlockHitResult, stack: ItemStack = ItemStack(LocomotionContent.TRACK_ANCHOR)) =

@@ -2,6 +2,8 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.content.AgeCreativeTab
 import co.voik.agesandtheart.locomotion.track.TrackStyle
+import net.minecraft.core.GlobalPos
+import net.minecraft.core.component.DataComponentType
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
@@ -21,6 +23,9 @@ import net.minecraft.world.level.material.PushReaction
 object LocomotionContent {
     private val RAIL_CAR_ID: Identifier = Locomotion.id("rail_car")
     private val TRACK_ANCHOR_ID: Identifier = Locomotion.id("track_anchor")
+    private val DOCK_ID: Identifier = Locomotion.id("dock")
+    private val CALL_BUTTON_ID: Identifier = Locomotion.id("call_button")
+    private val PAIRED_DOCK_ID: Identifier = Locomotion.id("paired_dock")
 
     private const val CAR_WIDTH = 2.4f
     private const val CAR_HEIGHT = 2.6f
@@ -29,6 +34,7 @@ object LocomotionContent {
     private const val CAR_TRACKING_CHUNKS = 32
 
     private const val ANCHOR_STRENGTH = 1.5f
+    private const val BUTTON_STRENGTH = 0.5f
 
     val RAIL_CAR: EntityType<RailCar> = EntityType.Builder
         .of({ type, level -> RailCar(type, level) }, MobCategory.MISC)
@@ -41,21 +47,43 @@ object LocomotionContent {
         .build(ResourceKey.create(Registries.ENTITY_TYPE, RAIL_CAR_ID))
 
     /** Walked through, and never pushed, since the track it holds would not follow. */
-    val TRACK_ANCHOR_BLOCK: Block = TrackAnchorBlock(
-        BlockBehaviour.Properties.of()
-            .setId(ResourceKey.create(Registries.BLOCK, TRACK_ANCHOR_ID))
-            .mapColor(MapColor.METAL)
-            .strength(ANCHOR_STRENGTH)
-            .sound(SoundType.CHAIN)
-            .noCollision()
-            .noOcclusion()
-            .pushReaction(PushReaction.IMMOVEABLE),
-    )
+    private fun anchorProperties(id: Identifier): BlockBehaviour.Properties = BlockBehaviour.Properties.of()
+        .setId(ResourceKey.create(Registries.BLOCK, id))
+        .mapColor(MapColor.METAL)
+        .strength(ANCHOR_STRENGTH)
+        .sound(SoundType.CHAIN)
+        .noCollision()
+        .noOcclusion()
+        .pushReaction(PushReaction.IMMOVEABLE)
+
+    val TRACK_ANCHOR_BLOCK: Block = TrackAnchorBlock(anchorProperties(TRACK_ANCHOR_ID))
+    val DOCK_BLOCK: Block = DockBlock(anchorProperties(DOCK_ID))
 
     val TRACK_ANCHOR: Item = BlockItem(TRACK_ANCHOR_BLOCK, properties(TRACK_ANCHOR_ID).useBlockDescriptionPrefix())
+    val DOCK: Item = BlockItem(DOCK_BLOCK, properties(DOCK_ID).useBlockDescriptionPrefix())
 
     val TRACK_ANCHOR_ENTITY: BlockEntityType<TrackAnchorBlockEntity> =
-        BlockEntityType({ pos, state -> TrackAnchorBlockEntity(pos, state) }, setOf(TRACK_ANCHOR_BLOCK))
+        BlockEntityType({ pos, state -> TrackAnchorBlockEntity(pos, state) }, setOf(TRACK_ANCHOR_BLOCK, DOCK_BLOCK))
+
+    /** The dock a call button was paired with, on the item and so on the button placed from it. */
+    val PAIRED_DOCK: DataComponentType<GlobalPos> = DataComponentType.builder<GlobalPos>()
+        .persistent(GlobalPos.CODEC)
+        .networkSynchronized(GlobalPos.STREAM_CODEC)
+        .build()
+
+    /** As vanilla's buttons are: walked through, quickly broken, and knocked off by a piston. */
+    val CALL_BUTTON_BLOCK: Block = CallButtonBlock(
+        BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK, CALL_BUTTON_ID))
+            .noCollision()
+            .strength(BUTTON_STRENGTH)
+            .pushReaction(PushReaction.POPPED),
+    )
+
+    val CALL_BUTTON: Item = CallButtonItem(CALL_BUTTON_BLOCK, properties(CALL_BUTTON_ID).useBlockDescriptionPrefix())
+
+    val CALL_BUTTON_ENTITY: BlockEntityType<CallButtonBlockEntity> =
+        BlockEntityType({ pos, state -> CallButtonBlockEntity(pos, state) }, setOf(CALL_BUTTON_BLOCK))
 
     /** Track of each style, named for it: `two_rails_hanging_track` and so on. */
     val TRACKS: Map<TrackStyle, TrackItem> = TrackStyle.ALL.associateWith { style -> TrackItem(style, properties(trackId(style))) }
@@ -64,17 +92,22 @@ object LocomotionContent {
 
     val entities: List<Pair<Identifier, EntityType<*>>> = listOf(RAIL_CAR_ID to RAIL_CAR)
 
-    val blocks: List<Pair<Identifier, Block>> = listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_BLOCK)
+    val blocks: List<Pair<Identifier, Block>> =
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_BLOCK, DOCK_ID to DOCK_BLOCK, CALL_BUTTON_ID to CALL_BUTTON_BLOCK)
 
-    val blockEntities: List<Pair<Identifier, BlockEntityType<*>>> = listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_ENTITY)
+    val blockEntities: List<Pair<Identifier, BlockEntityType<*>>> =
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_ENTITY, CALL_BUTTON_ID to CALL_BUTTON_ENTITY)
+
+    val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK)
 
     val items: List<Pair<Identifier, Item>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR) + TRACKS.map { (style, item) -> trackId(style) to item }
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, CALL_BUTTON_ID to CALL_BUTTON) +
+            TRACKS.map { (style, item) -> trackId(style) to item }
 
     /** Ages and the Art's creative tab, where the companion's items are shown. */
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)
 
-    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR) + TRACKS.values
+    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, CALL_BUTTON) + TRACKS.values
 
     private fun properties(id: Identifier): Item.Properties = Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))
 }

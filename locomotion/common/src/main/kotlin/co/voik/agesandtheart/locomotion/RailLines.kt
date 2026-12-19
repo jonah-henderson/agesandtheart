@@ -131,12 +131,41 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
      * something is already in its way.
      */
     fun send(id: Int, level: ServerLevel): Boolean = moveCar(id) { line ->
-        val sent = line.car.sent(level.gameTime, line.track, line.pace)
-        val journey = sent?.journey ?: return@moveCar null
-        val blocked = CarRoom.firstBlocked(line.track, line.style, level, journey.from, journey.to, level::isLoaded)
-            ?: return@moveCar sent
-        val stopAt = blocked.lastClear?.takeIf { abs(it - journey.from) > NOT_WORTH_SETTING_OFF } ?: return@moveCar null
-        sent.copy(journey = journey.copy(to = stopAt))
+        asFarAsItHasRoom(line, line.car.sent(level.gameTime, line.track, line.pace), level)
+    }
+
+    /** How a call to [dock] went. */
+    enum class Called(val key: String) { COMING("car_coming"), THERE_ALREADY("car_here"), BUSY("car_busy"), BLOCKED("car_blocked"), NO_CAR("no_car") }
+
+    /** Sends the car on the track through [dock] there, as far as it has room. */
+    fun callTo(dock: BlockPos, level: ServerLevel): Called {
+        val line = lineThrough(dock) ?: return Called.NO_CAR
+        val at = line.track.distanceToPoint(line.route.indexOf(dock))
+        val time = level.gameTime
+        if (!line.car.isAtRest(line.track, time.toDouble())) return Called.BUSY
+        val called = line.car.calledTo(time, line.track, line.pace, at) ?: return Called.THERE_ALREADY
+        val moved = asFarAsItHasRoom(line, called, level) ?: return Called.BLOCKED
+        keep(line.copy(car = moved))
+        return Called.COMING
+    }
+
+    /** [moved], its journey ended where the car last has room; null where it has none to set off into. */
+    private fun asFarAsItHasRoom(line: RailLine, moved: CarState?, level: ServerLevel): CarState? {
+        val journey = moved?.journey ?: return null
+        val blocked = CarRoom.firstBlocked(line.track, line.style, level, journey.from, journey.to, level::isLoaded) ?: return moved
+        val stopAt = blocked.lastClear?.takeIf { abs(it - journey.from) > NOT_WORTH_SETTING_OFF } ?: return null
+        return moved.copy(journey = journey.copy(to = stopAt))
+    }
+
+    /** The dock the car on [line] stands at, at rest, if any. */
+    fun dockStoodAt(line: RailLine, level: ServerLevel): BlockPos? {
+        val time = level.gameTime.toDouble()
+        if (!line.car.isAtRest(line.track, time)) return null
+        val here = line.car.distanceAt(line.track, time)
+        return line.route.withIndex()
+            .firstOrNull { (index, _) -> abs(line.track.distanceToPoint(index) - here) < AT_A_DOCK }
+            ?.value
+            ?.takeIf { DockBlock.exitSideOf(level.getBlockState(it)) != null }
     }
 
     /**
@@ -220,7 +249,6 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         }
         body.hang(pose)
         body.passengers.forEach(body::positionRider)
-        body.heedKeys(this, level)
     }
 
     private fun isLoadedAt(pose: CarPose, level: ServerLevel) = level.isPositionEntityTicking(BlockPos.containing(pose.heldAt))
@@ -253,6 +281,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     companion object {
+        /** How near a dock a car at rest must stand to be at it, in blocks. */
+        private const val AT_A_DOCK = 0.5
+
         /** A run shorter than this, in blocks, is not begun. */
         private const val NOT_WORTH_SETTING_OFF = 0.25
 

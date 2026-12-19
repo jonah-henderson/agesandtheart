@@ -1,5 +1,7 @@
 {
   "values": [
-    "agesandtheart_locomotion:track_anchor"
+    "agesandtheart_locomotion:track_anchor",
+    "agesandtheart_locomotion:dock",
+    "agesandtheart_locomotion:call_button"
   ]
 }

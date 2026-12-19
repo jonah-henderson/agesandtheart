@@ -88,6 +88,14 @@ data class CarState(
         return copy(journey = Journey(from, to, time, pace))
     }
 
+    /** Sent to [to] along [track] whichever way it faces, or null where it is busy or there already. */
+    fun calledTo(time: Long, track: Track, pace: Pace, to: Double): CarState? {
+        val from = distanceAt(track, time.toDouble())
+        val isThereAlready = abs(to - from) < NEAR_ENOUGH
+        if (!isAtRest(track, time.toDouble()) || isThereAlready) return null
+        return copy(journey = Journey(from, to, time, pace))
+    }
+
     /** Braking from where it is at [time] to a stop at [stopAt], or halted there at once where that is too near to brake for. */
     fun stoppedShort(time: Long, track: Track, pace: Pace, stopAt: Double): CarState {
         val here = distanceAt(track, time.toDouble())

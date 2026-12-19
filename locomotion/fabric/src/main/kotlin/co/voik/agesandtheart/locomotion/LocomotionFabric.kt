@@ -14,6 +14,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.neoforged.fml.config.ModConfig
 
 fun init() {
+    LocomotionContent.dataComponents.forEach { (id, type) -> Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, id, type) }
     LocomotionContent.blocks.forEach { (id, block) -> Registry.register(BuiltInRegistries.BLOCK, id, block) }
     LocomotionContent.items.forEach { (id, item) -> Registry.register(BuiltInRegistries.ITEM, id, item) }
     LocomotionContent.blockEntities.forEach { (id, type) -> Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, id, type) }

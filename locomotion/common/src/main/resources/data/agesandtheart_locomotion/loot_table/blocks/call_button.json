@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "agesandtheart_locomotion:call_button",
+          "functions": [
+            {
+              "function": "minecraft:copy_components",
+              "source": "block_entity",
+              "include": [
+                "agesandtheart_locomotion:paired_dock"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "random_sequence": "agesandtheart_locomotion:blocks/call_button"
+}

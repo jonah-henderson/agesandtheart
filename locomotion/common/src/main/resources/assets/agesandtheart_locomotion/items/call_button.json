@@ -1,0 +1,7 @@
+{
+  "_comment": "Vanilla's polished blackstone button stands in until the model pass.",
+  "model": {
+    "type": "minecraft:model",
+    "model": "minecraft:block/polished_blackstone_button_inventory"
+  }
+}
