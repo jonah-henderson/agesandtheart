@@ -2,6 +2,9 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
+import co.voik.agesandtheart.locomotion.client.TrackKeys
+import co.voik.agesandtheart.locomotion.client.TrackLayingView
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent
 import co.voik.agesandtheart.locomotion.client.ViewInCar
 import net.minecraft.client.Minecraft
 import net.neoforged.api.distmarker.Dist
@@ -23,8 +26,19 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
         }
         eventBus.addListener { event: RegisterClientPayloadHandlersEvent ->
             event.register(LinesHerePayload.TYPE) { payload, _ -> LinesSeen.received(payload) }
+            event.register(LayingPayload.TYPE) { payload, _ -> TrackLayingView.received(payload) }
         }
-        NeoForge.EVENT_BUS.addListener { _: ClientTickEvent.Post -> ViewInCar.tick(Minecraft.getInstance()) }
-        NeoForge.EVENT_BUS.addListener { _: ClientPlayerNetworkEvent.LoggingOut -> LinesSeen.forget() }
+        eventBus.addListener { event: RegisterKeyMappingsEvent ->
+            event.registerCategory(TrackKeys.CATEGORY)
+            TrackKeys.ALL.forEach(event::register)
+        }
+        NeoForge.EVENT_BUS.addListener { _: ClientTickEvent.Post ->
+            ViewInCar.tick(Minecraft.getInstance())
+            TrackLayingView.tick(Minecraft.getInstance())
+        }
+        NeoForge.EVENT_BUS.addListener { _: ClientPlayerNetworkEvent.LoggingOut ->
+            LinesSeen.forget()
+            TrackLayingView.forget()
+        }
     }
 }

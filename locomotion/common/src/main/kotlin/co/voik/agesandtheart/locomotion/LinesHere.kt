@@ -34,7 +34,11 @@ data class LinesHerePayload(val dimension: ResourceKey<Level>, val network: Trac
 
 /** Every payload the companion sends, for each loader to register; a clientbound one's handler is client code. */
 object LocomotionPayloads {
-    val ROUTES: List<Payloads.Route<*>> = listOf(Payloads.Clientbound(LinesHerePayload.TYPE, LinesHerePayload.STREAM_CODEC))
+    val ROUTES: List<Payloads.Route<*>> = listOf(
+        Payloads.Clientbound(LinesHerePayload.TYPE, LinesHerePayload.STREAM_CODEC),
+        Payloads.Clientbound(LayingPayload.TYPE, LayingPayload.STREAM_CODEC),
+        Payloads.Serverbound(TurnAnchorPayload.TYPE, TurnAnchorPayload.STREAM_CODEC, TurnAnchorPayload::handle),
+    )
 }
 
 /** Keeps each player told of the track and lines in the level they are in. */
@@ -69,6 +73,8 @@ object LinesSeen {
         private set
 
     fun line(level: Level, id: Int): RailLine? = seen[level.dimension()]?.get(id)
+
+    fun networkIn(level: Level): TrackNetwork = networks[level.dimension()] ?: TrackNetwork.EMPTY
 
     /** The spans [anchor] begins in [level], and the track along each. */
     fun spansFrom(level: Level, anchor: BlockPos): List<Pair<Link, Track>> {

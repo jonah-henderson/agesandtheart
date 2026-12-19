@@ -65,8 +65,15 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
             val onward = before.subtract(behind).normalize()
             val facing = turnedRound(onward, state.turnedRoundAt(time) * PI)
             val right = facing.cross(UPRIGHT).normalize()
-            val lean = if (style.swings) leanOf(track, state, time, right) else 0.0
+            val lean = if (style.swings) leanOf(track, state, time, right) else rollOf(track, along, facing)
             return CarPose(before.add(behind).scale(0.5), facing, turnedTo(facing, right, lean), style.floor)
+        }
+
+        /** How far the track at [along] leans a car facing [facing] to its right: as the track is rolled, or the other way facing back. */
+        private fun rollOf(track: Track, along: Double, facing: Vec3): Double {
+            val roll = track.rollAt(along)
+            val isFacingBack = facing.dot(track.towardAt(along)) < 0
+            return if (isFacingBack) -roll else roll
         }
 
         /** [onward] swung round to the right by [angle]. */

@@ -2,6 +2,10 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
+import co.voik.agesandtheart.locomotion.client.TrackKeys
+import co.voik.agesandtheart.locomotion.client.TrackLayingView
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
+import net.minecraft.client.KeyMapping
 import co.voik.agesandtheart.locomotion.client.ViewInCar
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
@@ -16,6 +20,14 @@ fun initClient() {
     EntityRendererRegistry.register(LocomotionContent.RAIL_CAR) { RailCarRenderer(it) }
     BlockEntityRendererRegistry.register(LocomotionContent.TRACK_ANCHOR_ENTITY) { TrackAnchorRenderer(it) }
     ClientTickEvents.END_CLIENT_TICK.register(ViewInCar::tick)
+    ClientTickEvents.END_CLIENT_TICK.register(TrackLayingView::tick)
     ClientPlayNetworking.registerGlobalReceiver(LinesHerePayload.TYPE) { payload, _ -> LinesSeen.received(payload) }
-    ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> LinesSeen.forget() }
+    ClientPlayNetworking.registerGlobalReceiver(LayingPayload.TYPE) { payload, _ -> TrackLayingView.received(payload) }
+    ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
+        LinesSeen.forget()
+        TrackLayingView.forget()
+    }
+    // Vanilla's own registration, which Fabric sorts its categories from; NeoForge registers the same category by event.
+    KeyMapping.Category.register(TrackKeys.CATEGORY.id())
+    TrackKeys.ALL.forEach(KeyMappingHelper::registerKeyMapping)
 }

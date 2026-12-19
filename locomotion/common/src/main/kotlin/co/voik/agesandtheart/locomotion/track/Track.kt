@@ -4,13 +4,14 @@ import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.world.phys.Vec3
 
-/** A point track passes through, and the way it runs there, a unit long. */
-data class TrackPoint(val at: Vec3, val toward: Vec3) {
+/** A point track passes through, the way it runs there, a unit long, and how far it is rolled to the right, in radians. */
+data class TrackPoint(val at: Vec3, val toward: Vec3, val roll: Double = 0.0) {
     companion object {
         val CODEC: Codec<TrackPoint> = RecordCodecBuilder.create { instance ->
             instance.group(
                 Vec3.CODEC.fieldOf("at").forGetter(TrackPoint::at),
                 Vec3.CODEC.fieldOf("toward").forGetter(TrackPoint::toward),
+                Codec.DOUBLE.optionalFieldOf("roll", 0.0).forGetter(TrackPoint::roll),
             ).apply(instance, ::TrackPoint)
         }
     }
@@ -46,6 +47,12 @@ class Track(val points: List<TrackPoint>) {
     fun towardAt(distance: Double): Vec3 {
         val within = distance.coerceIn(0.0, length)
         return spanAt(within).let { spans[it].towardAt(within - starts[it]) }
+    }
+
+    /** How far it is rolled to the right at [distance], in radians; as at either end past it. */
+    fun rollAt(distance: Double): Double {
+        val within = distance.coerceIn(0.0, length)
+        return spanAt(within).let { spans[it].rollAt(within - starts[it]) }
     }
 
     private fun spanAt(distance: Double): Int {

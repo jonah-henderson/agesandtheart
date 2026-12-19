@@ -12,6 +12,8 @@ import kotlin.math.cos
 class Span(from: TrackPoint, to: TrackPoint) {
     private val start = from.at
     private val end = to.at
+    private val rollLeaving = from.roll
+    private val rollArriving = to.roll
     private val leaving: Vec3
     private val arriving: Vec3
 
@@ -37,6 +39,14 @@ class Span(from: TrackPoint, to: TrackPoint) {
 
     /** The way the curve runs at [distance], a unit long. */
     fun towardAt(distance: Double): Vec3 = slope(parameterAt(distance)).normalize()
+
+    /** How far it is rolled at [distance]: from one end's roll to the other's, easing out of the first and into the second. */
+    fun rollAt(distance: Double): Double {
+        if (rollLeaving == rollArriving) return rollLeaving
+        val share = if (length > 0) (distance / length).coerceIn(0.0, 1.0) else 0.0
+        val eased = share * share * (3 - 2 * share)
+        return rollLeaving + (rollArriving - rollLeaving) * eased
+    }
 
     /**
      * The parameter [distance] along: between the two nearest in the table, then corrected by how far that misses, so

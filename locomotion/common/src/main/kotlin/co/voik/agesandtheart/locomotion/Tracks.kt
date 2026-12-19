@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.locomotion.track.TrackStyle
@@ -26,6 +27,11 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
 
     fun removeAnchor(anchor: BlockPos, level: ServerLevel) {
         if (anchor in network.anchors) change(network.withoutAnchor(anchor), level)
+    }
+
+    fun turn(anchor: BlockPos, turn: AnchorTurn, level: ServerLevel) {
+        val isAChange = anchor in network.anchors && network.turnOf(anchor) != turn
+        if (isAChange) change(network.withTurn(anchor, turn), level)
     }
 
     /** Lays a span from [from] to [to] built as [style], or says why it cannot be laid. */

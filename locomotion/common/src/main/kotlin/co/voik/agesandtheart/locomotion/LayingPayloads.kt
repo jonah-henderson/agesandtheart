@@ -1,0 +1,53 @@
+package co.voik.agesandtheart.locomotion
+
+import co.voik.agesandtheart.locomotion.track.AnchorTurn
+import io.netty.buffer.ByteBuf
+import net.minecraft.core.BlockPos
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.server.level.ServerPlayer
+import java.util.Optional
+
+/** Where a player is laying track from, if anywhere, and how the anchor they would place next is turned: sent as either changes. */
+data class LayingPayload(val from: Optional<BlockPos>, val nextTurn: AnchorTurn) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<LayingPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<LayingPayload> = CustomPacketPayload.Type(Locomotion.id("laying"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, LayingPayload> = StreamCodec.composite(
+            ByteBufCodecs.optional(BlockPos.STREAM_CODEC), LayingPayload::from,
+            ByteBufCodecs.fromCodec(AnchorTurn.CODEC), LayingPayload::nextTurn,
+            ::LayingPayload,
+        )
+    }
+}
+
+/** A player turning [anchor] to [turn], or with no anchor, turning the one they would place next. */
+data class TurnAnchorPayload(val anchor: Optional<BlockPos>, val turn: AnchorTurn) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<TurnAnchorPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<TurnAnchorPayload> = CustomPacketPayload.Type(Locomotion.id("turn_anchor"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, TurnAnchorPayload> = StreamCodec.composite(
+            ByteBufCodecs.optional(BlockPos.STREAM_CODEC), TurnAnchorPayload::anchor,
+            ByteBufCodecs.fromCodec(AnchorTurn.CODEC), TurnAnchorPayload::turn,
+            ::TurnAnchorPayload,
+        )
+
+        /** Only from a player holding track who may build there, and only an anchor within their reach. */
+        fun handle(player: ServerPlayer, payload: TurnAnchorPayload) {
+            if (TrackItem.styleHeldBy(player) == null) return
+            val anchor = payload.anchor.orElse(null) ?: return TrackLaying.turnNext(player, payload.turn)
+            val level = player.level()
+            val mayTurnIt = TrackItem.isAnAnchor(level, anchor) &&
+                player.isWithinBlockInteractionRange(anchor, REACH_ALLOWANCE) &&
+                player.abilities.mayBuild &&
+                level.mayInteract(player, anchor)
+            if (mayTurnIt) Tracks.of(level).turn(anchor, payload.turn, level)
+        }
+
+        /** How far past their reach a player's turn is still taken, for the movement between their seeing and the server's. */
+        private const val REACH_ALLOWANCE = 1.0
+    }
+}

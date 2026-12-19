@@ -1,0 +1,60 @@
+package co.voik.agesandtheart.locomotion
+
+import co.voik.agesandtheart.locomotion.ride.CarPose
+import co.voik.agesandtheart.locomotion.ride.CarRoom
+import co.voik.agesandtheart.locomotion.track.AnchorTurn
+import co.voik.agesandtheart.locomotion.track.Link
+import co.voik.agesandtheart.locomotion.track.LinkRefusal
+import co.voik.agesandtheart.locomotion.track.SpanFault
+import co.voik.agesandtheart.locomotion.track.Track
+import co.voik.agesandtheart.locomotion.track.TrackNetwork
+import co.voik.agesandtheart.locomotion.track.TrackStyle
+import net.minecraft.core.BlockPos
+import net.minecraft.world.level.BlockGetter
+
+/** A span laying would shape, new or reshaped: its track as it would be, what is wrong with riding it, and where a car would first not fit. */
+class ShapedSpan(val link: Link, val track: Track, val faults: Set<SpanFault>, val blockedAt: CarPose?) {
+    val isWrong: Boolean get() = faults.isNotEmpty() || blockedAt != null
+}
+
+/**
+ * What laying a span from [from] to [to] would do: the [network] it would leave, why it would be refused if it would, and
+ * every span it would lay or reshape, since an anchor gaining a span aims itself anew.
+ */
+class LayingPreview(
+    val from: BlockPos,
+    val to: BlockPos,
+    val network: TrackNetwork,
+    val refusal: LinkRefusal?,
+    val spans: List<ShapedSpan>,
+) {
+    /** Why it cannot be laid, as a message's key; null where it can. */
+    val problem: String? get() = refusal?.key ?: spans.firstNotNullOfOrNull { span ->
+        span.faults.firstOrNull()?.key ?: span.blockedAt?.let { NO_ROOM }
+    }
+
+    companion object {
+        const val NO_ROOM = "no_room"
+
+        /**
+         * Laying from [from] to [to] built as [style] on [network], in [level]: to an anchor already there, or where none is
+         * yet, to one placed and turned as [newAnchorTurn] says.
+         */
+        fun of(network: TrackNetwork, from: BlockPos, to: BlockPos, style: TrackStyle, newAnchorTurn: AnchorTurn, level: BlockGetter): LayingPreview {
+            if (from == to) return LayingPreview(from, to, network, LinkRefusal.SAME_ANCHOR, emptyList())
+            val isNewAnchor = to !in network.anchors
+            val before = if (isNewAnchor) network.withAnchor(to).withTurn(to, newAnchorTurn) else network
+            val refusal = (before.linked(from, to, style) as? TrackNetwork.Result.Refused)?.why
+            val (after, laid) = before.withLink(from, to, style)
+            fun isReshaped(link: Link): Boolean = link == laid || before.pointsOf(link) != after.pointsOf(link)
+            val spans = after.links
+                .filter { it.touches(from) || it.touches(to) }
+                .filter(::isReshaped)
+                .map { link ->
+                    val track = Track(after.pointsOf(link))
+                    ShapedSpan(link, track, SpanFault.of(track), CarRoom.firstBlocked(track, link.style, level))
+                }
+            return LayingPreview(from, to, after, refusal, spans)
+        }
+    }
+}
