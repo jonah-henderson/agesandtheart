@@ -14,7 +14,21 @@ import net.minecraft.world.level.block.BaseEntityBlock
 import net.minecraft.world.level.block.RenderShape
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
+import co.voik.agesandtheart.locomotion.track.StopSettings
+import co.voik.agesandtheart.platform.Services
+import net.minecraft.core.component.DataComponentGetter
+import net.minecraft.core.component.DataComponentMap
+import net.minecraft.core.component.DataComponents
+import net.minecraft.network.chat.Component
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.level.storage.ValueInput
+import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.InteractionHand
+import net.minecraft.world.InteractionResult
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.shapes.CollisionContext
 import net.minecraft.world.phys.shapes.EntityCollisionContext
@@ -34,7 +48,7 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
 
     override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape {
         val player = (context as? EntityCollisionContext)?.entity as? Player
-        return if (player != null && isLookingForAnchors(player)) SHAPE else Shapes.empty()
+        return if (player != null && isShownTo(player, state)) SHAPE else Shapes.empty()
     }
 
     override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
@@ -54,7 +68,13 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
         /** Whether [state] holds track: an anchor, or a dock. */
         fun holdsTrack(state: BlockState): Boolean = state.block is TrackAnchorBlock
 
-        /** Whether [player] holds what works anchors, and so is shown them: track, an anchor or a dock. */
+        /** Whether [player] is shown the anchor at [state]: holding what works anchors, or a name tag to name a dock. */
+        fun isShownTo(player: Player, state: BlockState): Boolean {
+            val isNamingADock = state.block is DockBlock && InteractionHand.entries.any { player.getItemInHand(it).`is`(Items.NAME_TAG) }
+            return isLookingForAnchors(player) || isNamingADock
+        }
+
+        /** Whether [player] holds what works anchors, and so is shown them: track, a transfer, an anchor or a dock. */
         fun isLookingForAnchors(player: Player): Boolean = InteractionHand.entries.any { hand ->
             val item = player.getItemInHand(hand).item
             item is TrackItem || item is TransferItem || item == LocomotionContent.TRACK_ANCHOR || item == LocomotionContent.DOCK
@@ -64,7 +84,8 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
 
 /**
  * An anchor where a car stops and lets its riders out, on the side [FACING] says: toward whoever placed it, who stood on
- * the platform.
+ * the platform. It is a stop, named and with the doors that open there set on its own screen, opened by using it with a
+ * dock in hand; it is also named by a name tag used on it, and takes both from the dock it was placed from.
  */
 class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
 
@@ -79,6 +100,38 @@ class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
         defaultBlockState().setValue(FACING, context.horizontalDirection.opposite)
 
+    override fun setPlacedBy(level: Level, pos: BlockPos, state: BlockState, placer: LivingEntity?, stack: ItemStack) {
+        super.setPlacedBy(level, pos, state, placer, stack)
+        val name = stack.get(DataComponents.CUSTOM_NAME)?.string
+        val doors = stack.get(LocomotionContent.STOP_DOORS) ?: StopSettings.ALL_DOORS
+        if (level is ServerLevel) Docks.setStop(level, pos, StopSettings(name, doors))
+    }
+
+    override fun useItemOn(
+        stack: ItemStack,
+        state: BlockState,
+        level: Level,
+        pos: BlockPos,
+        player: Player,
+        hand: InteractionHand,
+        hit: BlockHitResult,
+    ): InteractionResult {
+        if (stack.`is`(LocomotionContent.DOCK)) {
+            if (level is ServerLevel && player is ServerPlayer) {
+                Services.NETWORK.sendToPlayer(player, EditStopPayload(pos, Tracks.of(level).network.stopAt(pos)))
+            }
+            return InteractionResult.SUCCESS
+        }
+        val name = stack.get(DataComponents.CUSTOM_NAME)
+        if (!stack.`is`(Items.NAME_TAG) || name == null) return super.useItemOn(stack, state, level, pos, player, hand, hit)
+        if (level is ServerLevel) {
+            Docks.setStop(level, pos, Tracks.of(level).network.stopAt(pos).copy(name = name.string))
+            stack.consume(1, player)
+            player.sendOverlayMessage(CallButtonBlock.message("stop_named", name))
+        }
+        return InteractionResult.SUCCESS
+    }
+
     companion object {
         val FACING: EnumProperty<Direction> = BlockStateProperties.HORIZONTAL_FACING
 
@@ -87,5 +140,59 @@ class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
     }
 }
 
-/** Holds nothing: it is there so the spans an anchor begins are drawn with it. */
-class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(LocomotionContent.TRACK_ANCHOR_ENTITY, pos, state)
+/**
+ * There so the spans an anchor begins are drawn with it; and a dock's holds what it says of itself as a stop, so a dock
+ * broken keeps it on its item. [Tracks] keeps the same, to be read without loading the dock.
+ */
+class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(LocomotionContent.TRACK_ANCHOR_ENTITY, pos, state) {
+
+    var stop: StopSettings = StopSettings.PLAIN
+        private set
+
+    fun keep(stop: StopSettings) {
+        this.stop = stop
+        setChanged()
+    }
+
+    override fun saveAdditional(output: ValueOutput) {
+        super.saveAdditional(output)
+        if (!stop.isPlain) output.store(STOP, StopSettings.CODEC, stop)
+    }
+
+    override fun loadAdditional(input: ValueInput) {
+        super.loadAdditional(input)
+        stop = input.read(STOP, StopSettings.CODEC).orElse(StopSettings.PLAIN)
+    }
+
+    override fun applyImplicitComponents(components: DataComponentGetter) {
+        super.applyImplicitComponents(components)
+        val name = components.get(DataComponents.CUSTOM_NAME)?.string
+        stop = StopSettings(name, components.get(LocomotionContent.STOP_DOORS) ?: StopSettings.ALL_DOORS)
+    }
+
+    override fun collectImplicitComponents(components: DataComponentMap.Builder) {
+        super.collectImplicitComponents(components)
+        stop.name?.let { components.set(DataComponents.CUSTOM_NAME, Component.literal(it)) }
+        if (stop.doors != StopSettings.ALL_DOORS) components.set(LocomotionContent.STOP_DOORS, stop.doors)
+    }
+
+    override fun removeComponentsFromTag(output: ValueOutput) {
+        super.removeComponentsFromTag(output)
+        output.discard(STOP)
+    }
+
+    private companion object {
+        const val STOP = "stop"
+    }
+}
+
+/** Where a change to what a dock says of itself as a stop goes through, so its block and the track keep the same. */
+object Docks {
+    /** Sets what the dock at [pos] says of itself, its name tidied and cut short, a blank one taken away. */
+    fun setStop(level: ServerLevel, pos: BlockPos, stop: StopSettings) {
+        val name = stop.name?.trim()?.take(StopSettings.LONGEST_NAME)?.takeIf(String::isNotEmpty)
+        val tidied = stop.copy(name = name)
+        (level.getBlockEntity(pos) as? TrackAnchorBlockEntity)?.keep(tidied)
+        Tracks.of(level).setStop(pos, tidied, level)
+    }
+}

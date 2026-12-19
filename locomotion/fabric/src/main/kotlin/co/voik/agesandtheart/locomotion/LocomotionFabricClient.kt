@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
 import co.voik.agesandtheart.locomotion.client.CarControlsView
+import co.voik.agesandtheart.locomotion.client.DockScreen
 import co.voik.agesandtheart.locomotion.client.TrackKeys
 import co.voik.agesandtheart.locomotion.client.TrackLayingView
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
@@ -25,6 +26,7 @@ fun initClient() {
     ClientTickEvents.START_CLIENT_TICK.register(CarControlsView::beforeTick)
     ClientPlayNetworking.registerGlobalReceiver(LinesHerePayload.TYPE) { payload, _ -> LinesSeen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(LayingPayload.TYPE) { payload, _ -> TrackLayingView.received(payload) }
+    ClientPlayNetworking.registerGlobalReceiver(EditStopPayload.TYPE) { payload, _ -> DockScreen.received(payload) }
     ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
         LinesSeen.forget()
         TrackLayingView.forget()

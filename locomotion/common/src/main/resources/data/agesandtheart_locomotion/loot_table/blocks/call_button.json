@@ -10,15 +10,13 @@
         {
           "type": "minecraft:item",
           "name": "agesandtheart_locomotion:call_button",
-          "functions": [
-            {
-              "function": "minecraft:copy_components",
-              "source": "block_entity",
-              "include": [
-                "agesandtheart_locomotion:paired_dock"
-              ]
-            }
-          ]
+          "modifier": {
+            "type": "minecraft:copy_components",
+            "include": [
+              "agesandtheart_locomotion:paired_dock"
+            ],
+            "source": "block_entity"
+          }
         }
       ]
     }

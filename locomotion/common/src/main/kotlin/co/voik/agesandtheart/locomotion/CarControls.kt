@@ -79,9 +79,9 @@ data class WorkControlPayload(val control: CarControl) : CustomPacketPayload {
         }
 
         private fun chooseNextStop(player: ServerPlayer, lines: RailLines, line: RailLine): Boolean {
-            val (chosen, stops) = lines.chooseNextStop(line.id, player.level())
+            val (stop, chosen, stops) = lines.chooseNextStop(line.id, player.level())
                 ?: return false.also { player.sendOverlayMessage(CallButtonBlock.message("no_stops")) }
-            player.sendOverlayMessage(CallButtonBlock.message("stop_chosen", chosen, stops))
+            player.sendOverlayMessage(CallButtonBlock.message("stop_chosen", stop.called(chosen), chosen, stops))
             return true
         }
 

@@ -1,7 +1,10 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.content.AgeCreativeTab
+import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.Gauge
+import co.voik.agesandtheart.locomotion.track.StopSettings
+import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.core.GlobalPos
 import net.minecraft.core.component.DataComponentType
 import net.minecraft.core.registries.Registries
@@ -27,6 +30,7 @@ object LocomotionContent {
     private val CALL_BUTTON_ID: Identifier = Locomotion.id("call_button")
     private val PAIRED_DOCK_ID: Identifier = Locomotion.id("paired_dock")
     private val TRANSFER_ID: Identifier = Locomotion.id("transfer")
+    private val STOP_DOORS_ID: Identifier = Locomotion.id("stop_doors")
 
     private const val CAR_WIDTH = 2.4f
     private const val CAR_HEIGHT = 2.6f
@@ -72,6 +76,12 @@ object LocomotionContent {
         .networkSynchronized(GlobalPos.STREAM_CODEC)
         .build()
 
+    /** Which of a car's doors open at the dock placed from the item, where not all of them. */
+    val STOP_DOORS: DataComponentType<Set<DoorSide>> = DataComponentType.builder<Set<DoorSide>>()
+        .persistent(StopSettings.DOORS_CODEC)
+        .networkSynchronized(ByteBufCodecs.fromCodec(StopSettings.DOORS_CODEC))
+        .build()
+
     /** As vanilla's buttons are: walked through, quickly broken, and knocked off by a piston. */
     val CALL_BUTTON_BLOCK: Block = CallButtonBlock(
         BlockBehaviour.Properties.of()
@@ -101,7 +111,7 @@ object LocomotionContent {
     val blockEntities: List<Pair<Identifier, BlockEntityType<*>>> =
         listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_ENTITY, CALL_BUTTON_ID to CALL_BUTTON_ENTITY)
 
-    val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK)
+    val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, STOP_DOORS_ID to STOP_DOORS)
 
     val items: List<Pair<Identifier, Item>> =
         listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER) +

@@ -16,6 +16,7 @@ import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
 import net.minecraft.core.UUIDUtil
+import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.util.datafix.DataFixTypes
@@ -49,6 +50,13 @@ data class Bound(val leg: Int, val at: Double) {
             ).apply(instance, ::Bound)
         }
     }
+}
+
+/** A stop on a line: the dock at [dock], [at] where it is along the line, called [name] where it was given one. */
+data class Stop(val dock: BlockPos, val at: Bound, val name: String?) {
+
+    /** What it is called: its name, or stop [number], counted from one. */
+    fun called(number: Int): Component = name?.let(Component::literal) ?: CallButtonBlock.message("stop_number", number)
 }
 
 /** A car crossing the transfer from the leg it is on to leg [toLeg], begun at [departed]. */
@@ -269,11 +277,14 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return true
     }
 
-    /** Every dock on [line], as where it is along which leg, in the order the line runs: its stops, numbered from one. */
-    fun docksOn(line: RailLine, level: ServerLevel): List<Bound> = line.legs.flatMapIndexed { index, leg ->
-        leg.route.indices
-            .filter { DockBlock.exitSideOf(level.getBlockState(leg.route[it])) != null }
-            .map { Bound(index, leg.track.distanceToPoint(it)) }
+    /** Every dock on [line], in the order the line runs: its stops, numbered from one. */
+    fun stopsOn(line: RailLine, level: ServerLevel): List<Stop> {
+        val network = Tracks.of(level).network
+        return line.legs.flatMapIndexed { index, leg ->
+            leg.route.indices
+                .filter { DockBlock.exitSideOf(level.getBlockState(leg.route[it])) != null }
+                .map { Stop(leg.route[it], Bound(index, leg.track.distanceToPoint(it)), network.nameOf(leg.route[it])) }
+        }
     }
 
     /** The first dock ahead of the car on [line], the way it faces, or else the end of the line that way; null where it is there. */
@@ -287,7 +298,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             val order = alongTheLine.compare(stop, pastHere)
             return if (line.car.facesOnward) order > 0 else order < 0
         }
-        val ahead = (docksOn(line, level) + endAhead).filter(::isAhead)
+        val ahead = (stopsOn(line, level).map(Stop::at) + endAhead).filter(::isAhead)
         return if (line.car.facesOnward) ahead.minWithOrNull(alongTheLine) else ahead.maxWithOrNull(alongTheLine)
     }
 
@@ -305,8 +316,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** Sends the car on line [id] to its stop [number], counted from one, across any transfer on the way; null where it has no such stop. */
     fun sendToStop(id: Int, number: Int, level: ServerLevel): Called? {
         val line = byId[id] ?: return Called.NO_CAR
-        val stop = docksOn(line, level).getOrNull(number - 1) ?: return null
-        return sendTo(line.copy(chosenStop = null), stop, level)
+        val stop = stopsOn(line, level).getOrNull(number - 1) ?: return null
+        return sendTo(line.copy(chosenStop = null), stop.at, level)
     }
 
     private fun sendTo(line: RailLine, stop: Bound, level: ServerLevel): Called {
@@ -321,16 +332,16 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /**
-     * Chooses the next of the stops on line [id] for the car to go to, after the one chosen before, or the first; its number
-     * and how many stops there are, or null where the line has none.
+     * Chooses the next of the stops on line [id] for the car to go to, after the one chosen before, or the first; that stop,
+     * its number and how many stops there are, or null where the line has none.
      */
-    fun chooseNextStop(id: Int, level: ServerLevel): Pair<Int, Int>? {
+    fun chooseNextStop(id: Int, level: ServerLevel): Triple<Stop, Int, Int>? {
         val line = byId[id] ?: return null
-        val stops = docksOn(line, level).size
-        if (stops == 0) return null
-        val chosen = (line.chosenStop ?: 0) % stops + 1
+        val stops = stopsOn(line, level)
+        if (stops.isEmpty()) return null
+        val chosen = (line.chosenStop ?: 0) % stops.size + 1
         keep(line.copy(chosenStop = chosen))
-        return chosen to stops
+        return Triple(stops[chosen - 1], chosen, stops.size)
     }
 
     private fun isUnderWay(headed: RailLine, before: RailLine): Boolean = headed.crossing != null || headed.car != before.car

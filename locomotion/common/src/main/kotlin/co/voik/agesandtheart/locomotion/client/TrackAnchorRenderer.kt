@@ -68,7 +68,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         val level = anchor.level ?: return
         state.origin = Vec3.atLowerCornerOf(anchor.blockPos)
         val lines = LinesSeen.linesIn(level)
-        val isShown = Minecraft.getInstance().player?.let(TrackAnchorBlock::isLookingForAnchors) == true
+        val isShown = Minecraft.getInstance().player?.let { TrackAnchorBlock.isShownTo(it, anchor.blockState) } == true
         val transfers = if (isShown) LinesSeen.transfersFrom(level, anchor.blockPos) else emptyList()
         state.spans = LinesSeen.spansFrom(level, anchor.blockPos).map { (link, track) ->
             val drawn = measuredOf(track, level)

@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.client.DockScreen
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
 import co.voik.agesandtheart.locomotion.client.CarControlsView
@@ -28,6 +29,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
         eventBus.addListener { event: RegisterClientPayloadHandlersEvent ->
             event.register(LinesHerePayload.TYPE) { payload, _ -> LinesSeen.received(payload) }
             event.register(LayingPayload.TYPE) { payload, _ -> TrackLayingView.received(payload) }
+            event.register(EditStopPayload.TYPE) { payload, _ -> DockScreen.received(payload) }
         }
         eventBus.addListener { event: RegisterKeyMappingsEvent ->
             event.registerCategory(TrackKeys.CATEGORY)

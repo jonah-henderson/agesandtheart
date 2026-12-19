@@ -5,10 +5,13 @@ import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.brigadier.CommandDispatcher
-import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import com.mojang.brigadier.suggestion.Suggestions
+import com.mojang.brigadier.suggestion.SuggestionsBuilder
+import net.minecraft.commands.SharedSuggestionProvider
+import java.util.concurrent.CompletableFuture
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
@@ -37,7 +40,9 @@ object LocomotionCommand {
     private const val ANCHOR_REACH = 8.0
 
     private const val HOLDS = "holds"
-    private const val STOP_NUMBER = "number"
+    private const val STOP = "stop"
+    private const val ANCHOR = "anchor"
+    private const val NAME = "name"
     private const val TRANSFER_FROM = "from"
     private const val TRANSFER_TO = "to"
 
@@ -48,12 +53,13 @@ object LocomotionCommand {
                 .then(courseSubcommand())
                 .then(carSubcommand())
                 .then(transferSubcommand())
+                .then(nameSubcommand())
                 .then(paceSubcommand())
                 .then(worksTheNearest("go", "sent") { lines, line, source -> lines.send(line.id, source.level) })
                 .then(worksTheNearest("stop", "stopping") { lines, line, source -> lines.stop(line.id, source.level) })
                 .then(worksTheNearest("turn", "turning") { lines, line, source -> lines.turnRound(line.id, source.level) })
                 .then(Commands.literal("lock").executes(::toggleLock))
-                .then(Commands.literal("to").then(Commands.argument(STOP_NUMBER, IntegerArgumentType.integer(1)).executes(::sendToStop)))
+                .then(Commands.literal("to").then(Commands.argument(STOP, StringArgumentType.greedyString()).suggests(::suggestStops).executes(::sendToStop)))
                 .then(worksTheNearest("remove", "removed") { lines, line, _ -> lines.remove(line.id) })
                 .then(Commands.literal("where").executes(::sayWhere)),
         )
@@ -143,6 +149,22 @@ object LocomotionCommand {
         ),
     )
 
+    /** `name <anchor> [<name>]`: the anchor named, as a name tag names a dock, or its name taken away. */
+    private fun nameSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
+        fun named(context: CommandContext<CommandSourceStack>, name: String?): Int {
+            val source = context.source
+            val anchor = BlockPosArgument.getBlockPos(context, ANCHOR)
+            val tracks = Tracks.of(source.level)
+            if (anchor !in tracks.network.anchors) return source.refuse("no_anchor_near")
+            Docks.setStop(source.level, anchor, tracks.network.stopAt(anchor).copy(name = name))
+            return source.say("named", name ?: "")
+        }
+        val anchor = Commands.argument(ANCHOR, BlockPosArgument.blockPos())
+            .executes { named(it, null) }
+            .then(Commands.argument(NAME, StringArgumentType.greedyString()).executes { named(it, StringArgumentType.getString(it, NAME)) })
+        return Commands.literal("name").then(anchor)
+    }
+
     private fun paceSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
         val paces = Commands.literal("pace")
         for (pace in Pace.entries) {
@@ -166,19 +188,34 @@ object LocomotionCommand {
         }
     }
 
-    /** `to <number>`: the nearest car sent to that stop on its line, counted from one along the way the line runs. */
+    /**
+     * `to <stop>`: the nearest car sent to the stop on its line with that name, or that number, counted from one along the
+     * way the line runs.
+     */
     private fun sendToStop(context: CommandContext<CommandSourceStack>): Int {
         val source = context.source
         val line = nearest(source) ?: return source.refuse("no_lines")
-        val number = IntegerArgumentType.getInteger(context, STOP_NUMBER)
-        val called = RailLines.of(source.level).sendToStop(line.id, number, source.level) ?: return source.refuse("no_such_stop", number)
-        val said = CallButtonBlock.message(called.key)
+        val lines = RailLines.of(source.level)
+        val said = StringArgumentType.getString(context, STOP).trim()
+        val stops = lines.stopsOn(line, source.level)
+        val named = stops.indexOfFirst { it.name.equals(said, ignoreCase = true) }.takeIf { it >= 0 }?.plus(1)
+        val number = named ?: said.toIntOrNull() ?: return source.refuse("no_such_stop", said)
+        val called = lines.sendToStop(line.id, number, source.level) ?: return source.refuse("no_such_stop", said)
+        val answer = CallButtonBlock.message(called.key)
         if (called != RailLines.Called.COMING) {
-            source.sendFailure(said)
+            source.sendFailure(answer)
             return NOTHING_DONE
         }
-        source.sendSuccess({ said }, false)
+        source.sendSuccess({ answer }, false)
         return DONE
+    }
+
+    /** The nearest car's stops, by name where they have one and by number otherwise. */
+    private fun suggestStops(context: CommandContext<CommandSourceStack>, builder: SuggestionsBuilder): CompletableFuture<Suggestions> {
+        val source = context.source
+        val line = nearest(source) ?: return builder.buildFuture()
+        val stops = RailLines.of(source.level).stopsOn(line, source.level)
+        return SharedSuggestionProvider.suggest(stops.mapIndexed { index, stop -> stop.name ?: "${index + 1}" }, builder)
     }
 
     private fun toggleLock(context: CommandContext<CommandSourceStack>): Int {

@@ -40,6 +40,8 @@ object LocomotionPayloads {
         Payloads.Clientbound(LayingPayload.TYPE, LayingPayload.STREAM_CODEC),
         Payloads.Serverbound(TurnAnchorPayload.TYPE, TurnAnchorPayload.STREAM_CODEC, TurnAnchorPayload::handle),
         Payloads.Serverbound(WorkControlPayload.TYPE, WorkControlPayload.STREAM_CODEC, WorkControlPayload::handle),
+        Payloads.Clientbound(EditStopPayload.TYPE, EditStopPayload.STREAM_CODEC),
+        Payloads.Serverbound(SetStopPayload.TYPE, SetStopPayload.STREAM_CODEC, SetStopPayload::handle),
     )
 }
 

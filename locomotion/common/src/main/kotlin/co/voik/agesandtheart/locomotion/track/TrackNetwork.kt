@@ -124,6 +124,7 @@ class TrackNetwork(
     val links: List<Link>,
     val turns: Map<BlockPos, AnchorTurn> = emptyMap(),
     val transfers: List<Transfer> = emptyList(),
+    val stops: Map<BlockPos, StopSettings> = emptyMap(),
 ) {
 
     private val linksByEnd: Map<End, List<Link>> by lazy {
@@ -137,24 +138,34 @@ class TrackNetwork(
     /** The spans [anchor] draws: those laid from it. */
     fun linksFrom(anchor: BlockPos): List<Link> = linksAt(anchor).filter { it.from.anchor == anchor }
 
-    fun withAnchor(anchor: BlockPos): TrackNetwork = TrackNetwork(anchors + anchor, links, turns, transfers)
+    fun withAnchor(anchor: BlockPos): TrackNetwork = TrackNetwork(anchors + anchor, links, turns, transfers, stops)
 
     fun withoutAnchor(anchor: BlockPos): TrackNetwork = TrackNetwork(
         anchors - anchor,
         links.filterNot { it.touches(anchor) },
         turns - anchor,
         transfers.filterNot { it.touches(anchor) },
+        stops - anchor,
     )
+
+    /** What the dock at [anchor] says of itself as a stop, kept here so it is read without loading the dock. */
+    fun stopAt(anchor: BlockPos): StopSettings = stops[anchor] ?: StopSettings.PLAIN
+
+    /** The name the dock at [anchor] has been given, if any. */
+    fun nameOf(anchor: BlockPos): String? = stops[anchor]?.name
+
+    fun withStop(anchor: BlockPos, stop: StopSettings): TrackNetwork =
+        TrackNetwork(anchors, links, turns, transfers, if (stop.isPlain) stops - anchor else stops + (anchor to stop))
 
     fun turnOf(anchor: BlockPos): AnchorTurn = turns[anchor] ?: AnchorTurn.NONE
 
     fun withTurn(anchor: BlockPos, turn: AnchorTurn): TrackNetwork =
-        TrackNetwork(anchors, links, if (turn.isNone) turns - anchor else turns + (anchor to turn), transfers)
+        TrackNetwork(anchors, links, if (turn.isNone) turns - anchor else turns + (anchor to turn), transfers, stops)
 
     /** The network with a span from [from] to [to] laid whatever would refuse it, and that span. */
     fun withLink(from: BlockPos, to: BlockPos, gauge: Gauge): Pair<TrackNetwork, Link> {
         val link = Link(End(from, sideToward(from, pointOf(to))), End(to, sideToward(to, pointOf(from))), gauge)
-        return TrackNetwork(anchors, links + link, turns, transfers) to link
+        return TrackNetwork(anchors, links + link, turns, transfers, stops) to link
     }
 
     /** The transfer leaving [anchor], if any. */
@@ -186,7 +197,7 @@ class TrackNetwork(
         }
         if (refusal != null || fromSide == null || toSide == null) return Result.Refused(refusal ?: LinkRefusal.NOT_A_TRACK_END)
         val transfer = Transfer(End(from, fromSide), End(to, toSide))
-        return Result.Done(TrackNetwork(anchors, links, turns, transfers + transfer))
+        return Result.Done(TrackNetwork(anchors, links, turns, transfers + transfer, stops))
     }
 
     /** [from] linked to [to] by a span with rails at [gauge], no longer than [longest], or why it cannot be. */
@@ -364,8 +375,11 @@ class TrackNetwork(
                     network.turns.map { (anchor, turn) -> TurnAt(anchor, turn) }
                 },
                 Transfer.CODEC.listOf().optionalFieldOf("transfers", emptyList()).forGetter(TrackNetwork::transfers),
-            ).apply(instance) { anchors, links, turns, transfers ->
-                TrackNetwork(anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers)
+                StopAt.CODEC.listOf().optionalFieldOf("stops", emptyList()).forGetter { network ->
+                    network.stops.map { (anchor, stop) -> StopAt(anchor, stop) }
+                },
+            ).apply(instance) { anchors, links, turns, transfers, stops ->
+                TrackNetwork(anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop })
             }
         }
     }
@@ -373,6 +387,18 @@ class TrackNetwork(
 
 /** The runs of track a car can reach across transfers, in the order it rides them, and which of them it started from. */
 data class Legs(val chains: List<Chain>, val startedFrom: Int)
+
+/** What the dock at [anchor] says of itself as a stop, as it is saved. */
+private data class StopAt(val anchor: BlockPos, val stop: StopSettings) {
+    companion object {
+        val CODEC: Codec<StopAt> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.fieldOf("anchor").forGetter(StopAt::anchor),
+                StopSettings.CODEC.fieldOf("stop").forGetter(StopAt::stop),
+            ).apply(instance, ::StopAt)
+        }
+    }
+}
 
 /** How the anchor at [anchor] was turned, as it is saved. */
 private data class TurnAt(val anchor: BlockPos, val turn: AnchorTurn) {

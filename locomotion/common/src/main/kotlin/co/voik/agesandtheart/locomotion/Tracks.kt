@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
+import co.voik.agesandtheart.locomotion.track.StopSettings
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.locomotion.track.Gauge
 import com.mojang.serialization.Codec
@@ -32,6 +33,12 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
     fun turn(anchor: BlockPos, turn: AnchorTurn, level: ServerLevel) {
         val isAChange = anchor in network.anchors && network.turnOf(anchor) != turn
         if (isAChange) change(network.withTurn(anchor, turn), level)
+    }
+
+    /** Keeps what the dock at [anchor] says of itself as a stop; [Docks.setStop] is what a change to a dock goes through. */
+    fun setStop(anchor: BlockPos, stop: StopSettings, level: ServerLevel) {
+        val isAChange = anchor in network.anchors && network.stopAt(anchor) != stop
+        if (isAChange) change(network.withStop(anchor, stop), level)
     }
 
     /** Lays a span from [from] to [to] with rails at [gauge], or says why it cannot be laid. */
