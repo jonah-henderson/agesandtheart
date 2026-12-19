@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.panel.PanelPress
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.platform.Services
 import io.netty.buffer.ByteBuf
+import net.minecraft.core.BlockPos
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
@@ -20,12 +21,16 @@ import net.minecraft.sounds.SoundSource
  * offers the line's stops to choose from; a lift's button sends the car to the stop of its number; compensation turns the
  * pace from one to the other. Displays and lamps work nothing.
  */
-data class WorkPanelPayload(val press: PanelPress) : CustomPacketPayload {
+data class WorkPanelPayload(val cell: BlockPos, val press: PanelPress) : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<WorkPanelPayload> = TYPE
 
     companion object {
         val TYPE: CustomPacketPayload.Type<WorkPanelPayload> = CustomPacketPayload.Type(Locomotion.id("work_panel"))
-        val STREAM_CODEC: StreamCodec<ByteBuf, WorkPanelPayload> = PanelPress.STREAM_CODEC.map(::WorkPanelPayload, WorkPanelPayload::press)
+        val STREAM_CODEC: StreamCodec<ByteBuf, WorkPanelPayload> = StreamCodec.composite(
+            BlockPos.STREAM_CODEC, WorkPanelPayload::cell,
+            PanelPress.STREAM_CODEC, WorkPanelPayload::press,
+            ::WorkPanelPayload,
+        )
 
         /** Only from someone riding the car, on a control its panel carries. */
         fun handle(player: ServerPlayer, payload: WorkPanelPayload) {
@@ -33,7 +38,7 @@ data class WorkPanelPayload(val press: PanelPress) : CustomPacketPayload {
             val lines = RailLines.of(player.level())
             val line = lines[car.lineId] ?: return
             val press = payload.press
-            val placed = line.panel.at(press.column, press.row) ?: return
+            val placed = line.panelAt(payload.cell).at(press.column, press.row) ?: return
             val isWhereItWasPressed = placed.column == press.column && placed.row == press.row
             if (!isWhereItWasPressed) return
             val isWorked = CarCommands(player, lines, line).work(placed.control, press.button) ?: return
@@ -159,14 +164,15 @@ data class GoToStopPayload(val lineId: Int, val number: Int) : CustomPacketPaylo
     }
 }
 
-/** Opens the editor of the panel in the car on line [lineId], showing what it carries now and offering what applies to the car. */
-data class EditCarPanelPayload(val lineId: Int, val layout: PanelLayout, val abilities: PanelAbilities) : CustomPacketPayload {
+/** Opens the editor of the panel in [cell] of the car on line [lineId], showing what it carries now and offering what applies to the car. */
+data class EditCarPanelPayload(val lineId: Int, val cell: BlockPos, val layout: PanelLayout, val abilities: PanelAbilities) : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<EditCarPanelPayload> = TYPE
 
     companion object {
         val TYPE: CustomPacketPayload.Type<EditCarPanelPayload> = CustomPacketPayload.Type(Locomotion.id("edit_car_panel"))
         val STREAM_CODEC: StreamCodec<ByteBuf, EditCarPanelPayload> = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, EditCarPanelPayload::lineId,
+            BlockPos.STREAM_CODEC, EditCarPanelPayload::cell,
             ByteBufCodecs.fromCodec(PanelLayout.CODEC), EditCarPanelPayload::layout,
             PanelAbilities.STREAM_CODEC, EditCarPanelPayload::abilities,
             ::EditCarPanelPayload,
@@ -174,14 +180,15 @@ data class EditCarPanelPayload(val lineId: Int, val layout: PanelLayout, val abi
     }
 }
 
-/** A player setting what the panel in the car on line [lineId] carries, from its editor. */
-data class SetCarPanelPayload(val lineId: Int, val layout: PanelLayout) : CustomPacketPayload {
+/** A player setting what the panel in [cell] of the car on line [lineId] carries, from its editor. */
+data class SetCarPanelPayload(val lineId: Int, val cell: BlockPos, val layout: PanelLayout) : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<SetCarPanelPayload> = TYPE
 
     companion object {
         val TYPE: CustomPacketPayload.Type<SetCarPanelPayload> = CustomPacketPayload.Type(Locomotion.id("set_car_panel"))
         val STREAM_CODEC: StreamCodec<ByteBuf, SetCarPanelPayload> = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, SetCarPanelPayload::lineId,
+            BlockPos.STREAM_CODEC, SetCarPanelPayload::cell,
             ByteBufCodecs.fromCodec(PanelLayout.CODEC), SetCarPanelPayload::layout,
             ::SetCarPanelPayload,
         )
@@ -196,7 +203,7 @@ data class SetCarPanelPayload(val lineId: Int, val layout: PanelLayout) : Custom
             val line = lines[payload.lineId] ?: return
             val carIsAt = line.poseAt(level.gameTime.toDouble()).placeFromFloor()
             val isNearEnough = carIsAt.distanceToSqr(player.position()) < NEAR_ENOUGH * NEAR_ENOUGH
-            if (isNearEnough) lines.setPanel(line.id, payload.layout)
+            if (isNearEnough) lines.setPanel(line.id, payload.cell, payload.layout)
         }
     }
 }

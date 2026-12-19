@@ -8,6 +8,7 @@ import co.voik.agesandtheart.locomotion.TrackItem
 import co.voik.agesandtheart.locomotion.TurnAnchorPayload
 import co.voik.agesandtheart.locomotion.RailLine
 import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.body.CarBodyOf
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Axis
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
@@ -133,8 +134,7 @@ object TrackLayingView {
     }
 
     /** The body the car on [line] is built of, as far as this client has been sent it. */
-    private fun bodyOf(line: RailLine, level: Level): CarBody =
-        line.body?.let { BodiesSeen.body(level, it.id) } ?: CarBody.debug(line.mountings)
+    private fun bodyOf(line: RailLine, level: Level): CarBody = CarBodyOf.line(level, line)
 
     private fun ghostOf(preview: LayingPreview, level: Level): Ghost {
         val isNewAnchor = !TrackItem.isAnAnchor(level, preview.to)

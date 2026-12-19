@@ -34,6 +34,7 @@
   "commands.agesandtheart_locomotion.named": "[AI] Named: %s",
   "commands.agesandtheart_locomotion.no_anchor_near": "[AI] There is no anchor with track near you",
   "commands.agesandtheart_locomotion.no_lines": "[AI] There is no car in this world",
+  "commands.agesandtheart_locomotion.no_panel": "[AI] That car carries no panel",
   "commands.agesandtheart_locomotion.no_room_for_car": "[AI] A car would not fit along that track: something is in the way at %s",
   "commands.agesandtheart_locomotion.no_such_stop": "[AI] This line has no stop called %s",
   "commands.agesandtheart_locomotion.paced": "[AI] Its next run will be at that pace",

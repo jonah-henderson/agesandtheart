@@ -87,7 +87,7 @@ class PanelScreen(layout: PanelLayout, abilities: PanelAbilities, private val sa
         }
 
         fun receivedForACar(payload: EditCarPanelPayload) {
-            Minecraft.getInstance().setScreenAndShow(PanelScreen(payload.layout, payload.abilities) { sendToServer(SetCarPanelPayload(payload.lineId, it)) })
+            Minecraft.getInstance().setScreenAndShow(PanelScreen(payload.layout, payload.abilities) { sendToServer(SetCarPanelPayload(payload.lineId, payload.cell, it)) })
         }
     }
 }

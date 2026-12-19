@@ -1,16 +1,18 @@
 package co.voik.agesandtheart.locomotion.body
 
+import co.voik.agesandtheart.locomotion.InstrumentPanelBlock
 import co.voik.agesandtheart.locomotion.LocomotionContent
+import co.voik.agesandtheart.locomotion.LocomotionTags
 import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
+import net.minecraft.world.item.DyeColor
+import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.world.level.block.Blocks
-import net.minecraft.world.level.block.SlabBlock
 import net.minecraft.world.level.block.state.BlockState
-import net.minecraft.world.level.block.state.properties.SlabType
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import java.util.stream.IntStream
@@ -40,11 +42,30 @@ data class Holding(val mounting: Mounting, val floor: Vec3, val reach: Double) {
     }
 }
 
+/** A cushion resting on one of a body's blocks: the middle of its bottom [at], in the body's cells, facing [facing]. */
+data class BodyCushion(val at: Vec3, val facing: Direction, val color: DyeColor) {
+    companion object {
+        val CODEC: Codec<BodyCushion> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Vec3.CODEC.fieldOf("at").forGetter(BodyCushion::at),
+                Direction.CODEC.fieldOf("facing").forGetter(BodyCushion::facing),
+                DyeColor.CODEC.fieldOf("color").forGetter(BodyCushion::color),
+            ).apply(instance, ::BodyCushion)
+        }
+    }
+}
+
+/** Where a rider sits, from the middle of a car's floor, and the box that is clicked to sit there. */
+data class Seat(val at: Vec3, val box: AABB)
+
+/** An instrument panel on a body: its [cell], and the side its user stands on. */
+data class BodyPanel(val cell: BlockPos, val facing: Direction)
+
 /**
  * The blocks a car is built of, each in its cell, a cell's corner at its position, all in the car's own space: its right to
- * +x, up to +y and its front to -z. A body is never changed; a car changed is a new body.
+ * +x, up to +y and its front to -z; and the cushions resting on them. A body is never changed; a car changed is a new body.
  */
-class CarBody(val blocks: Map<BlockPos, BlockState>) {
+class CarBody(val blocks: Map<BlockPos, BlockState>, val cushions: List<BodyCushion> = emptyList()) {
 
     /** What holds it to track, and how. */
     val connectors: Map<BlockPos, Mounting> by lazy {
@@ -99,6 +120,29 @@ class CarBody(val blocks: Map<BlockPos, BlockState>) {
     /** How it is held by every way it can be. */
     val holdings: List<Holding> by lazy { connectors.values.distinct().mapNotNull(::holdingFor) }
 
+    /**
+     * Where its riders sit, front to back: on its cushions, and on its seat blocks (`car_seats`: Create's), on top of the
+     * block, each clicked by its own box.
+     */
+    val seats: List<Seat> by lazy {
+        val onCushions = cushions.map { cushion ->
+            val bottom = cushion.at.subtract(floorMiddle)
+            Seat(bottom.add(0.0, CUSHION_HEIGHT, 0.0), AABB(bottom.x - HALF_A_BLOCK, bottom.y, bottom.z - HALF_A_BLOCK, bottom.x + HALF_A_BLOCK, bottom.y + CUSHION_HEIGHT * 2, bottom.z + HALF_A_BLOCK))
+        }
+        val onSeatBlocks = blocks.filterValues { it.`is`(LocomotionTags.CAR_SEATS) }.map { (cell, state) ->
+            val shape = state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)
+            val top = if (shape.isEmpty) HALF_A_BLOCK else shape.max(Direction.Axis.Y)
+            val corner = fromFloor(cell)
+            Seat(corner.add(HALF_A_BLOCK, top, HALF_A_BLOCK), AABB(corner, corner.add(1.0, maxOf(top, HALF_A_BLOCK), 1.0)))
+        }
+        (onCushions + onSeatBlocks).sortedWith(compareBy({ it.at.z }, { it.at.x }))
+    }
+
+    /** Its instrument panels. */
+    val panels: List<BodyPanel> by lazy {
+        blocks.filterValues { it.block is InstrumentPanelBlock }.map { (cell, state) -> BodyPanel(cell, state.getValue(InstrumentPanelBlock.FACING)) }
+    }
+
     /** Whether nothing of it covers [cell]'s [side]. */
     private fun isOpen(cell: BlockPos, side: Direction): Boolean = blocks[cell.relative(side)]?.canOcclude() != true
 
@@ -119,6 +163,7 @@ class CarBody(val blocks: Map<BlockPos, BlockState>) {
 
     companion object {
         private const val HALF_A_BLOCK = 0.5
+        private const val CUSHION_HEIGHT = 0.25
         private const val LEAST_REACH = 0.5
         private const val ALLOWANCE = 0.3
 
@@ -132,7 +177,8 @@ class CarBody(val blocks: Map<BlockPos, BlockState>) {
             instance.group(
                 BlockState.CODEC.listOf().fieldOf("palette").forGetter { it.palette },
                 Codec.INT_STREAM.fieldOf("cells").forGetter { IntStream.of(*it.packedCells) },
-            ).apply(instance) { palette, cells -> unpacked(palette, cells.toArray()) }
+                BodyCushion.CODEC.listOf().optionalFieldOf("cushions", emptyList()).forGetter(CarBody::cushions),
+            ).apply(instance) { palette, cells, cushions -> unpacked(palette, cells.toArray(), cushions) }
         }
 
         private val CarBody.palette: List<BlockState> get() = blocks.values.distinct()
@@ -144,12 +190,12 @@ class CarBody(val blocks: Map<BlockPos, BlockState>) {
             return blocks.entries.flatMap { (cell, state) -> listOf(cell.x, cell.y, cell.z, index.getValue(state)) }.toIntArray()
         }
 
-        private fun unpacked(palette: List<BlockState>, cells: IntArray): CarBody {
+        private fun unpacked(palette: List<BlockState>, cells: IntArray, cushions: List<BodyCushion>): CarBody {
             val blocks = (cells.indices step NUMBERS_TO_A_CELL)
                 .filter { it + NUMBERS_TO_A_CELL <= cells.size }
                 .associate { at -> BlockPos(cells[at], cells[at + 1], cells[at + 2]) to (palette.getOrNull(cells[at + 3]) ?: Blocks.AIR.defaultBlockState()) }
                 .filterValues { !it.isAir }
-            return CarBody(blocks)
+            return CarBody(blocks, cushions)
         }
 
         /** Unweathered cut copper, the first of its kinds. */
@@ -162,10 +208,14 @@ class CarBody(val blocks: Map<BlockPos, BlockState>) {
 
         /**
          * The debug car, standing in for cars players build: a cabin three blocks wide and five long, a block of floor and roof
-         * and two of copper walls with windows, two seats and a stand for its panel, with connectors for each of [mountings]
-         * in its roof where it hangs and in its floor where it stands.
+         * and two of copper walls with windows, two cushions on the floor and a panel before them, with connectors for each of
+         * [mountings] in its roof where it hangs and in its floor where it stands.
          */
-        fun debug(mountings: Collection<Mounting>): CarBody {
+        fun debug(mountings: Collection<Mounting>): CarBody = debugBodies.computeIfAbsent(mountings.distinct(), ::laidOutForDebug)
+
+        private val debugBodies = java.util.concurrent.ConcurrentHashMap<List<Mounting>, CarBody>()
+
+        private fun laidOutForDebug(mountings: List<Mounting>): CarBody {
             val blocks = mutableMapOf<BlockPos, BlockState>()
             for (x in -SIDE..SIDE) for (z in FRONT..BACK) {
                 blocks[BlockPos(x, 0, z)] = Blocks.DARK_OAK_PLANKS.defaultBlockState()
@@ -176,17 +226,17 @@ class CarBody(val blocks: Map<BlockPos, BlockState>) {
                 val isWindow = z != BACK && (x == 0 || z != FRONT)
                 blocks[BlockPos(x, 2, z)] = if (isWindow) Blocks.GLASS.defaultBlockState() else CUT_COPPER
             }
-            fun slab(block: net.minecraft.world.level.block.Block) = block.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM)
-            blocks[BlockPos(0, 1, 0)] = slab(Blocks.DARK_OAK_SLAB)
-            blocks[BlockPos(0, 1, 1)] = slab(Blocks.DARK_OAK_SLAB)
-            blocks[BlockPos(0, 1, -1)] = slab(Blocks.POLISHED_BLACKSTONE_SLAB)
-            for ((hold, mountingsHeldSo) in mountings.distinct().groupBy { it.hold }) {
+            val seats = listOf(BlockPos(0, 1, 0), BlockPos(0, 1, 1))
+            blocks[BlockPos(0, 1, -1)] = LocomotionContent.INSTRUMENT_PANEL_BLOCK.defaultBlockState()
+                .setValue(InstrumentPanelBlock.FACING, Direction.SOUTH)
+            for ((hold, mountingsHeldSo) in mountings.groupBy { it.hold }) {
                 val layer = if (hold == Hold.HANGING) ROOF else 0
                 mountingsHeldSo.zip(CONNECTOR_PLACES).forEach { (mounting, xs) ->
                     for (x in xs) for (z in listOf(-1, 1)) blocks[BlockPos(x, layer, z)] = connector(mounting)
                 }
             }
-            return CarBody(blocks)
+            val cushions = seats.map { BodyCushion(Vec3.atBottomCenterOf(it), Direction.NORTH, DyeColor.RED) }
+            return CarBody(blocks, cushions)
         }
 
         /** Where the debug car's connectors of each further mounting held one way go across it, their middle always its middle. */

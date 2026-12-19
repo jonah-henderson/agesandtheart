@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.body.CarBodyOf
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import net.minecraft.network.syncher.EntityDataAccessor
 import net.minecraft.network.syncher.EntityDataSerializers
@@ -64,17 +65,70 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         LinesSeen.line(level(), lineId)?.let { hang(it.poseAt(LinesSeen.clock.time)) }
     }
 
+    /** The line it is the car of, as this side knows it. */
+    private fun line(): RailLine? = when (val level = level()) {
+        is ServerLevel -> RailLines.of(level)[lineId]
+        else -> LinesSeen.line(level, lineId)
+    }
+
+    /** The body it is built of, as this side knows it. */
+    fun body(): CarBody = line()?.let { CarBodyOf.line(level(), it) } ?: CarBody.debug(emptyList())
+
+    /**
+     * A player gets in at rest by the seat they click, or the free seat nearest where they look where they click none; the
+     * line notes the seat.
+     */
     override fun interact(player: Player, hand: InteractionHand, location: Vec3): InteractionResult {
         if (player.isSecondaryUseActive || !canAddPassenger(player)) return InteractionResult.PASS
-        if (!level().isClientSide && !player.startRiding(this)) return InteractionResult.PASS
+        val level = level() as? ServerLevel ?: return InteractionResult.SUCCESS
+        val seat = seatAimedAt(player) ?: return InteractionResult.PASS
+        if (!isAtRest) return InteractionResult.PASS
+        RailLines.of(level).seat(lineId, player.uuid, seat)
+        if (!player.startRiding(this)) return InteractionResult.PASS
         return InteractionResult.SUCCESS
     }
 
-    override fun canAddPassenger(passenger: Entity): Boolean = passengers.size < SEATS.size
+    /** The free seat [player] clicks, or else the free one nearest the way they look. */
+    private fun seatAimedAt(player: Player): Int? {
+        val here = pose ?: return null
+        val seats = body().seats
+        val taken = passengers.mapNotNull(::seatIndexOf).toSet()
+        val free = seats.indices.filter { it !in taken }
+        val eye = here.fromFloorOf(player.eyePosition)
+        val reached = eye.add(here.turnedBack(player.lookAngle).scale(player.entityInteractionRange()))
+        val clicked = free.mapNotNull { index -> seats[index].box.clip(eye, reached).orElse(null)?.let { index to it.distanceToSqr(eye) } }
+        fun distanceFromTheLook(index: Int): Double {
+            val seat = seats[index].at
+            val along = seat.subtract(eye).dot(reached.subtract(eye).normalize()).coerceAtLeast(0.0)
+            return eye.add(reached.subtract(eye).normalize().scale(along)).distanceToSqr(seat)
+        }
+        return clicked.minByOrNull { it.second }?.first ?: free.minByOrNull(::distanceFromTheLook)
+    }
+
+    /** The seat [passenger] sits in: the one the line noted, or else the first not taken. */
+    private fun seatIndexOf(passenger: Entity): Int? {
+        val seats = body().seats
+        val noted = line()?.seatOf(passenger.uuid)?.takeIf { it in seats.indices }
+        if (noted != null) return noted
+        val notedForOthers = passengers.filter { it !== passenger }.mapNotNull { other -> line()?.seatOf(other.uuid) }.toSet()
+        return seats.indices.firstOrNull { it !in notedForOthers }
+    }
+
+    override fun canAddPassenger(passenger: Entity): Boolean = passengers.size < body().seats.size
 
     override fun getPassengerRidingPosition(passenger: Entity): Vec3 {
-        val seat = SEATS[passengers.indexOf(passenger).coerceIn(SEATS.indices)]
+        val seat = seatIndexOf(passenger)?.let { body().seats[it].at } ?: return position()
         return pose?.placeFromFloor(seat) ?: position()
+    }
+
+    /** As big as its body, turned as it is, so that it is clicked wherever it is seen. */
+    override fun makeBoundingBox(position: Vec3): AABB {
+        val here = pose ?: return super.makeBoundingBox(position)
+        val corners = body().corners.map(here::placeFromFloor)
+        return AABB(
+            corners.minOf { it.x }, corners.minOf { it.y }, corners.minOf { it.z },
+            corners.maxOf { it.x }, corners.maxOf { it.y }, corners.maxOf { it.z },
+        )
     }
 
     /**
@@ -91,7 +145,7 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         return around.firstOrNull { hasGroundWithin(passenger, it, A_STEP_DOWN) }
             ?: around.firstOrNull { hasGroundWithin(passenger, it, A_SAFE_DROP) }
             ?: around.firstOrNull()
-            ?: WITHIN.map(here::placeFromFloor).firstOrNull { hasRoom(passenger, it) }
+            ?: withinOf(body()).map(here::placeFromFloor).firstOrNull { hasRoom(passenger, it) }
             ?: here.placeFromFloor()
     }
 
@@ -156,9 +210,6 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     companion object {
         private val LINE_ID: EntityDataAccessor<Int> = SynchedEntityData.defineId(RailCar::class.java, EntityDataSerializers.INT)
 
-        /** Where each rider sits, from the middle of its floor, in the order they get in. */
-        val SEATS: List<Vec3> = listOf(Vec3(0.0, 0.5, -0.1), Vec3(0.0, 0.5, 0.8))
-
         private val DEBUG_BOUNDS: AABB by lazy { CarBody.debug(emptyList()).bounds }
 
         /** How far beyond a car's sides and ends a rider is set down, and how far apart the rings of places tried are. */
@@ -182,8 +233,8 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
             HEIGHTS.flatMap { up -> (sides + ends).map { it.add(0.0, up, 0.0) } }
         }.sortedBy { it.horizontalDistance() + abs(it.y) }
 
-        /** Where in its own room a rider may stand, from its floor: its seats first. */
-        private val WITHIN: List<Vec3> = SEATS.map { Vec3(it.x, 0.0, it.z) } + listOf(Vec3(0.0, 0.0, -1.0), Vec3(0.0, 0.0, 1.0))
+        /** Where in [body]'s own room a rider may stand, from its floor: beside its seats, and then its middle. */
+        private fun withinOf(body: CarBody): List<Vec3> = body.seats.map { Vec3(it.at.x, 0.0, it.at.z) } + Vec3.ZERO
 
         private const val A_STEP_DOWN = 1.0
         private const val A_SAFE_DROP = 3.0

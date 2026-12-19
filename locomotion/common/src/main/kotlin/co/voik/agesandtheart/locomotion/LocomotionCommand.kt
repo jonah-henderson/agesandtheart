@@ -233,12 +233,16 @@ object LocomotionCommand {
         return source.say(if (lines[line.id]?.lock != null) "locked" else "unlocked")
     }
 
-    /** `panel`: the nearest car's panel opened in its editor, for the player who asked. */
+    /** `panel`: the panel nearest the player who asked, in the nearest car, opened in its editor for them. */
     private fun editPanel(context: CommandContext<CommandSourceStack>): Int {
         val source = context.source
         val player = source.player ?: return source.refuse("players_only")
         val line = nearest(source) ?: return source.refuse("no_lines")
-        Services.NETWORK.sendToPlayer(player, EditCarPanelPayload(line.id, line.panel, line.panelAbilities))
+        val body = RailLines.of(source.level).bodyOf(line, source.level)
+        val pose = line.poseAt(source.level.gameTime.toDouble())
+        val panel = body.panels.minByOrNull { pose.placeFromFloor(body.fromFloor(it.cell)).distanceToSqr(source.position) }
+            ?: return source.refuse("no_panel")
+        Services.NETWORK.sendToPlayer(player, EditCarPanelPayload(line.id, panel.cell, line.panelAt(panel.cell), line.panelAbilities))
         return DONE
     }
 

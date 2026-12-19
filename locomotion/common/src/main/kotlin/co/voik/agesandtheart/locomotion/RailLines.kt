@@ -3,7 +3,8 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.body.CarBodies
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.Holding
-import co.voik.agesandtheart.locomotion.panel.CarPanel
+import co.voik.agesandtheart.locomotion.panel.CarPanels
+import co.voik.agesandtheart.locomotion.panel.LinePanel
 import co.voik.agesandtheart.locomotion.panel.PanelAbilities
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.ride.CarOnTrack
@@ -30,6 +31,7 @@ import net.minecraft.util.datafix.DataFixTypes
 import net.minecraft.world.entity.EntitySpawnReason
 import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.world.level.saveddata.SavedDataType
+import net.minecraft.world.phys.Vec3
 import java.util.Optional
 import java.util.UUID
 import kotlin.math.abs
@@ -66,14 +68,30 @@ data class Stop(val dock: BlockPos, val at: Bound, val name: String?) {
     fun called(number: Int): Component = name?.let(Component::literal) ?: CallButtonBlock.message("stop_number", number)
 }
 
-/** The body numbered [id] a line's car is built of, and how it is held by each way it is mounted, there being connectors for it. */
-data class LineBody(val id: Int, val holdings: List<Holding>) {
+/**
+ * The body numbered [id] a line's car is built of; how it is held by each way it is mounted, there being connectors for it;
+ * and what each of its panels carries.
+ */
+data class LineBody(val id: Int, val holdings: List<Holding>, val panels: List<LinePanel>) {
     companion object {
         val CODEC: Codec<LineBody> = RecordCodecBuilder.create { instance ->
             instance.group(
                 Codec.INT.fieldOf("id").forGetter(LineBody::id),
                 Holding.CODEC.listOf().fieldOf("holdings").forGetter(LineBody::holdings),
+                LinePanel.CODEC.listOf().optionalFieldOf("panels", emptyList()).forGetter(LineBody::panels),
             ).apply(instance, ::LineBody)
+        }
+    }
+}
+
+/** Which of its car's seats [rider] took. */
+data class TakenSeat(val rider: UUID, val seat: Int) {
+    companion object {
+        val CODEC: Codec<TakenSeat> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                UUIDUtil.CODEC.fieldOf("rider").forGetter(TakenSeat::rider),
+                Codec.INT.fieldOf("seat").forGetter(TakenSeat::seat),
+            ).apply(instance, ::TakenSeat)
         }
     }
 }
@@ -105,9 +123,9 @@ data class RailLine(
     val crossing: Crossing? = null,
     val lock: Lock? = null,
     val seated: List<UUID> = emptyList(),
-    val panel: PanelLayout = CarPanel.FIRST_LAYOUT,
     val isHeldRigid: Boolean = false,
     val body: LineBody? = null,
+    val takenSeats: List<TakenSeat> = emptyList(),
 ) {
     val leg: Leg get() = legs[onLeg]
     val route: List<BlockPos> get() = leg.route
@@ -117,6 +135,12 @@ data class RailLine(
 
     /** How the car is held by [mounting]: as its body is, or as the debug car is where its body has no connector for it. */
     fun holdingFor(mounting: Mounting): Holding = body?.holdings?.firstOrNull { it.mounting == mounting } ?: Holding.of(mounting)
+
+    /** The seat [rider] took, if they took one. */
+    fun seatOf(rider: UUID): Int? = takenSeats.firstOrNull { it.rider == rider }?.seat
+
+    /** What the panel in [cell] of its body carries; blank where it has none there. */
+    fun panelAt(cell: BlockPos): PanelLayout = body?.panels?.firstOrNull { it.cell == cell }?.layout ?: PanelLayout.BLANK
 
     /** Every way it is mounted, along its legs. */
     val mountings: List<Mounting> get() = legs.map(Leg::mounting).distinct()
@@ -181,18 +205,18 @@ data class RailLine(
                 Crossing.CODEC.optionalFieldOf("crossing").forGetter { Optional.ofNullable(it.crossing) },
                 Lock.CODEC.optionalFieldOf("lock").forGetter { Optional.ofNullable(it.lock) },
                 UUIDUtil.CODEC.listOf().optionalFieldOf("seated", emptyList()).forGetter(RailLine::seated),
-                PanelLayout.CODEC.optionalFieldOf("panel").forGetter { Optional.of(it.panel) },
                 Codec.BOOL.optionalFieldOf("held_rigid", false).forGetter(RailLine::isHeldRigid),
                 LineBody.CODEC.optionalFieldOf("body").forGetter { Optional.ofNullable(it.body) },
-            ).apply(instance) { id, legs, route, track, mounting, style, pace, car, onLeg, bound, crossing, lock, seated, panel, isHeldRigid, body ->
+                TakenSeat.CODEC.listOf().optionalFieldOf("taken_seats", emptyList()).forGetter(RailLine::takenSeats),
+            ).apply(instance) { id, legs, route, track, mounting, style, pace, car, onLeg, bound, crossing, lock, seated, isHeldRigid, body, takenSeats ->
                 val legsBeforeTransfers = track.map { laid ->
                     listOf(Leg(route, laid, mounting.or { style }.orElse(Mounting(Gauge.ONE_RAIL, Hold.HANGING))))
                 }
                 val allLegs = legs.ifEmpty { legsBeforeTransfers.orElse(emptyList()) }
                 RailLine(
                     id, allLegs, pace, car, onLeg.coerceIn(0, maxOf(allLegs.lastIndex, 0)),
-                    bound.orElse(null), crossing.orElse(null), lock.orElse(null), seated, panel.orElse(CarPanel.FIRST_LAYOUT).tidied(abilitiesOf(allLegs)), isHeldRigid,
-                    body.orElse(null),
+                    bound.orElse(null), crossing.orElse(null), lock.orElse(null), seated, isHeldRigid,
+                    body.orElse(null), takenSeats,
                 )
             }
         }
@@ -238,15 +262,17 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             pace = pace,
             car = CarState(standingAt = standingAt),
             onLeg = legs.startedFrom,
-            panel = CarPanel.FIRST_LAYOUT.tidied(RailLine.abilitiesOf(laid)),
-            body = kept(body, level),
+            body = kept(body, level, RailLine.abilitiesOf(laid)),
         )
         keep(line)
         return line
     }
 
-    /** [body] kept with the level's bodies, as a line holds it. */
-    private fun kept(body: CarBody, level: ServerLevel): LineBody = LineBody(CarBodies.of(level).add(body), body.holdings)
+    /** [body] kept with the level's bodies, as a line holds it, each of its panels carrying the first layout as far as [abilities] let it. */
+    private fun kept(body: CarBody, level: ServerLevel, abilities: PanelAbilities): LineBody {
+        val panels = body.panels.map { LinePanel(it.cell, CarPanels.FIRST_LAYOUT.tidied(abilities)) }
+        return LineBody(CarBodies.of(level).add(body), body.holdings, panels)
+    }
 
     /** The body the car on [line] is built of: the debug car's until it is given one. */
     fun bodyOf(line: RailLine, level: ServerLevel): CarBody =
@@ -255,9 +281,13 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** The car on [line] as it rides the leg it is on, for its room. */
     private fun onTrack(line: RailLine, level: ServerLevel) = CarOnTrack(bodyOf(line, level), line.holdingFor(line.mounting))
 
-    /** Gives every car without a body the debug car's, and lets go of every body no car is built of. */
+    /**
+     * Gives every car without a body the debug car's, as it does one whose body has no seat, which no car made now has; and
+     * lets go of every body no car is built of.
+     */
     private fun keepBodies(level: ServerLevel) {
-        for (line in all.filter { it.body == null }) keep(line.copy(body = kept(CarBody.debug(line.mountings), level)))
+        fun needsABody(line: RailLine) = line.body?.let { CarBodies.of(level)[it.id] }?.seats?.isNotEmpty() != true
+        for (line in all.filter(::needsABody)) keep(line.copy(body = kept(CarBody.debug(line.mountings), level, line.panelAbilities)))
         CarBodies.of(level).keepOnly(all.mapNotNullTo(mutableSetOf()) { it.body?.id })
     }
 
@@ -523,7 +553,20 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     fun setPace(id: Int, pace: Pace): Boolean = change(id) { it.copy(pace = pace) }
 
-    fun setPanel(id: Int, panel: PanelLayout): Boolean = change(id) { it.copy(panel = panel.tidied(it.panelAbilities)) }
+    /** Sets what the panel in [cell] of line [id]'s car carries, as far as the car lets it; false where it has no panel there. */
+    fun setPanel(id: Int, cell: BlockPos, panel: PanelLayout): Boolean {
+        val line = byId[id] ?: return false
+        val body = line.body ?: return false
+        if (body.panels.none { it.cell == cell }) return false
+        val panels = body.panels.map { if (it.cell == cell) LinePanel(cell, panel.tidied(line.panelAbilities)) else it }
+        keep(line.copy(body = body.copy(panels = panels)))
+        return true
+    }
+
+    /** Notes that [rider] sits in seat [seat] of line [id]'s car. */
+    fun seat(id: Int, rider: UUID, seat: Int): Boolean = change(id) { line ->
+        line.copy(takenSeats = line.takenSeats.filter { it.rider != rider && it.seat != seat } + TakenSeat(rider, seat))
+    }
 
     private fun change(id: Int, changed: (RailLine) -> RailLine): Boolean {
         val line = byId[id] ?: return false
@@ -601,22 +644,28 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
      */
     private fun noteSeated(line: RailLine, body: RailCar?, pose: CarPose, level: ServerLevel) {
         val riding = body?.passengers.orEmpty().filterIsInstance<ServerPlayer>().map { it.uuid }
-        val stillSeated = line.seated.filter { it !in riding && isStillSeated(it, body, pose, level) }
+        val stillSeated = line.seated.filter { it !in riding && isStillSeated(it, line, body, pose, level) }
         away.removeAll(riding.toSet())
         away.addAll(stillSeated)
         val seated = riding + stillSeated
         if (seated == line.seated) return
-        byId[line.id] = line.copy(seated = seated)
-        setDirty()
+        val takenSeats = line.takenSeats.filter { it.rider in seated }
+        if (takenSeats == line.takenSeats) {
+            byId[line.id] = line.copy(seated = seated)
+            setDirty()
+        } else {
+            keep(line.copy(seated = seated, takenSeats = takenSeats))
+        }
     }
 
-    /** Whether [seated], who is not riding, has only logged out, or is back and not yet in [body]. */
-    private fun isStillSeated(seated: UUID, body: RailCar?, pose: CarPose, level: ServerLevel): Boolean {
+    /** Whether [seated], who is not riding, has only logged out, or is back and not yet in [body], the car on [line]. */
+    private fun isStillSeated(seated: UUID, line: RailLine, body: RailCar?, pose: CarPose, level: ServerLevel): Boolean {
         val player = level.server.playerList.getPlayer(seated) ?: return true
         val hasGotOut = seated !in away || player.level() !== level || !player.isAlive
         if (hasGotOut) return false
         if (body != null) return !player.startRiding(body, true, false)
-        val seat = pose.placeFromFloor(RailCar.SEATS.first())
+        val seatAt = line.seatOf(seated)?.let { bodyOf(line, level).seats.getOrNull(it) } ?: bodyOf(line, level).seats.firstOrNull()
+        val seat = pose.placeFromFloor(seatAt?.at ?: Vec3.ZERO)
         player.teleportTo(seat.x, seat.y, seat.z)
         player.resetFallDistance()
         return true
