@@ -22,7 +22,7 @@ import org.joml.Quaternionf
 
 class RailCarRenderState : EntityRenderState() {
     var turned: Quaternionf? = null
-    var mounting: Mounting = Mounting(Gauge.ONE_RAIL, Hold.HANGING)
+    var mountings: List<Mounting> = listOf(Mounting(Gauge.ONE_RAIL, Hold.HANGING))
     var pointedAt: CarControl? = null
 }
 
@@ -43,7 +43,7 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         val before = entity.poseBefore
         state.turned = if (now != null && before != null) between(before, now, partialTicks) else null
         val line = LinesSeen.line(entity.level(), entity.lineId)
-        state.mounting = line?.mounting ?: Mounting(Gauge.ONE_RAIL, Hold.HANGING)
+        state.mountings = line?.legs?.map { it.mounting }?.distinct() ?: listOf(Mounting(Gauge.ONE_RAIL, Hold.HANGING))
         val isRiddenHere = Minecraft.getInstance().player?.vehicle === entity
         state.pointedAt = if (isRiddenHere) CarControlsView.pointedAt else null
     }
@@ -58,9 +58,13 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         poseStack.rotate(turned)
         submitBoxes(CABIN, state, poseStack, collector)
         submitControls(state, poseStack, collector)
-        val floor = state.mounting.floor
-        poseStack.translate(-floor.x, -floor.y, -floor.z)
-        submitBoxes(heldBy(state.mounting), state, poseStack, collector)
+        for (mounting in state.mountings) {
+            val floor = mounting.floor
+            poseStack.pushPose()
+            poseStack.translate(-floor.x, -floor.y, -floor.z)
+            submitBoxes(heldBy(mounting), state, poseStack, collector)
+            poseStack.popPose()
+        }
         poseStack.popPose()
         super.submit(state, poseStack, collector, camera)
     }

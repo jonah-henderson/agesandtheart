@@ -26,6 +26,7 @@ object LocomotionContent {
     private val DOCK_ID: Identifier = Locomotion.id("dock")
     private val CALL_BUTTON_ID: Identifier = Locomotion.id("call_button")
     private val PAIRED_DOCK_ID: Identifier = Locomotion.id("paired_dock")
+    private val TRANSFER_ID: Identifier = Locomotion.id("transfer")
 
     private const val CAR_WIDTH = 2.4f
     private const val CAR_HEIGHT = 2.6f
@@ -88,6 +89,8 @@ object LocomotionContent {
     /** Track of each gauge, named for it: `standard_track` and so on. */
     val TRACKS: Map<Gauge, TrackItem> = Gauge.entries.associateWith { gauge -> TrackItem(gauge, properties(trackId(gauge))) }
 
+    val TRANSFER: Item = TransferItem(properties(TRANSFER_ID))
+
     private fun trackId(gauge: Gauge): Identifier = Locomotion.id("${gauge.serializedName}_track")
 
     val entities: List<Pair<Identifier, EntityType<*>>> = listOf(RAIL_CAR_ID to RAIL_CAR)
@@ -101,13 +104,13 @@ object LocomotionContent {
     val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK)
 
     val items: List<Pair<Identifier, Item>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, CALL_BUTTON_ID to CALL_BUTTON) +
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER) +
             TRACKS.map { (gauge, item) -> trackId(gauge) to item }
 
     /** Ages and the Art's creative tab, where the companion's items are shown. */
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)
 
-    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, CALL_BUTTON) + TRACKS.values
+    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, CALL_BUTTON) + TRACKS.values + TRANSFER
 
     private fun properties(id: Identifier): Item.Properties = Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))
 }

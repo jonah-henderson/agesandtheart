@@ -79,16 +79,10 @@ data class CarState(
         return hasArrived && hasTurned
     }
 
-    /**
-     * Sent the way it faces along [track], to the first of [stops] ahead, distances along it, or else to its end; null
-     * where it is busy or at the end it faces.
-     */
-    fun sent(time: Long, track: Track, pace: Pace, stops: List<Double> = emptyList()): CarState? {
+    /** Sent the way it faces along [track], or null where it is busy or at the end it faces. */
+    fun sent(time: Long, track: Track, pace: Pace): CarState? {
         val from = distanceAt(track, time.toDouble())
-        val end = if (facesOnward) track.length else 0.0
-        fun isAhead(stop: Double) = if (facesOnward) stop > from + PAST_A_STOP else stop < from - PAST_A_STOP
-        val nextStop = stops.filter(::isAhead).minByOrNull { abs(it - from) }
-        val to = nextStop ?: end
+        val to = if (facesOnward) track.length else 0.0
         val isThereAlready = abs(to - from) < NEAR_ENOUGH
         if (!isAtRest(track, time.toDouble()) || isThereAlready) return null
         return copy(journey = Journey(from, to, time, pace))
@@ -129,9 +123,6 @@ data class CarState(
         /** How long a car takes to turn right round. */
         const val TURN_TICKS = 50.0
         private const val NEAR_ENOUGH = 0.01
-
-        /** How far beyond a stop a car must be to count as past it, so one sent from a stop leaves for the next. */
-        private const val PAST_A_STOP = 0.5
 
         val CODEC: Codec<CarState> = RecordCodecBuilder.create { instance ->
             instance.group(

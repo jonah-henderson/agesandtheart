@@ -119,7 +119,7 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         get() {
             val level = level() as? ServerLevel ?: return true
             val line = RailLines.of(level)[lineId] ?: return true
-            return line.car.isAtRest(line.track, level.gameTime.toDouble())
+            return line.isAtRest(level.gameTime.toDouble())
         }
 
     /** Where the server has it is nothing to a client that knows its line. */

@@ -64,6 +64,21 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
             .map { exp(-it / SWING_SETTLES_IN) * sin(2 * PI * it / SWING_PERIOD) }
             .let { felt -> felt.map { it / felt.sum() } }
 
+        /**
+         * Partway from [from] to [to], [fraction] of the way, eased at both ends: its floor moved straight across and turned
+         * evenly between the two, as a car crossing a transfer is.
+         */
+        fun between(from: CarPose, to: CarPose, fraction: Double): CarPose {
+            val eased = fraction * fraction * (3 - 2 * fraction)
+            val turned = Quaterniond(from.turned).slerp(to.turned, eased)
+            val floor = from.floor.lerp(to.floor, eased)
+            val floorAt = from.placeFromFloor().lerp(to.placeFromFloor(), eased)
+            val floorOffset = turned.transform(Vector3d(floor.x, floor.y, floor.z))
+            val heldAt = floorAt.subtract(floorOffset.x, floorOffset.y, floorOffset.z)
+            val front = turned.transform(Vector3d(0.0, 0.0, -1.0))
+            return CarPose(heldAt, Vec3(front.x, front.y, front.z), turned, floor)
+        }
+
         /** How the car in [state] on [track], mounted as [mounting], rides at [time]. */
         fun of(track: Track, mounting: Mounting, state: CarState, time: Double): CarPose {
             val along = state.distanceAt(track, time)

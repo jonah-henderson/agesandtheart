@@ -5,14 +5,17 @@ import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
 import net.minecraft.world.phys.Vec3
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -32,12 +35,17 @@ object LocomotionCommand {
     /** How far from the source an anchor may be to have a car put at it. */
     private const val ANCHOR_REACH = 8.0
 
+    private const val HOLDS = "holds"
+    private const val TRANSFER_FROM = "from"
+    private const val TRANSFER_TO = "to"
+
     fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
         dispatcher.register(
             Commands.literal("locomotion")
                 .requires(OPERATOR_PERMISSION)
                 .then(courseSubcommand())
                 .then(carSubcommand())
+                .then(transferSubcommand())
                 .then(paceSubcommand())
                 .then(worksTheNearest("go", "sent") { lines, line, source -> lines.send(line.id, source.level) })
                 .then(worksTheNearest("stop", "stopping") { lines, line, source -> lines.stop(line.id, source.level) })
@@ -70,20 +78,33 @@ object LocomotionCommand {
         anchors.forEach { level.setBlockAndUpdate(it, if (it in ends) dock else LocomotionContent.TRACK_ANCHOR_BLOCK.defaultBlockState()) }
         val tracks = Tracks.of(level)
         anchors.zipWithNext().forEach { (from, to) -> tracks.link(from, to, mounting.gauge, level, longest = Double.MAX_VALUE) }
-        val chain = tracks.network.chainThrough(anchors.first(), mounting.gauge) ?: return source.refuse("no_anchor_near")
-        RailLines.of(level).place(chain, tracks.network.trackOf(chain), anchors.first(), mounting, course.pace)
+        val legs = tracks.network.legsThrough(anchors.first(), mounting.gauge) ?: return source.refuse("no_anchor_near")
+        RailLines.of(level).place(legs, tracks.network, legs.chains.map { mounting }, anchors.first(), course.pace)
         return source.say("laid", anchors.size)
     }
 
-    /** `car`, or `car <hold>`: a car built for the track's gauge, hung from it unless asked otherwise. */
+    /**
+     * `car`, or `car <hold>…`: a car built for the gauge of each leg of the line, hung from it unless asked otherwise. The
+     * holds are given leg by leg outward from the one the car is put on, the last given for any leg further.
+     */
     private fun carSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
-        val car = Commands.literal("car").executes { putCarAtNearestAnchor(it.source, Hold.HANGING) }
-        for (hold in Hold.entries) car.then(Commands.literal(hold.serializedName).executes { putCarAtNearestAnchor(it.source, hold) })
-        return car
+        val car = Commands.literal("car").executes { putCarAtNearestAnchor(it.source, listOf(Hold.HANGING)) }
+        fun holdsFrom(context: CommandContext<CommandSourceStack>): List<Hold>? =
+            StringArgumentType.getString(context, HOLDS).split(' ').filter(String::isNotBlank).map { said ->
+                Hold.entries.firstOrNull { it.serializedName == said } ?: return null
+            }.ifEmpty { null }
+        val holds = Commands.argument(HOLDS, StringArgumentType.greedyString()).executes { context ->
+            val given = holdsFrom(context) ?: return@executes context.source.refuse("unknown_hold")
+            putCarAtNearestAnchor(context.source, given)
+        }
+        return car.then(holds)
     }
 
-    /** A car held as [hold] on the track through the anchor nearest the source, standing at that anchor, where it fits all along it. */
-    private fun putCarAtNearestAnchor(source: CommandSourceStack, hold: Hold): Int {
+    /**
+     * A car held as [holds] says on the legs of the line through the anchor nearest the source, standing at that anchor,
+     * where it fits all along them.
+     */
+    private fun putCarAtNearestAnchor(source: CommandSourceStack, holds: List<Hold>): Int {
         val level = source.level
         val network = Tracks.of(level).network
         fun isInReach(anchor: BlockPos) = Vec3.atCenterOf(anchor).distanceTo(source.position) <= ANCHOR_REACH
@@ -91,16 +112,32 @@ object LocomotionCommand {
             .filter { network.linksAt(it).isNotEmpty() && isInReach(it) }
             .minByOrNull { Vec3.atCenterOf(it).distanceToSqr(source.position) }
             ?: return source.refuse("no_anchor_near")
-        val chain = network.chainThrough(anchor) ?: return source.refuse("no_anchor_near")
+        val legs = network.legsThrough(anchor) ?: return source.refuse("no_anchor_near")
         val lines = RailLines.of(level)
-        if (chain.anchors.any { lines.lineThrough(it) != null }) return source.refuse("has_a_car")
-        val mounting = Mounting(chain.gauge, hold)
-        val track = network.trackOf(chain)
-        val blocked = CarRoom.firstBlocked(track, mounting, level, isLoaded = level::isLoaded)
-        if (blocked != null) return source.refuse("no_room_for_car", BlockPos.containing(blocked.pose.placeFromFloor()).toShortString())
-        lines.place(chain, track, anchor, mounting, Pace.ROUGH) ?: return source.refuse("no_anchor_near")
+        if (legs.chains.any { chain -> chain.anchors.any { lines.lineThrough(it) != null } }) return source.refuse("has_a_car")
+        fun holdOn(leg: Int) = holds[minOf(abs(leg - legs.startedFrom), holds.lastIndex)]
+        val mountings = legs.chains.mapIndexed { index, chain -> Mounting(chain.gauge, holdOn(index)) }
+        val tracks = legs.chains.map(network::trackOf)
+        for ((track, mounting) in tracks.zip(mountings)) {
+            val blocked = CarRoom.firstBlocked(track, mounting, level, isLoaded = level::isLoaded) ?: continue
+            return source.refuse("no_room_for_car", BlockPos.containing(blocked.pose.placeFromFloor()).toShortString())
+        }
+        lines.place(legs, network, mountings, anchor, Pace.ROUGH) ?: return source.refuse("no_anchor_near")
         return source.say("car_put")
     }
+
+    /** `transfer <from> <to>`: a transfer laid from the end of track at one anchor to the end at the other, as the item lays one. */
+    private fun transferSubcommand(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("transfer").then(
+        Commands.argument(TRANSFER_FROM, BlockPosArgument.blockPos()).then(
+            Commands.argument(TRANSFER_TO, BlockPosArgument.blockPos()).executes { context ->
+                val source = context.source
+                val from = BlockPosArgument.getBlockPos(context, TRANSFER_FROM)
+                val to = BlockPosArgument.getBlockPos(context, TRANSFER_TO)
+                val refusal = Tracks.of(source.level).transfer(from, to, source.level)
+                if (refusal != null) source.refuse("transfer_refused", refusal.key) else source.say("transfer_laid")
+            },
+        ),
+    )
 
     private fun paceSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
         val paces = Commands.literal("pace")

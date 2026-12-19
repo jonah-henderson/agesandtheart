@@ -57,7 +57,7 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
         /** Whether [player] holds what works anchors, and so is shown them: track, an anchor or a dock. */
         fun isLookingForAnchors(player: Player): Boolean = InteractionHand.entries.any { hand ->
             val item = player.getItemInHand(hand).item
-            item is TrackItem || item == LocomotionContent.TRACK_ANCHOR || item == LocomotionContent.DOCK
+            item is TrackItem || item is TransferItem || item == LocomotionContent.TRACK_ANCHOR || item == LocomotionContent.DOCK
         }
     }
 }

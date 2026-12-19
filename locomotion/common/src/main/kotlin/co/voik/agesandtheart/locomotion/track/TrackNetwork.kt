@@ -57,13 +57,36 @@ data class Link(val from: End, val to: End, val gauge: Gauge) {
     }
 }
 
-/** Why two anchors could not be linked. */
+/**
+ * A short way across from the end of one run of track to the end of another, built some other way, which a car crosses at
+ * a stop, changing how it is held. It leaves each anchor through the side no span leaves it by.
+ */
+data class Transfer(val from: End, val to: End) {
+
+    fun touches(anchor: BlockPos): Boolean = from.anchor == anchor || to.anchor == anchor
+
+    /** The anchor across the transfer from [anchor]. */
+    fun anchorAcrossFrom(anchor: BlockPos): BlockPos = if (from.anchor == anchor) to.anchor else from.anchor
+
+    companion object {
+        val CODEC: Codec<Transfer> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                End.CODEC.fieldOf("from").forGetter(Transfer::from),
+                End.CODEC.fieldOf("to").forGetter(Transfer::to),
+            ).apply(instance, ::Transfer)
+        }
+    }
+}
+
+/** Why two anchors could not be linked, or joined by a transfer. */
 enum class LinkRefusal(val key: String) {
     NOT_AN_ANCHOR("not_an_anchor"),
     SAME_ANCHOR("same_anchor"),
     ALREADY_LINKED("already_linked"),
     TOO_FAR("too_far"),
     SIDE_FULL("side_full"),
+    NOT_A_TRACK_END("not_a_track_end"),
+    TRANSFER_TOO_FAR("transfer_too_far"),
 }
 
 /**
@@ -71,6 +94,17 @@ enum class LinkRefusal(val key: String) {
  * track a car can ride until there are junctions to choose at.
  */
 data class Chain(val anchors: List<BlockPos>, val gauge: Gauge) {
+
+    /** This chain run so that it begins at [anchor], or null where [anchor] is not one of its ends. */
+    fun startingAt(anchor: BlockPos): Chain? = when (anchor) {
+        anchors.first() -> this
+        anchors.last() -> copy(anchors = anchors.reversed())
+        else -> null
+    }
+
+    /** Whether this chain and [route] share a span. */
+    fun sharesASpanWith(route: List<BlockPos>): Boolean =
+        route.zipWithNext().any { (from, to) -> from in anchors && to in anchors }
 
     /** This chain run the way [route] ran, where the two share a span; as it is otherwise. */
     fun orientedLike(route: List<BlockPos>): Chain {
@@ -85,7 +119,12 @@ data class Chain(val anchors: List<BlockPos>, val gauge: Gauge) {
  * aims itself along its spans, so the line runs smoothly through it, from the spans behind it toward the spans ahead, on
  * every axis a player has not turned.
  */
-class TrackNetwork(val anchors: Set<BlockPos>, val links: List<Link>, val turns: Map<BlockPos, AnchorTurn> = emptyMap()) {
+class TrackNetwork(
+    val anchors: Set<BlockPos>,
+    val links: List<Link>,
+    val turns: Map<BlockPos, AnchorTurn> = emptyMap(),
+    val transfers: List<Transfer> = emptyList(),
+) {
 
     private val linksByEnd: Map<End, List<Link>> by lazy {
         links.flatMap { link -> listOf(link.from to link, link.to to link) }.groupBy({ it.first }, { it.second })
@@ -98,20 +137,56 @@ class TrackNetwork(val anchors: Set<BlockPos>, val links: List<Link>, val turns:
     /** The spans [anchor] draws: those laid from it. */
     fun linksFrom(anchor: BlockPos): List<Link> = linksAt(anchor).filter { it.from.anchor == anchor }
 
-    fun withAnchor(anchor: BlockPos): TrackNetwork = TrackNetwork(anchors + anchor, links, turns)
+    fun withAnchor(anchor: BlockPos): TrackNetwork = TrackNetwork(anchors + anchor, links, turns, transfers)
 
-    fun withoutAnchor(anchor: BlockPos): TrackNetwork =
-        TrackNetwork(anchors - anchor, links.filterNot { it.touches(anchor) }, turns - anchor)
+    fun withoutAnchor(anchor: BlockPos): TrackNetwork = TrackNetwork(
+        anchors - anchor,
+        links.filterNot { it.touches(anchor) },
+        turns - anchor,
+        transfers.filterNot { it.touches(anchor) },
+    )
 
     fun turnOf(anchor: BlockPos): AnchorTurn = turns[anchor] ?: AnchorTurn.NONE
 
     fun withTurn(anchor: BlockPos, turn: AnchorTurn): TrackNetwork =
-        TrackNetwork(anchors, links, if (turn.isNone) turns - anchor else turns + (anchor to turn))
+        TrackNetwork(anchors, links, if (turn.isNone) turns - anchor else turns + (anchor to turn), transfers)
 
     /** The network with a span from [from] to [to] laid whatever would refuse it, and that span. */
     fun withLink(from: BlockPos, to: BlockPos, gauge: Gauge): Pair<TrackNetwork, Link> {
         val link = Link(End(from, sideToward(from, pointOf(to))), End(to, sideToward(to, pointOf(from))), gauge)
-        return TrackNetwork(anchors, links + link, turns) to link
+        return TrackNetwork(anchors, links + link, turns, transfers) to link
+    }
+
+    /** The transfer leaving [anchor], if any. */
+    fun transferAt(anchor: BlockPos): Transfer? = transfers.firstOrNull { it.touches(anchor) }
+
+    /** The side of [anchor] a transfer would leave by: the one side no span leaves it by, where it has spans on the other. */
+    private fun freeSideOf(anchor: BlockPos): Side? {
+        val isFrontFree = linksAt(End(anchor, Side.FRONT)).isEmpty()
+        val isBackFree = linksAt(End(anchor, Side.BACK)).isEmpty()
+        return when {
+            isFrontFree && !isBackFree -> Side.FRONT
+            isBackFree && !isFrontFree -> Side.BACK
+            else -> null
+        }
+    }
+
+    /** [from] and [to], each the end of a run of track, joined by a transfer, or why they cannot be. */
+    fun transferred(from: BlockPos, to: BlockPos): Result<TrackNetwork, LinkRefusal> {
+        val fromSide = freeSideOf(from)
+        val toSide = freeSideOf(to)
+        val isTooFar = pointOf(from).distanceTo(pointOf(to)) > MAX_TRANSFER
+        val isTransferredAlready = transferAt(from) != null || transferAt(to) != null
+        val refusal = when {
+            from !in anchors || to !in anchors -> LinkRefusal.NOT_AN_ANCHOR
+            from == to -> LinkRefusal.SAME_ANCHOR
+            fromSide == null || toSide == null || isTransferredAlready -> LinkRefusal.NOT_A_TRACK_END
+            isTooFar -> LinkRefusal.TRANSFER_TOO_FAR
+            else -> null
+        }
+        if (refusal != null || fromSide == null || toSide == null) return Result.Refused(refusal ?: LinkRefusal.NOT_A_TRACK_END)
+        val transfer = Transfer(End(from, fromSide), End(to, toSide))
+        return Result.Done(TrackNetwork(anchors, links, turns, transfers + transfer))
     }
 
     /** [from] linked to [to] by a span with rails at [gauge], no longer than [longest], or why it cannot be. */
@@ -119,7 +194,9 @@ class TrackNetwork(val anchors: Set<BlockPos>, val links: List<Link>, val turns:
         val isTooFar = from.distSqr(to) > longest * longest
         val isLinkedAlready = linksAt(from).any { it.touches(to) }
         val (laid, link) = withLink(from, to, gauge)
-        val sideIsFull = linksAt(link.from).size >= SPANS_A_SIDE || linksAt(link.to).size >= SPANS_A_SIDE
+        fun isTakenByATransfer(end: End) = transfers.any { it.from == end || it.to == end }
+        val sideIsFull = linksAt(link.from).size >= SPANS_A_SIDE || linksAt(link.to).size >= SPANS_A_SIDE ||
+            isTakenByATransfer(link.from) || isTakenByATransfer(link.to)
         val refusal = when {
             from !in anchors || to !in anchors -> LinkRefusal.NOT_AN_ANCHOR
             from == to -> LinkRefusal.SAME_ANCHOR
@@ -218,6 +295,26 @@ class TrackNetwork(val anchors: Set<BlockPos>, val links: List<Link>, val turns:
         return reached
     }
 
+    /**
+     * The runs of track a car on the chain through [anchor] can reach, crossing transfers, in the order a car would ride
+     * them, the chain through [anchor] run like [route]; and which of them that chain is. Null where [anchor] has no spans
+     * with rails at [gauge].
+     */
+    fun legsThrough(anchor: BlockPos, gauge: Gauge? = null, route: List<BlockPos> = emptyList()): Legs? {
+        val middle = chainThrough(anchor, gauge)?.orientedLike(route) ?: return null
+        val reached = middle.anchors.toMutableSet()
+        fun beyond(end: BlockPos): Chain? {
+            val across = transferAt(end)?.anchorAcrossFrom(end)?.takeIf { it !in reached } ?: return null
+            val chain = chainThrough(across)?.startingAt(across)?.takeIf { next -> next.anchors.none { it in reached } } ?: return null
+            reached += chain.anchors
+            return chain
+        }
+        val after = generateSequence(beyond(middle.anchors.last())) { beyond(it.anchors.last()) }.toList()
+        val before = generateSequence(beyond(middle.anchors.first())) { beyond(it.anchors.last()) }.toList()
+        val runBefore = before.map { it.copy(anchors = it.anchors.reversed()) }.reversed()
+        return Legs(runBefore + middle + after, runBefore.size)
+    }
+
     /** The track along [chain], each anchor aimed the way the chain runs through it. */
     fun trackOf(chain: Chain): Track {
         val points = chain.anchors.mapIndexed { index, anchor ->
@@ -248,6 +345,9 @@ class TrackNetwork(val anchors: Set<BlockPos>, val links: List<Link>, val turns:
         /** How far apart two anchors may be linked, in blocks. */
         const val MAX_SPAN = 32.0
 
+        /** How far apart the track at two anchors joined by a transfer may be, in blocks. */
+        const val MAX_TRANSFER = 2.0
+
         private const val TOO_SHORT = 1.0e-6
         private val UNAIMED = Vec3(0.0, 0.0, 1.0)
         private val UPRIGHT = Vec3(0.0, 1.0, 0.0)
@@ -263,10 +363,16 @@ class TrackNetwork(val anchors: Set<BlockPos>, val links: List<Link>, val turns:
                 TurnAt.CODEC.listOf().optionalFieldOf("turns", emptyList()).forGetter { network ->
                     network.turns.map { (anchor, turn) -> TurnAt(anchor, turn) }
                 },
-            ).apply(instance) { anchors, links, turns -> TrackNetwork(anchors.toSet(), links, turns.associate { it.anchor to it.turn }) }
+                Transfer.CODEC.listOf().optionalFieldOf("transfers", emptyList()).forGetter(TrackNetwork::transfers),
+            ).apply(instance) { anchors, links, turns, transfers ->
+                TrackNetwork(anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers)
+            }
         }
     }
 }
+
+/** The runs of track a car can reach across transfers, in the order it rides them, and which of them it started from. */
+data class Legs(val chains: List<Chain>, val startedFrom: Int)
 
 /** How the anchor at [anchor] was turned, as it is saved. */
 private data class TurnAt(val anchor: BlockPos, val turn: AnchorTurn) {

@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.TrackAnchorBlock
 import co.voik.agesandtheart.locomotion.TrackAnchorBlockEntity
 import co.voik.agesandtheart.locomotion.track.Axis
+import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.SpanFault
 import co.voik.agesandtheart.locomotion.track.Track
 import com.mojang.blaze3d.vertex.PoseStack
@@ -42,8 +43,8 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
 
 /**
  * The spans an anchor begins, drawn with it, wherever they reach, and red where they cannot be ridden. The anchor itself is
- * only the clamp its spans draw, and its block is shown, with a rod to where it holds its track, only to a player holding
- * track or an anchor. The anchor being laid from draws the ghost of what the next click would lay, and the anchor being
+ * only the clamp its spans draw, and its block and the transfers it begins are shown, with a rod to where it holds its
+ * track, only to a player holding track, a transfer or an anchor. The anchor being laid from draws the ghost of what the next click would lay, and the anchor being
  * turned shows how it is aimed and rolled.
  */
 class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRendererProvider.Context) :
@@ -67,12 +68,15 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         val level = anchor.level ?: return
         state.origin = Vec3.atLowerCornerOf(anchor.blockPos)
         val lines = LinesSeen.linesIn(level)
+        val isShown = Minecraft.getInstance().player?.let(TrackAnchorBlock::isLookingForAnchors) == true
+        val transfers = if (isShown) LinesSeen.transfersFrom(level, anchor.blockPos) else emptyList()
         state.spans = LinesSeen.spansFrom(level, anchor.blockPos).map { (link, track) ->
             val drawn = measuredOf(track, level)
-            val ridden = lines.firstOrNull { link.from.anchor in it.route && link.to.anchor in it.route }
+            val ridden = lines.firstNotNullOfOrNull { line -> line.legs.firstOrNull { link.from.anchor in it.route && link.to.anchor in it.route } }
             GhostSpan(link.gauge, ridden?.mounting?.hold, drawn.pieces, TrackLook.of(isGhost = false, isWrong = drawn.isWrong))
+        } + transfers.map { across ->
+            GhostSpan(Gauge.ONE_RAIL, null, TrackDrawing.piecesOf(across, level), TrackLook.of(isGhost = false, isWrong = false))
         }
-        val isShown = Minecraft.getInstance().player?.let(TrackAnchorBlock::isLookingForAnchors) == true
         state.shownHolding = if (isShown) LinesSeen.networkIn(level).pointOf(anchor.blockPos).subtract(state.origin) else null
         state.platformSide = if (isShown) DockBlock.exitSideOf(anchor.blockState) else null
         state.ghost = TrackLayingView.ghost?.takeIf { it.from == anchor.blockPos }

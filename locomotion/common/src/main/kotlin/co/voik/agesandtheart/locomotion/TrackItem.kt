@@ -74,7 +74,8 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
         }
 
         /** How the car on the track through [anchor] rides it, if there is one. */
-        fun carThrough(lines: List<RailLine>, anchor: BlockPos): Mounting? = lines.firstOrNull { anchor in it.route }?.mounting
+        fun carThrough(lines: List<RailLine>, anchor: BlockPos): Mounting? =
+            lines.firstNotNullOfOrNull { line -> line.legs.firstOrNull { anchor in it.route }?.mounting }
 
         private const val HALF_A_BLOCK = 0.5
     }

@@ -49,6 +49,15 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         is TrackNetwork.Result.Refused -> linked.why
     }
 
+    /** Lays a transfer from the end of track at [from] to the end at [to], or says why it cannot be laid. */
+    fun transfer(from: BlockPos, to: BlockPos, level: ServerLevel): LinkRefusal? = when (val joined = network.transferred(from, to)) {
+        is TrackNetwork.Result.Done -> {
+            change(joined.value, level)
+            null
+        }
+        is TrackNetwork.Result.Refused -> joined.why
+    }
+
     private fun change(changed: TrackNetwork, level: ServerLevel) {
         network = changed
         revision++

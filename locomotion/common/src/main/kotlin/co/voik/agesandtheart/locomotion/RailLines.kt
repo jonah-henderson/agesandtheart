@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.track.Chain
+import co.voik.agesandtheart.locomotion.track.Legs
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.locomotion.track.Gauge
@@ -24,34 +25,120 @@ import java.util.Optional
 import java.util.UUID
 import kotlin.math.abs
 
+/** One stretch of a line with no transfer in it: the anchors of [route], laid as [track], and the car mounted on it as [mounting]. */
+data class Leg(val route: List<BlockPos>, val track: Track, val mounting: Mounting) {
+    companion object {
+        val CODEC: Codec<Leg> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.listOf().fieldOf("route").forGetter(Leg::route),
+                Track.CODEC.fieldOf("track").forGetter(Leg::track),
+                Mounting.CODEC.fieldOf("mounting").forGetter(Leg::mounting),
+            ).apply(instance, ::Leg)
+        }
+    }
+}
+
+/** Where a car is bound for: [at] blocks along leg [leg]. */
+data class Bound(val leg: Int, val at: Double) {
+    companion object {
+        val CODEC: Codec<Bound> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.INT.fieldOf("leg").forGetter(Bound::leg),
+                Codec.DOUBLE.fieldOf("at").forGetter(Bound::at),
+            ).apply(instance, ::Bound)
+        }
+    }
+}
+
+/** A car crossing the transfer from the leg it is on to leg [toLeg], begun at [departed]. */
+data class Crossing(val toLeg: Int, val departed: Long) {
+    companion object {
+        val CODEC: Codec<Crossing> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.INT.fieldOf("to_leg").forGetter(Crossing::toLeg),
+                Codec.LONG.fieldOf("departed").forGetter(Crossing::departed),
+            ).apply(instance, ::Crossing)
+        }
+    }
+}
+
 /**
- * A car, the anchors of the track it runs on and that track as last laid, how the car is mounted on it, the pace it is run
- * at, and the players sitting in the car, whether or not they are here.
+ * A car and the legs of track it runs on, joined end to end by transfers and each run the way the line runs; the leg it
+ * is on, where it is bound beyond it and any transfer it is crossing; the pace it is run at; and the players sitting in
+ * it, whether or not they are here.
  */
 data class RailLine(
     val id: Int,
-    val route: List<BlockPos>,
-    val track: Track,
-    val mounting: Mounting,
+    val legs: List<Leg>,
     val pace: Pace,
     val car: CarState = CarState(),
+    val onLeg: Int = 0,
+    val bound: Bound? = null,
+    val crossing: Crossing? = null,
     val seated: List<UUID> = emptyList(),
 ) {
-    fun poseAt(time: Double): CarPose = CarPose.of(track, mounting, car, time)
+    val leg: Leg get() = legs[onLeg]
+    val route: List<BlockPos> get() = leg.route
+    val track: Track get() = leg.track
+    val mounting: Mounting get() = leg.mounting
+
+    /** Whether [anchor] is on any of its legs. */
+    fun runsThrough(anchor: BlockPos): Boolean = legs.any { anchor in it.route }
+
+    /** Whether the car is standing still, crossing nothing and bound nowhere. */
+    fun isAtRest(time: Double): Boolean = crossing == null && bound == null && car.isAtRest(track, time)
+
+    fun poseAt(time: Double): CarPose {
+        val crossing = crossing ?: return CarPose.of(track, mounting, car, time)
+        val from = CarPose.of(track, mounting, car, time)
+        val to = arrivedAcross(crossing).poseAt(time)
+        val moving = (time - crossing.departed - CROSSING_PAUSE) / movingTicksAcross(from, to)
+        return CarPose.between(from, to, moving.coerceIn(0.0, 1.0))
+    }
+
+    /** How long crossing [crossing] takes, in ticks, a stop at each end included. */
+    fun ticksToCross(crossing: Crossing, time: Double): Double {
+        val from = CarPose.of(track, mounting, car, time)
+        val to = arrivedAcross(crossing).poseAt(time)
+        return CROSSING_PAUSE * 2 + movingTicksAcross(from, to)
+    }
+
+    /** This line with its car across [crossing], standing at the end of the leg it reached. */
+    fun arrivedAcross(crossing: Crossing): RailLine {
+        val reached = legs[crossing.toLeg]
+        val standingAt = if (crossing.toLeg > onLeg) 0.0 else reached.track.length
+        return copy(onLeg = crossing.toLeg, crossing = null, car = CarState(facesOnward = car.facesOnward, standingAt = standingAt))
+    }
+
+    private fun movingTicksAcross(from: CarPose, to: CarPose): Double =
+        maxOf(CROSSING_TAKES_AT_LEAST, from.placeFromFloor().distanceTo(to.placeFromFloor()) / CROSSING_SPEED)
 
     companion object {
+        /** How long a car waits at each end of a transfer, in ticks; how fast it crosses, in blocks a tick; and how long that takes at least. */
+        const val CROSSING_PAUSE = 10.0
+        private const val CROSSING_SPEED = 0.08
+        private const val CROSSING_TAKES_AT_LEAST = 20.0
+
         val CODEC: Codec<RailLine> = RecordCodecBuilder.create { instance ->
             instance.group(
                 Codec.INT.fieldOf("id").forGetter(RailLine::id),
-                BlockPos.CODEC.listOf().optionalFieldOf("route", emptyList()).forGetter(RailLine::route),
-                Track.CODEC.fieldOf("track").forGetter(RailLine::track),
-                Mounting.CODEC.optionalFieldOf("mounting").forGetter { Optional.of(it.mounting) },
+                Leg.CODEC.listOf().optionalFieldOf("legs", emptyList()).forGetter(RailLine::legs),
+                BlockPos.CODEC.listOf().optionalFieldOf("route", emptyList()).forGetter { emptyList() },
+                Track.CODEC.optionalFieldOf("track").forGetter { Optional.empty() },
+                Mounting.CODEC.optionalFieldOf("mounting").forGetter { Optional.empty() },
                 Mounting.BEFORE_GAUGES.optionalFieldOf("style").forGetter { Optional.empty() },
                 Pace.CODEC.fieldOf("pace").forGetter(RailLine::pace),
                 CarState.CODEC.fieldOf("car").forGetter(RailLine::car),
+                Codec.INT.optionalFieldOf("on_leg", 0).forGetter(RailLine::onLeg),
+                Bound.CODEC.optionalFieldOf("bound").forGetter { Optional.ofNullable(it.bound) },
+                Crossing.CODEC.optionalFieldOf("crossing").forGetter { Optional.ofNullable(it.crossing) },
                 UUIDUtil.CODEC.listOf().optionalFieldOf("seated", emptyList()).forGetter(RailLine::seated),
-            ).apply(instance) { id, route, track, mounting, before, pace, car, seated ->
-                RailLine(id, route, track, mounting.or { before }.orElse(Mounting(Gauge.ONE_RAIL, Hold.HANGING)), pace, car, seated)
+            ).apply(instance) { id, legs, route, track, mounting, style, pace, car, onLeg, bound, crossing, seated ->
+                val legsBeforeTransfers = track.map { laid ->
+                    listOf(Leg(route, laid, mounting.or { style }.orElse(Mounting(Gauge.ONE_RAIL, Hold.HANGING))))
+                }
+                val allLegs = legs.ifEmpty { legsBeforeTransfers.orElse(emptyList()) }
+                RailLine(id, allLegs, pace, car, onLeg.coerceIn(0, maxOf(allLegs.lastIndex, 0)), bound.orElse(null), crossing.orElse(null), seated)
             }
         }
     }
@@ -76,23 +163,24 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     operator fun get(id: Int): RailLine? = byId[id]
 
-    /** A car mounted as [mounting] put on [chain], laid as [track], standing at [anchor] and facing onward. */
-    fun place(chain: Chain, track: Track, anchor: BlockPos, mounting: Mounting, pace: Pace): RailLine? {
-        val standingAt = track.distanceToPoint(chain.anchors.indexOf(anchor).takeIf { it >= 0 } ?: return null)
+    /** A car put on [legs], mounted on each as [mountings] says, standing at [anchor] on the leg it started from and facing onward. */
+    fun place(legs: Legs, network: TrackNetwork, mountings: List<Mounting>, anchor: BlockPos, pace: Pace): RailLine? {
+        val laid = legs.chains.zip(mountings) { chain, mounting -> Leg(chain.anchors, network.trackOf(chain), mounting) }
+        val startedOn = laid.getOrNull(legs.startedFrom) ?: return null
+        val standingAt = startedOn.track.distanceToPoint(startedOn.route.indexOf(anchor).takeIf { it >= 0 } ?: return null)
         val line = RailLine(
             id = (byId.keys.maxOrNull() ?: 0) + 1,
-            route = chain.anchors,
-            track = track,
-            mounting = mounting,
+            legs = laid,
             pace = pace,
             car = CarState(standingAt = standingAt),
+            onLeg = legs.startedFrom,
         )
         keep(line)
         return line
     }
 
     /** The line whose track runs through [anchor], if any. */
-    fun lineThrough(anchor: BlockPos): RailLine? = byId.values.firstOrNull { anchor in it.route }
+    fun lineThrough(anchor: BlockPos): RailLine? = byId.values.firstOrNull { it.runsThrough(anchor) }
 
     /**
      * Moves every car to follow [network] as it now is. A car whose track is unchanged carries on; any other is stood at the
@@ -111,16 +199,22 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val here = line.car.distanceAt(line.track, time)
         val nearest = line.route.indices.minByOrNull { abs(line.track.distanceToPoint(it) - here) }?.let(line.route::get)
             ?: return null
-        val chain = network.chainThrough(nearest, line.mounting.gauge)?.orientedLike(line.route) ?: return null
-        val track = network.trackOf(chain)
-        val isUnchanged = chain.anchors == line.route && track.points == line.track.points
+        val legs = network.legsThrough(nearest, line.mounting.gauge, line.route) ?: return null
+        fun mountingFor(chain: Chain) = line.legs.firstOrNull { chain.sharesASpanWith(it.route) }?.mounting
+            ?: Mounting(chain.gauge, line.mounting.hold)
+        val laid = legs.chains.map { chain -> Leg(chain.anchors, network.trackOf(chain), mountingFor(chain)) }
+        fun isLaidTheSame(now: Leg, before: Leg) = now.route == before.route && now.track.points == before.track.points
+        val isUnchanged = laid.size == line.legs.size && laid.zip(line.legs).all { (now, before) -> isLaidTheSame(now, before) }
         if (isUnchanged) return line
-        val standingAt = network.distanceAlong(chain, track, nearest) ?: return null
+        val startedOn = laid[legs.startedFrom]
+        val standingAt = startedOn.track.distanceToPoint(startedOn.route.indexOf(nearest))
         val facing = line.track.towardAt(here).scale(if (line.car.facesOnward) 1.0 else -1.0)
-        val facesOnward = track.towardAt(standingAt).dot(facing) >= 0
+        val facesOnward = startedOn.track.towardAt(standingAt).dot(facing) >= 0
         return line.copy(
-            route = chain.anchors,
-            track = track,
+            legs = laid,
+            onLeg = legs.startedFrom,
+            bound = null,
+            crossing = null,
             car = CarState(facesOnward = facesOnward, standingAt = standingAt),
         )
     }
@@ -132,39 +226,111 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /**
-     * Sends the car on line [id] the way it faces, to the next dock or the end of its track, as far as it has room; false
-     * where it is busy, has no track that way, or something is already in its way.
+     * Sends the car on line [id] the way it faces, to the next dock or the end of its line, across any transfer on the way
+     * and as far as it has room; false where it is busy, has no track that way, or something is already in its way.
      */
-    fun send(id: Int, level: ServerLevel): Boolean = moveCar(id) { line ->
-        asFarAsItHasRoom(line, line.car.sent(level.gameTime, line.track, line.pace, docksAlong(line, level)), level)
-    }
-
-    /** Brakes the car on line [id] to a halt where it is, as sharply as its pace stops; false where it is not moving. */
-    fun stop(id: Int, level: ServerLevel): Boolean {
+    fun send(id: Int, level: ServerLevel): Boolean {
         val line = byId[id] ?: return false
-        val stopped = line.car.stopped(level.gameTime, line.track, line.pace) ?: return false
-        keep(line.copy(car = stopped))
+        val time = level.gameTime
+        if (!line.isAtRest(time.toDouble())) return false
+        val stop = nextStopAhead(line, level) ?: return false
+        val headed = headedFor(line.copy(bound = stop), level)
+        if (!isUnderWay(headed, line)) return false
+        keep(headed)
         return true
     }
 
-    /** How far along [line]'s track each dock on it is. */
-    private fun docksAlong(line: RailLine, level: ServerLevel): List<Double> = line.route.indices
-        .filter { DockBlock.exitSideOf(level.getBlockState(line.route[it])) != null }
-        .map(line.track::distanceToPoint)
+    /**
+     * Brakes the car on line [id] to a halt where it is, as sharply as its pace stops, and stops it going on any further;
+     * one crossing a transfer waits at the far end. False where it is not moving.
+     */
+    fun stop(id: Int, level: ServerLevel): Boolean {
+        val line = byId[id] ?: return false
+        if (line.crossing != null) {
+            keep(line.copy(bound = null))
+            return true
+        }
+        val stopped = line.car.stopped(level.gameTime, line.track, line.pace) ?: return false
+        keep(line.copy(car = stopped, bound = null))
+        return true
+    }
+
+    /** Every dock on [line], as where it is along which leg. */
+    private fun docksOn(line: RailLine, level: ServerLevel): List<Bound> = line.legs.flatMapIndexed { index, leg ->
+        leg.route.indices
+            .filter { DockBlock.exitSideOf(level.getBlockState(leg.route[it])) != null }
+            .map { Bound(index, leg.track.distanceToPoint(it)) }
+    }
+
+    /** The first dock ahead of the car on [line], the way it faces, or else the end of the line that way; null where it is there. */
+    private fun nextStopAhead(line: RailLine, level: ServerLevel): Bound? {
+        val here = line.car.distanceAt(line.track, level.gameTime.toDouble())
+        val lastLeg = line.legs.lastIndex
+        val endAhead = if (line.car.facesOnward) Bound(lastLeg, line.legs[lastLeg].track.length) else Bound(0, 0.0)
+        val alongTheLine = compareBy<Bound>({ it.leg }, { it.at })
+        val pastHere = if (line.car.facesOnward) Bound(line.onLeg, here + PAST_A_STOP) else Bound(line.onLeg, here - PAST_A_STOP)
+        fun isAhead(stop: Bound): Boolean {
+            val order = alongTheLine.compare(stop, pastHere)
+            return if (line.car.facesOnward) order > 0 else order < 0
+        }
+        val ahead = (docksOn(line, level) + endAhead).filter(::isAhead)
+        return if (line.car.facesOnward) ahead.minWithOrNull(alongTheLine) else ahead.maxWithOrNull(alongTheLine)
+    }
 
     /** How a call to [dock] went. */
     enum class Called(val key: String) { COMING("car_coming"), THERE_ALREADY("car_here"), BUSY("car_busy"), BLOCKED("car_blocked"), NO_CAR("no_car") }
 
-    /** Sends the car on the track through [dock] there, as far as it has room. */
+    /** Sends the car on the line through [dock] there, across any transfer on the way and as far as it has room. */
     fun callTo(dock: BlockPos, level: ServerLevel): Called {
         val line = lineThrough(dock) ?: return Called.NO_CAR
-        val at = line.track.distanceToPoint(line.route.indexOf(dock))
-        val time = level.gameTime
-        if (!line.car.isAtRest(line.track, time.toDouble())) return Called.BUSY
-        val called = line.car.calledTo(time, line.track, line.pace, at) ?: return Called.THERE_ALREADY
-        val moved = asFarAsItHasRoom(line, called, level) ?: return Called.BLOCKED
-        keep(line.copy(car = moved))
+        val time = level.gameTime.toDouble()
+        val dockLeg = line.legs.indexOfFirst { dock in it.route }
+        val at = line.legs[dockLeg].track.distanceToPoint(line.legs[dockLeg].route.indexOf(dock))
+        if (!line.isAtRest(time)) return Called.BUSY
+        val isThereAlready = dockLeg == line.onLeg && abs(line.car.distanceAt(line.track, time) - at) < AT_A_DOCK
+        if (isThereAlready) return Called.THERE_ALREADY
+        val headed = headedFor(line.copy(bound = Bound(dockLeg, at)), level)
+        if (!isUnderWay(headed, line)) return Called.BLOCKED
+        keep(headed)
         return Called.COMING
+    }
+
+    private fun isUnderWay(headed: RailLine, before: RailLine): Boolean = headed.crossing != null || headed.car != before.car
+
+    /**
+     * [line] with its car set off toward where it is bound: on the leg it is bound for, the rest of the way, bound nowhere
+     * after; short of it, to the end of the leg it is on, or across the transfer there where it has reached it. Bound nowhere
+     * where it has no room to go on.
+     */
+    private fun headedFor(line: RailLine, level: ServerLevel): RailLine {
+        val bound = line.bound ?: return line
+        val time = level.gameTime
+        if (bound.leg == line.onLeg) {
+            val moved = asFarAsItHasRoom(line, line.car.calledTo(time, line.track, line.pace, bound.at), level)
+            return line.copy(car = moved ?: line.car, bound = null)
+        }
+        val isGoingOnward = bound.leg > line.onLeg
+        val endOfLeg = if (isGoingOnward) line.track.length else 0.0
+        val hasReachedTheEnd = abs(line.car.distanceAt(line.track, time.toDouble()) - endOfLeg) < AT_A_DOCK
+        if (hasReachedTheEnd) return line.copy(crossing = Crossing(line.onLeg + if (isGoingOnward) 1 else -1, time))
+        val moved = asFarAsItHasRoom(line, line.car.calledTo(time, line.track, line.pace, endOfLeg), level)
+            ?: return line.copy(bound = null)
+        return line.copy(car = moved)
+    }
+
+    /**
+     * [line] carried on along its way: across the far end of a transfer it has crossed, and on from where it has come to rest
+     * toward where it is bound. Null where there is nothing to carry on with yet.
+     */
+    private fun carriedOn(line: RailLine, level: ServerLevel): RailLine? {
+        val time = level.gameTime.toDouble()
+        val crossing = line.crossing
+        if (crossing != null) {
+            val hasCrossed = time - crossing.departed >= line.ticksToCross(crossing, time)
+            return if (hasCrossed) headedFor(line.arrivedAcross(crossing).copy(bound = line.bound), level) else null
+        }
+        val isWaitingToGoOn = line.bound != null && line.car.isAtRest(line.track, time)
+        return if (isWaitingToGoOn) headedFor(line, level) else null
     }
 
     /** [moved], its journey ended where the car last has room; null where it has none to set off into. */
@@ -178,7 +344,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** The dock the car on [line] stands at, at rest, if any. */
     fun dockStoodAt(line: RailLine, level: ServerLevel): BlockPos? {
         val time = level.gameTime.toDouble()
-        if (!line.car.isAtRest(line.track, time)) return null
+        if (!line.isAtRest(time)) return null
         val here = line.car.distanceAt(line.track, time)
         return line.route.withIndex()
             .firstOrNull { (index, _) -> abs(line.track.distanceToPoint(index) - here) < AT_A_DOCK }
@@ -192,6 +358,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
      */
     private fun stoppedShort(line: RailLine, level: ServerLevel): RailLine? {
         val time = level.gameTime
+        if (line.crossing != null) return null
         val journey = line.car.journey ?: return null
         if (journey.isOverBy(line.track, time.toDouble())) return null
         val here = line.car.distanceAt(line.track, time.toDouble())
@@ -204,7 +371,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /** Turns the car on line [id] right round; false where it is busy. */
-    fun turnRound(id: Int, level: ServerLevel): Boolean = moveCar(id) { it.car.turnedRound(level.gameTime, it.track) }
+    fun turnRound(id: Int, level: ServerLevel): Boolean {
+        val line = byId[id] ?: return false
+        if (!line.isAtRest(level.gameTime.toDouble())) return false
+        return moveCar(id) { it.car.turnedRound(level.gameTime, it.track) }
+    }
 
     fun setPace(id: Int, pace: Pace): Boolean = change(id) { it.copy(pace = pace) }
 
@@ -236,9 +407,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         bodies.values.removeIf { it.isRemoved }
         val isTimeToLookAhead = level.gameTime % LOOKED_AHEAD_EVERY == 0L
         for (seen in all) {
-            val stopped = if (isTimeToLookAhead) stoppedShort(seen, level) else null
+            val carried = carriedOn(seen, level)
+            if (carried != null) keep(carried)
+            val stopped = if (isTimeToLookAhead) stoppedShort(carried ?: seen, level) else null
             if (stopped != null) keep(stopped)
-            val line = stopped ?: seen
+            val line = stopped ?: carried ?: seen
             val pose = line.poseAt(level.gameTime.toDouble())
             val body = bodies[line.id] ?: standBody(line, pose, level)
             if (body != null) moveBody(body, pose, level)
@@ -302,6 +475,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         /** How near a dock a car at rest must stand to be at it, in blocks. */
         private const val AT_A_DOCK = 0.5
 
+        /** How far beyond a stop a car must be to count as past it, so one sent from a stop leaves for the next. */
+        private const val PAST_A_STOP = 0.5
+
         /** A run shorter than this, in blocks, is not begun. */
         private const val NOT_WORTH_SETTING_OFF = 0.25
 
@@ -310,7 +486,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         private const val LOOKED_PAST_STOPPING = 2.0
 
         private val CODEC: Codec<RailLines> =
-            RailLine.CODEC.listOf().fieldOf("lines").codec().xmap(::RailLines, RailLines::all)
+            RailLine.CODEC.listOf().fieldOf("lines").codec().xmap({ lines -> RailLines(lines.filter { it.legs.isNotEmpty() }) }, RailLines::all)
 
         private val TYPE: SavedDataType<RailLines> =
             SavedDataType(Locomotion.id("lines"), { RailLines(emptyList()) }, CODEC, DataFixTypes.LEVEL)

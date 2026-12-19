@@ -5,6 +5,7 @@ import co.voik.agesandtheart.platform.Services
 import co.voik.agesandtheart.locomotion.ride.RideClock
 import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Track
+import co.voik.agesandtheart.locomotion.track.TrackPoint
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import io.netty.buffer.ByteBuf
 import net.minecraft.core.BlockPos
@@ -86,12 +87,27 @@ object LinesSeen {
         return network.linksFrom(anchor).mapNotNull { link -> measured[link]?.let { link to it } }
     }
 
+    /** The transfers [anchor] begins in [level], each as a straight way across. */
+    fun transfersFrom(level: Level, anchor: BlockPos): List<Track> {
+        val network = networks[level.dimension()] ?: return emptyList()
+        return network.transfers.filter { it.from.anchor == anchor }.map { transfer ->
+            val from = network.pointOf(transfer.from.anchor)
+            val to = network.pointOf(transfer.to.anchor)
+            val across = to.subtract(from).normalize()
+            Track(listOf(TrackPoint(from, across, 0.0), TrackPoint(to, across, 0.0)))
+        }
+    }
+
     /** A track already known is kept, since it has been measured. */
     fun received(payload: LinesHerePayload) {
         val known = seen[payload.dimension].orEmpty()
+        fun keptMeasured(leg: Leg, before: List<Leg>): Leg {
+            val sameTrack = before.firstOrNull { it.track.points == leg.track.points }?.track
+            return if (sameTrack != null) leg.copy(track = sameTrack) else leg
+        }
         seen[payload.dimension] = payload.lines.associate { line ->
-            val sameTrack = known[line.id]?.track?.takeIf { it.points == line.track.points }
-            line.id to if (sameTrack != null) line.copy(track = sameTrack) else line
+            val before = known[line.id]?.legs.orEmpty()
+            line.id to line.copy(legs = line.legs.map { keptMeasured(it, before) })
         }
         networks[payload.dimension] = payload.network
         val knownSpans = spans[payload.dimension].orEmpty()
