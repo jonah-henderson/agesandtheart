@@ -1,7 +1,7 @@
 package co.voik.agesandtheart.locomotion.ride
 
 import co.voik.agesandtheart.locomotion.track.Track
-import co.voik.agesandtheart.locomotion.track.TrackStyle
+import co.voik.agesandtheart.locomotion.track.Mounting
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix3d
 import org.joml.Quaterniond
@@ -64,18 +64,18 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
             .map { exp(-it / SWING_SETTLES_IN) * sin(2 * PI * it / SWING_PERIOD) }
             .let { felt -> felt.map { it / felt.sum() } }
 
-        private val UPRIGHT = Vec3(0.0, 1.0, 0.0)
-
-        /** How the car in [state] on [track], built as [style], rides at [time]. */
-        fun of(track: Track, style: TrackStyle, state: CarState, time: Double): CarPose {
+        /** How the car in [state] on [track], mounted as [mounting], rides at [time]. */
+        fun of(track: Track, mounting: Mounting, state: CarState, time: Double): CarPose {
             val along = state.distanceAt(track, time)
             val before = track.pointAt(along + HANGER_REACH)
             val behind = track.pointAt(along - HANGER_REACH)
             val onward = before.subtract(behind).normalize()
-            val facing = turnedRound(onward, state.turnedRoundAt(time) * PI)
-            val right = facing.cross(UPRIGHT).normalize()
-            val lean = if (style.swings) leanOf(track, state, time, right) else rollOf(track, along, facing)
-            return CarPose(before.add(behind).scale(0.5), facing, turnedTo(facing, right, lean), style.floor)
+            val trackRight = Track.perpendicularTo(onward, track.rightAt(along))
+            val turnedBy = state.turnedRoundAt(time) * PI
+            val facing = onward.scale(cos(turnedBy)).add(trackRight.scale(sin(turnedBy)))
+            val right = trackRight.scale(cos(turnedBy)).subtract(onward.scale(sin(turnedBy)))
+            val lean = if (mounting.swings) leanOf(track, state, time, right) else rollOf(track, along, facing)
+            return CarPose(before.add(behind).scale(0.5), facing, turnedTo(facing, right, lean), mounting.floor)
         }
 
         /** How far the track at [along] leans a car facing [facing] to its right: as the track is rolled, or the other way facing back. */
@@ -85,16 +85,10 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
             return if (isFacingBack) -roll else roll
         }
 
-        /** [onward] swung round to the right by [angle]. */
-        private fun turnedRound(onward: Vec3, angle: Double): Vec3 {
-            val right = onward.cross(UPRIGHT).normalize()
-            return onward.scale(cos(angle)).add(right.scale(sin(angle)))
-        }
-
         /** How far its top leans to its [right] as it swings out on bends, in radians: from all the pulls it has lately felt. */
         private fun leanOf(track: Track, state: CarState, time: Double, right: Vec3): Double {
             val felt = SWING_WEIGHTS.withIndex().sumOf { (step, weight) -> weight * pullToTheRight(track, state, time - step * SWING_STEP) }
-            val isFacingBack = right.dot(track.towardAt(state.distanceAt(track, time)).cross(UPRIGHT)) < 0
+            val isFacingBack = right.dot(track.rightAt(state.distanceAt(track, time))) < 0
             return SWINGS_AT_MOST * tanh(felt / SWINGS_BY) * if (isFacingBack) -1 else 1
         }
 
@@ -104,8 +98,7 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
             if (speed == 0.0) return 0.0
             val along = state.distanceAt(track, time)
             val bend = track.towardAt(along + HANGER_REACH).subtract(track.towardAt(along - HANGER_REACH)).scale(0.5 / HANGER_REACH)
-            val right = track.towardAt(along).cross(UPRIGHT).normalize()
-            return bend.dot(right) * speed * speed
+            return bend.dot(track.rightAt(along)) * speed * speed
         }
 
         private fun turnedTo(facing: Vec3, right: Vec3, lean: Double): Quaterniond {

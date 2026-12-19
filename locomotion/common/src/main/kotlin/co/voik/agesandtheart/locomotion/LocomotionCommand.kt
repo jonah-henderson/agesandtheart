@@ -1,7 +1,9 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.ride.Pace
-import co.voik.agesandtheart.locomotion.track.TrackStyle
+import co.voik.agesandtheart.locomotion.ride.CarRoom
+import co.voik.agesandtheart.locomotion.track.Hold
+import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
@@ -35,7 +37,7 @@ object LocomotionCommand {
             Commands.literal("locomotion")
                 .requires(OPERATOR_PERMISSION)
                 .then(courseSubcommand())
-                .then(Commands.literal("car").executes(::putCarAtNearestAnchor))
+                .then(carSubcommand())
                 .then(paceSubcommand())
                 .then(worksTheNearest("go", "sent") { lines, line, source -> lines.send(line.id, source.level) })
                 .then(worksTheNearest("turn", "turning") { lines, line, source -> lines.turnRound(line.id, source.level) })
@@ -44,21 +46,21 @@ object LocomotionCommand {
         )
     }
 
-    /** `course <name>`, or `course <name> <style>`: anchors laid as the course has them, docks at its ends with their platforms to the right, track between, and a car at the first. */
+    /** `course <name>`, or `course <name> <mounting>`: anchors laid as the course has them, docks at its ends with their platforms to the right, track between, and a car at the first. */
     private fun courseSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
         val course = Commands.literal("course")
         for (ready in Course.entries) {
-            val named = Commands.literal(ready.key).executes { layCourse(it.source, ready, ready.style) }
-            for (style in TrackStyle.ALL) named.then(Commands.literal(style.key).executes { layCourse(it.source, ready, style) })
+            val named = Commands.literal(ready.key).executes { layCourse(it.source, ready, ready.mounting) }
+            for (mounting in Mounting.ALL) named.then(Commands.literal(mounting.key).executes { layCourse(it.source, ready, mounting) })
             course.then(named)
         }
         return course
     }
 
-    private fun layCourse(source: CommandSourceStack, course: Course, style: TrackStyle): Int {
+    private fun layCourse(source: CommandSourceStack, course: Course, mounting: Mounting): Int {
         val level = source.level
         val ahead = Vec3.directionFromRotation(0f, source.rotation.y)
-        val start = trackFor(source.position.add(ahead.scale(STARTS_AHEAD_BY)), style)
+        val start = trackFor(source.position.add(ahead.scale(STARTS_AHEAD_BY)), mounting)
         val anchors = course.anchorsFrom(start, ahead).map(BlockPos::containing)
         val inTheWay = anchors.firstOrNull { !level.getBlockState(it).canBeReplaced() && !isAnAnchor(source, it) }
         if (inTheWay != null) return source.refuse("in_the_way", inTheWay.toShortString())
@@ -66,15 +68,21 @@ object LocomotionCommand {
         val ends = setOf(anchors.first(), anchors.last())
         anchors.forEach { level.setBlockAndUpdate(it, if (it in ends) dock else LocomotionContent.TRACK_ANCHOR_BLOCK.defaultBlockState()) }
         val tracks = Tracks.of(level)
-        anchors.zipWithNext().forEach { (from, to) -> tracks.link(from, to, style, level, longest = Double.MAX_VALUE) }
-        val chain = tracks.network.chainThrough(anchors.first()) ?: return source.refuse("no_anchor_near")
-        RailLines.of(level).place(chain, tracks.network.trackOf(chain), anchors.first(), course.pace)
+        anchors.zipWithNext().forEach { (from, to) -> tracks.link(from, to, mounting.gauge, level, longest = Double.MAX_VALUE) }
+        val chain = tracks.network.chainThrough(anchors.first(), mounting.gauge) ?: return source.refuse("no_anchor_near")
+        RailLines.of(level).place(chain, tracks.network.trackOf(chain), anchors.first(), mounting, course.pace)
         return source.say("laid", anchors.size)
     }
 
-    /** A car on the track through the anchor nearest the source, standing at that anchor. */
-    private fun putCarAtNearestAnchor(context: CommandContext<CommandSourceStack>): Int {
-        val source = context.source
+    /** `car`, or `car <hold>`: a car built for the track's gauge, hung from it unless asked otherwise. */
+    private fun carSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
+        val car = Commands.literal("car").executes { putCarAtNearestAnchor(it.source, Hold.HANGING) }
+        for (hold in Hold.entries) car.then(Commands.literal(hold.serializedName).executes { putCarAtNearestAnchor(it.source, hold) })
+        return car
+    }
+
+    /** A car held as [hold] on the track through the anchor nearest the source, standing at that anchor, where it fits all along it. */
+    private fun putCarAtNearestAnchor(source: CommandSourceStack, hold: Hold): Int {
         val level = source.level
         val network = Tracks.of(level).network
         fun isInReach(anchor: BlockPos) = Vec3.atCenterOf(anchor).distanceTo(source.position) <= ANCHOR_REACH
@@ -85,7 +93,11 @@ object LocomotionCommand {
         val chain = network.chainThrough(anchor) ?: return source.refuse("no_anchor_near")
         val lines = RailLines.of(level)
         if (chain.anchors.any { lines.lineThrough(it) != null }) return source.refuse("has_a_car")
-        lines.place(chain, network.trackOf(chain), anchor, Pace.ROUGH) ?: return source.refuse("no_anchor_near")
+        val mounting = Mounting(chain.gauge, hold)
+        val track = network.trackOf(chain)
+        val blocked = CarRoom.firstBlocked(track, mounting, level, isLoaded = level::isLoaded)
+        if (blocked != null) return source.refuse("no_room_for_car", BlockPos.containing(blocked.pose.placeFromFloor()).toShortString())
+        lines.place(chain, track, anchor, mounting, Pace.ROUGH) ?: return source.refuse("no_anchor_near")
         return source.say("car_put")
     }
 
@@ -129,8 +141,8 @@ object LocomotionCommand {
     private fun isAnAnchor(source: CommandSourceStack, at: BlockPos): Boolean =
         TrackAnchorBlock.holdsTrack(source.level.getBlockState(at))
 
-    /** Where track built as [style] runs for a car's floor to be at [feet]. */
-    private fun trackFor(feet: Vec3, style: TrackStyle): Vec3 = feet.subtract(style.floor)
+    /** Where track runs for a car mounted as [mounting] to have its floor at [feet]. */
+    private fun trackFor(feet: Vec3, mounting: Mounting): Vec3 = feet.subtract(mounting.floor)
 
     private fun CommandSourceStack.say(what: String, vararg about: Any): Int {
         sendSuccess({ Component.translatable("commands.${Locomotion.MOD_ID}.$what", *about) }, false)

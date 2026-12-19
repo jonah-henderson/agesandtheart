@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
 import net.minecraft.util.StringRepresentable
 import net.minecraft.world.phys.Vec3
+import java.util.Optional
 
 /** The two ways track leaves an anchor: along the way the anchor is aimed, and against it. */
 enum class Side(private val key: String) : StringRepresentable {
@@ -33,8 +34,8 @@ data class End(val anchor: BlockPos, val side: Side) {
     }
 }
 
-/** A span laid from one end to another, built as [style]. */
-data class Link(val from: End, val to: End, val style: TrackStyle) {
+/** A span laid from one end to another, its rails at [gauge]. */
+data class Link(val from: End, val to: End, val gauge: Gauge) {
 
     fun touches(anchor: BlockPos): Boolean = from.anchor == anchor || to.anchor == anchor
 
@@ -49,8 +50,9 @@ data class Link(val from: End, val to: End, val style: TrackStyle) {
             instance.group(
                 End.CODEC.fieldOf("from").forGetter(Link::from),
                 End.CODEC.fieldOf("to").forGetter(Link::to),
-                TrackStyle.CODEC.fieldOf("style").forGetter(Link::style),
-            ).apply(instance, ::Link)
+                Gauge.CODEC.optionalFieldOf("gauge").forGetter { Optional.of(it.gauge) },
+                Mounting.BEFORE_GAUGES.optionalFieldOf("style").forGetter { Optional.empty() },
+            ).apply(instance) { from, to, gauge, before -> Link(from, to, gauge.or { before.map(Mounting::gauge) }.orElse(Gauge.NARROW)) }
         }
     }
 }
@@ -65,10 +67,10 @@ enum class LinkRefusal(val key: String) {
 }
 
 /**
- * A run of track with no junction in it, its anchors in the order it runs through them, all of it built as [style]: the
+ * A run of track with no junction in it, its anchors in the order it runs through them, all of its rails at [gauge]: the
  * track a car can ride until there are junctions to choose at.
  */
-data class Chain(val anchors: List<BlockPos>, val style: TrackStyle) {
+data class Chain(val anchors: List<BlockPos>, val gauge: Gauge) {
 
     /** This chain run the way [route] ran, where the two share a span; as it is otherwise. */
     fun orientedLike(route: List<BlockPos>): Chain {
@@ -107,16 +109,16 @@ class TrackNetwork(val anchors: Set<BlockPos>, val links: List<Link>, val turns:
         TrackNetwork(anchors, links, if (turn.isNone) turns - anchor else turns + (anchor to turn))
 
     /** The network with a span from [from] to [to] laid whatever would refuse it, and that span. */
-    fun withLink(from: BlockPos, to: BlockPos, style: TrackStyle): Pair<TrackNetwork, Link> {
-        val link = Link(End(from, sideToward(from, centreOf(to))), End(to, sideToward(to, centreOf(from))), style)
+    fun withLink(from: BlockPos, to: BlockPos, gauge: Gauge): Pair<TrackNetwork, Link> {
+        val link = Link(End(from, sideToward(from, pointOf(to))), End(to, sideToward(to, pointOf(from))), gauge)
         return TrackNetwork(anchors, links + link, turns) to link
     }
 
-    /** [from] linked to [to] by a span built as [style], no longer than [longest], or why it cannot be. */
-    fun linked(from: BlockPos, to: BlockPos, style: TrackStyle, longest: Double = MAX_SPAN): Result<TrackNetwork, LinkRefusal> {
+    /** [from] linked to [to] by a span with rails at [gauge], no longer than [longest], or why it cannot be. */
+    fun linked(from: BlockPos, to: BlockPos, gauge: Gauge, longest: Double = MAX_SPAN): Result<TrackNetwork, LinkRefusal> {
         val isTooFar = from.distSqr(to) > longest * longest
         val isLinkedAlready = linksAt(from).any { it.touches(to) }
-        val (laid, link) = withLink(from, to, style)
+        val (laid, link) = withLink(from, to, gauge)
         val sideIsFull = linksAt(link.from).size >= SPANS_A_SIDE || linksAt(link.to).size >= SPANS_A_SIDE
         val refusal = when {
             from !in anchors || to !in anchors -> LinkRefusal.NOT_AN_ANCHOR
@@ -137,7 +139,7 @@ class TrackNetwork(val anchors: Set<BlockPos>, val links: List<Link>, val turns:
      * at either where it has only one side, as a line through points is smoothest drawn.
      */
     fun automaticAimOf(anchor: BlockPos): Vec3 {
-        val here = centreOf(anchor)
+        val here = pointOf(anchor)
         val ahead = middleOfNeighbours(End(anchor, Side.FRONT))
         val behind = middleOfNeighbours(End(anchor, Side.BACK))
         val aim = when {
@@ -150,7 +152,7 @@ class TrackNetwork(val anchors: Set<BlockPos>, val links: List<Link>, val turns:
     }
 
     private fun middleOfNeighbours(end: End): Vec3? {
-        val neighbours = linksAt(end).map { centreOf(it.endAcrossFrom(end.anchor).anchor) }
+        val neighbours = linksAt(end).map { pointOf(it.endAcrossFrom(end.anchor).anchor) }
         if (neighbours.isEmpty()) return null
         return neighbours.reduce(Vec3::add).scale(1.0 / neighbours.size)
     }
@@ -161,7 +163,7 @@ class TrackNetwork(val anchors: Set<BlockPos>, val links: List<Link>, val turns:
     /** The side of [anchor] that faces [point]: the front of one with no spans yet, which then aims that way. */
     private fun sideToward(anchor: BlockPos, point: Vec3): Side {
         if (linksAt(anchor).isEmpty()) return Side.FRONT
-        val isAhead = aimOf(anchor).dot(point.subtract(centreOf(anchor))) >= 0
+        val isAhead = aimOf(anchor).dot(point.subtract(pointOf(anchor))) >= 0
         return if (isAhead) Side.FRONT else Side.BACK
     }
 
@@ -171,32 +173,39 @@ class TrackNetwork(val anchors: Set<BlockPos>, val links: List<Link>, val turns:
         pointAt(link.to.anchor, outwardAt(link.to).reverse()),
     )
 
-    /** [anchor] as a point on track running [toward], rolled as it was turned: to the right of the way it is aimed. */
+    /** Where [anchor] holds its track: its middle, moved as it was turned. */
+    fun pointOf(anchor: BlockPos): Vec3 = centreOf(anchor).add(turnOf(anchor).offset)
+
+    /**
+     * [anchor] as a point on track running [toward], rolled as it was turned, to the right of the way it is aimed; and
+     * which way is right there, from the way it was turned to head, should it run straight up.
+     */
     private fun pointAt(anchor: BlockPos, toward: Vec3): TrackPoint {
-        val roll = turnOf(anchor).rollRadians
+        val turn = turnOf(anchor)
         val runsTheWayItIsAimed = toward.dot(aimOf(anchor)) >= 0
-        return TrackPoint(centreOf(anchor), toward, if (runsTheWayItIsAimed) roll else -roll)
+        val sign = if (runsTheWayItIsAimed) 1.0 else -1.0
+        val rightWhereUpright = turn.headingIfTurned?.cross(UPRIGHT)?.scale(sign)
+        return TrackPoint(pointOf(anchor), toward, turn.rollRadians * sign, rightWhereUpright)
     }
 
     /**
      * The run of track through [anchor] with no junction in it, or null where it has no spans. It runs out each side of
      * [anchor] until an anchor with a junction, track built another way, or its own beginning.
      */
-    fun chainThrough(anchor: BlockPos): Chain? {
-        val first = linksAt(anchor).firstOrNull() ?: return null
-        val style = first.style
-        val behind = runFrom(anchor, Side.BACK, style)
-        val ahead = runFrom(anchor, Side.FRONT, style)
+    fun chainThrough(anchor: BlockPos, gauge: Gauge? = null): Chain? {
+        val first = linksAt(anchor).firstOrNull { gauge == null || it.gauge == gauge } ?: return null
+        val behind = runFrom(anchor, Side.BACK, first.gauge)
+        val ahead = runFrom(anchor, Side.FRONT, first.gauge)
         val anchors = behind.reversed() + anchor + ahead.filterNot { it in behind }
-        return if (anchors.size >= 2) Chain(anchors, style) else null
+        return if (anchors.size >= 2) Chain(anchors, first.gauge) else null
     }
 
-    /** The anchors reached leaving [start] through [side], in order, while the way on is a single span built as [style]. */
-    private fun runFrom(start: BlockPos, side: Side, style: TrackStyle): List<BlockPos> {
+    /** The anchors reached leaving [start] through [side], in order, while the way on is a single span with rails at [gauge]. */
+    private fun runFrom(start: BlockPos, side: Side, gauge: Gauge): List<BlockPos> {
         val reached = mutableListOf<BlockPos>()
         var leaving = End(start, side)
         while (true) {
-            val link = linksAt(leaving).singleOrNull()?.takeIf { it.style == style } ?: break
+            val link = linksAt(leaving).singleOrNull()?.takeIf { it.gauge == gauge } ?: break
             val arriving = link.endAcrossFrom(leaving.anchor)
             val isBackAtTheStart = arriving.anchor == start || arriving.anchor in reached
             if (isBackAtTheStart) break
@@ -241,6 +250,7 @@ class TrackNetwork(val anchors: Set<BlockPos>, val links: List<Link>, val turns:
 
         private const val TOO_SHORT = 1.0e-6
         private val UNAIMED = Vec3(0.0, 0.0, 1.0)
+        private val UPRIGHT = Vec3(0.0, 1.0, 0.0)
 
         val EMPTY = TrackNetwork(emptySet(), emptyList())
 

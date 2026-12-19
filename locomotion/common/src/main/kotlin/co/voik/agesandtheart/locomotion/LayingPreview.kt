@@ -8,7 +8,8 @@ import co.voik.agesandtheart.locomotion.track.LinkRefusal
 import co.voik.agesandtheart.locomotion.track.SpanFault
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
-import co.voik.agesandtheart.locomotion.track.TrackStyle
+import co.voik.agesandtheart.locomotion.track.Gauge
+import co.voik.agesandtheart.locomotion.track.Mounting
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.BlockGetter
 
@@ -37,22 +38,32 @@ class LayingPreview(
         const val NO_ROOM = "no_room"
 
         /**
-         * Laying from [from] to [to] built as [style] on [network], in [level]: to an anchor already there, or where none is
-         * yet, to one placed and turned as [newAnchorTurn] says.
+         * Laying from [from] to [to] with rails at [gauge] on [network], in [level]: to an anchor already there, or where none
+         * is yet, to one placed and turned as [newAnchorTurn] says. A car's room is looked for where [car] says how one
+         * rides this track, there being one on it already; otherwise there is no car yet to know the room of.
          */
-        fun of(network: TrackNetwork, from: BlockPos, to: BlockPos, style: TrackStyle, newAnchorTurn: AnchorTurn, level: BlockGetter): LayingPreview {
+        fun of(
+            network: TrackNetwork,
+            from: BlockPos,
+            to: BlockPos,
+            gauge: Gauge,
+            newAnchorTurn: AnchorTurn,
+            level: BlockGetter,
+            car: Mounting?,
+        ): LayingPreview {
             if (from == to) return LayingPreview(from, to, network, LinkRefusal.SAME_ANCHOR, emptyList())
             val isNewAnchor = to !in network.anchors
             val before = if (isNewAnchor) network.withAnchor(to).withTurn(to, newAnchorTurn) else network
-            val refusal = (before.linked(from, to, style) as? TrackNetwork.Result.Refused)?.why
-            val (after, laid) = before.withLink(from, to, style)
+            val refusal = (before.linked(from, to, gauge) as? TrackNetwork.Result.Refused)?.why
+            val (after, laid) = before.withLink(from, to, gauge)
             fun isReshaped(link: Link): Boolean = link == laid || before.pointsOf(link) != after.pointsOf(link)
             val spans = after.links
                 .filter { it.touches(from) || it.touches(to) }
                 .filter(::isReshaped)
                 .map { link ->
                     val track = Track(after.pointsOf(link))
-                    ShapedSpan(link, track, SpanFault.of(track), CarRoom.firstBlocked(track, link.style, level)?.pose)
+                    val blocked = car?.takeIf { it.gauge == link.gauge }?.let { CarRoom.firstBlocked(track, it, level) }
+                    ShapedSpan(link, track, SpanFault.of(track), blocked?.pose)
                 }
             return LayingPreview(from, to, after, refusal, spans)
         }

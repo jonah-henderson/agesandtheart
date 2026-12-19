@@ -75,6 +75,8 @@ object LinesSeen {
 
     fun line(level: Level, id: Int): RailLine? = seen[level.dimension()]?.get(id)
 
+    fun linesIn(level: Level): List<RailLine> = seen[level.dimension()]?.values?.toList().orEmpty()
+
     fun networkIn(level: Level): TrackNetwork = networks[level.dimension()] ?: TrackNetwork.EMPTY
 
     /** The spans [anchor] begins in [level], and the track along each. */

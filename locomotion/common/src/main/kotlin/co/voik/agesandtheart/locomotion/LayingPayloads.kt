@@ -37,7 +37,7 @@ data class TurnAnchorPayload(val anchor: Optional<BlockPos>, val turn: AnchorTur
 
         /** Only from a player holding track who may build there, and only an anchor within their reach. */
         fun handle(player: ServerPlayer, payload: TurnAnchorPayload) {
-            if (TrackItem.styleHeldBy(player) == null) return
+            if (TrackItem.gaugeHeldBy(player) == null) return
             val anchor = payload.anchor.orElse(null) ?: return TrackLaying.turnNext(player, payload.turn)
             val level = player.level()
             val mayTurnIt = TrackItem.isAnAnchor(level, anchor) &&

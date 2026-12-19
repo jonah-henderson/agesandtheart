@@ -14,20 +14,28 @@ import net.minecraft.world.level.block.BaseEntityBlock
 import net.minecraft.world.level.block.RenderShape
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.shapes.CollisionContext
+import net.minecraft.world.phys.shapes.EntityCollisionContext
+import net.minecraft.world.phys.shapes.Shapes
 import net.minecraft.world.phys.shapes.VoxelShape
 
 /**
  * Where track is held. Placed anywhere a block may be; its spans are kept in [Tracks], which hears of it being placed and
- * taken away however that happens.
+ * taken away however that happens. It is drawn by its renderer, as a clamp on its track, and only a player holding track or
+ * an anchor sees its block or can pick it out to work it.
  */
 open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties) {
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = TrackAnchorBlockEntity(pos, state)
 
-    override fun getRenderShape(state: BlockState): RenderShape = RenderShape.MODEL
+    override fun getRenderShape(state: BlockState): RenderShape = RenderShape.INVISIBLE
 
-    override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape = SHAPE
+    override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape {
+        val player = (context as? EntityCollisionContext)?.entity as? Player
+        return if (player != null && isLookingForAnchors(player)) SHAPE else Shapes.empty()
+    }
 
     override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
         super.onPlace(state, level, pos, oldState, movedByPiston)
@@ -45,6 +53,12 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
 
         /** Whether [state] holds track: an anchor, or a dock. */
         fun holdsTrack(state: BlockState): Boolean = state.block is TrackAnchorBlock
+
+        /** Whether [player] holds what works anchors, and so is shown them: track, an anchor or a dock. */
+        fun isLookingForAnchors(player: Player): Boolean = InteractionHand.entries.any { hand ->
+            val item = player.getItemInHand(hand).item
+            item is TrackItem || item == LocomotionContent.TRACK_ANCHOR || item == LocomotionContent.DOCK
+        }
     }
 }
 

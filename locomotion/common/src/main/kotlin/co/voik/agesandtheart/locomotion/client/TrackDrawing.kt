@@ -1,9 +1,8 @@
 package co.voik.agesandtheart.locomotion.client
 
+import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Hold
-import co.voik.agesandtheart.locomotion.track.Rails
 import co.voik.agesandtheart.locomotion.track.Track
-import co.voik.agesandtheart.locomotion.track.TrackStyle
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.rendertype.RenderType
@@ -38,7 +37,10 @@ enum class TrackLook(val colour: Int, val isGhost: Boolean) {
     }
 }
 
-/** Track drawn as its rails, and between two of them a tie every few pieces: above them where a car hangs, beneath where one stands. */
+/**
+ * Track drawn as its rails, thicker for a short way at each anchor, where they are clamped; and between two of them a tie
+ * every few pieces: through them where a car hangs, beneath where one stands, and through them where no car rides yet.
+ */
 object TrackDrawing {
 
     fun piecesOf(track: Track, level: Level): List<TrackPiece> {
@@ -47,7 +49,7 @@ object TrackDrawing {
             val along = track.length * piece / count
             val at = track.pointAt(along)
             val toward = track.towardAt(along)
-            val levelRight = toward.cross(UPRIGHT).normalize()
+            val levelRight = track.rightAt(along)
             val levelUp = levelRight.cross(toward)
             val roll = track.rollAt(along)
             val right = levelRight.scale(cos(roll)).subtract(levelUp.scale(sin(roll)))
@@ -56,30 +58,38 @@ object TrackDrawing {
         }
     }
 
-    /** [pieces] built as [style], drawn from [origin], where the pose stack stands, looking as [look] says. */
+    /** [pieces] with rails at [gauge], ridden by a car held as [hold] if any is, drawn from [origin], where the pose stack stands, looking as [look] says. */
     fun submit(
         pieces: List<TrackPiece>,
-        style: TrackStyle,
+        gauge: Gauge,
+        hold: Hold?,
         origin: Vec3,
         poseStack: PoseStack,
         collector: SubmitNodeCollector,
         look: TrackLook = TrackLook.LAID,
     ) {
-        val rails = RailsDrawn.of(style)
+        val rails = RailsDrawn.of(gauge, hold)
         val colour = look.colour
+        fun at(piece: TrackPiece, across: Double, down: Double) =
+            piece.at.add(piece.right.scale(across)).subtract(piece.up.scale(down)).subtract(origin)
         collector.submitCustomGeometry(poseStack, renderTypeFor(look)) { pose, buffer ->
             pieces.zipWithNext().forEachIndexed { index, (from, to) ->
-                fun at(piece: TrackPiece, across: Double, down: Double) =
-                    piece.at.add(piece.right.scale(across)).subtract(piece.up.scale(down)).subtract(origin)
-                for (across in rails.across) {
-                    Boxes.beam(pose, buffer, at(from, across, rails.drop), at(to, across, rails.drop), from.right, rails.thickness, from.light, to.light, colour)
+                for (across in gauge.across) {
+                    Boxes.beam(pose, buffer, at(from, across, rails.drop), at(to, across, rails.drop), from.right, gauge.thickness, from.light, to.light, colour)
                 }
-                val hasATie = rails.across.size > 1 && index % PIECES_TO_A_TIE == 0
+                val hasATie = gauge.hasTwoRails && index % PIECES_TO_A_TIE == 0
                 if (hasATie) {
                     val onward = to.at.subtract(from.at).normalize()
-                    val tieDrop = if (style.hold == Hold.STANDING) rails.thickness + TIE_THICKNESS / 2 else 0.0
-                    val left = at(from, -rails.tieHalfLength, tieDrop)
+                    val left = at(from, -rails.tieHalfLength, rails.tieDrop)
                     Boxes.beam(pose, buffer, left, left.add(from.right.scale(2 * rails.tieHalfLength)), onward, TIE_THICKNESS, from.light, from.light, colour)
+                }
+            }
+            if (pieces.size < 2) return@submitCustomGeometry
+            for ((end, next) in listOf(pieces[0] to pieces[1], pieces.last() to pieces[pieces.size - 2])) {
+                val inward = next.at.subtract(end.at).normalize().scale(CLAMP_HALF_LENGTH)
+                for (across in gauge.across) {
+                    val clampedAt = at(end, across, rails.drop)
+                    Boxes.beam(pose, buffer, clampedAt, clampedAt.add(inward), end.right, gauge.thickness * CLAMP_THICKENS_BY, end.light, end.light, colour)
                 }
             }
         }
@@ -87,34 +97,32 @@ object TrackDrawing {
 
     fun renderTypeFor(look: TrackLook): RenderType = if (look.isGhost) RenderTypes.entityTranslucent(TRACK) else RenderTypes.entitySolid(TRACK)
 
-    /** How a style's rails are drawn: how far to the right of the track's line each is, how thick, and how far below it. */
-    private class RailsDrawn(val across: List<Double>, val thickness: Double, val drop: Double, val tieHalfLength: Double) {
+    /** How far below the track's line rails at a gauge are drawn, and their ties, for a car held as [hold] or none. */
+    private class RailsDrawn(val drop: Double, val tieDrop: Double, val tieHalfLength: Double) {
         companion object {
-            fun of(style: TrackStyle): RailsDrawn {
-                val thickness = when (style.rails) {
-                    Rails.ONE -> MONORAIL_THICKNESS
-                    Rails.TWO -> RAIL_THICKNESS
+            fun of(gauge: Gauge, hold: Hold?): RailsDrawn {
+                val railsHalfApart = gauge.railsApart / 2
+                // A car standing rides on top of its rails, on sleepers beneath them; one hanging is held about them.
+                return when (hold) {
+                    Hold.STANDING -> RailsDrawn(
+                        drop = gauge.thickness / 2,
+                        tieDrop = gauge.thickness + TIE_THICKNESS / 2,
+                        tieHalfLength = railsHalfApart + SLEEPER_OVERHANG,
+                    )
+                    Hold.HANGING, null -> RailsDrawn(drop = 0.0, tieDrop = 0.0, tieHalfLength = railsHalfApart)
                 }
-                val across = when (style.rails) {
-                    Rails.ONE -> listOf(0.0)
-                    Rails.TWO -> listOf(-RAILS_APART / 2, RAILS_APART / 2)
-                }
-                // A car standing rides on top of its rails; one hanging is held about them.
-                val drop = if (style.hold == Hold.STANDING) thickness / 2 else 0.0
-                val tieHalfLength = if (style.hold == Hold.STANDING) SLEEPER_HALF_LENGTH else RAILS_APART / 2
-                return RailsDrawn(across, thickness, drop, tieHalfLength)
             }
         }
     }
 
-    private val UPRIGHT = Vec3(0.0, 1.0, 0.0)
     private val TRACK: Identifier = Identifier.withDefaultNamespace("textures/block/polished_deepslate.png")
 
     private const val PIECE_LENGTH = 1.0
-    const val RAILS_APART = 0.9
-    const val MONORAIL_THICKNESS = 0.3
-    private const val RAIL_THICKNESS = 0.14
     private const val TIE_THICKNESS = 0.1
-    private const val SLEEPER_HALF_LENGTH = 0.75
+    private const val SLEEPER_OVERHANG = 0.3
     private const val PIECES_TO_A_TIE = 3
+
+    /** How far a clamp reaches along its track from the anchor, each way, and how much thicker it is than the rail. */
+    private const val CLAMP_HALF_LENGTH = 0.2
+    private const val CLAMP_THICKENS_BY = 1.6
 }

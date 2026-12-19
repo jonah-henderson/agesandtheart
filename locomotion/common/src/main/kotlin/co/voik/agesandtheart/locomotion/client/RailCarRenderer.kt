@@ -4,9 +4,9 @@ import co.voik.agesandtheart.locomotion.CarControl
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailCar
 import co.voik.agesandtheart.locomotion.ride.CarPose
+import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Hold
-import co.voik.agesandtheart.locomotion.track.Rails
-import co.voik.agesandtheart.locomotion.track.TrackStyle
+import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.SubmitNodeCollector
@@ -22,7 +22,7 @@ import org.joml.Quaternionf
 
 class RailCarRenderState : EntityRenderState() {
     var turned: Quaternionf? = null
-    var style: TrackStyle = TrackStyle.ONE_RAIL_HANGING
+    var mounting: Mounting = Mounting(Gauge.ONE_RAIL, Hold.HANGING)
     var pointedAt: CarControl? = null
 }
 
@@ -43,7 +43,7 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         val before = entity.poseBefore
         state.turned = if (now != null && before != null) between(before, now, partialTicks) else null
         val line = LinesSeen.line(entity.level(), entity.lineId)
-        state.style = line?.style ?: TrackStyle.ONE_RAIL_HANGING
+        state.mounting = line?.mounting ?: Mounting(Gauge.ONE_RAIL, Hold.HANGING)
         val isRiddenHere = Minecraft.getInstance().player?.vehicle === entity
         state.pointedAt = if (isRiddenHere) CarControlsView.pointedAt else null
     }
@@ -58,8 +58,9 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         poseStack.rotate(turned)
         submitBoxes(CABIN, state, poseStack, collector)
         submitControls(state, poseStack, collector)
-        poseStack.translate(-state.style.floor.x, -state.style.floor.y, -state.style.floor.z)
-        submitBoxes(heldBy(state.style), state, poseStack, collector)
+        val floor = state.mounting.floor
+        poseStack.translate(-floor.x, -floor.y, -floor.z)
+        submitBoxes(heldBy(state.mounting), state, poseStack, collector)
         poseStack.popPose()
         super.submit(state, poseStack, collector, camera)
     }
@@ -86,8 +87,7 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
     }
 
     private companion object {
-        const val RAILS_APART = TrackDrawing.RAILS_APART
-        const val MONORAIL_THICKNESS = TrackDrawing.MONORAIL_THICKNESS
+        val MONORAIL_THICKNESS = Gauge.ONE_RAIL.thickness
 
         fun block(name: String): Identifier = Identifier.withDefaultNamespace("textures/block/$name.png")
 
@@ -125,13 +125,21 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         val HELD_AT: List<Double> = listOf(-CarPose.HANGER_REACH, CarPose.HANGER_REACH)
 
         /** Measured from where it is held, as everything that holds it is. */
-        val ROOF_FROM_TRACK = ROOF - TrackStyle.HUNG_FLOOR_DROP
+        val ROOF_FROM_TRACK = ROOF - Mounting.HUNG_FLOOR_DROP
 
-        /** An arm up from the roof to each of two rails, and the bar over both that each pair hangs by. */
-        val ARMS_TO_TWO_RAILS: List<AABB> = HELD_AT.flatMap { along ->
-            listOf(-RAILS_APART / 2, RAILS_APART / 2).map { across ->
-                AABB(across - 0.06, ROOF_FROM_TRACK, along - 0.1, across + 0.06, 0.14, along + 0.1)
-            } + AABB(-RAILS_APART / 2, 0.14, along - 0.1, RAILS_APART / 2, 0.26, along + 0.1)
+        /**
+         * As Riven's maglev is held: above its two rails a unit riding them, a shoe down on each, and a stalk from the unit
+         * down between them to the roof.
+         */
+        fun hungFromTwoRails(gauge: Gauge): List<AABB> = HELD_AT.flatMap { along ->
+            val railTop = gauge.thickness / 2
+            val outermost = gauge.railsApart / 2 + gauge.thickness
+            gauge.across.map { across ->
+                AABB(across - gauge.thickness, railTop, along - 0.2, across + gauge.thickness, railTop + 0.08, along + 0.2)
+            } + listOf(
+                AABB(-outermost, railTop + 0.08, along - 0.15, outermost, railTop + 0.24, along + 0.15),
+                AABB(-0.08, ROOF_FROM_TRACK, along - 0.08, 0.08, railTop + 0.08, along + 0.08),
+            )
         }
 
         /** An arm up beside one rail from the roof, hooked over its top. */
@@ -144,16 +152,17 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         }
 
         /** Under the floor, a block standing on each of two rails, joined across. */
-        val BOGIES_ON_TWO_RAILS: List<AABB> = HELD_AT.flatMap { along ->
-            val floorBottom = TrackStyle.STANDING_FLOOR_RISE - WALL
-            listOf(-RAILS_APART / 2, RAILS_APART / 2).map { across ->
+        fun bogiesOnTwoRails(gauge: Gauge): List<AABB> = HELD_AT.flatMap { along ->
+            val floorBottom = Mounting.STANDING_FLOOR_RISE - WALL
+            val halfApart = gauge.railsApart / 2
+            gauge.across.map { across ->
                 AABB(across - 0.1, 0.0, along - 0.3, across + 0.1, floorBottom, along + 0.3)
-            } + AABB(-RAILS_APART / 2, floorBottom - 0.15, along - 0.08, RAILS_APART / 2, floorBottom, along + 0.08)
+            } + AABB(-halfApart, floorBottom - 0.15, along - 0.08, halfApart, floorBottom, along + 0.08)
         }
 
         /** Under the floor, a block astride one rail, its sides reaching down past the rail's. */
         val BOGIES_ON_ONE_RAIL: List<AABB> = HELD_AT.flatMap { along ->
-            val floorBottom = TrackStyle.STANDING_FLOOR_RISE - WALL
+            val floorBottom = Mounting.STANDING_FLOOR_RISE - WALL
             val beside = MONORAIL_THICKNESS / 2 + 0.02
             listOf(
                 AABB(-beside - 0.1, 0.0, along - 0.35, beside + 0.1, floorBottom, along + 0.35),
@@ -170,10 +179,11 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         )
 
         /** What holds the car to its track, measured from where it is held. */
-        fun heldBy(style: TrackStyle): List<Pair<Identifier, List<AABB>>> {
-            val boxes = when (style.hold) {
-                Hold.HANGING -> if (style.rails == Rails.ONE) ARMS_TO_ONE_RAIL else ARMS_TO_TWO_RAILS
-                Hold.STANDING -> if (style.rails == Rails.ONE) BOGIES_ON_ONE_RAIL else BOGIES_ON_TWO_RAILS
+        fun heldBy(mounting: Mounting): List<Pair<Identifier, List<AABB>>> {
+            val gauge = mounting.gauge
+            val boxes = when (mounting.hold) {
+                Hold.HANGING -> if (gauge.hasTwoRails) hungFromTwoRails(gauge) else ARMS_TO_ONE_RAIL
+                Hold.STANDING -> if (gauge.hasTwoRails) bogiesOnTwoRails(gauge) else BOGIES_ON_ONE_RAIL
             }
             return listOf(block("polished_blackstone") to boxes)
         }

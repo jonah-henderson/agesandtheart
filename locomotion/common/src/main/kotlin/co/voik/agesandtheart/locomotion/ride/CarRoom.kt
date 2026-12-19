@@ -1,7 +1,7 @@
 package co.voik.agesandtheart.locomotion.ride
 
 import co.voik.agesandtheart.locomotion.track.Track
-import co.voik.agesandtheart.locomotion.track.TrackStyle
+import co.voik.agesandtheart.locomotion.track.Mounting
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.phys.Vec3
@@ -40,12 +40,12 @@ object CarRoom {
     }
 
     /**
-     * Where a car going along [track], built as [style], from [from] to [to] first meets a block in its room, and the last
+     * Where a car going along [track], mounted as [mounting], from [from] to [to] first meets a block in its room, and the last
      * place before it that it fits; null where it meets none. Blocks where [isLoaded] says no are taken as open.
      */
     fun firstBlocked(
         track: Track,
-        style: TrackStyle,
+        mounting: Mounting,
         level: BlockGetter,
         from: Double = 0.0,
         to: Double = track.length,
@@ -55,7 +55,7 @@ object CarRoom {
         var lastClear: Double? = null
         for (sample in 0..samples) {
             val along = from + (to - from) * sample / samples
-            val pose = CarPose.of(track, style, CarState(standingAt = along), 0.0)
+            val pose = CarPose.of(track, mounting, CarState(standingAt = along), 0.0)
             val isBlocked = POINTS.any { isInsideABlock(pose.placeFromFloor(it), level, isLoaded) }
             if (isBlocked) return Blocked(along, lastClear, pose)
             lastClear = along

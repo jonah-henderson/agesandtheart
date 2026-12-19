@@ -13,12 +13,24 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** One of the three ways an anchor is turned, and the step it turns by, in degrees. */
+/** How many steps of moving its track make a block. */
+private const val SIXTEENTHS_A_BLOCK = 16
+
+/**
+ * One of the ways an anchor is turned, or moves its track off itself, and the step it takes: in degrees for the three it
+ * turns by, and a sixteenth of a block for the three it moves by.
+ */
 enum class Axis(private val key: String, val stepDegrees: Double, val mostSteps: Int) : StringRepresentable {
     YAW("yaw", 15.0, Int.MAX_VALUE),
-    PITCH("pitch", 5.0, 17),
+    PITCH("pitch", 5.0, 18),
     ROLL("roll", 5.0, 18),
+    EAST("east", 0.0, SIXTEENTHS_A_BLOCK),
+    UP("up", 0.0, SIXTEENTHS_A_BLOCK),
+    SOUTH("south", 0.0, SIXTEENTHS_A_BLOCK),
     ;
+
+    /** Whether it moves the track off the anchor, rather than turning it. */
+    val isOffset: Boolean get() = stepDegrees == 0.0
 
     override fun getSerializedName(): String = key
 
@@ -28,17 +40,31 @@ enum class Axis(private val key: String, val stepDegrees: Double, val mostSteps:
 
 /**
  * How a player has turned an anchor, in whole steps of each axis: its [yaw] round from south, its [pitch] up from level and
- * its [roll] to the right. An axis never turned is null, and left to the anchor: aimed along its spans, and flat.
+ * its [roll] to the right; and how far its track is moved off it toward the [east], [up] and [south], in sixteenths. An
+ * axis never turned is null, and left to the anchor: aimed along its spans, flat, and its track through its middle.
  */
-data class AnchorTurn(val yaw: Int? = null, val pitch: Int? = null, val roll: Int? = null) {
+data class AnchorTurn(
+    val yaw: Int? = null,
+    val pitch: Int? = null,
+    val roll: Int? = null,
+    val east: Int? = null,
+    val up: Int? = null,
+    val south: Int? = null,
+) {
 
-    val isNone: Boolean get() = yaw == null && pitch == null && roll == null
+    val isNone: Boolean get() = Axis.entries.all { stepsOn(it) == null }
 
     fun stepsOn(axis: Axis): Int? = when (axis) {
         Axis.YAW -> yaw
         Axis.PITCH -> pitch
         Axis.ROLL -> roll
+        Axis.EAST -> east
+        Axis.UP -> up
+        Axis.SOUTH -> south
     }
+
+    /** How far its track is moved off its middle, in blocks. */
+    val offset: Vec3 get() = Vec3((east ?: 0).toDouble(), (up ?: 0).toDouble(), (south ?: 0).toDouble()).scale(1.0 / SIXTEENTHS_A_BLOCK)
 
     /** Turned [steps] on [axis] from where it stands, an axis left to the anchor starting from where [aim] puts it. */
     fun turned(axis: Axis, steps: Int, aim: Vec3): AnchorTurn {
@@ -54,6 +80,21 @@ data class AnchorTurn(val yaw: Int? = null, val pitch: Int? = null, val roll: In
         Axis.YAW -> copy(yaw = steps?.let(::wrappedYaw))
         Axis.PITCH -> copy(pitch = steps)
         Axis.ROLL -> copy(roll = steps)
+        Axis.EAST -> copy(east = steps)
+        Axis.UP -> copy(up = steps)
+        Axis.SOUTH -> copy(south = steps)
+    }
+
+    /** With its track moved [blocks] off its middle, to the nearest sixteenth, wherever it was before. */
+    fun movedTo(blocks: Vec3): AnchorTurn {
+        fun sixteenths(along: Double) = (along * SIXTEENTHS_A_BLOCK).roundToInt().takeIf { it != 0 }
+        return copy(east = sixteenths(blocks.x), up = sixteenths(blocks.y), south = sixteenths(blocks.z))
+    }
+
+    /** The way it heads, level, where its yaw was turned: what says which way is right where its track runs straight up. */
+    val headingIfTurned: Vec3? get() = yaw?.let {
+        val radians = it * Axis.YAW.stepDegrees * RADIANS
+        Vec3(-sin(radians), 0.0, cos(radians))
     }
 
     /** [automatic] with whichever of yaw and pitch were turned put in its place. */
@@ -67,8 +108,8 @@ data class AnchorTurn(val yaw: Int? = null, val pitch: Int? = null, val roll: In
     /** How far it is rolled to the right, in radians: none where it was never rolled. */
     val rollRadians: Double get() = (roll ?: 0) * Axis.ROLL.stepDegrees * RADIANS
 
-    /** Where [axis] stands, in degrees, as [aim] puts it where it was never turned. */
-    fun degreesOn(axis: Axis, aim: Vec3): Double = (stepsOn(axis) ?: stepsOf(axis, aim)) * axis.stepDegrees
+    /** Where [axis] stands, in its own steps, as [aim] puts it where it was never turned. */
+    fun standingOn(axis: Axis, aim: Vec3): Int = stepsOn(axis) ?: stepsOf(axis, aim)
 
     companion object {
         val NONE = AnchorTurn()
@@ -83,7 +124,7 @@ data class AnchorTurn(val yaw: Int? = null, val pitch: Int? = null, val roll: In
         private fun stepsOf(axis: Axis, aim: Vec3): Int = when (axis) {
             Axis.YAW -> wrappedYaw((yawOf(aim) / RADIANS / axis.stepDegrees).roundToInt())
             Axis.PITCH -> (pitchOf(aim) / RADIANS / axis.stepDegrees).roundToInt()
-            Axis.ROLL -> 0
+            Axis.ROLL, Axis.EAST, Axis.UP, Axis.SOUTH -> 0
         }
 
         private fun wrappedYaw(steps: Int): Int = Mth.positiveModulo(steps, STEPS_ROUND)
@@ -93,7 +134,12 @@ data class AnchorTurn(val yaw: Int? = null, val pitch: Int? = null, val roll: In
                 Codec.INT.optionalFieldOf("yaw").forGetter { Optional.ofNullable(it.yaw) },
                 Codec.INT.optionalFieldOf("pitch").forGetter { Optional.ofNullable(it.pitch) },
                 Codec.INT.optionalFieldOf("roll").forGetter { Optional.ofNullable(it.roll) },
-            ).apply(instance) { yaw, pitch, roll -> AnchorTurn(yaw.orElse(null), pitch.orElse(null), roll.orElse(null)) }
+                Codec.INT.optionalFieldOf("east").forGetter { Optional.ofNullable(it.east) },
+                Codec.INT.optionalFieldOf("up").forGetter { Optional.ofNullable(it.up) },
+                Codec.INT.optionalFieldOf("south").forGetter { Optional.ofNullable(it.south) },
+            ).apply(instance) { yaw, pitch, roll, east, up, south ->
+                AnchorTurn(yaw.orElse(null), pitch.orElse(null), roll.orElse(null), east.orElse(null), up.orElse(null), south.orElse(null))
+            }
         }
     }
 }

@@ -3,7 +3,7 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
-import co.voik.agesandtheart.locomotion.track.TrackStyle
+import co.voik.agesandtheart.locomotion.track.Gauge
 import com.mojang.serialization.Codec
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
@@ -34,14 +34,14 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         if (isAChange) change(network.withTurn(anchor, turn), level)
     }
 
-    /** Lays a span from [from] to [to] built as [style], or says why it cannot be laid. */
+    /** Lays a span from [from] to [to] with rails at [gauge], or says why it cannot be laid. */
     fun link(
         from: BlockPos,
         to: BlockPos,
-        style: TrackStyle,
+        gauge: Gauge,
         level: ServerLevel,
         longest: Double = TrackNetwork.MAX_SPAN,
-    ): LinkRefusal? = when (val linked = network.linked(from, to, style, longest)) {
+    ): LinkRefusal? = when (val linked = network.linked(from, to, gauge, longest)) {
         is TrackNetwork.Result.Done -> {
             change(linked.value, level)
             null

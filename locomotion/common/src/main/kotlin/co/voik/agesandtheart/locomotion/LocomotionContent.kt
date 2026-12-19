@@ -1,7 +1,7 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.content.AgeCreativeTab
-import co.voik.agesandtheart.locomotion.track.TrackStyle
+import co.voik.agesandtheart.locomotion.track.Gauge
 import net.minecraft.core.GlobalPos
 import net.minecraft.core.component.DataComponentType
 import net.minecraft.core.registries.Registries
@@ -85,10 +85,10 @@ object LocomotionContent {
     val CALL_BUTTON_ENTITY: BlockEntityType<CallButtonBlockEntity> =
         BlockEntityType({ pos, state -> CallButtonBlockEntity(pos, state) }, setOf(CALL_BUTTON_BLOCK))
 
-    /** Track of each style, named for it: `two_rails_hanging_track` and so on. */
-    val TRACKS: Map<TrackStyle, TrackItem> = TrackStyle.ALL.associateWith { style -> TrackItem(style, properties(trackId(style))) }
+    /** Track of each gauge, named for it: `standard_track` and so on. */
+    val TRACKS: Map<Gauge, TrackItem> = Gauge.entries.associateWith { gauge -> TrackItem(gauge, properties(trackId(gauge))) }
 
-    private fun trackId(style: TrackStyle): Identifier = Locomotion.id("${style.key}_track")
+    private fun trackId(gauge: Gauge): Identifier = Locomotion.id("${gauge.serializedName}_track")
 
     val entities: List<Pair<Identifier, EntityType<*>>> = listOf(RAIL_CAR_ID to RAIL_CAR)
 
@@ -102,7 +102,7 @@ object LocomotionContent {
 
     val items: List<Pair<Identifier, Item>> =
         listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, CALL_BUTTON_ID to CALL_BUTTON) +
-            TRACKS.map { (style, item) -> trackId(style) to item }
+            TRACKS.map { (gauge, item) -> trackId(gauge) to item }
 
     /** Ages and the Art's creative tab, where the companion's items are shown. */
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)

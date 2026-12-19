@@ -10,7 +10,8 @@ import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Axis
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
-import co.voik.agesandtheart.locomotion.track.TrackStyle
+import co.voik.agesandtheart.locomotion.track.Gauge
+import co.voik.agesandtheart.locomotion.track.Hold
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
@@ -23,14 +24,14 @@ import net.minecraft.world.phys.Vec3
 import java.util.Optional
 import kotlin.math.roundToInt
 
-/** A span as the ghost draws it. */
-class GhostSpan(val style: TrackStyle, val pieces: List<TrackPiece>, val look: TrackLook)
+/** A span as it is drawn: its rails, the hold of the car that rides it if one does, and its joints. */
+class GhostSpan(val gauge: Gauge, val hold: Hold?, val pieces: List<TrackPiece>, val look: TrackLook)
 
 /** What laying where the player looks would do, as drawn: the spans, the anchor it would place, and the car's room where it is blocked. */
 class Ghost(val from: BlockPos, val newAnchor: BlockPos?, val spans: List<GhostSpan>, val blockedCars: List<List<Vec3>>, val isWrong: Boolean)
 
-/** The anchor being turned as it is drawn: where it is aimed, how far it is rolled, and which axis the keys turn. */
-class TurningMarker(val anchor: BlockPos, val aim: Vec3, val roll: Double, val axis: Axis)
+/** The anchor being turned as it is drawn: where it holds its track, where it is aimed, how far it is rolled, and which axis the keys turn. */
+class TurningMarker(val anchor: BlockPos, val at: Vec3, val aim: Vec3, val roll: Double, val axis: Axis)
 
 /** The anchor the turning keys and the wheel would turn: one already placed, or the one the player would place next. */
 sealed interface TurnTarget {
@@ -65,7 +66,7 @@ object TrackLayingView {
     private var said: Component? = null
     private var saidAt = 0L
 
-    private data class PreviewKey(val network: TrackNetwork, val from: BlockPos, val to: BlockPos, val style: TrackStyle, val turn: AnchorTurn)
+    private data class PreviewKey(val network: TrackNetwork, val from: BlockPos, val to: BlockPos, val gauge: Gauge, val turn: AnchorTurn)
 
     fun received(payload: LayingPayload) {
         layingFrom = payload.from.orElse(null)
@@ -85,10 +86,11 @@ object TrackLayingView {
         val level = minecraft.level
         if (player == null || level == null) return forget()
         val hand = InteractionHand.entries.firstOrNull { player.getItemInHand(it).item is TrackItem }
-        val style = hand?.let { (player.getItemInHand(it).item as TrackItem).style }
+        val gauge = hand?.let { (player.getItemInHand(it).item as TrackItem).gauge }
         val target = if (hand != null) targetOf(minecraft, player, hand, level) else null
         val from = layingFrom
-        val preview = if (style != null && from != null && target != null && target != from) previewOf(from, target, style, level) else null
+        val isLayingSomewhere = gauge != null && from != null && target != null && target != from
+        val preview = if (isLayingSomewhere) previewOf(from, target, gauge, startingTurnAt(minecraft, player, gauge, target, level), level) else null
         turning = when {
             target == null -> null
             TrackItem.isAnAnchor(level, target) -> TurnTarget.Placed(target)
@@ -109,13 +111,21 @@ object TrackLayingView {
         return if (placement.canPlace()) placement.clickedPos else null
     }
 
+    /** How the anchor the next click would place at [target] starts out: as turned, and a wide one moved to the side looked at. */
+    private fun startingTurnAt(minecraft: Minecraft, player: LocalPlayer, gauge: Gauge, target: BlockPos, level: Level): AnchorTurn {
+        val hit = minecraft.hitResult as? BlockHitResult
+        if (hit == null || TrackItem.isAnAnchor(level, target)) return nextTurn
+        return TrackItem.startingTurn(gauge, player, hit, target, nextTurn)
+    }
+
     /** The preview, worked out again only when what it is of changes, or now and then for the blocks about it. */
-    private fun previewOf(from: BlockPos, to: BlockPos, style: TrackStyle, level: Level): LayingPreview {
-        val key = PreviewKey(LinesSeen.networkIn(level), from, to, style, nextTurn)
+    private fun previewOf(from: BlockPos, to: BlockPos, gauge: Gauge, turn: AnchorTurn, level: Level): LayingPreview {
+        val key = PreviewKey(LinesSeen.networkIn(level), from, to, gauge, turn)
         val known = previewed
         val isFresh = known != null && known.first == key && level.gameTime - previewedAt in 0..<LOOKED_AGAIN_EVERY
         if (known != null && isFresh) return known.second
-        val preview = LayingPreview.of(key.network, from, to, style, nextTurn, level)
+        val car = TrackItem.carThrough(LinesSeen.linesIn(level), from)
+        val preview = LayingPreview.of(key.network, from, to, gauge, turn, level, car)
         previewed = key to preview
         previewedAt = level.gameTime
         return preview
@@ -125,7 +135,8 @@ object TrackLayingView {
         val isNewAnchor = !TrackItem.isAnAnchor(level, preview.to)
         val spans = preview.spans.map { span ->
             val isWrong = span.isWrong || (preview.refusal != null && span.link.touches(preview.to) && span.link.touches(preview.from))
-            GhostSpan(span.link.style, TrackDrawing.piecesOf(span.track, level), TrackLook.of(isGhost = true, isWrong = isWrong))
+            val hold = TrackItem.carThrough(LinesSeen.linesIn(level), preview.from)?.hold
+            GhostSpan(span.link.gauge, hold, TrackDrawing.piecesOf(span.track, level), TrackLook.of(isGhost = true, isWrong = isWrong))
         }
         val blockedCars = preview.spans.mapNotNull { it.blockedAt }.map { pose -> CarRoom.CORNERS.map(pose::placeFromFloor) }
         return Ghost(preview.from, preview.to.takeIf { isNewAnchor }, spans, blockedCars, preview.problem != null)
@@ -178,7 +189,14 @@ object TrackLayingView {
     }
 
     fun turningMarker(level: Level): TurningMarker? =
-        turning?.let { TurningMarker(it.anchor, aimOfTarget(level), turnOfTarget(level).rollRadians, axis) }
+        turning?.let { TurningMarker(it.anchor, pointOfTarget(level), aimOfTarget(level), turnOfTarget(level).rollRadians, axis) }
+
+    /** Where the anchor being turned holds its track now. */
+    private fun pointOfTarget(level: Level): Vec3 = when (val target = turning) {
+        is TurnTarget.Placed -> LinesSeen.networkIn(level).pointOf(target.anchor)
+        is TurnTarget.Next -> previewed?.second?.network?.pointOf(target.anchor) ?: Vec3.atCenterOf(target.anchor)
+        null -> Vec3.ZERO
+    }
 
     private fun turnOfTarget(level: Level): AnchorTurn = when (val target = turning) {
         is TurnTarget.Placed -> LinesSeen.networkIn(level).turnOf(target.anchor)
@@ -205,16 +223,25 @@ object TrackLayingView {
         saidAt = level.gameTime
     }
 
+    /** How the anchor is turned, or where its track is moved to, whichever the axis being worked is one of. */
     private fun turningLine(level: Level): Component {
         val turn = turnOfTarget(level)
         val aim = aimOfTarget(level)
         fun reading(each: Axis): Component {
-            val degrees = turn.degreesOn(each, aim).roundToInt()
+            val steps = turn.standingOn(each, aim)
             val isLeftToTheAnchor = turn.stepsOn(each) == null
-            val shown = TrackItem.message(if (isLeftToTheAnchor) "degrees_automatic" else "degrees", degrees)
+            val shown = when {
+                each.isOffset -> TrackItem.message("sixteenths", steps)
+                isLeftToTheAnchor -> TrackItem.message("degrees_automatic", (steps * each.stepDegrees).roundToInt())
+                else -> TrackItem.message("degrees", (steps * each.stepDegrees).roundToInt())
+            }
             return if (each == axis) TrackItem.message("turning_this", shown) else shown
         }
-        return TrackItem.message("turning", axisName(axis), reading(Axis.YAW), reading(Axis.PITCH), reading(Axis.ROLL))
+        return if (axis.isOffset) {
+            TrackItem.message("moving", axisName(axis), reading(Axis.EAST), reading(Axis.UP), reading(Axis.SOUTH))
+        } else {
+            TrackItem.message("turning", axisName(axis), reading(Axis.YAW), reading(Axis.PITCH), reading(Axis.ROLL))
+        }
     }
 
     private fun axisName(each: Axis): Component = TrackItem.message("axis.${each.serializedName}")

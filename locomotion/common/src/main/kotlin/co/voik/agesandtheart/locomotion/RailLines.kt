@@ -7,7 +7,9 @@ import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.track.Chain
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
-import co.voik.agesandtheart.locomotion.track.TrackStyle
+import co.voik.agesandtheart.locomotion.track.Gauge
+import co.voik.agesandtheart.locomotion.track.Hold
+import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
@@ -18,23 +20,24 @@ import net.minecraft.util.datafix.DataFixTypes
 import net.minecraft.world.entity.EntitySpawnReason
 import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.world.level.saveddata.SavedDataType
+import java.util.Optional
 import java.util.UUID
 import kotlin.math.abs
 
 /**
- * A car, the anchors of the track it runs on and that track as last laid, what it is built as, the pace it is run at, and
- * the players sitting in the car, whether or not they are here.
+ * A car, the anchors of the track it runs on and that track as last laid, how the car is mounted on it, the pace it is run
+ * at, and the players sitting in the car, whether or not they are here.
  */
 data class RailLine(
     val id: Int,
     val route: List<BlockPos>,
     val track: Track,
-    val style: TrackStyle,
+    val mounting: Mounting,
     val pace: Pace,
     val car: CarState = CarState(),
     val seated: List<UUID> = emptyList(),
 ) {
-    fun poseAt(time: Double): CarPose = CarPose.of(track, style, car, time)
+    fun poseAt(time: Double): CarPose = CarPose.of(track, mounting, car, time)
 
     companion object {
         val CODEC: Codec<RailLine> = RecordCodecBuilder.create { instance ->
@@ -42,11 +45,14 @@ data class RailLine(
                 Codec.INT.fieldOf("id").forGetter(RailLine::id),
                 BlockPos.CODEC.listOf().optionalFieldOf("route", emptyList()).forGetter(RailLine::route),
                 Track.CODEC.fieldOf("track").forGetter(RailLine::track),
-                TrackStyle.CODEC.optionalFieldOf("style", TrackStyle.ONE_RAIL_HANGING).forGetter(RailLine::style),
+                Mounting.CODEC.optionalFieldOf("mounting").forGetter { Optional.of(it.mounting) },
+                Mounting.BEFORE_GAUGES.optionalFieldOf("style").forGetter { Optional.empty() },
                 Pace.CODEC.fieldOf("pace").forGetter(RailLine::pace),
                 CarState.CODEC.fieldOf("car").forGetter(RailLine::car),
                 UUIDUtil.CODEC.listOf().optionalFieldOf("seated", emptyList()).forGetter(RailLine::seated),
-            ).apply(instance, ::RailLine)
+            ).apply(instance) { id, route, track, mounting, before, pace, car, seated ->
+                RailLine(id, route, track, mounting.or { before }.orElse(Mounting(Gauge.ONE_RAIL, Hold.HANGING)), pace, car, seated)
+            }
         }
     }
 }
@@ -70,14 +76,14 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     operator fun get(id: Int): RailLine? = byId[id]
 
-    /** A car put on [chain], laid as [track], standing at [anchor] and facing onward. */
-    fun place(chain: Chain, track: Track, anchor: BlockPos, pace: Pace): RailLine? {
+    /** A car mounted as [mounting] put on [chain], laid as [track], standing at [anchor] and facing onward. */
+    fun place(chain: Chain, track: Track, anchor: BlockPos, mounting: Mounting, pace: Pace): RailLine? {
         val standingAt = track.distanceToPoint(chain.anchors.indexOf(anchor).takeIf { it >= 0 } ?: return null)
         val line = RailLine(
             id = (byId.keys.maxOrNull() ?: 0) + 1,
             route = chain.anchors,
             track = track,
-            style = chain.style,
+            mounting = mounting,
             pace = pace,
             car = CarState(standingAt = standingAt),
         )
@@ -105,7 +111,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val here = line.car.distanceAt(line.track, time)
         val nearest = line.route.indices.minByOrNull { abs(line.track.distanceToPoint(it) - here) }?.let(line.route::get)
             ?: return null
-        val chain = network.chainThrough(nearest)?.orientedLike(line.route) ?: return null
+        val chain = network.chainThrough(nearest, line.mounting.gauge)?.orientedLike(line.route) ?: return null
         val track = network.trackOf(chain)
         val isUnchanged = chain.anchors == line.route && track.points == line.track.points
         if (isUnchanged) return line
@@ -115,7 +121,6 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return line.copy(
             route = chain.anchors,
             track = track,
-            style = chain.style,
             car = CarState(facesOnward = facesOnward, standingAt = standingAt),
         )
     }
@@ -152,7 +157,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** [moved], its journey ended where the car last has room; null where it has none to set off into. */
     private fun asFarAsItHasRoom(line: RailLine, moved: CarState?, level: ServerLevel): CarState? {
         val journey = moved?.journey ?: return null
-        val blocked = CarRoom.firstBlocked(line.track, line.style, level, journey.from, journey.to, level::isLoaded) ?: return moved
+        val blocked = CarRoom.firstBlocked(line.track, line.mounting, level, journey.from, journey.to, level::isLoaded) ?: return moved
         val stopAt = blocked.lastClear?.takeIf { abs(it - journey.from) > NOT_WORTH_SETTING_OFF } ?: return null
         return moved.copy(journey = journey.copy(to = stopAt))
     }
@@ -180,7 +185,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val speed = line.car.speedAt(line.track, time.toDouble())
         val lookingAhead = speed * line.pace.stopTicks / 2 + LOOKED_PAST_STOPPING + speed * LOOKED_AHEAD_EVERY
         val lookedTo = if (journey.isOnward) minOf(here + lookingAhead, journey.to) else maxOf(here - lookingAhead, journey.to)
-        val blocked = CarRoom.firstBlocked(line.track, line.style, level, here, lookedTo, level::isLoaded) ?: return null
+        val blocked = CarRoom.firstBlocked(line.track, line.mounting, level, here, lookedTo, level::isLoaded) ?: return null
         val stopAt = blocked.lastClear ?: here
         return line.copy(car = line.car.stoppedShort(time, line.track, line.pace, stopAt))
     }

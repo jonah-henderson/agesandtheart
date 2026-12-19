@@ -1,9 +1,11 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
-import co.voik.agesandtheart.locomotion.track.TrackStyle
+import co.voik.agesandtheart.locomotion.track.Gauge
+import co.voik.agesandtheart.locomotion.track.Mounting
 import co.voik.agesandtheart.platform.Services
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.level.ServerLevel
@@ -18,21 +20,22 @@ import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.item.context.UseOnContext
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.Vec3
 import java.util.Optional
 import java.util.UUID
 
 /**
- * Track built as [style]. Used on an anchor it lays a span there from the anchor last reached; used on any other block it
+ * Track with its rails at [gauge]. Used on an anchor it lays a span there from the anchor last reached; used on any other block it
  * places an anchor there, from the player's own, and lays the span to that. Either way it carries on from where it
  * reached. Sneaking, it starts afresh from that anchor instead, laying nothing; and sneaking in the air, it stops.
  */
-class TrackItem(val style: TrackStyle, properties: Properties) : Item(properties) {
+class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
 
     override fun useOn(context: UseOnContext): InteractionResult {
         val level = context.level as? ServerLevel ?: return InteractionResult.SUCCESS
         val player = context.player as? ServerPlayer ?: return InteractionResult.PASS
         val hit = BlockHitResult(context.clickLocation, context.clickedFace, context.clickedPos, context.isInside)
-        TrackLaying.used(player, context.hand, hit, style, level)
+        TrackLaying.used(player, context.hand, hit, gauge, level)
         return InteractionResult.SUCCESS
     }
 
@@ -52,51 +55,76 @@ class TrackItem(val style: TrackStyle, properties: Properties) : Item(properties
         fun placementFor(player: Player, hand: InteractionHand, hit: BlockHitResult, stack: ItemStack = ItemStack(LocomotionContent.TRACK_ANCHOR)) =
             BlockPlaceContext(player, hand, stack, hit)
 
-        /** The style of track [player] holds, in either hand. */
-        fun styleHeldBy(player: Player): TrackStyle? =
-            InteractionHand.entries.firstNotNullOfOrNull { (player.getItemInHand(it).item as? TrackItem)?.style }
+        /** The gauge of track [player] holds, in either hand. */
+        fun gaugeHeldBy(player: Player): Gauge? =
+            InteractionHand.entries.firstNotNullOfOrNull { (player.getItemInHand(it).item as? TrackItem)?.gauge }
+
+        /**
+         * How an anchor placed at [target] for track at [gauge] starts out, turned as [turn] says: a wide one's track moved
+         * half a block to whichever side of the player's way [hit] fell, as its rails run along a block's edge, unless the
+         * player has already moved it.
+         */
+        fun startingTurn(gauge: Gauge, player: Player, hit: BlockHitResult, target: BlockPos, turn: AnchorTurn): AnchorTurn {
+            val isMovedAlready = turn.east != null || turn.south != null
+            if (!gauge.runsAlongAnEdge || isMovedAlready) return turn
+            val right = Direction.fromYRot(player.yRot.toDouble()).clockWise.unitVec3
+            val isRightOfMiddle = hit.location.subtract(Vec3.atCenterOf(target)).dot(right) >= 0
+            val moved = right.scale(if (isRightOfMiddle) HALF_A_BLOCK else -HALF_A_BLOCK).add(0.0, turn.offset.y, 0.0)
+            return turn.movedTo(moved)
+        }
+
+        /** How the car on the track through [anchor] rides it, if there is one. */
+        fun carThrough(lines: List<RailLine>, anchor: BlockPos): Mounting? = lines.firstOrNull { anchor in it.route }?.mounting
+
+        private const val HALF_A_BLOCK = 0.5
     }
 }
 
 /** Where each player laying track is laying it from, and how they have turned the anchor they would place next. */
 object TrackLaying {
-    private data class Laying(val dimension: ResourceKey<Level>, val anchor: BlockPos?, val style: TrackStyle?, val turn: AnchorTurn)
+    private data class Laying(val dimension: ResourceKey<Level>, val anchor: BlockPos?, val gauge: Gauge?, val turn: AnchorTurn)
 
     private val laying = mutableMapOf<UUID, Laying>()
 
-    fun used(player: ServerPlayer, hand: InteractionHand, hit: BlockHitResult, style: TrackStyle, level: ServerLevel) {
+    fun used(player: ServerPlayer, hand: InteractionHand, hit: BlockHitResult, gauge: Gauge, level: ServerLevel) {
         val known = laying[player.uuid]
-        val from = known?.anchor?.takeIf { known.dimension == level.dimension() && known.style == style }
-        val turn = known?.turn ?: AnchorTurn.NONE
+        val from = known?.anchor?.takeIf { known.dimension == level.dimension() && known.gauge == gauge }
+        val turnSet = known?.turn ?: AnchorTurn.NONE
         val startsAfresh = player.isSecondaryUseActive || from == null
         val clicked = hit.blockPos
         if (TrackItem.isAnAnchor(level, clicked)) {
             when {
-                from == null || startsAfresh -> layFrom(player, clicked, style, level, "laying_from")
+                from == null || startsAfresh -> layFrom(player, clicked, gauge, level, "laying_from")
                 from == clicked -> stopWith(player, "stopped")
-                else -> layTo(player, from, clicked, style, level, turn)
+                else -> layTo(player, from, clicked, gauge, level, turnSet)
             }
             return
         }
         val placement = TrackItem.placementFor(player, hand, hit)
         if (!placement.canPlace()) return player.sendOverlayMessage(TrackItem.message("cannot_place"))
         val target = placement.clickedPos
+        val turn = TrackItem.startingTurn(gauge, player, hit, target, turnSet)
         if (from != null && !startsAfresh) {
-            val problem = LayingPreview.of(Tracks.of(level).network, from, target, style, turn, level).problem
+            val problem = previewOf(from, target, gauge, turn, level).problem
             if (problem != null) return player.sendOverlayMessage(TrackItem.message(problem))
         }
         if (!placeAnchor(player, hand, hit, target, level)) return player.sendOverlayMessage(TrackItem.message("no_anchors"))
         Tracks.of(level).turn(target, turn, level)
-        if (from == null || startsAfresh) layFrom(player, target, style, level, "laying_from") else layTo(player, from, target, style, level, turn)
+        if (from == null || startsAfresh) layFrom(player, target, gauge, level, "laying_from") else layTo(player, from, target, gauge, level, turn)
     }
 
-    private fun layTo(player: ServerPlayer, from: BlockPos, to: BlockPos, style: TrackStyle, level: ServerLevel, turn: AnchorTurn) {
+    private fun previewOf(from: BlockPos, to: BlockPos, gauge: Gauge, turn: AnchorTurn, level: ServerLevel): LayingPreview {
+        val car = TrackItem.carThrough(RailLines.of(level).all, from)
+        return LayingPreview.of(Tracks.of(level).network, from, to, gauge, turn, level, car)
+    }
+
+    private fun layTo(player: ServerPlayer, from: BlockPos, to: BlockPos, gauge: Gauge, level: ServerLevel, turn: AnchorTurn) {
         val tracks = Tracks.of(level)
-        val problem = LayingPreview.of(tracks.network, from, to, style, turn, level).problem
+        val problem = previewOf(from, to, gauge, turn, level).problem
         if (problem != null) return player.sendOverlayMessage(TrackItem.message(problem))
-        val refusal = tracks.link(from, to, style, level)
+        val refusal = tracks.link(from, to, gauge, level)
         if (refusal != null) return player.sendOverlayMessage(TrackItem.message(refusal.key))
-        layFrom(player, to, style, level, "laid")
+        layFrom(player, to, gauge, level, "laid")
     }
 
     /**
@@ -114,8 +142,8 @@ object TrackLaying {
         return (0..<inventory.containerSize).map(inventory::getItem).firstOrNull { it.`is`(LocomotionContent.TRACK_ANCHOR) }
     }
 
-    private fun layFrom(player: ServerPlayer, anchor: BlockPos, style: TrackStyle, level: ServerLevel, said: String) {
-        tell(player, Laying(level.dimension(), anchor, style, AnchorTurn.NONE))
+    private fun layFrom(player: ServerPlayer, anchor: BlockPos, gauge: Gauge, level: ServerLevel, said: String) {
+        tell(player, Laying(level.dimension(), anchor, gauge, AnchorTurn.NONE))
         player.sendOverlayMessage(TrackItem.message(said))
     }
 
