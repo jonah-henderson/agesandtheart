@@ -1,13 +1,16 @@
 package co.voik.agesandtheart.locomotion.client
 
-import co.voik.agesandtheart.locomotion.CarControl
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailCar
+import co.voik.agesandtheart.locomotion.panel.CarPanel
+import co.voik.agesandtheart.locomotion.panel.PanelLayout
+import co.voik.agesandtheart.locomotion.panel.PlacedControl
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.blaze3d.vertex.PoseStack
+import com.mojang.math.Axis
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.entity.EntityRenderer
@@ -23,8 +26,8 @@ import org.joml.Quaternionf
 class RailCarRenderState : EntityRenderState() {
     var turned: Quaternionf? = null
     var mountings: List<Mounting> = listOf(Mounting(Gauge.ONE_RAIL, Hold.HANGING))
-    var pointedAt: CarControl? = null
-    var isLocked: Boolean = false
+    var panel: PanelLayout = PanelLayout.BLANK
+    var pointedAt: PlacedControl? = null
 }
 
 /**
@@ -45,9 +48,10 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         state.turned = if (now != null && before != null) between(before, now, partialTicks) else null
         val line = LinesSeen.line(entity.level(), entity.lineId)
         state.mountings = line?.legs?.map { it.mounting }?.distinct() ?: listOf(Mounting(Gauge.ONE_RAIL, Hold.HANGING))
-        state.isLocked = line?.lock != null
+        state.panel = line?.panel ?: PanelLayout.BLANK
         val isRiddenHere = Minecraft.getInstance().player?.vehicle === entity
-        state.pointedAt = if (isRiddenHere) CarControlsView.pointedAt else null
+        val press = CarControlsView.pointedAt.takeIf { isRiddenHere }
+        state.pointedAt = press?.let { state.panel.at(it.column, it.row) }
     }
 
     private fun between(before: CarPose, now: CarPose, partialTicks: Float): Quaternionf =
@@ -59,7 +63,7 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         // Its floor is where the entity is, and it turns about where it is held.
         poseStack.rotate(turned)
         submitBoxes(CABIN, state, poseStack, collector)
-        submitControls(state, poseStack, collector)
+        submitPanel(state, poseStack, collector)
         for (mounting in state.mountings) {
             val floor = mounting.floor
             poseStack.pushPose()
@@ -71,19 +75,18 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         super.submit(state, poseStack, collector, camera)
     }
 
-    /** The console and its controls, the one a rider points at drawn bright. */
-    private fun submitControls(state: RailCarRenderState, poseStack: PoseStack, collector: SubmitNodeCollector) {
+    /** The panel on its stand before the first seat, turned to face it, the control a rider points at drawn lighter. */
+    private fun submitPanel(state: RailCarRenderState, poseStack: PoseStack, collector: SubmitNodeCollector) {
         collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(CONSOLE_TEXTURE)) { pose, buffer ->
-            Boxes.box(pose, buffer, state.lightCoords, CarControl.CONSOLE)
+            Boxes.box(pose, buffer, state.lightCoords, CarPanel.STAND)
         }
-        for (control in CarControl.entries) {
-            val colour = if (control == state.pointedAt) Boxes.WHITE else RESTING_CONTROL
-            val isPushedIn = control == CarControl.LOCK && state.isLocked
-            val box = if (isPushedIn) control.box.move(0.0, -PUSHED_IN_BY, 0.0) else control.box
-            collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(CONTROL_TEXTURES.getValue(control))) { pose, buffer ->
-                Boxes.box(pose, buffer, state.lightCoords, box, colour)
-            }
-        }
+        poseStack.pushPose()
+        val corner = CarPanel.CORNER
+        poseStack.translate(corner.x + HALF_A_BLOCK, corner.y, corner.z + HALF_A_BLOCK)
+        poseStack.rotateDegrees(Axis.YP, HALF_TURN)
+        poseStack.translate(-HALF_A_BLOCK, 0.0, -HALF_A_BLOCK)
+        PanelDrawing.submit(state.panel, state.lightCoords, poseStack, collector, drawsThePlate = true, pointedAt = state.pointedAt)
+        poseStack.popPose()
     }
 
     private fun submitBoxes(boxes: List<Pair<Identifier, List<AABB>>>, state: RailCarRenderState, poseStack: PoseStack, collector: SubmitNodeCollector) {
@@ -100,17 +103,8 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         fun block(name: String): Identifier = Identifier.withDefaultNamespace("textures/block/$name.png")
 
         val CONSOLE_TEXTURE = block("polished_blackstone")
-        val CONTROL_TEXTURES: Map<CarControl, Identifier> = mapOf(
-            CarControl.GO to block("gold_block"),
-            CarControl.STOP to block("redstone_block"),
-            CarControl.TURN to block("copper_block"),
-            CarControl.LOCK to block("lapis_block"),
-            CarControl.STOPS to block("emerald_block"),
-        )
-
-        /** How far the lock sinks into the console while the car's orientation is locked. */
-        const val PUSHED_IN_BY = 0.06
-        val RESTING_CONTROL = 0xFFA0A0A0.toInt()
+        const val HALF_A_BLOCK = 0.5
+        const val HALF_TURN = 180f
 
         /** A box measured from the middle of the floor, as the whole cabin is. */
         fun fromTheFloor(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double) =

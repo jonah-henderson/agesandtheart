@@ -1,5 +1,8 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.panel.CarPanel
+import co.voik.agesandtheart.locomotion.panel.PanelAbilities
+import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.ride.CarState
@@ -85,13 +88,15 @@ data class RailLine(
     val bound: Bound? = null,
     val crossing: Crossing? = null,
     val lock: Lock? = null,
-    val chosenStop: Int? = null,
     val seated: List<UUID> = emptyList(),
+    val panel: PanelLayout = CarPanel.FIRST_LAYOUT,
+    val isHeldRigid: Boolean = false,
 ) {
     val leg: Leg get() = legs[onLeg]
     val route: List<BlockPos> get() = leg.route
     val track: Track get() = leg.track
     val mounting: Mounting get() = leg.mounting
+    val panelAbilities: PanelAbilities get() = abilitiesOf(legs)
 
     /** Whether [anchor] is on any of its legs. */
     fun runsThrough(anchor: BlockPos): Boolean = legs.any { anchor in it.route }
@@ -109,7 +114,7 @@ data class RailLine(
 
     /** Where the car is on the leg it is on, kept upright and facing as it was where its orientation is locked. */
     private fun poseOnTrackAt(time: Double): CarPose {
-        val onTrack = CarPose.of(track, mounting, car, time)
+        val onTrack = CarPose.of(track, mounting, car, time, isHeldRigid)
         return lock?.applyTo(onTrack, car, time) ?: onTrack
     }
 
@@ -136,6 +141,8 @@ data class RailLine(
         private const val CROSSING_SPEED = 0.08
         private const val CROSSING_TAKES_AT_LEAST = 20.0
 
+        fun abilitiesOf(legs: List<Leg>) = PanelAbilities(canSwing = legs.any { it.mounting.swings })
+
         val CODEC: Codec<RailLine> = RecordCodecBuilder.create { instance ->
             instance.group(
                 Codec.INT.fieldOf("id").forGetter(RailLine::id),
@@ -150,16 +157,17 @@ data class RailLine(
                 Bound.CODEC.optionalFieldOf("bound").forGetter { Optional.ofNullable(it.bound) },
                 Crossing.CODEC.optionalFieldOf("crossing").forGetter { Optional.ofNullable(it.crossing) },
                 Lock.CODEC.optionalFieldOf("lock").forGetter { Optional.ofNullable(it.lock) },
-                Codec.INT.optionalFieldOf("chosen_stop").forGetter { Optional.ofNullable(it.chosenStop) },
                 UUIDUtil.CODEC.listOf().optionalFieldOf("seated", emptyList()).forGetter(RailLine::seated),
-            ).apply(instance) { id, legs, route, track, mounting, style, pace, car, onLeg, bound, crossing, lock, chosenStop, seated ->
+                PanelLayout.CODEC.optionalFieldOf("panel").forGetter { Optional.of(it.panel) },
+                Codec.BOOL.optionalFieldOf("held_rigid", false).forGetter(RailLine::isHeldRigid),
+            ).apply(instance) { id, legs, route, track, mounting, style, pace, car, onLeg, bound, crossing, lock, seated, panel, isHeldRigid ->
                 val legsBeforeTransfers = track.map { laid ->
                     listOf(Leg(route, laid, mounting.or { style }.orElse(Mounting(Gauge.ONE_RAIL, Hold.HANGING))))
                 }
                 val allLegs = legs.ifEmpty { legsBeforeTransfers.orElse(emptyList()) }
                 RailLine(
                     id, allLegs, pace, car, onLeg.coerceIn(0, maxOf(allLegs.lastIndex, 0)),
-                    bound.orElse(null), crossing.orElse(null), lock.orElse(null), chosenStop.orElse(null), seated,
+                    bound.orElse(null), crossing.orElse(null), lock.orElse(null), seated, panel.orElse(CarPanel.FIRST_LAYOUT).tidied(abilitiesOf(allLegs)), isHeldRigid,
                 )
             }
         }
@@ -199,6 +207,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             pace = pace,
             car = CarState(standingAt = standingAt),
             onLeg = legs.startedFrom,
+            panel = CarPanel.FIRST_LAYOUT.tidied(RailLine.abilitiesOf(laid)),
         )
         keep(line)
         return line
@@ -327,7 +336,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     fun sendToStop(id: Int, number: Int, level: ServerLevel): Called? {
         val line = byId[id] ?: return Called.NO_CAR
         val stop = stopsOn(line, level).getOrNull(number - 1) ?: return null
-        return sendTo(line.copy(chosenStop = null), stop.at, level)
+        return sendTo(line, stop.at, level)
     }
 
     private fun sendTo(line: RailLine, stop: Bound, level: ServerLevel): Called {
@@ -340,19 +349,6 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         if (!isUnderWay(headed, line)) return Called.BLOCKED
         keep(headed)
         return Called.COMING
-    }
-
-    /**
-     * Chooses the next of the stops on line [id] for the car to go to, after the one chosen before, or the first; that stop,
-     * its number and how many stops there are, or null where the line has none.
-     */
-    fun chooseNextStop(id: Int, level: ServerLevel): Triple<Stop, Int, Int>? {
-        val line = byId[id] ?: return null
-        val stops = stopsOn(line, level)
-        if (stops.isEmpty()) return null
-        val chosen = (line.chosenStop ?: 0) % stops.size + 1
-        keep(line.copy(chosenStop = chosen))
-        return Triple(stops[chosen - 1], chosen, stops.size)
     }
 
     private fun isUnderWay(headed: RailLine, before: RailLine): Boolean = headed.crossing != null || headed.car != before.car
@@ -465,7 +461,21 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return true
     }
 
+    /**
+     * Holds the car on line [id] rigid to its rail, or lets it swing out on bends again; false where it is busy, or is not
+     * held so that it could swing.
+     */
+    fun toggleHeldRigid(id: Int, level: ServerLevel): Boolean {
+        val line = byId[id] ?: return false
+        val couldSwing = line.legs.any { it.mounting.swings }
+        if (!couldSwing || !line.isAtRest(level.gameTime.toDouble())) return false
+        keep(line.copy(isHeldRigid = !line.isHeldRigid))
+        return true
+    }
+
     fun setPace(id: Int, pace: Pace): Boolean = change(id) { it.copy(pace = pace) }
+
+    fun setPanel(id: Int, panel: PanelLayout): Boolean = change(id) { it.copy(panel = panel.tidied(it.panelAbilities)) }
 
     private fun change(id: Int, changed: (RailLine) -> RailLine): Boolean {
         val line = byId[id] ?: return false

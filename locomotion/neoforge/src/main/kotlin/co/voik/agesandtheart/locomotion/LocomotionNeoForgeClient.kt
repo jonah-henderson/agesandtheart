@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.client.DockScreen
 import co.voik.agesandtheart.locomotion.client.InstrumentPanelRenderer
 import co.voik.agesandtheart.locomotion.client.PanelScreen
+import co.voik.agesandtheart.locomotion.client.StopChoiceScreen
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
 import co.voik.agesandtheart.locomotion.client.CarControlsView
@@ -34,6 +35,8 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             event.register(LayingPayload.TYPE) { payload, _ -> TrackLayingView.received(payload) }
             event.register(EditStopPayload.TYPE) { payload, _ -> DockScreen.received(payload) }
             event.register(EditPanelPayload.TYPE) { payload, _ -> PanelScreen.received(payload) }
+            event.register(EditCarPanelPayload.TYPE) { payload, _ -> PanelScreen.receivedForACar(payload) }
+            event.register(ChooseStopPayload.TYPE) { payload, _ -> StopChoiceScreen.received(payload) }
         }
         eventBus.addListener { event: RegisterKeyMappingsEvent ->
             event.registerCategory(TrackKeys.CATEGORY)

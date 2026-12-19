@@ -39,11 +39,15 @@ object LocomotionPayloads {
         Payloads.Clientbound(LinesHerePayload.TYPE, LinesHerePayload.STREAM_CODEC),
         Payloads.Clientbound(LayingPayload.TYPE, LayingPayload.STREAM_CODEC),
         Payloads.Serverbound(TurnAnchorPayload.TYPE, TurnAnchorPayload.STREAM_CODEC, TurnAnchorPayload::handle),
-        Payloads.Serverbound(WorkControlPayload.TYPE, WorkControlPayload.STREAM_CODEC, WorkControlPayload::handle),
+        Payloads.Serverbound(WorkPanelPayload.TYPE, WorkPanelPayload.STREAM_CODEC, WorkPanelPayload::handle),
+        Payloads.Clientbound(ChooseStopPayload.TYPE, ChooseStopPayload.STREAM_CODEC),
+        Payloads.Serverbound(GoToStopPayload.TYPE, GoToStopPayload.STREAM_CODEC, GoToStopPayload::handle),
         Payloads.Clientbound(EditStopPayload.TYPE, EditStopPayload.STREAM_CODEC),
         Payloads.Serverbound(SetStopPayload.TYPE, SetStopPayload.STREAM_CODEC, SetStopPayload::handle),
         Payloads.Clientbound(EditPanelPayload.TYPE, EditPanelPayload.STREAM_CODEC),
         Payloads.Serverbound(SetPanelPayload.TYPE, SetPanelPayload.STREAM_CODEC, SetPanelPayload::handle),
+        Payloads.Clientbound(EditCarPanelPayload.TYPE, EditCarPanelPayload.STREAM_CODEC),
+        Payloads.Serverbound(SetCarPanelPayload.TYPE, SetCarPanelPayload.STREAM_CODEC, SetCarPanelPayload::handle),
     )
 }
 

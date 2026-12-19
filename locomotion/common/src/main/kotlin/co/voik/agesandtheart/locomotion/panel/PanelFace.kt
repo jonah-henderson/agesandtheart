@@ -1,6 +1,9 @@
 package co.voik.agesandtheart.locomotion.panel
 
 import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Where a panel's face is in its block, as its model has it facing north: a plate whose top lies flat at [TOP] until it is
@@ -23,6 +26,9 @@ object PanelFace {
     private const val CELL_WIDTH = (LEFT_X - RIGHT_X) / PanelLayout.COLUMNS
     private const val CELL_DEPTH = (FAR_Z - NEAR_Z) / PanelLayout.ROWS
 
+    /** The plate the face is the top of, before it is tilted. */
+    val PLATE = AABB(0.0, PIVOT_Y, 1 * PIXEL, 1.0, TOP, 15 * PIXEL)
+
     /** [part] of the control placed at [placed], as a box on the face before it is tilted. */
     fun boxOf(placed: PlacedControl, part: ControlPart): AABB = AABB(
         LEFT_X - (placed.column + part.left) * CELL_WIDTH,
@@ -32,4 +38,25 @@ object PanelFace {
         TOP + part.high * PIXEL,
         FAR_Z - (placed.row + part.bottom) * CELL_DEPTH,
     )
+
+    /** [point], in the panel's block as it is drawn, where it would be on the face before it is tilted. */
+    fun untilted(point: Vec3): Vec3 {
+        val angle = Math.toRadians(-TILT_DEGREES.toDouble())
+        val up = point.y - PIVOT_Y
+        val back = point.z - PIVOT_Z
+        return Vec3(point.x, PIVOT_Y + up * cos(angle) - back * sin(angle), PIVOT_Z + up * sin(angle) + back * cos(angle))
+    }
+
+    /** The press a hand reaching from [from] to [to], in the panel's block as it is drawn, makes on [layout]: what it reaches first. */
+    fun pressFrom(layout: PanelLayout, from: Vec3, to: Vec3): PanelPress? {
+        val near = untilted(from)
+        val far = untilted(to)
+        data class Reached(val placed: PlacedControl, val part: ControlPart, val at: Vec3)
+        val reached = layout.placed.flatMap { placed ->
+            placed.control.parts.mapNotNull { part -> boxOf(placed, part).clip(near, far).orElse(null)?.let { Reached(placed, part, it) } }
+        }
+        val first = reached.minByOrNull { it.at.distanceToSqr(near) } ?: return null
+        val down = (FAR_Z - first.at.z) / CELL_DEPTH - first.placed.row
+        return PanelPress(first.placed.column, first.placed.row, first.placed.control.buttonPressed(first.part, down))
+    }
 }

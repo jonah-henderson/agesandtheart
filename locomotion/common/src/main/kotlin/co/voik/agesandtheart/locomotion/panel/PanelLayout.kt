@@ -45,10 +45,15 @@ data class PanelLayout(val placed: List<PlacedControl> = emptyList()) {
 
     fun without(removed: PlacedControl): PanelLayout = PanelLayout(placed - removed)
 
-    /** This, less any control off the face or on cells another already took: what a client may send is not trusted. */
-    fun tidied(): PanelLayout = PanelLayout(
-        placed.fold(emptyList()) { kept, next -> if (isOnTheFace(next) && kept.none(next::overlaps)) kept + next else kept },
-    )
+    /**
+     * This, less any control off the face, on cells another already took, or that does not apply where it is: what a client
+     * may send is not trusted.
+     */
+    fun tidied(abilities: PanelAbilities = PanelAbilities.ANY_CAR): PanelLayout {
+        fun isKept(next: PlacedControl, kept: List<PlacedControl>) =
+            isOnTheFace(next) && kept.none(next::overlaps) && next.control.appliesTo(abilities)
+        return PanelLayout(placed.fold(emptyList()) { kept, next -> if (isKept(next, kept)) kept + next else kept })
+    }
 
     companion object {
         const val COLUMNS = 6

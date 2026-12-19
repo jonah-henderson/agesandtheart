@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.ride.Pace
+import co.voik.agesandtheart.platform.Services
 import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Mounting
@@ -61,7 +62,8 @@ object LocomotionCommand {
                 .then(Commands.literal("lock").executes(::toggleLock))
                 .then(Commands.literal("to").then(Commands.argument(STOP, StringArgumentType.greedyString()).suggests(::suggestStops).executes(::sendToStop)))
                 .then(worksTheNearest("remove", "removed") { lines, line, _ -> lines.remove(line.id) })
-                .then(Commands.literal("where").executes(::sayWhere)),
+                .then(Commands.literal("where").executes(::sayWhere))
+                .then(Commands.literal("panel").executes(::editPanel)),
         )
     }
 
@@ -224,6 +226,15 @@ object LocomotionCommand {
         val lines = RailLines.of(source.level)
         if (!lines.toggleLock(line.id, source.level)) return source.refuse("busy")
         return source.say(if (lines[line.id]?.lock != null) "locked" else "unlocked")
+    }
+
+    /** `panel`: the nearest car's panel opened in its editor, for the player who asked. */
+    private fun editPanel(context: CommandContext<CommandSourceStack>): Int {
+        val source = context.source
+        val player = source.player ?: return source.refuse("players_only")
+        val line = nearest(source) ?: return source.refuse("no_lines")
+        Services.NETWORK.sendToPlayer(player, EditCarPanelPayload(line.id, line.panel, line.panelAbilities))
+        return DONE
     }
 
     private fun sayWhere(context: CommandContext<CommandSourceStack>): Int {

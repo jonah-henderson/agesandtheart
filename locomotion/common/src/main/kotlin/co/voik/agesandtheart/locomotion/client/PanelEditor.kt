@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.client.ui.Palette
 import co.voik.agesandtheart.locomotion.Locomotion
+import co.voik.agesandtheart.locomotion.panel.PanelAbilities
 import co.voik.agesandtheart.locomotion.panel.PanelCategory
 import co.voik.agesandtheart.locomotion.panel.PanelControl
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
@@ -15,8 +16,11 @@ import net.minecraft.network.chat.Component
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-/** What a panel's editor is doing: the controls on the face, and the one held by the mouse, if any. */
-class PanelEditing(var layout: PanelLayout) {
+/**
+ * What a panel's editor is doing: the controls on the face, and the one held by the mouse, if any; only those that apply to
+ * what the panel controls, its [abilities], may be taken from the catalogue.
+ */
+class PanelEditing(var layout: PanelLayout, val abilities: PanelAbilities) {
 
     /**
      * A control being dragged, held [grabAcross] and [grabDown] cells in from its far left corner; [liftedFrom] is where it
@@ -27,7 +31,7 @@ class PanelEditing(var layout: PanelLayout) {
     var held: Held? = null
 
     fun pickFromCatalogue(control: PanelControl) {
-        held = Held(control, control.columns / 2.0, control.rows / 2.0, null)
+        if (control.appliesTo(abilities)) held = Held(control, control.columns / 2.0, control.rows / 2.0, null)
     }
 
     fun liftOffTheFace(placed: PlacedControl, grabAcross: Double, grabDown: Double) {
@@ -51,6 +55,9 @@ class PanelEditing(var layout: PanelLayout) {
     companion object {
         fun nameOf(control: PanelControl): Component =
             Component.translatable("panel_control.${Locomotion.MOD_ID}.${control.serializedName}")
+
+        fun whyItDoesNotApply(control: PanelControl): Component =
+            Component.translatable("panel.${Locomotion.MOD_ID}.does_not_apply.${control.serializedName}")
 
         fun nameOf(category: PanelCategory): Component =
             Component.translatable("panel_category.${Locomotion.MOD_ID}.${category.serializedName}")
@@ -227,10 +234,15 @@ class ControlCatalogue(private val editing: PanelEditing, width: Int, height: In
                     graphics.fill(x + INSET, top + row.height - 2, x + width - INSET, top + row.height - 1, Palette.FAINT)
                 }
                 is Entry -> {
+                    val applies = row.control.appliesTo(editing.abilities)
                     if (row == hovered) graphics.fill(x, top, x + width, top + row.height, Palette.HOVER)
                     ControlIcons.draw(graphics, row.control, x + INSET, top + ENTRY_GAP / 2, ICON_CELL)
+                    if (!applies) graphics.fill(x + INSET, top, x + INSET + ICON_COLUMN, top + row.height, FADED)
                     val textTop = top + (row.height - LINE_HEIGHT) / 2 + 1
-                    graphics.text(font, PanelEditing.nameOf(row.control), x + INSET + ICON_COLUMN, textTop, Palette.TEXT, false)
+                    val ink = if (applies) Palette.TEXT else Palette.FAINT
+                    graphics.text(font, PanelEditing.nameOf(row.control), x + INSET + ICON_COLUMN, textTop, ink, false)
+                    val explainsWhyNot = !applies && row == hovered
+                    if (explainsWhyNot) graphics.setTooltipForNextFrame(PanelEditing.whyItDoesNotApply(row.control), mouseX, mouseY)
                 }
             }
         }
@@ -262,5 +274,8 @@ class ControlCatalogue(private val editing: PanelEditing, width: Int, height: In
         const val HEADING_TEXT_DROP = 4
         const val ENTRY_GAP = 4
         const val SCROLL_STEP = 12
+
+        /** Laid over a control that does not apply, the panel's own grey let most of the way through. */
+        const val FADED = 0xB0C6C6C6.toInt()
     }
 }

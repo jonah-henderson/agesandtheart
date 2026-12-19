@@ -17,7 +17,8 @@ enum class PanelCategory(private val key: String) : StringRepresentable {
 /**
  * A piece of a control as it is drawn: a box over cells of the panel's face, [left] to [right] across and [top] to [bottom]
  * from its far edge, in cells, standing [low] to [high] off the face in sixteenths of a block. The editor draws it from
- * above; the panel in the world draws it standing. One that [glows] is lit whatever the light.
+ * above; the panel in the world draws it standing. One that [glows] is lit whatever the light, and one that is a [button]
+ * of several says which.
  */
 data class ControlPart(
     val left: Double,
@@ -28,12 +29,12 @@ data class ControlPart(
     val high: Double,
     val colour: Int,
     val glows: Boolean = false,
+    val button: Int? = null,
 )
 
 /**
  * A control a panel may carry, [columns] cells across and [rows] deep, drawn as its [parts]. Every one is free to place:
- * the palette is how a player builds controls nobody pre-baked. None works anything yet; the debug car's panel hooks them
- * up to its line's commands.
+ * the palette is how a player builds controls nobody pre-baked.
  */
 enum class PanelControl(
     private val key: String,
@@ -64,7 +65,27 @@ enum class PanelControl(
 
     override fun getSerializedName(): String = key
 
+    /**
+     * Which of its buttons a press on [part] at [down] cells from its far edge is: a stick pushed forward from its far half
+     * and pulled back from its near half, a lift's button its stop's number, and anything else its only button.
+     */
+    fun appliesTo(abilities: PanelAbilities): Boolean = when (this) {
+        SWING_LOCK -> abilities.canSwing
+        SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE, STATION_SELECTOR, LIFT_BUTTONS, LIFT_KEYPAD, GO, STOP, TURN_ROUND,
+        LOCK_ORIENTATION, COMPENSATION, NEXT_STOP, SPEED_GAUGE, RED_LAMP, AMBER_LAMP, GREEN_LAMP, BLUE_LAMP, WHITE_LAMP,
+        -> true
+    }
+
+    fun buttonPressed(part: ControlPart, down: Double): Int = when (category) {
+        PanelCategory.THROTTLES -> if (down < rows / 2.0) PUSHED_FORWARD else PULLED_BACK
+        else -> part.button ?: ONLY_BUTTON
+    }
+
     companion object {
+        const val ONLY_BUTTON = 0
+        const val PUSHED_FORWARD = 0
+        const val PULLED_BACK = 1
+
         val CODEC: Codec<PanelControl> = StringRepresentable.fromEnum(PanelControl::values)
     }
 }
@@ -91,8 +112,16 @@ internal object ControlLooks {
     private const val INSET = 0.08
     private const val PLATE_HIGH = 0.3
 
-    private fun square(middleX: Double, middleY: Double, half: Double, low: Double, high: Double, colour: Int, glows: Boolean = false) =
-        ControlPart(middleX - half, middleY - half, middleX + half, middleY + half, low, high, colour, glows)
+    private fun square(
+        middleX: Double,
+        middleY: Double,
+        half: Double,
+        low: Double,
+        high: Double,
+        colour: Int,
+        glows: Boolean = false,
+        button: Int? = null,
+    ) = ControlPart(middleX - half, middleY - half, middleX + half, middleY + half, low, high, colour, glows, button)
 
     fun singleStick() = listOf(
         plate(1, 2),
@@ -119,6 +148,7 @@ internal object ControlLooks {
             ControlPart(2.25, 1.38, 2.75, 1.7, PLATE_HIGH, 1.0, GREEN),
         )
 
+    /** Numbered as a lift's are, from one at the bottom left, along each row and up. */
     fun liftButtons(columns: Int): List<ControlPart> {
         val rows = 3
         val perColumn = 4
@@ -127,9 +157,10 @@ internal object ControlLooks {
             (0..<perColumn).flatMap { row ->
                 val middleX = column + 0.5
                 val middleY = INSET + step * (row + 0.5)
+                val stop = (perColumn - 1 - row) * columns + column + 1
                 listOf(
-                    square(middleX, middleY, 0.24, PLATE_HIGH, 0.9, SILVER),
-                    square(middleX + 0.32, middleY - 0.18, 0.05, PLATE_HIGH, 0.5, AMBER, glows = true),
+                    square(middleX, middleY, 0.24, PLATE_HIGH, 0.9, SILVER, button = stop),
+                    square(middleX + 0.32, middleY - 0.18, 0.05, PLATE_HIGH, 0.5, AMBER, glows = true, button = stop),
                 )
             }
         }

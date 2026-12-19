@@ -87,8 +87,8 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
             return CarPose(pose.heldAt, facing, turnedTo(facing, right, 0.0), pose.floor)
         }
 
-        /** How the car in [state] on [track], mounted as [mounting], rides at [time]. */
-        fun of(track: Track, mounting: Mounting, state: CarState, time: Double): CarPose {
+        /** How the car in [state] on [track], mounted as [mounting], rides at [time]; one [isHeldRigid] does not swing. */
+        fun of(track: Track, mounting: Mounting, state: CarState, time: Double, isHeldRigid: Boolean = false): CarPose {
             val along = state.distanceAt(track, time)
             val before = track.pointAt(along + HANGER_REACH)
             val behind = track.pointAt(along - HANGER_REACH)
@@ -97,7 +97,7 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
             val turnedBy = state.turnedRoundAt(time) * PI
             val facing = onward.scale(cos(turnedBy)).add(trackRight.scale(sin(turnedBy)))
             val right = trackRight.scale(cos(turnedBy)).subtract(onward.scale(sin(turnedBy)))
-            val lean = if (mounting.swings) leanOf(track, state, time, right) else rollOf(track, along, facing)
+            val lean = if (mounting.swings && !isHeldRigid) leanOf(track, state, time, right) else rollOf(track, along, facing)
             return CarPose(before.add(behind).scale(0.5), facing, turnedTo(facing, right, lean), mounting.floor)
         }
 

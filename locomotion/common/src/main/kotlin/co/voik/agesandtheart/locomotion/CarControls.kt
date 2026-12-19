@@ -1,6 +1,11 @@
 package co.voik.agesandtheart.locomotion
 
-import co.voik.agesandtheart.locomotion.ride.CarPose
+import co.voik.agesandtheart.locomotion.panel.PanelAbilities
+import co.voik.agesandtheart.locomotion.panel.PanelControl
+import co.voik.agesandtheart.locomotion.panel.PanelLayout
+import co.voik.agesandtheart.locomotion.panel.PanelPress
+import co.voik.agesandtheart.locomotion.ride.Pace
+import co.voik.agesandtheart.platform.Services
 import io.netty.buffer.ByteBuf
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
@@ -8,87 +13,190 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
-import net.minecraft.world.phys.AABB
-import net.minecraft.world.phys.Vec3
 
 /**
- * The car's own controls, until it has an instrument panel: each a box in front of its first seat, measured from the middle of
- * its floor, that a rider clicks. *Go* sends the car to the stop chosen, or else the way it faces to the next dock;
- * *stop* brakes it where it is; *turn* turns it right round, at a dock only; *lock* keeps it upright and facing as it is
- * whatever its track does, or lets it turn with its track again; and *stops* chooses each of the line's stops in turn.
+ * A rider working a control on their car's panel. Each issues its command to the line, as anything else that works it does:
+ * a stick pushed forward is *go* and pulled back *stop*, until a throttle has notches of its own; the station selector
+ * offers the line's stops to choose from; a lift's button sends the car to the stop of its number; compensation turns the
+ * pace from one to the other. Displays and lamps work nothing.
  */
-enum class CarControl(val box: AABB) {
-    GO(AABB(-0.36, 0.78, -1.06, -0.24, 1.18, -0.94)),
-    STOP(AABB(-0.08, 0.8, -1.08, 0.08, 0.9, -0.92)),
-    TURN(AABB(0.2, 0.84, -1.1, 0.4, 1.04, -0.9)),
-    LOCK(AABB(-0.52, 0.8, -1.06, -0.42, 0.88, -0.94)),
-    STOPS(AABB(0.44, 0.8, -1.06, 0.52, 0.92, -0.94)),
-    ;
+data class WorkPanelPayload(val press: PanelPress) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<WorkPanelPayload> = TYPE
 
     companion object {
-        /** What the controls stand on. */
-        val CONSOLE = AABB(-0.55, 0.0, -1.4, 0.55, 0.8, -0.9)
+        val TYPE: CustomPacketPayload.Type<WorkPanelPayload> = CustomPacketPayload.Type(Locomotion.id("work_panel"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, WorkPanelPayload> = PanelPress.STREAM_CODEC.map(::WorkPanelPayload, WorkPanelPayload::press)
 
-        /** How far a rider's hand reaches in the car, in blocks. */
-        private const val REACH = 3.0
-
-        /** The control a rider at [eye] looking along [look] points at in a car standing as [pose], if any. */
-        fun aimedAt(pose: CarPose, eye: Vec3, look: Vec3): CarControl? {
-            val from = pose.fromFloorOf(eye)
-            val to = from.add(pose.turnedBack(look).scale(REACH))
-            return entries
-                .mapNotNull { control -> control.box.clip(from, to).orElse(null)?.let { control to it.distanceToSqr(from) } }
-                .minByOrNull { it.second }
-                ?.first
-        }
-    }
-}
-
-/** A rider working one of their car's controls. */
-data class WorkControlPayload(val control: CarControl) : CustomPacketPayload {
-    override fun type(): CustomPacketPayload.Type<WorkControlPayload> = TYPE
-
-    companion object {
-        val TYPE: CustomPacketPayload.Type<WorkControlPayload> = CustomPacketPayload.Type(Locomotion.id("work_control"))
-        val STREAM_CODEC: StreamCodec<ByteBuf, WorkControlPayload> =
-            ByteBufCodecs.idMapper({ CarControl.entries[it] }, CarControl::ordinal).map(::WorkControlPayload, WorkControlPayload::control)
-
-        /** Only from someone riding the car. Each control issues its command to the line, as anything else that works it does. */
-        fun handle(player: ServerPlayer, payload: WorkControlPayload) {
+        /** Only from someone riding the car, on a control its panel carries. */
+        fun handle(player: ServerPlayer, payload: WorkPanelPayload) {
             val car = player.vehicle as? RailCar ?: return
-            val level = player.level()
-            val lines = RailLines.of(level)
+            val lines = RailLines.of(player.level())
             val line = lines[car.lineId] ?: return
-            val chosen = line.chosenStop
-            val isWorked = when (payload.control) {
-                CarControl.GO -> if (chosen != null) goToChosen(player, lines, line, chosen) else lines.send(line.id, level)
-                CarControl.STOP -> lines.stop(line.id, level)
-                CarControl.TURN -> lines.dockStoodAt(line, level) != null && lines.turnRound(line.id, level)
-                CarControl.LOCK -> lines.toggleLock(line.id, level)
-                CarControl.STOPS -> chooseNextStop(player, lines, line)
-            }
-            val isTurnedAwayFromADock = payload.control == CarControl.TURN && !isWorked && lines.dockStoodAt(line, level) == null
-            if (isTurnedAwayFromADock) player.sendOverlayMessage(CallButtonBlock.message("turns_at_docks"))
-            val isHeldBack = payload.control == CarControl.GO && !isWorked && lines.isHeld(line, level)
-            if (isHeldBack) player.sendOverlayMessage(CallButtonBlock.message(RailLines.Called.HELD.key))
-            level.playSound(null, car.blockPosition(), SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, CLICK_VOLUME, if (isWorked) WORKED else NOT_WORKED)
-        }
-
-        private fun goToChosen(player: ServerPlayer, lines: RailLines, line: RailLine, chosen: Int): Boolean {
-            val called = lines.sendToStop(line.id, chosen, player.level()) ?: return false
-            if (called != RailLines.Called.COMING) player.sendOverlayMessage(CallButtonBlock.message(called.key))
-            return called == RailLines.Called.COMING
-        }
-
-        private fun chooseNextStop(player: ServerPlayer, lines: RailLines, line: RailLine): Boolean {
-            val (stop, chosen, stops) = lines.chooseNextStop(line.id, player.level())
-                ?: return false.also { player.sendOverlayMessage(CallButtonBlock.message("no_stops")) }
-            player.sendOverlayMessage(CallButtonBlock.message("stop_chosen", stop.called(chosen), chosen, stops))
-            return true
+            val press = payload.press
+            val placed = line.panel.at(press.column, press.row) ?: return
+            val isWhereItWasPressed = placed.column == press.column && placed.row == press.row
+            if (!isWhereItWasPressed) return
+            val isWorked = CarCommands(player, lines, line).work(placed.control, press.button) ?: return
+            player.level().playSound(null, car.blockPosition(), SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, CLICK_VOLUME, if (isWorked) WORKED else NOT_WORKED)
         }
 
         private const val CLICK_VOLUME = 0.4f
         private const val WORKED = 0.8f
         private const val NOT_WORKED = 0.5f
+    }
+}
+
+/** What the controls on [line]'s panel do, worked by [rider], who is told on their screen what came of it where that is not plain. */
+private class CarCommands(private val rider: ServerPlayer, private val lines: RailLines, private val line: RailLine) {
+    private val level = rider.level()
+
+    /** Whether [control] did what its [button] asks; null where it works nothing. */
+    fun work(control: PanelControl, button: Int): Boolean? = when (control) {
+        PanelControl.SINGLE_STICK_THROTTLE, PanelControl.TWIN_STICK_THROTTLE -> if (button == PanelControl.PUSHED_FORWARD) go() else stop()
+        PanelControl.STATION_SELECTOR -> offerStops()
+        PanelControl.LIFT_BUTTONS, PanelControl.LIFT_KEYPAD -> goToStop(button)
+        PanelControl.GO -> go()
+        PanelControl.STOP -> stop()
+        PanelControl.TURN_ROUND -> turnRound()
+        PanelControl.LOCK_ORIENTATION -> lines.toggleLock(line.id, level)
+        PanelControl.SWING_LOCK -> toggleHeldRigid()
+        PanelControl.COMPENSATION -> changePace()
+        PanelControl.NEXT_STOP, PanelControl.SPEED_GAUGE -> null
+        PanelControl.RED_LAMP, PanelControl.AMBER_LAMP, PanelControl.GREEN_LAMP, PanelControl.BLUE_LAMP, PanelControl.WHITE_LAMP -> null
+    }
+
+    private fun tell(what: String, vararg about: Any) = rider.sendOverlayMessage(CallButtonBlock.message(what, *about))
+
+    private fun go(): Boolean {
+        val isSent = lines.send(line.id, level)
+        if (!isSent && lines.isHeld(line, level)) tell(RailLines.Called.HELD.key)
+        return isSent
+    }
+
+    private fun stop(): Boolean = lines.stop(line.id, level)
+
+    private fun turnRound(): Boolean {
+        val isAtADock = lines.dockStoodAt(line, level) != null
+        if (!isAtADock) tell("turns_at_docks")
+        return isAtADock && lines.turnRound(line.id, level)
+    }
+
+    private fun offerStops(): Boolean {
+        val stops = lines.stopsOn(line, level)
+        if (stops.isEmpty()) {
+            tell("no_stops")
+            return false
+        }
+        Services.NETWORK.sendToPlayer(rider, ChooseStopPayload(line.id, stops.map { it.name.orEmpty() }))
+        return true
+    }
+
+    private fun goToStop(number: Int): Boolean {
+        val called = lines.sendToStop(line.id, number, level) ?: return false.also { tell("no_stop_numbered", number) }
+        if (called != RailLines.Called.COMING) tell(called.key)
+        return called == RailLines.Called.COMING
+    }
+
+    private fun toggleHeldRigid(): Boolean {
+        val couldSwing = line.legs.any { it.mounting.swings }
+        if (!couldSwing) {
+            tell("does_not_swing")
+            return false
+        }
+        val isToggled = lines.toggleHeldRigid(line.id, level)
+        if (isToggled) tell(if (line.isHeldRigid) "swings_free" else "held_rigid")
+        return isToggled
+    }
+
+    private fun changePace(): Boolean {
+        val next = Pace.entries[(line.pace.ordinal + 1) % Pace.entries.size]
+        lines.setPace(line.id, next)
+        tell("paced_${next.serializedName}")
+        return true
+    }
+
+    companion object {
+        /** Sends the car on [line] to its stop [number], from a choice its [rider] made, telling them what came of it. */
+        fun goToStop(rider: ServerPlayer, lines: RailLines, line: RailLine, number: Int): Boolean =
+            CarCommands(rider, lines, line).goToStop(number)
+    }
+}
+
+/** The stops on line [lineId] for a rider to choose among, each by name, or blank to be shown by its number. */
+data class ChooseStopPayload(val lineId: Int, val stopNames: List<String>) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<ChooseStopPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<ChooseStopPayload> = CustomPacketPayload.Type(Locomotion.id("choose_stop"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, ChooseStopPayload> = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, ChooseStopPayload::lineId,
+            ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), ChooseStopPayload::stopNames,
+            ::ChooseStopPayload,
+        )
+    }
+}
+
+/** A rider sending their car to the stop [number] on line [lineId], chosen from the station selector. */
+data class GoToStopPayload(val lineId: Int, val number: Int) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<GoToStopPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<GoToStopPayload> = CustomPacketPayload.Type(Locomotion.id("go_to_stop"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, GoToStopPayload> = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, GoToStopPayload::lineId,
+            ByteBufCodecs.VAR_INT, GoToStopPayload::number,
+            ::GoToStopPayload,
+        )
+
+        /** Only from someone riding that line's car. */
+        fun handle(player: ServerPlayer, payload: GoToStopPayload) {
+            val car = player.vehicle as? RailCar ?: return
+            if (car.lineId != payload.lineId) return
+            val lines = RailLines.of(player.level())
+            val line = lines[car.lineId] ?: return
+            CarCommands.goToStop(player, lines, line, payload.number)
+        }
+    }
+}
+
+/** Opens the editor of the panel in the car on line [lineId], showing what it carries now and offering what applies to the car. */
+data class EditCarPanelPayload(val lineId: Int, val layout: PanelLayout, val abilities: PanelAbilities) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<EditCarPanelPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<EditCarPanelPayload> = CustomPacketPayload.Type(Locomotion.id("edit_car_panel"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, EditCarPanelPayload> = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, EditCarPanelPayload::lineId,
+            ByteBufCodecs.fromCodec(PanelLayout.CODEC), EditCarPanelPayload::layout,
+            PanelAbilities.STREAM_CODEC, EditCarPanelPayload::abilities,
+            ::EditCarPanelPayload,
+        )
+    }
+}
+
+/** A player setting what the panel in the car on line [lineId] carries, from its editor. */
+data class SetCarPanelPayload(val lineId: Int, val layout: PanelLayout) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<SetCarPanelPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<SetCarPanelPayload> = CustomPacketPayload.Type(Locomotion.id("set_car_panel"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, SetCarPanelPayload> = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, SetCarPanelPayload::lineId,
+            ByteBufCodecs.fromCodec(PanelLayout.CODEC), SetCarPanelPayload::layout,
+            ::SetCarPanelPayload,
+        )
+
+        /** How near the car a player must be to set its panel, in blocks. */
+        private const val NEAR_ENOUGH = 8.0
+
+        /** Only from someone near that line's car. */
+        fun handle(player: ServerPlayer, payload: SetCarPanelPayload) {
+            val level = player.level()
+            val lines = RailLines.of(level)
+            val line = lines[payload.lineId] ?: return
+            val carIsAt = line.poseAt(level.gameTime.toDouble()).placeFromFloor()
+            val isNearEnough = carIsAt.distanceToSqr(player.position()) < NEAR_ENOUGH * NEAR_ENOUGH
+            if (isNearEnough) lines.setPanel(line.id, payload.layout)
+        }
     }
 }
