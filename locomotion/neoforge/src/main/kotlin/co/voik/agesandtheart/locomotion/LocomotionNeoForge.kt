@@ -9,6 +9,7 @@ import net.neoforged.fml.ModContainer
 import net.neoforged.fml.common.Mod
 import net.neoforged.fml.config.ModConfig
 import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent
 import net.neoforged.neoforge.event.RegisterCommandsEvent
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
@@ -20,7 +21,15 @@ import net.neoforged.neoforge.registries.RegisterEvent
 class LocomotionNeoForge(eventBus: IEventBus, modContainer: ModContainer) {
     init {
         eventBus.addListener { event: RegisterEvent ->
+            event.register(Registries.BLOCK) { helper -> LocomotionContent.blocks.forEach { (id, block) -> helper.register(id, block) } }
+            event.register(Registries.ITEM) { helper -> LocomotionContent.items.forEach { (id, item) -> helper.register(id, item) } }
+            event.register(Registries.BLOCK_ENTITY_TYPE) { helper ->
+                LocomotionContent.blockEntities.forEach { (id, type) -> helper.register(id, type) }
+            }
             event.register(Registries.ENTITY_TYPE) { helper -> LocomotionContent.entities.forEach { (id, type) -> helper.register(id, type) } }
+        }
+        eventBus.addListener { event: BuildCreativeModeTabContentsEvent ->
+            if (event.tabKey == LocomotionContent.TAB) LocomotionContent.shownInTheTab.forEach(event::accept)
         }
         eventBus.addListener { event: RegisterPayloadHandlersEvent ->
             val registrar = event.registrar(PAYLOAD_VERSION)

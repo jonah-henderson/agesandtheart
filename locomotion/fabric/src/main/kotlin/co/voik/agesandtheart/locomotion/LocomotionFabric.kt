@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.Payloads
 import fuzs.forgeconfigapiport.fabric.api.v5.ConfigRegistry
+import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
@@ -13,7 +14,13 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.neoforged.fml.config.ModConfig
 
 fun init() {
+    LocomotionContent.blocks.forEach { (id, block) -> Registry.register(BuiltInRegistries.BLOCK, id, block) }
+    LocomotionContent.items.forEach { (id, item) -> Registry.register(BuiltInRegistries.ITEM, id, item) }
+    LocomotionContent.blockEntities.forEach { (id, type) -> Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, id, type) }
     LocomotionContent.entities.forEach { (id, type) -> Registry.register(BuiltInRegistries.ENTITY_TYPE, id, type) }
+    CreativeModeTabEvents.modifyOutputEvent(LocomotionContent.TAB).register { output ->
+        LocomotionContent.shownInTheTab.forEach(output::accept)
+    }
     LocomotionPayloads.ROUTES.forEach { registerPayload(it) }
     ServerTickEvents.END_SERVER_TICK.register(Locomotion::serverTick)
     ServerLifecycleEvents.SERVER_STOPPED.register { Locomotion.serverStopped() }

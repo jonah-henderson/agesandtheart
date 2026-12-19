@@ -9,7 +9,7 @@ import kotlin.math.cos
  * A length of track from one anchor to the next: a cubic curve leaving the first and reaching the second the way each is
  * aimed, and read by distance along it.
  */
-class Span(from: Anchor, to: Anchor) {
+class Span(from: TrackPoint, to: TrackPoint) {
     private val start = from.at
     private val end = to.at
     private val leaving: Vec3
@@ -84,7 +84,7 @@ class Span(from: Anchor, to: Anchor) {
 
         /**
          * How far each end runs on straight, as a share of the distance between them: what makes a circle's arc of two
-         * anchors on a circle, and an even straight line of two in a line.
+         * points on a circle, and an even straight line of two in a line.
          */
         fun handleShare(from: Vec3, to: Vec3): Double {
             val turn = acos(from.dot(to).coerceIn(-1.0, 1.0))

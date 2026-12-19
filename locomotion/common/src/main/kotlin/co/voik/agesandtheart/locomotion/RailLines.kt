@@ -3,7 +3,9 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.ride.Pace
+import co.voik.agesandtheart.locomotion.track.Chain
 import co.voik.agesandtheart.locomotion.track.Track
+import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.locomotion.track.TrackStyle
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
@@ -16,13 +18,15 @@ import net.minecraft.world.entity.EntitySpawnReason
 import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.world.level.saveddata.SavedDataType
 import java.util.UUID
+import kotlin.math.abs
 
 /**
- * A track, what it is built as, the one car on it, the pace it is run at, and the players sitting in it, whether or not they
- * are here.
+ * A car, the anchors of the track it runs on and that track as last laid, what it is built as, the pace it is run at, and
+ * the players sitting in the car, whether or not they are here.
  */
 data class RailLine(
     val id: Int,
+    val route: List<BlockPos>,
     val track: Track,
     val style: TrackStyle,
     val pace: Pace,
@@ -35,6 +39,7 @@ data class RailLine(
         val CODEC: Codec<RailLine> = RecordCodecBuilder.create { instance ->
             instance.group(
                 Codec.INT.fieldOf("id").forGetter(RailLine::id),
+                BlockPos.CODEC.listOf().optionalFieldOf("route", emptyList()).forGetter(RailLine::route),
                 Track.CODEC.fieldOf("track").forGetter(RailLine::track),
                 TrackStyle.CODEC.optionalFieldOf("style", TrackStyle.ONE_RAIL_HANGING).forGetter(RailLine::style),
                 Pace.CODEC.fieldOf("pace").forGetter(RailLine::pace),
@@ -64,10 +69,54 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     operator fun get(id: Int): RailLine? = byId[id]
 
-    fun lay(track: Track, style: TrackStyle, pace: Pace): RailLine {
-        val line = RailLine((byId.keys.maxOrNull() ?: 0) + 1, track, style, pace)
+    /** A car put on [chain], laid as [track], standing at [anchor] and facing onward. */
+    fun place(chain: Chain, track: Track, anchor: BlockPos, pace: Pace): RailLine? {
+        val standingAt = track.distanceToPoint(chain.anchors.indexOf(anchor).takeIf { it >= 0 } ?: return null)
+        val line = RailLine(
+            id = (byId.keys.maxOrNull() ?: 0) + 1,
+            route = chain.anchors,
+            track = track,
+            style = chain.style,
+            pace = pace,
+            car = CarState(standingAt = standingAt),
+        )
         keep(line)
         return line
+    }
+
+    /** The line whose track runs through [anchor], if any. */
+    fun lineThrough(anchor: BlockPos): RailLine? = byId.values.firstOrNull { anchor in it.route }
+
+    /**
+     * Moves every car to follow [network] as it now is. A car whose track is unchanged carries on; any other is stood at the
+     * anchor it was nearest, on the track through it now, facing as it did; and one whose anchor is gone is taken off.
+     */
+    fun followTrack(network: TrackNetwork, level: ServerLevel) {
+        val time = level.gameTime.toDouble()
+        for (line in all) {
+            val followed = followed(line, network, time)
+            if (followed == null) byId.remove(line.id) else byId[line.id] = followed
+        }
+        changed()
+    }
+
+    private fun followed(line: RailLine, network: TrackNetwork, time: Double): RailLine? {
+        val here = line.car.distanceAt(line.track, time)
+        val nearest = line.route.indices.minByOrNull { abs(line.track.distanceToPoint(it) - here) }?.let(line.route::get)
+            ?: return null
+        val chain = network.chainThrough(nearest)?.orientedLike(line.route) ?: return null
+        val track = network.trackOf(chain)
+        val isUnchanged = chain.anchors == line.route && track.points == line.track.points
+        if (isUnchanged) return line
+        val standingAt = network.distanceAlong(chain, track, nearest) ?: return null
+        val facing = line.track.towardAt(here).scale(if (line.car.facesOnward) 1.0 else -1.0)
+        val facesOnward = track.towardAt(standingAt).dot(facing) >= 0
+        return line.copy(
+            route = chain.anchors,
+            track = track,
+            style = chain.style,
+            car = CarState(facesOnward = facesOnward, standingAt = standingAt),
+        )
     }
 
     fun remove(id: Int): Boolean {
@@ -83,8 +132,6 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     fun turnRound(id: Int, level: ServerLevel): Boolean = moveCar(id) { it.car.turnedRound(level.gameTime, it.track) }
 
     fun setPace(id: Int, pace: Pace): Boolean = change(id) { it.copy(pace = pace) }
-
-    fun setStyle(id: Int, style: TrackStyle): Boolean = change(id) { it.copy(style = style) }
 
     private fun change(id: Int, changed: (RailLine) -> RailLine): Boolean {
         val line = byId[id] ?: return false

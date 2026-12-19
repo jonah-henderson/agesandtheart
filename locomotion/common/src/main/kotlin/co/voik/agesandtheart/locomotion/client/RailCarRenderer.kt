@@ -5,7 +5,6 @@ import co.voik.agesandtheart.locomotion.RailCar
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Rails
-import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackStyle
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.renderer.SubmitNodeCollector
@@ -14,37 +13,22 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider
 import net.minecraft.client.renderer.entity.state.EntityRenderState
 import net.minecraft.client.renderer.rendertype.RenderTypes
 import net.minecraft.client.renderer.state.level.CameraRenderState
-import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
-import net.minecraft.util.LightCoordsUtil
-import net.minecraft.world.level.Level
 import net.minecraft.world.phys.AABB
-import net.minecraft.world.phys.Vec3
 import org.joml.Quaterniond
 import org.joml.Quaternionf
-import kotlin.math.ceil
 
 class RailCarRenderState : EntityRenderState() {
     var turned: Quaternionf? = null
     var style: TrackStyle = TrackStyle.ONE_RAIL_HANGING
-    var track: List<TrackPiece> = emptyList()
 }
 
-/** A joint of a track as it is drawn: where its middle is, which way is right and up there, and the light on it. */
-class TrackPiece(val at: Vec3, val right: Vec3, val up: Vec3, val light: Int)
-
 /**
- * A car as a plain box to sit in, hung by arms or standing on bogies, and with it the track it runs on: its rails and the
- * ties between two. All of it stands in for models of their own.
+ * A car as a plain box to sit in, hung by arms or standing on bogies. All of it stands in for models of their own.
  *
  * The car is drawn between its last two ticks exactly as its riders' eyes are, so the cabin is still about them.
  */
 class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<RailCar, RailCarRenderState>(context) {
-
-    /** Each line's track as last measured, and when its light was read. */
-    private class Measured(val track: Track, val pieces: List<TrackPiece>, val lightReadAt: Long)
-
-    private val measured = mutableMapOf<Int, Measured>()
 
     override fun createRenderState() = RailCarRenderState()
 
@@ -57,30 +41,12 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         state.turned = if (now != null && before != null) between(before, now, partialTicks) else null
         val line = LinesSeen.line(entity.level(), entity.lineId)
         state.style = line?.style ?: TrackStyle.ONE_RAIL_HANGING
-        state.track = line?.let { piecesOf(entity.lineId, it.track, entity.level()) }.orEmpty()
     }
 
     private fun between(before: CarPose, now: CarPose, partialTicks: Float): Quaternionf =
         Quaternionf(Quaterniond(before.turned).slerp(now.turned, partialTicks.toDouble()))
 
-    private fun piecesOf(line: Int, track: Track, level: Level): List<TrackPiece> {
-        val known = measured[line]
-        val isFresh = known != null && known.track === track && level.gameTime - known.lightReadAt in 0..<LIGHT_KEPT_FOR
-        if (known != null && isFresh) return known.pieces
-        val count = ceil(track.length / PIECE_LENGTH).toInt()
-        val pieces = (0..count).map { piece ->
-            val along = track.length * piece / count
-            val at = track.pointAt(along)
-            val toward = track.towardAt(along)
-            val right = toward.cross(UPRIGHT).normalize()
-            TrackPiece(at, right, right.cross(toward), LightCoordsUtil.getLightCoords(level, BlockPos.containing(at)))
-        }
-        measured[line] = Measured(track, pieces, level.gameTime)
-        return pieces
-    }
-
     override fun submit(state: RailCarRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
-        submitTrack(state, poseStack, collector)
         val turned = state.turned ?: return
         poseStack.pushPose()
         // Its floor is where the entity is, and it turns about where it is held.
@@ -100,62 +66,11 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         }
     }
 
-    /** Its rails, and between two of them a tie every few pieces: above them where a car hangs, beneath where one stands. */
-    private fun submitTrack(state: RailCarRenderState, poseStack: PoseStack, collector: SubmitNodeCollector) {
-        val here = Vec3(state.x, state.y, state.z)
-        val rails = RailsDrawn.of(state.style)
-        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(TRACK)) { pose, buffer ->
-            state.track.zipWithNext().forEachIndexed { index, (from, to) ->
-                fun at(piece: TrackPiece, across: Double, down: Double) = piece.at.add(piece.right.scale(across)).subtract(piece.up.scale(down)).subtract(here)
-                for (across in rails.across) {
-                    Boxes.beam(pose, buffer, at(from, across, rails.drop), at(to, across, rails.drop), from.right, rails.thickness, from.light, to.light)
-                }
-                val hasATie = rails.across.size > 1 && index % PIECES_TO_A_TIE == 0
-                if (hasATie) {
-                    val onward = to.at.subtract(from.at).normalize()
-                    val tieDrop = if (state.style.hold == Hold.STANDING) rails.thickness + TIE_THICKNESS / 2 else 0.0
-                    val left = at(from, -rails.tieHalfLength, tieDrop)
-                    Boxes.beam(pose, buffer, left, left.add(from.right.scale(2 * rails.tieHalfLength)), onward, TIE_THICKNESS, from.light, from.light)
-                }
-            }
-        }
-    }
-
-    /** How a style's rails are drawn: how far to the right of the track's line each is, how thick, and how far below it. */
-    private class RailsDrawn(val across: List<Double>, val thickness: Double, val drop: Double, val tieHalfLength: Double) {
-        companion object {
-            fun of(style: TrackStyle): RailsDrawn {
-                val thickness = when (style.rails) {
-                    Rails.ONE -> MONORAIL_THICKNESS
-                    Rails.TWO -> RAIL_THICKNESS
-                }
-                val across = when (style.rails) {
-                    Rails.ONE -> listOf(0.0)
-                    Rails.TWO -> listOf(-RAILS_APART / 2, RAILS_APART / 2)
-                }
-                // A car standing rides on top of its rails; one hanging is held about them.
-                val drop = if (style.hold == Hold.STANDING) thickness / 2 else 0.0
-                val tieHalfLength = if (style.hold == Hold.STANDING) SLEEPER_HALF_LENGTH else RAILS_APART / 2
-                return RailsDrawn(across, thickness, drop, tieHalfLength)
-            }
-        }
-    }
-
     private companion object {
-        val UPRIGHT = Vec3(0.0, 1.0, 0.0)
-
-        const val PIECE_LENGTH = 1.0
-        const val LIGHT_KEPT_FOR = 20L
-        const val RAILS_APART = 0.9
-        const val RAIL_THICKNESS = 0.14
-        const val MONORAIL_THICKNESS = 0.3
-        const val TIE_THICKNESS = 0.1
-        const val SLEEPER_HALF_LENGTH = 0.75
-        const val PIECES_TO_A_TIE = 3
+        const val RAILS_APART = TrackDrawing.RAILS_APART
+        const val MONORAIL_THICKNESS = TrackDrawing.MONORAIL_THICKNESS
 
         fun block(name: String): Identifier = Identifier.withDefaultNamespace("textures/block/$name.png")
-
-        val TRACK = block("polished_deepslate")
 
         /** A box measured from the middle of the floor, as the whole cabin is. */
         fun fromTheFloor(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double) =

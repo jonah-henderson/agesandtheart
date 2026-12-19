@@ -1,0 +1,234 @@
+package co.voik.agesandtheart.locomotion.track
+
+import com.mojang.serialization.Codec
+import com.mojang.serialization.codecs.RecordCodecBuilder
+import net.minecraft.core.BlockPos
+import net.minecraft.util.StringRepresentable
+import net.minecraft.world.phys.Vec3
+
+/** The two ways track leaves an anchor: along the way the anchor is aimed, and against it. */
+enum class Side(private val key: String) : StringRepresentable {
+    FRONT("front"),
+    BACK("back"),
+    ;
+
+    val opposite: Side get() = if (this == FRONT) BACK else FRONT
+
+    override fun getSerializedName(): String = key
+
+    companion object {
+        val CODEC: Codec<Side> = StringRepresentable.fromEnum(Side::values)
+    }
+}
+
+/** One side of one anchor, where spans meet it. */
+data class End(val anchor: BlockPos, val side: Side) {
+    companion object {
+        val CODEC: Codec<End> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.fieldOf("anchor").forGetter(End::anchor),
+                Side.CODEC.fieldOf("side").forGetter(End::side),
+            ).apply(instance, ::End)
+        }
+    }
+}
+
+/** A span laid from one end to another, built as [style]. */
+data class Link(val from: End, val to: End, val style: TrackStyle) {
+
+    fun touches(anchor: BlockPos): Boolean = from.anchor == anchor || to.anchor == anchor
+
+    /** This span's end at [anchor]. */
+    fun endAt(anchor: BlockPos): End = if (from.anchor == anchor) from else to
+
+    /** The end across the span from [anchor]. */
+    fun endAcrossFrom(anchor: BlockPos): End = if (from.anchor == anchor) to else from
+
+    companion object {
+        val CODEC: Codec<Link> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                End.CODEC.fieldOf("from").forGetter(Link::from),
+                End.CODEC.fieldOf("to").forGetter(Link::to),
+                TrackStyle.CODEC.fieldOf("style").forGetter(Link::style),
+            ).apply(instance, ::Link)
+        }
+    }
+}
+
+/** Why two anchors could not be linked. */
+enum class LinkRefusal(val key: String) {
+    NOT_AN_ANCHOR("not_an_anchor"),
+    SAME_ANCHOR("same_anchor"),
+    ALREADY_LINKED("already_linked"),
+    TOO_FAR("too_far"),
+    SIDE_FULL("side_full"),
+}
+
+/**
+ * A run of track with no junction in it, its anchors in the order it runs through them, all of it built as [style]: the
+ * track a car can ride until there are junctions to choose at.
+ */
+data class Chain(val anchors: List<BlockPos>, val style: TrackStyle) {
+
+    /** This chain run the way [route] ran, where the two share a span; as it is otherwise. */
+    fun orientedLike(route: List<BlockPos>): Chain {
+        val sharedSpan = route.zipWithNext().firstOrNull { (from, to) -> from in anchors && to in anchors } ?: return this
+        val runsBackward = anchors.indexOf(sharedSpan.first) > anchors.indexOf(sharedSpan.second)
+        return if (runsBackward) copy(anchors = anchors.reversed()) else this
+    }
+}
+
+/**
+ * The track in a level: its anchors, and the spans laid between their sides. Each anchor aims itself along its spans, so the
+ * line runs smoothly through it: from the spans behind it toward the spans ahead.
+ */
+class TrackNetwork(val anchors: Set<BlockPos>, val links: List<Link>) {
+
+    private val linksByEnd: Map<End, List<Link>> by lazy {
+        links.flatMap { link -> listOf(link.from to link, link.to to link) }.groupBy({ it.first }, { it.second })
+    }
+
+    fun linksAt(end: End): List<Link> = linksByEnd[end].orEmpty()
+
+    fun linksAt(anchor: BlockPos): List<Link> = linksAt(End(anchor, Side.FRONT)) + linksAt(End(anchor, Side.BACK))
+
+    /** The spans [anchor] draws: those laid from it. */
+    fun linksFrom(anchor: BlockPos): List<Link> = linksAt(anchor).filter { it.from.anchor == anchor }
+
+    fun withAnchor(anchor: BlockPos): TrackNetwork = TrackNetwork(anchors + anchor, links)
+
+    fun withoutAnchor(anchor: BlockPos): TrackNetwork = TrackNetwork(anchors - anchor, links.filterNot { it.touches(anchor) })
+
+    /** [from] linked to [to] by a span built as [style], no longer than [longest], or why it cannot be. */
+    fun linked(from: BlockPos, to: BlockPos, style: TrackStyle, longest: Double = MAX_SPAN): Result<TrackNetwork, LinkRefusal> {
+        val isTooFar = from.distSqr(to) > longest * longest
+        val isLinkedAlready = linksAt(from).any { it.touches(to) }
+        val fromEnd = End(from, sideToward(from, centreOf(to)))
+        val toEnd = End(to, sideToward(to, centreOf(from)))
+        val sideIsFull = linksAt(fromEnd).size >= SPANS_A_SIDE || linksAt(toEnd).size >= SPANS_A_SIDE
+        val refusal = when {
+            from !in anchors || to !in anchors -> LinkRefusal.NOT_AN_ANCHOR
+            from == to -> LinkRefusal.SAME_ANCHOR
+            isLinkedAlready -> LinkRefusal.ALREADY_LINKED
+            isTooFar -> LinkRefusal.TOO_FAR
+            sideIsFull -> LinkRefusal.SIDE_FULL
+            else -> null
+        }
+        return if (refusal != null) Result.Refused(refusal) else Result.Done(TrackNetwork(anchors, links + Link(fromEnd, toEnd, style)))
+    }
+
+    /**
+     * The way [anchor] is aimed: from the middle of the anchors behind it to the middle of those ahead, or straight at
+     * either where it has only one side, as a line through points is smoothest drawn.
+     */
+    fun aimOf(anchor: BlockPos): Vec3 {
+        val here = centreOf(anchor)
+        val ahead = middleOfNeighbours(End(anchor, Side.FRONT))
+        val behind = middleOfNeighbours(End(anchor, Side.BACK))
+        val aim = when {
+            ahead != null && behind != null -> ahead.subtract(behind)
+            ahead != null -> ahead.subtract(here)
+            behind != null -> here.subtract(behind)
+            else -> UNAIMED
+        }
+        return if (aim.lengthSqr() < TOO_SHORT) UNAIMED else aim.normalize()
+    }
+
+    private fun middleOfNeighbours(end: End): Vec3? {
+        val neighbours = linksAt(end).map { centreOf(it.endAcrossFrom(end.anchor).anchor) }
+        if (neighbours.isEmpty()) return null
+        return neighbours.reduce(Vec3::add).scale(1.0 / neighbours.size)
+    }
+
+    /** The way track leaves through [end]. */
+    fun outwardAt(end: End): Vec3 = aimOf(end.anchor).let { if (end.side == Side.FRONT) it else it.reverse() }
+
+    /** The side of [anchor] that faces [point]: the front of one with no spans yet, which then aims that way. */
+    private fun sideToward(anchor: BlockPos, point: Vec3): Side {
+        if (linksAt(anchor).isEmpty()) return Side.FRONT
+        val isAhead = aimOf(anchor).dot(point.subtract(centreOf(anchor))) >= 0
+        return if (isAhead) Side.FRONT else Side.BACK
+    }
+
+    /** Where [link] runs from and to, and the way it runs at each. */
+    fun pointsOf(link: Link): List<TrackPoint> = listOf(
+        TrackPoint(centreOf(link.from.anchor), outwardAt(link.from)),
+        TrackPoint(centreOf(link.to.anchor), outwardAt(link.to).reverse()),
+    )
+
+    /**
+     * The run of track through [anchor] with no junction in it, or null where it has no spans. It runs out each side of
+     * [anchor] until an anchor with a junction, track built another way, or its own beginning.
+     */
+    fun chainThrough(anchor: BlockPos): Chain? {
+        val first = linksAt(anchor).firstOrNull() ?: return null
+        val style = first.style
+        val behind = runFrom(anchor, Side.BACK, style)
+        val ahead = runFrom(anchor, Side.FRONT, style)
+        val anchors = behind.reversed() + anchor + ahead.filterNot { it in behind }
+        return if (anchors.size >= 2) Chain(anchors, style) else null
+    }
+
+    /** The anchors reached leaving [start] through [side], in order, while the way on is a single span built as [style]. */
+    private fun runFrom(start: BlockPos, side: Side, style: TrackStyle): List<BlockPos> {
+        val reached = mutableListOf<BlockPos>()
+        var leaving = End(start, side)
+        while (true) {
+            val link = linksAt(leaving).singleOrNull()?.takeIf { it.style == style } ?: break
+            val arriving = link.endAcrossFrom(leaving.anchor)
+            val isBackAtTheStart = arriving.anchor == start || arriving.anchor in reached
+            if (isBackAtTheStart) break
+            reached += arriving.anchor
+            val onward = End(arriving.anchor, arriving.side.opposite)
+            val isAJunction = linksAt(arriving).size > 1 || linksAt(onward).size > 1
+            if (isAJunction) break
+            leaving = onward
+        }
+        return reached
+    }
+
+    /** The track along [chain], each anchor aimed the way the chain runs through it. */
+    fun trackOf(chain: Chain): Track {
+        val points = chain.anchors.mapIndexed { index, anchor ->
+            val isLast = index == chain.anchors.lastIndex
+            val neighbour = if (isLast) chain.anchors[index - 1] else chain.anchors[index + 1]
+            val link = linksAt(anchor).first { it.touches(neighbour) }
+            val toNeighbour = outwardAt(link.endAt(anchor))
+            TrackPoint(centreOf(anchor), if (isLast) toNeighbour.reverse() else toNeighbour)
+        }
+        return Track(points)
+    }
+
+    /** How far along [track], laid along [chain], [anchor] is. */
+    fun distanceAlong(chain: Chain, track: Track, anchor: BlockPos): Double? {
+        val index = chain.anchors.indexOf(anchor).takeIf { it >= 0 } ?: return null
+        return track.distanceToPoint(index)
+    }
+
+    sealed interface Result<out T, out R> {
+        data class Done<T>(val value: T) : Result<T, Nothing>
+        data class Refused<R>(val why: R) : Result<Nothing, R>
+    }
+
+    companion object {
+        /** How many spans may meet one side of an anchor: left, centre and right. */
+        const val SPANS_A_SIDE = 3
+
+        /** How far apart two anchors may be linked, in blocks. */
+        const val MAX_SPAN = 32.0
+
+        private const val TOO_SHORT = 1.0e-6
+        private val UNAIMED = Vec3(0.0, 0.0, 1.0)
+
+        val EMPTY = TrackNetwork(emptySet(), emptyList())
+
+        fun centreOf(anchor: BlockPos): Vec3 = Vec3.atCenterOf(anchor)
+
+        val CODEC: Codec<TrackNetwork> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.listOf().fieldOf("anchors").forGetter { it.anchors.toList() },
+                Link.CODEC.listOf().fieldOf("links").forGetter(TrackNetwork::links),
+            ).apply(instance) { anchors, links -> TrackNetwork(anchors.toSet(), links) }
+        }
+    }
+}

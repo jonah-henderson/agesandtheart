@@ -48,13 +48,18 @@ data class Journey(val from: Double, val to: Double, val departed: Long, val pac
 }
 
 /**
- * What a car on a track is doing: the last [journey] it was sent on, if any, or else standing at the track's beginning; and
- * which way it faces, onward along the track where [facesOnward], having last begun turning round at [turnedAt]. Where it is
- * at any moment follows from this and its track alone.
+ * What a car on a track is doing: the last [journey] it was sent on, if any, or else standing [standingAt] along the track;
+ * and which way it faces, onward along the track where [facesOnward], having last begun turning round at [turnedAt]. Where
+ * it is at any moment follows from this and its track alone.
  */
-data class CarState(val journey: Journey? = null, val facesOnward: Boolean = true, val turnedAt: Long? = null) {
+data class CarState(
+    val journey: Journey? = null,
+    val facesOnward: Boolean = true,
+    val turnedAt: Long? = null,
+    val standingAt: Double = 0.0,
+) {
 
-    fun distanceAt(track: Track, time: Double): Double = journey?.distanceAt(track, time) ?: 0.0
+    fun distanceAt(track: Track, time: Double): Double = journey?.distanceAt(track, time) ?: standingAt
 
     fun speedAt(track: Track, time: Double): Double = journey?.speedAt(track, time) ?: 0.0
 
@@ -93,7 +98,10 @@ data class CarState(val journey: Journey? = null, val facesOnward: Boolean = tru
                 Journey.CODEC.optionalFieldOf("journey").forGetter { Optional.ofNullable(it.journey) },
                 Codec.BOOL.fieldOf("faces_onward").forGetter(CarState::facesOnward),
                 Codec.LONG.optionalFieldOf("turned_at").forGetter { Optional.ofNullable(it.turnedAt) },
-            ).apply(instance) { journey, facesOnward, turnedAt -> CarState(journey.orElse(null), facesOnward, turnedAt.orElse(null)) }
+                Codec.DOUBLE.optionalFieldOf("standing_at", 0.0).forGetter(CarState::standingAt),
+            ).apply(instance) { journey, facesOnward, turnedAt, standingAt ->
+                CarState(journey.orElse(null), facesOnward, turnedAt.orElse(null), standingAt)
+            }
         }
     }
 }

@@ -6,7 +6,7 @@ import co.voik.agesandtheart.locomotion.ride.Climb
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.ride.RideClock
 import co.voik.agesandtheart.locomotion.ride.Run
-import co.voik.agesandtheart.locomotion.track.Anchor
+import co.voik.agesandtheart.locomotion.track.TrackPoint
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackStyle
 import io.kotest.core.spec.style.FunSpec
@@ -69,7 +69,7 @@ class RideCheck : FunSpec({
     }
 
     test("a journey back along a slope climbs what it fell") {
-        val slope = Track(listOf(Anchor(Vec3.ZERO, Vec3(0.0, -0.4, 1.0).normalize()), Anchor(Vec3(0.0, -40.0, 100.0), Vec3(0.0, -0.4, 1.0).normalize())))
+        val slope = Track(listOf(TrackPoint(Vec3.ZERO, Vec3(0.0, -0.4, 1.0).normalize()), TrackPoint(Vec3(0.0, -40.0, 100.0), Vec3(0.0, -0.4, 1.0).normalize())))
         val down = checkNotNull(CarState().sent(0, slope, Pace.ROUGH))
         val downTicks = (0..20_000).first { down.isAtRest(slope, it.toDouble()) }
         val turned = checkNotNull(down.turnedRound(downTicks.toLong(), slope))

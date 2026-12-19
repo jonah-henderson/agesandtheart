@@ -14,5 +14,8 @@ object Locomotion {
         LinesTold.tick(server)
     }
 
-    fun serverStopped() = LinesTold.forget()
+    fun serverStopped() {
+        LinesTold.forget()
+        TrackLaying.forget()
+    }
 }

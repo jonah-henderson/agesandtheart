@@ -1,0 +1,7 @@
+{
+  "_comment": "minecraft:item/powered_rail stands in until the model pass.",
+  "model": {
+    "type": "minecraft:model",
+    "model": "minecraft:item/powered_rail"
+  }
+}

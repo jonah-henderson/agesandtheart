@@ -4,38 +4,41 @@ import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.world.phys.Vec3
 
-/** Where track is held, and the way it runs there, a unit long. */
-data class Anchor(val at: Vec3, val toward: Vec3) {
+/** A point track passes through, and the way it runs there, a unit long. */
+data class TrackPoint(val at: Vec3, val toward: Vec3) {
     companion object {
-        val CODEC: Codec<Anchor> = RecordCodecBuilder.create { instance ->
+        val CODEC: Codec<TrackPoint> = RecordCodecBuilder.create { instance ->
             instance.group(
-                Vec3.CODEC.fieldOf("at").forGetter(Anchor::at),
-                Vec3.CODEC.fieldOf("toward").forGetter(Anchor::toward),
-            ).apply(instance, ::Anchor)
+                Vec3.CODEC.fieldOf("at").forGetter(TrackPoint::at),
+                Vec3.CODEC.fieldOf("toward").forGetter(TrackPoint::toward),
+            ).apply(instance, ::TrackPoint)
         }
     }
 }
 
 /**
- * Track through each of [anchors] in turn, read by distance along the whole of it. Past either end it runs on straight,
+ * Track through each of [points] in turn, read by distance along the whole of it. Past either end it runs on straight,
  * for a car standing at the very end to be held by.
  */
-class Track(val anchors: List<Anchor>) {
+class Track(val points: List<TrackPoint>) {
 
     init {
-        require(anchors.size >= 2) { "track runs between two anchors at least, not ${anchors.size}" }
+        require(points.size >= 2) { "track runs between two points at least, not ${points.size}" }
     }
 
-    private val spans: List<Span> by lazy { anchors.zipWithNext(::Span) }
+    private val spans: List<Span> by lazy { points.zipWithNext(::Span) }
 
     /** How far along each span starts. */
     private val starts: DoubleArray by lazy { spans.runningFold(0.0) { along, span -> along + span.length }.toDoubleArray() }
 
     val length: Double get() = starts.last()
 
+    /** How far along the point at [index] is. */
+    fun distanceToPoint(index: Int): Double = starts[index]
+
     fun pointAt(distance: Double): Vec3 = when {
-        distance < 0 -> anchors.first().run { at.add(toward.scale(distance)) }
-        distance > length -> anchors.last().run { at.add(toward.scale(distance - length)) }
+        distance < 0 -> points.first().run { at.add(toward.scale(distance)) }
+        distance > length -> points.last().run { at.add(toward.scale(distance - length)) }
         else -> spanAt(distance).let { spans[it].pointAt(distance - starts[it]) }
     }
 
@@ -51,6 +54,6 @@ class Track(val anchors: List<Anchor>) {
     }
 
     companion object {
-        val CODEC: Codec<Track> = Anchor.CODEC.listOf(2, Int.MAX_VALUE).xmap(::Track, Track::anchors)
+        val CODEC: Codec<Track> = TrackPoint.CODEC.listOf(2, Int.MAX_VALUE).xmap(::Track, Track::points)
     }
 }
