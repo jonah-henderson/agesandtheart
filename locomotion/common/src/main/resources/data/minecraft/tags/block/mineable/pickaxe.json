@@ -2,6 +2,7 @@
   "values": [
     "agesandtheart_locomotion:track_anchor",
     "agesandtheart_locomotion:dock",
-    "agesandtheart_locomotion:call_button"
+    "agesandtheart_locomotion:call_button",
+    "agesandtheart_locomotion:instrument_panel"
   ]
 }

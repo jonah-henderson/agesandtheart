@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.content.AgeCreativeTab
+import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.StopSettings
@@ -31,6 +32,8 @@ object LocomotionContent {
     private val PAIRED_DOCK_ID: Identifier = Locomotion.id("paired_dock")
     private val TRANSFER_ID: Identifier = Locomotion.id("transfer")
     private val STOP_DOORS_ID: Identifier = Locomotion.id("stop_doors")
+    private val INSTRUMENT_PANEL_ID: Identifier = Locomotion.id("instrument_panel")
+    private val PANEL_LAYOUT_ID: Identifier = Locomotion.id("panel_layout")
 
     private const val CAR_WIDTH = 2.4f
     private const val CAR_HEIGHT = 2.6f
@@ -40,6 +43,7 @@ object LocomotionContent {
 
     private const val ANCHOR_STRENGTH = 1.5f
     private const val BUTTON_STRENGTH = 0.5f
+    private const val PANEL_STRENGTH = 2.0f
 
     val RAIL_CAR: EntityType<RailCar> = EntityType.Builder
         .of({ type, level -> RailCar(type, level) }, MobCategory.MISC)
@@ -96,6 +100,26 @@ object LocomotionContent {
     val CALL_BUTTON_ENTITY: BlockEntityType<CallButtonBlockEntity> =
         BlockEntityType({ pos, state -> CallButtonBlockEntity(pos, state) }, setOf(CALL_BUTTON_BLOCK))
 
+    val INSTRUMENT_PANEL_BLOCK: Block = InstrumentPanelBlock(
+        BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK, INSTRUMENT_PANEL_ID))
+            .mapColor(MapColor.METAL)
+            .strength(PANEL_STRENGTH)
+            .sound(SoundType.METAL)
+            .noOcclusion(),
+    )
+
+    val INSTRUMENT_PANEL: Item = BlockItem(INSTRUMENT_PANEL_BLOCK, properties(INSTRUMENT_PANEL_ID).useBlockDescriptionPrefix())
+
+    val INSTRUMENT_PANEL_ENTITY: BlockEntityType<InstrumentPanelBlockEntity> =
+        BlockEntityType({ pos, state -> InstrumentPanelBlockEntity(pos, state) }, setOf(INSTRUMENT_PANEL_BLOCK))
+
+    /** The controls a broken panel carried, on its item and so on the panel placed from it. */
+    val PANEL_LAYOUT: DataComponentType<PanelLayout> = DataComponentType.builder<PanelLayout>()
+        .persistent(PanelLayout.CODEC)
+        .networkSynchronized(ByteBufCodecs.fromCodec(PanelLayout.CODEC))
+        .build()
+
     /** Track of each gauge, named for it: `standard_track` and so on. */
     val TRACKS: Map<Gauge, TrackItem> = Gauge.entries.associateWith { gauge -> TrackItem(gauge, properties(trackId(gauge))) }
 
@@ -106,21 +130,26 @@ object LocomotionContent {
     val entities: List<Pair<Identifier, EntityType<*>>> = listOf(RAIL_CAR_ID to RAIL_CAR)
 
     val blocks: List<Pair<Identifier, Block>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_BLOCK, DOCK_ID to DOCK_BLOCK, CALL_BUTTON_ID to CALL_BUTTON_BLOCK)
+        listOf(
+            TRACK_ANCHOR_ID to TRACK_ANCHOR_BLOCK,
+            DOCK_ID to DOCK_BLOCK,
+            CALL_BUTTON_ID to CALL_BUTTON_BLOCK,
+            INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_BLOCK,
+        )
 
     val blockEntities: List<Pair<Identifier, BlockEntityType<*>>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_ENTITY, CALL_BUTTON_ID to CALL_BUTTON_ENTITY)
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_ENTITY, CALL_BUTTON_ID to CALL_BUTTON_ENTITY, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_ENTITY)
 
-    val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, STOP_DOORS_ID to STOP_DOORS)
+    val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT)
 
     val items: List<Pair<Identifier, Item>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER) +
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL) +
             TRACKS.map { (gauge, item) -> trackId(gauge) to item }
 
     /** Ages and the Art's creative tab, where the companion's items are shown. */
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)
 
-    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, CALL_BUTTON) + TRACKS.values + TRANSFER
+    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, CALL_BUTTON) + TRACKS.values + TRANSFER + INSTRUMENT_PANEL
 
     private fun properties(id: Identifier): Item.Properties = Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))
 }

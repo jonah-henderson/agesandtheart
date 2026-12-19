@@ -42,6 +42,8 @@ object LocomotionPayloads {
         Payloads.Serverbound(WorkControlPayload.TYPE, WorkControlPayload.STREAM_CODEC, WorkControlPayload::handle),
         Payloads.Clientbound(EditStopPayload.TYPE, EditStopPayload.STREAM_CODEC),
         Payloads.Serverbound(SetStopPayload.TYPE, SetStopPayload.STREAM_CODEC, SetStopPayload::handle),
+        Payloads.Clientbound(EditPanelPayload.TYPE, EditPanelPayload.STREAM_CODEC),
+        Payloads.Serverbound(SetPanelPayload.TYPE, SetPanelPayload.STREAM_CODEC, SetPanelPayload::handle),
     )
 }
 

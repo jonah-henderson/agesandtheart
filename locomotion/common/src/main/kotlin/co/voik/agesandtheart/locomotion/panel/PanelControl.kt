@@ -1,0 +1,178 @@
+package co.voik.agesandtheart.locomotion.panel
+
+import com.mojang.serialization.Codec
+import net.minecraft.util.StringRepresentable
+
+/** The kinds the editor's catalogue sorts controls into, in the order it shows them. */
+enum class PanelCategory(private val key: String) : StringRepresentable {
+    THROTTLES("throttles"),
+    STOP_SELECTION("stop_selection"),
+    MISCELLANEOUS("miscellaneous"),
+    DISPLAYS("displays"),
+    ;
+
+    override fun getSerializedName(): String = key
+}
+
+/**
+ * A piece of a control as it is drawn: a box over cells of the panel's face, [left] to [right] across and [top] to [bottom]
+ * from its far edge, in cells, standing [low] to [high] off the face in sixteenths of a block. The editor draws it from
+ * above; the panel in the world draws it standing. One that [glows] is lit whatever the light.
+ */
+data class ControlPart(
+    val left: Double,
+    val top: Double,
+    val right: Double,
+    val bottom: Double,
+    val low: Double,
+    val high: Double,
+    val colour: Int,
+    val glows: Boolean = false,
+)
+
+/**
+ * A control a panel may carry, [columns] cells across and [rows] deep, drawn as its [parts]. Every one is free to place:
+ * the palette is how a player builds controls nobody pre-baked. None works anything yet; the debug car's panel hooks them
+ * up to its line's commands.
+ */
+enum class PanelControl(
+    private val key: String,
+    val category: PanelCategory,
+    val columns: Int,
+    val rows: Int,
+    val parts: List<ControlPart>,
+) : StringRepresentable {
+    SINGLE_STICK_THROTTLE("single_stick_throttle", PanelCategory.THROTTLES, 1, 2, ControlLooks.singleStick()),
+    TWIN_STICK_THROTTLE("twin_stick_throttle", PanelCategory.THROTTLES, 2, 2, ControlLooks.twinStick()),
+    STATION_SELECTOR("station_selector", PanelCategory.STOP_SELECTION, 3, 2, ControlLooks.stationSelector()),
+    LIFT_BUTTONS("lift_buttons", PanelCategory.STOP_SELECTION, 1, 3, ControlLooks.liftButtons(columns = 1)),
+    LIFT_KEYPAD("lift_keypad", PanelCategory.STOP_SELECTION, 2, 3, ControlLooks.liftButtons(columns = 2)),
+    GO("go", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.pushButton(ControlLooks.GREEN)),
+    STOP("stop", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.mushroomButton()),
+    TURN_ROUND("turn_round", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.rotaryKnob(ControlLooks.COPPER)),
+    LOCK_ORIENTATION("lock_orientation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.BLUE, guarded = false)),
+    SWING_LOCK("swing_lock", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.AMBER, guarded = true)),
+    COMPENSATION("compensation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.dial()),
+    NEXT_STOP("next_stop", PanelCategory.DISPLAYS, 2, 1, ControlLooks.nextStop()),
+    SPEED_GAUGE("speed_gauge", PanelCategory.DISPLAYS, 1, 1, ControlLooks.speedGauge()),
+    RED_LAMP("red_lamp", PanelCategory.DISPLAYS, 1, 1, ControlLooks.lamp(ControlLooks.RED)),
+    AMBER_LAMP("amber_lamp", PanelCategory.DISPLAYS, 1, 1, ControlLooks.lamp(ControlLooks.AMBER)),
+    GREEN_LAMP("green_lamp", PanelCategory.DISPLAYS, 1, 1, ControlLooks.lamp(ControlLooks.GREEN)),
+    BLUE_LAMP("blue_lamp", PanelCategory.DISPLAYS, 1, 1, ControlLooks.lamp(ControlLooks.BLUE)),
+    WHITE_LAMP("white_lamp", PanelCategory.DISPLAYS, 1, 1, ControlLooks.lamp(ControlLooks.WHITE)),
+    ;
+
+    override fun getSerializedName(): String = key
+
+    companion object {
+        val CODEC: Codec<PanelControl> = StringRepresentable.fromEnum(PanelControl::values)
+    }
+}
+
+/** How each control looks, until they have models. */
+internal object ControlLooks {
+    const val PLATE = 0xFF3A3D40.toInt()
+    const val SLOT = 0xFF111214.toInt()
+    const val SILVER = 0xFFC9CCCF.toInt()
+    const val RED = 0xFFC2332E.toInt()
+    const val AMBER = 0xFFE8A33A.toInt()
+    const val GREEN = 0xFF46B455.toInt()
+    const val BLUE = 0xFF3E74D6.toInt()
+    const val WHITE = 0xFFF2F2EC.toInt()
+    const val COPPER = 0xFFC46F44.toInt()
+    const val YELLOW = 0xFFE3C52B.toInt()
+    private const val SCREEN = 0xFF14302B.toInt()
+    private const val SCREEN_TEXT = 0xFF71E3C2.toInt()
+    private const val AMBER_SCREEN = 0xFF2E1E08.toInt()
+
+    /** The plate every control sits on, inset a little from the edges of its cells. */
+    private fun plate(columns: Int, rows: Int) = ControlPart(INSET, INSET, columns - INSET, rows - INSET, 0.0, PLATE_HIGH, PLATE)
+
+    private const val INSET = 0.08
+    private const val PLATE_HIGH = 0.3
+
+    private fun square(middleX: Double, middleY: Double, half: Double, low: Double, high: Double, colour: Int, glows: Boolean = false) =
+        ControlPart(middleX - half, middleY - half, middleX + half, middleY + half, low, high, colour, glows)
+
+    fun singleStick() = listOf(
+        plate(1, 2),
+        ControlPart(0.42, 0.25, 0.58, 1.75, PLATE_HIGH, 0.4, SLOT),
+        ControlPart(0.46, 0.9, 0.54, 1.1, 0.4, 2.4, SILVER),
+        ControlPart(0.24, 0.82, 0.76, 1.18, 2.4, 3.2, RED),
+    )
+
+    fun twinStick() = listOf(
+        plate(2, 2),
+        ControlPart(0.5, 0.25, 0.66, 1.75, PLATE_HIGH, 0.4, SLOT),
+        ControlPart(1.34, 0.25, 1.5, 1.75, PLATE_HIGH, 0.4, SLOT),
+        ControlPart(0.54, 0.9, 0.62, 1.1, 0.4, 2.4, SILVER),
+        ControlPart(1.38, 0.9, 1.46, 1.1, 0.4, 2.4, SILVER),
+        ControlPart(0.4, 0.84, 1.6, 1.16, 2.4, 3.0, RED),
+    )
+
+    fun stationSelector() = listOf(plate(3, 2), ControlPart(0.22, 0.22, 2.05, 1.78, PLATE_HIGH, 0.45, SCREEN, glows = true)) +
+        ControlPart(0.34, 0.34, 1.93, 0.56, 0.45, 0.5, WHITE, glows = true) +
+        (0..2).map { line -> ControlPart(0.38, 0.72 + line * 0.32, 1.7 - line * 0.25, 0.88 + line * 0.32, 0.45, 0.5, SCREEN_TEXT, glows = true) } +
+        listOf(
+            ControlPart(2.25, 0.3, 2.75, 0.72, PLATE_HIGH, 1.0, SILVER),
+            ControlPart(2.25, 0.84, 2.75, 1.26, PLATE_HIGH, 1.0, SILVER),
+            ControlPart(2.25, 1.38, 2.75, 1.7, PLATE_HIGH, 1.0, GREEN),
+        )
+
+    fun liftButtons(columns: Int): List<ControlPart> {
+        val rows = 3
+        val perColumn = 4
+        val step = (rows - 2 * INSET) / perColumn
+        return listOf(plate(columns, rows)) + (0..<columns).flatMap { column ->
+            (0..<perColumn).flatMap { row ->
+                val middleX = column + 0.5
+                val middleY = INSET + step * (row + 0.5)
+                listOf(
+                    square(middleX, middleY, 0.24, PLATE_HIGH, 0.9, SILVER),
+                    square(middleX + 0.32, middleY - 0.18, 0.05, PLATE_HIGH, 0.5, AMBER, glows = true),
+                )
+            }
+        }
+    }
+
+    fun pushButton(colour: Int) = listOf(plate(1, 1), square(0.5, 0.5, 0.34, PLATE_HIGH, 0.7, SILVER), square(0.5, 0.5, 0.26, 0.7, 1.8, colour))
+
+    fun mushroomButton() = listOf(plate(1, 1), square(0.5, 0.5, 0.4, PLATE_HIGH, 0.5, YELLOW), square(0.5, 0.5, 0.12, 0.5, 1.6, SILVER), square(0.5, 0.5, 0.3, 1.6, 2.4, RED))
+
+    fun rotaryKnob(colour: Int) = listOf(
+        plate(1, 1),
+        square(0.5, 0.5, 0.3, PLATE_HIGH, 1.6, colour),
+        ControlPart(0.46, 0.2, 0.54, 0.5, 1.6, 1.8, WHITE),
+    )
+
+    fun toggle(colour: Int, guarded: Boolean) = listOf(
+        plate(1, 1),
+        square(0.5, 0.5, 0.2, PLATE_HIGH, 0.6, SLOT),
+        ControlPart(0.44, 0.32, 0.56, 0.56, 0.6, 2.2, colour),
+    ) + if (guarded) {
+        listOf(ControlPart(0.18, 0.2, 0.28, 0.8, PLATE_HIGH, 2.4, SILVER), ControlPart(0.72, 0.2, 0.82, 0.8, PLATE_HIGH, 2.4, SILVER))
+    } else {
+        emptyList()
+    }
+
+    fun dial() = listOf(plate(1, 1)) +
+        listOf(0.2 to 0.3, 0.5 to 0.16, 0.8 to 0.3).map { (x, y) -> square(x, y, 0.04, PLATE_HIGH, 0.4, WHITE) } +
+        listOf(square(0.5, 0.58, 0.26, PLATE_HIGH, 1.4, SILVER), ControlPart(0.47, 0.34, 0.53, 0.58, 1.4, 1.6, SLOT))
+
+    fun nextStop() = listOf(
+        plate(2, 1),
+        ControlPart(0.2, 0.22, 1.8, 0.78, PLATE_HIGH, 0.45, AMBER_SCREEN, glows = true),
+        ControlPart(0.32, 0.42, 1.4, 0.58, 0.45, 0.5, AMBER, glows = true),
+        ControlPart(1.5, 0.42, 1.68, 0.58, 0.45, 0.5, AMBER, glows = true),
+    )
+
+    fun speedGauge() = listOf(
+        plate(1, 1),
+        square(0.5, 0.5, 0.36, PLATE_HIGH, 0.6, SILVER),
+        square(0.5, 0.5, 0.3, 0.6, 0.7, WHITE),
+        ControlPart(0.3, 0.46, 0.5, 0.54, 0.7, 0.8, RED),
+        square(0.5, 0.5, 0.05, 0.7, 0.9, SLOT),
+    )
+
+    fun lamp(colour: Int) = listOf(plate(1, 1), square(0.5, 0.5, 0.3, PLATE_HIGH, 0.8, SILVER), square(0.5, 0.5, 0.22, 0.8, 1.3, colour, glows = true))
+}

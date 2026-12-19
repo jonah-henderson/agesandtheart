@@ -1,6 +1,8 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.client.DockScreen
+import co.voik.agesandtheart.locomotion.client.InstrumentPanelRenderer
+import co.voik.agesandtheart.locomotion.client.PanelScreen
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
 import co.voik.agesandtheart.locomotion.client.CarControlsView
@@ -25,11 +27,13 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
         eventBus.addListener { event: EntityRenderersEvent.RegisterRenderers ->
             event.registerEntityRenderer(LocomotionContent.RAIL_CAR) { RailCarRenderer(it) }
             event.registerBlockEntityRenderer(LocomotionContent.TRACK_ANCHOR_ENTITY) { TrackAnchorRenderer(it) }
+            event.registerBlockEntityRenderer(LocomotionContent.INSTRUMENT_PANEL_ENTITY) { InstrumentPanelRenderer(it) }
         }
         eventBus.addListener { event: RegisterClientPayloadHandlersEvent ->
             event.register(LinesHerePayload.TYPE) { payload, _ -> LinesSeen.received(payload) }
             event.register(LayingPayload.TYPE) { payload, _ -> TrackLayingView.received(payload) }
             event.register(EditStopPayload.TYPE) { payload, _ -> DockScreen.received(payload) }
+            event.register(EditPanelPayload.TYPE) { payload, _ -> PanelScreen.received(payload) }
         }
         eventBus.addListener { event: RegisterKeyMappingsEvent ->
             event.registerCategory(TrackKeys.CATEGORY)
