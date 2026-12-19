@@ -1,7 +1,7 @@
 package co.voik.agesandtheart.locomotion.ride
 
+import co.voik.agesandtheart.locomotion.body.Holding
 import co.voik.agesandtheart.locomotion.track.Track
-import co.voik.agesandtheart.locomotion.track.Mounting
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix3d
 import org.joml.Quaterniond
@@ -46,9 +46,6 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
     companion object {
         private const val DEGREES = 180.0 / PI
 
-        /** How far before and behind its middle it is held. Being held at two places is what eases it round bends. */
-        const val HANGER_REACH = 1.25
-
         /** The most it swings out on a bend, in radians, and the sideways pull that takes it most of the way, in blocks a tick a tick. */
         private const val SWINGS_AT_MOST = 0.42
         private const val SWINGS_BY = 0.06
@@ -87,18 +84,21 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
             return CarPose(pose.heldAt, facing, turnedTo(facing, right, 0.0), pose.floor)
         }
 
-        /** How the car in [state] on [track], mounted as [mounting], rides at [time]; one [isHeldRigid] does not swing. */
-        fun of(track: Track, mounting: Mounting, state: CarState, time: Double, isHeldRigid: Boolean = false): CarPose {
+        /**
+         * How the car in [state] on [track], held as [holding] says, rides at [time]; one [isHeldRigid] does not swing. Being held
+         * at two places, before and behind its middle, is what eases it round bends.
+         */
+        fun of(track: Track, holding: Holding, state: CarState, time: Double, isHeldRigid: Boolean = false): CarPose {
             val along = state.distanceAt(track, time)
-            val before = track.pointAt(along + HANGER_REACH)
-            val behind = track.pointAt(along - HANGER_REACH)
+            val before = track.pointAt(along + holding.reach)
+            val behind = track.pointAt(along - holding.reach)
             val onward = before.subtract(behind).normalize()
             val trackRight = Track.perpendicularTo(onward, track.rightAt(along))
             val turnedBy = state.turnedRoundAt(time) * PI
             val facing = onward.scale(cos(turnedBy)).add(trackRight.scale(sin(turnedBy)))
             val right = trackRight.scale(cos(turnedBy)).subtract(onward.scale(sin(turnedBy)))
-            val lean = if (mounting.swings && !isHeldRigid) leanOf(track, state, time, right) else rollOf(track, along, facing)
-            return CarPose(before.add(behind).scale(0.5), facing, turnedTo(facing, right, lean), mounting.floor)
+            val lean = if (holding.mounting.swings && !isHeldRigid) leanOf(track, holding, state, time, right) else rollOf(track, along, facing)
+            return CarPose(before.add(behind).scale(0.5), facing, turnedTo(facing, right, lean), holding.floor)
         }
 
         /** How far the track at [along] leans a car facing [facing] to its right: as the track is rolled, or the other way facing back. */
@@ -109,18 +109,18 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
         }
 
         /** How far its top leans to its [right] as it swings out on bends, in radians: from all the pulls it has lately felt. */
-        private fun leanOf(track: Track, state: CarState, time: Double, right: Vec3): Double {
-            val felt = SWING_WEIGHTS.withIndex().sumOf { (step, weight) -> weight * pullToTheRight(track, state, time - step * SWING_STEP) }
+        private fun leanOf(track: Track, holding: Holding, state: CarState, time: Double, right: Vec3): Double {
+            val felt = SWING_WEIGHTS.withIndex().sumOf { (step, weight) -> weight * pullToTheRight(track, holding.reach, state, time - step * SWING_STEP) }
             val isFacingBack = right.dot(track.rightAt(state.distanceAt(track, time))) < 0
             return SWINGS_AT_MOST * tanh(felt / SWINGS_BY) * if (isFacingBack) -1 else 1
         }
 
         /** How hard the track was turning it at [time], to the right of the way the track runs. */
-        private fun pullToTheRight(track: Track, state: CarState, time: Double): Double {
+        private fun pullToTheRight(track: Track, reach: Double, state: CarState, time: Double): Double {
             val speed = state.speedAt(track, time)
             if (speed == 0.0) return 0.0
             val along = state.distanceAt(track, time)
-            val bend = track.towardAt(along + HANGER_REACH).subtract(track.towardAt(along - HANGER_REACH)).scale(0.5 / HANGER_REACH)
+            val bend = track.towardAt(along + reach).subtract(track.towardAt(along - reach)).scale(0.5 / reach)
             return bend.dot(track.rightAt(along)) * speed * speed
         }
 

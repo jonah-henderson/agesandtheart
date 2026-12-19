@@ -2,6 +2,8 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.Payloads
 import co.voik.agesandtheart.platform.Services
+import co.voik.agesandtheart.locomotion.body.CarBodyPiecePayload
+import co.voik.agesandtheart.locomotion.body.WantCarBodyPayload
 import co.voik.agesandtheart.locomotion.ride.RideClock
 import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Track
@@ -48,6 +50,8 @@ object LocomotionPayloads {
         Payloads.Serverbound(SetPanelPayload.TYPE, SetPanelPayload.STREAM_CODEC, SetPanelPayload::handle),
         Payloads.Clientbound(EditCarPanelPayload.TYPE, EditCarPanelPayload.STREAM_CODEC),
         Payloads.Serverbound(SetCarPanelPayload.TYPE, SetCarPanelPayload.STREAM_CODEC, SetCarPanelPayload::handle),
+        Payloads.Serverbound(WantCarBodyPayload.TYPE, WantCarBodyPayload.STREAM_CODEC, WantCarBodyPayload::handle),
+        Payloads.Clientbound(CarBodyPiecePayload.TYPE, CarBodyPiecePayload.STREAM_CODEC),
     )
 }
 

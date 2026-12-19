@@ -6,7 +6,8 @@ import co.voik.agesandtheart.locomotion.LayingPreview
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.TrackItem
 import co.voik.agesandtheart.locomotion.TurnAnchorPayload
-import co.voik.agesandtheart.locomotion.ride.CarRoom
+import co.voik.agesandtheart.locomotion.RailLine
+import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Axis
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
@@ -124,21 +125,28 @@ object TrackLayingView {
         val known = previewed
         val isFresh = known != null && known.first == key && level.gameTime - previewedAt in 0..<LOOKED_AGAIN_EVERY
         if (known != null && isFresh) return known.second
-        val car = TrackItem.carThrough(LinesSeen.linesIn(level), from)
+        val car = TrackItem.carThrough(LinesSeen.linesIn(level), from) { bodyOf(it, level) }
         val preview = LayingPreview.of(key.network, from, to, gauge, turn, level, car)
         previewed = key to preview
         previewedAt = level.gameTime
         return preview
     }
 
+    /** The body the car on [line] is built of, as far as this client has been sent it. */
+    private fun bodyOf(line: RailLine, level: Level): CarBody =
+        line.body?.let { BodiesSeen.body(level, it.id) } ?: CarBody.debug(line.mountings)
+
     private fun ghostOf(preview: LayingPreview, level: Level): Ghost {
         val isNewAnchor = !TrackItem.isAnAnchor(level, preview.to)
         val spans = preview.spans.map { span ->
             val isWrong = span.isWrong || (preview.refusal != null && span.link.touches(preview.to) && span.link.touches(preview.from))
-            val hold = TrackItem.carThrough(LinesSeen.linesIn(level), preview.from)?.hold
+            val hold = TrackItem.carThrough(LinesSeen.linesIn(level), preview.from) { bodyOf(it, level) }?.holding?.mounting?.hold
             GhostSpan(span.link.gauge, hold, TrackDrawing.piecesOf(span.track, level), TrackLook.of(isGhost = true, isWrong = isWrong))
         }
-        val blockedCars = preview.spans.mapNotNull { it.blockedAt }.map { pose -> CarRoom.CORNERS.map(pose::placeFromFloor) }
+        val blockedCars = preview.spans.mapNotNull { span ->
+            val pose = span.blockedAt ?: return@mapNotNull null
+            span.blockedCar?.body?.corners?.map(pose::placeFromFloor)
+        }
         return Ghost(preview.from, preview.to.takeIf { isNewAnchor }, spans, blockedCars, preview.problem != null)
     }
 

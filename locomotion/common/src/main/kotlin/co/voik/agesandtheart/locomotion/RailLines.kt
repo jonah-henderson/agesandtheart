@@ -1,8 +1,12 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.body.CarBodies
+import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.body.Holding
 import co.voik.agesandtheart.locomotion.panel.CarPanel
 import co.voik.agesandtheart.locomotion.panel.PanelAbilities
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
+import co.voik.agesandtheart.locomotion.ride.CarOnTrack
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.ride.CarState
@@ -62,6 +66,18 @@ data class Stop(val dock: BlockPos, val at: Bound, val name: String?) {
     fun called(number: Int): Component = name?.let(Component::literal) ?: CallButtonBlock.message("stop_number", number)
 }
 
+/** The body numbered [id] a line's car is built of, and how it is held by each way it is mounted, there being connectors for it. */
+data class LineBody(val id: Int, val holdings: List<Holding>) {
+    companion object {
+        val CODEC: Codec<LineBody> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.INT.fieldOf("id").forGetter(LineBody::id),
+                Holding.CODEC.listOf().fieldOf("holdings").forGetter(LineBody::holdings),
+            ).apply(instance, ::LineBody)
+        }
+    }
+}
+
 /** A car crossing the transfer from the leg it is on to leg [toLeg], begun at [departed]. */
 data class Crossing(val toLeg: Int, val departed: Long) {
     companion object {
@@ -91,12 +107,19 @@ data class RailLine(
     val seated: List<UUID> = emptyList(),
     val panel: PanelLayout = CarPanel.FIRST_LAYOUT,
     val isHeldRigid: Boolean = false,
+    val body: LineBody? = null,
 ) {
     val leg: Leg get() = legs[onLeg]
     val route: List<BlockPos> get() = leg.route
     val track: Track get() = leg.track
     val mounting: Mounting get() = leg.mounting
     val panelAbilities: PanelAbilities get() = abilitiesOf(legs)
+
+    /** How the car is held by [mounting]: as its body is, or as the debug car is where its body has no connector for it. */
+    fun holdingFor(mounting: Mounting): Holding = body?.holdings?.firstOrNull { it.mounting == mounting } ?: Holding.of(mounting)
+
+    /** Every way it is mounted, along its legs. */
+    val mountings: List<Mounting> get() = legs.map(Leg::mounting).distinct()
 
     /** Whether [anchor] is on any of its legs. */
     fun runsThrough(anchor: BlockPos): Boolean = legs.any { anchor in it.route }
@@ -114,7 +137,7 @@ data class RailLine(
 
     /** Where the car is on the leg it is on, kept upright and facing as it was where its orientation is locked. */
     private fun poseOnTrackAt(time: Double): CarPose {
-        val onTrack = CarPose.of(track, mounting, car, time, isHeldRigid)
+        val onTrack = CarPose.of(track, holdingFor(mounting), car, time, isHeldRigid)
         return lock?.applyTo(onTrack, car, time) ?: onTrack
     }
 
@@ -160,7 +183,8 @@ data class RailLine(
                 UUIDUtil.CODEC.listOf().optionalFieldOf("seated", emptyList()).forGetter(RailLine::seated),
                 PanelLayout.CODEC.optionalFieldOf("panel").forGetter { Optional.of(it.panel) },
                 Codec.BOOL.optionalFieldOf("held_rigid", false).forGetter(RailLine::isHeldRigid),
-            ).apply(instance) { id, legs, route, track, mounting, style, pace, car, onLeg, bound, crossing, lock, seated, panel, isHeldRigid ->
+                LineBody.CODEC.optionalFieldOf("body").forGetter { Optional.ofNullable(it.body) },
+            ).apply(instance) { id, legs, route, track, mounting, style, pace, car, onLeg, bound, crossing, lock, seated, panel, isHeldRigid, body ->
                 val legsBeforeTransfers = track.map { laid ->
                     listOf(Leg(route, laid, mounting.or { style }.orElse(Mounting(Gauge.ONE_RAIL, Hold.HANGING))))
                 }
@@ -168,6 +192,7 @@ data class RailLine(
                 RailLine(
                     id, allLegs, pace, car, onLeg.coerceIn(0, maxOf(allLegs.lastIndex, 0)),
                     bound.orElse(null), crossing.orElse(null), lock.orElse(null), seated, panel.orElse(CarPanel.FIRST_LAYOUT).tidied(abilitiesOf(allLegs)), isHeldRigid,
+                    body.orElse(null),
                 )
             }
         }
@@ -188,6 +213,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** Who has logged out of a car and not been seated again: everyone, as a level opens. */
     private val away: MutableSet<UUID> = saved.flatMapTo(mutableSetOf(), RailLine::seated)
 
+    /** The revision bodies were last looked after at. */
+    private var bodiesKeptAt = -1
+
     /** Raised by every change clients have to hear of. */
     var revision = 0
         private set
@@ -196,8 +224,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     operator fun get(id: Int): RailLine? = byId[id]
 
-    /** A car put on [legs], mounted on each as [mountings] says, standing at [anchor] on the leg it started from and facing onward. */
-    fun place(legs: Legs, network: TrackNetwork, mountings: List<Mounting>, anchor: BlockPos, pace: Pace): RailLine? {
+    /**
+     * A car built of [body] put on [legs], mounted on each as [mountings] says, standing at [anchor] on the leg it started from
+     * and facing onward.
+     */
+    fun place(legs: Legs, network: TrackNetwork, mountings: List<Mounting>, anchor: BlockPos, pace: Pace, body: CarBody, level: ServerLevel): RailLine? {
         val laid = legs.chains.zip(mountings) { chain, mounting -> Leg(chain.anchors, network.trackOf(chain), mounting) }
         val startedOn = laid.getOrNull(legs.startedFrom) ?: return null
         val standingAt = startedOn.track.distanceToPoint(startedOn.route.indexOf(anchor).takeIf { it >= 0 } ?: return null)
@@ -208,9 +239,26 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             car = CarState(standingAt = standingAt),
             onLeg = legs.startedFrom,
             panel = CarPanel.FIRST_LAYOUT.tidied(RailLine.abilitiesOf(laid)),
+            body = kept(body, level),
         )
         keep(line)
         return line
+    }
+
+    /** [body] kept with the level's bodies, as a line holds it. */
+    private fun kept(body: CarBody, level: ServerLevel): LineBody = LineBody(CarBodies.of(level).add(body), body.holdings)
+
+    /** The body the car on [line] is built of: the debug car's until it is given one. */
+    fun bodyOf(line: RailLine, level: ServerLevel): CarBody =
+        line.body?.let { CarBodies.of(level)[it.id] } ?: CarBody.debug(line.mountings)
+
+    /** The car on [line] as it rides the leg it is on, for its room. */
+    private fun onTrack(line: RailLine, level: ServerLevel) = CarOnTrack(bodyOf(line, level), line.holdingFor(line.mounting))
+
+    /** Gives every car without a body the debug car's, and lets go of every body no car is built of. */
+    private fun keepBodies(level: ServerLevel) {
+        for (line in all.filter { it.body == null }) keep(line.copy(body = kept(CarBody.debug(line.mountings), level)))
+        CarBodies.of(level).keepOnly(all.mapNotNullTo(mutableSetOf()) { it.body?.id })
     }
 
     /** The line whose track runs through [anchor], if any. */
@@ -392,7 +440,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** [moved], its journey ended where the car last has room; null where it has none to set off into. */
     private fun asFarAsItHasRoom(line: RailLine, moved: CarState?, level: ServerLevel): CarState? {
         val journey = moved?.journey ?: return null
-        val blocked = CarRoom.firstBlocked(line.track, line.mounting, level, journey.from, journey.to, level::isLoaded, line.lock)
+        val blocked = CarRoom.firstBlocked(line.track, onTrack(line, level), level, journey.from, journey.to, level::isLoaded, line.lock)
             ?: return moved
         val stopAt = blocked.lastClear?.takeIf { abs(it - journey.from) > NOT_WORTH_SETTING_OFF } ?: return null
         return moved.copy(journey = journey.copy(to = stopAt))
@@ -436,7 +484,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val speed = line.car.speedAt(line.track, time.toDouble())
         val lookingAhead = speed * line.pace.stopTicks / 2 + LOOKED_PAST_STOPPING + speed * LOOKED_AHEAD_EVERY
         val lookedTo = if (journey.isOnward) minOf(here + lookingAhead, journey.to) else maxOf(here - lookingAhead, journey.to)
-        val blocked = CarRoom.firstBlocked(line.track, line.mounting, level, here, lookedTo, level::isLoaded, line.lock) ?: return null
+        val blocked = CarRoom.firstBlocked(line.track, onTrack(line, level), level, here, lookedTo, level::isLoaded, line.lock) ?: return null
         val stopAt = blocked.lastClear ?: here
         return line.copy(car = line.car.stoppedShort(time, line.track, line.pace, stopAt))
     }
@@ -502,6 +550,10 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     /** Moves each car's body to where its line says it is, standing one wherever that has just been loaded. */
     fun tick(level: ServerLevel) {
+        if (revision != bodiesKeptAt) {
+            keepBodies(level)
+            bodiesKeptAt = revision
+        }
         bodies.values.removeIf { it.isRemoved }
         val isTimeToLookAhead = level.gameTime % LOOKED_AHEAD_EVERY == 0L
         for (seen in all) {
@@ -564,7 +616,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val hasGotOut = seated !in away || player.level() !== level || !player.isAlive
         if (hasGotOut) return false
         if (body != null) return !player.startRiding(body, true, false)
-        val seat = pose.place(RailCar.SEATS.first())
+        val seat = pose.placeFromFloor(RailCar.SEATS.first())
         player.teleportTo(seat.x, seat.y, seat.z)
         player.resetFallDistance()
         return true

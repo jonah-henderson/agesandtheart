@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.ride.CarOnTrack
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
@@ -14,7 +15,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.world.level.BlockGetter
 
 /** A span laying would shape, new or reshaped: its track as it would be, what is wrong with riding it, and where a car would first not fit. */
-class ShapedSpan(val link: Link, val track: Track, val faults: Set<SpanFault>, val blockedAt: CarPose?) {
+class ShapedSpan(val link: Link, val track: Track, val faults: Set<SpanFault>, val blockedAt: CarPose?, val blockedCar: CarOnTrack?) {
     val isWrong: Boolean get() = faults.isNotEmpty() || blockedAt != null
 }
 
@@ -49,7 +50,7 @@ class LayingPreview(
             gauge: Gauge,
             newAnchorTurn: AnchorTurn,
             level: BlockGetter,
-            car: Mounting?,
+            car: CarOnTrack?,
         ): LayingPreview {
             if (from == to) return LayingPreview(from, to, network, LinkRefusal.SAME_ANCHOR, emptyList())
             val isNewAnchor = to !in network.anchors
@@ -62,8 +63,8 @@ class LayingPreview(
                 .filter(::isReshaped)
                 .map { link ->
                     val track = Track(after.pointsOf(link))
-                    val blocked = car?.takeIf { it.gauge == link.gauge }?.let { CarRoom.firstBlocked(track, it, level) }
-                    ShapedSpan(link, track, SpanFault.of(track), blocked?.pose)
+                    val blocked = car?.takeIf { it.holding.mounting.gauge == link.gauge }?.let { CarRoom.firstBlocked(track, it, level) }
+                    ShapedSpan(link, track, SpanFault.of(track), blocked?.pose, car?.takeIf { blocked != null })
                 }
             return LayingPreview(from, to, after, refusal, spans)
         }

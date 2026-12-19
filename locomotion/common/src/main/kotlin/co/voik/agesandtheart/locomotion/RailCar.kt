@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import net.minecraft.network.syncher.EntityDataAccessor
 import net.minecraft.network.syncher.EntityDataSerializers
@@ -85,13 +86,20 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         val here = pose ?: return position()
         val exit = platformSide()
         fun isOnThePlatformSide(place: Vec3) = exit != null && place.subtract(here.placeFromFloor()).dot(exit) > 0
-        val roomy = WAYS_OUT.map(here::placeFromFloor).filter { hasRoom(passenger, it) }
+        val roomy = waysOutOf(bounds()).map(here::placeFromFloor).filter { hasRoom(passenger, it) }
         val around = roomy.filter(::isOnThePlatformSide) + roomy.filterNot(::isOnThePlatformSide)
         return around.firstOrNull { hasGroundWithin(passenger, it, A_STEP_DOWN) }
             ?: around.firstOrNull { hasGroundWithin(passenger, it, A_SAFE_DROP) }
             ?: around.firstOrNull()
             ?: WITHIN.map(here::placeFromFloor).firstOrNull { hasRoom(passenger, it) }
             ?: here.placeFromFloor()
+    }
+
+    /** The box its body fills, from the middle of its floor. */
+    private fun bounds(): AABB {
+        val level = level() as? ServerLevel ?: return DEBUG_BOUNDS
+        val lines = RailLines.of(level)
+        return lines[lineId]?.let { lines.bodyOf(it, level).bounds } ?: DEBUG_BOUNDS
     }
 
     /** The way out at the dock it stands at, if it stands at one. */
@@ -151,19 +159,28 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         /** Where each rider sits, from the middle of its floor, in the order they get in. */
         val SEATS: List<Vec3> = listOf(Vec3(0.0, 0.5, -0.1), Vec3(0.0, 0.5, 0.8))
 
+        private val DEBUG_BOUNDS: AABB by lazy { CarBody.debug(emptyList()).bounds }
+
+        /** How far beyond a car's sides and ends a rider is set down, and how far apart the rings of places tried are. */
+        private const val CLEAR_OF_IT = 0.4
+        private val RINGS = listOf(0.0, 1.0, 2.0)
+        private val HEIGHTS = listOf(0.0, 1.0, -1.0)
+        private const val ALONG_A_SIDE = 3
+
         /**
-         * Where a rider may be set down, from its floor, nearest first: in rings about the car's sides and ends, at its floor's
-         * height and a block above and below.
+         * Where a rider may be set down, from its floor, nearest first: in rings about the sides and ends of [bounds], its box,
+         * at its floor's height and a block above and below.
          */
-        private val WAYS_OUT: List<Vec3> = run {
-            val rings = listOf(0.0, 1.0, 2.0)
-            val heights = listOf(0.0, 1.0, -1.0)
-            rings.flatMap { out ->
-                val sides = listOf(-1.2, 0.0, 1.2).flatMap { along -> listOf(Vec3(1.8 + out, 0.0, along), Vec3(-1.8 - out, 0.0, along)) }
-                val ends = listOf(-0.8, 0.0, 0.8).flatMap { across -> listOf(Vec3(across, 0.0, -2.4 - out), Vec3(across, 0.0, 2.4 + out)) }
-                heights.flatMap { up -> (sides + ends).map { it.add(0.0, up, 0.0) } }
-            }.sortedBy { it.horizontalDistance() + abs(it.y) }
-        }
+        private fun waysOutOf(bounds: AABB): List<Vec3> = RINGS.flatMap { out ->
+            fun spread(from: Double, to: Double) = (0..<ALONG_A_SIDE).map { from + (to - from) * (it + 0.5) / ALONG_A_SIDE }
+            val right = bounds.maxX + CLEAR_OF_IT + out
+            val left = bounds.minX - CLEAR_OF_IT - out
+            val front = bounds.minZ - CLEAR_OF_IT - out
+            val back = bounds.maxZ + CLEAR_OF_IT + out
+            val sides = spread(bounds.minZ, bounds.maxZ).flatMap { along -> listOf(Vec3(right, 0.0, along), Vec3(left, 0.0, along)) }
+            val ends = spread(bounds.minX, bounds.maxX).flatMap { across -> listOf(Vec3(across, 0.0, front), Vec3(across, 0.0, back)) }
+            HEIGHTS.flatMap { up -> (sides + ends).map { it.add(0.0, up, 0.0) } }
+        }.sortedBy { it.horizontalDistance() + abs(it.y) }
 
         /** Where in its own room a rider may stand, from its floor: its seats first. */
         private val WITHIN: List<Vec3> = SEATS.map { Vec3(it.x, 0.0, it.z) } + listOf(Vec3(0.0, 0.0, -1.0), Vec3(0.0, 0.0, 1.0))

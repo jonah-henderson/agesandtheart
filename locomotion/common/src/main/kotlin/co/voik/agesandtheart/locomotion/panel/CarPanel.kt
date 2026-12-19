@@ -1,6 +1,5 @@
 package co.voik.agesandtheart.locomotion.panel
 
-import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 /**
@@ -10,9 +9,6 @@ import net.minecraft.world.phys.Vec3
 object CarPanel {
     /** The corner of the panel's block, before it is turned right round to face the seat. */
     val CORNER = Vec3(-0.5, 0.5, -1.4)
-
-    /** What the panel stands on. */
-    val STAND = AABB(-0.5, 0.0, -1.3, 0.5, CORNER.y, -0.55)
 
     /** How far a rider's hand reaches in the car, in blocks. */
     private const val REACH = 3.0

@@ -1,5 +1,7 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.body.CarBodyPiecePayload
+import co.voik.agesandtheart.locomotion.client.BodiesSeen
 import co.voik.agesandtheart.locomotion.client.DockScreen
 import co.voik.agesandtheart.locomotion.client.InstrumentPanelRenderer
 import co.voik.agesandtheart.locomotion.client.PanelScreen
@@ -37,6 +39,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             event.register(EditPanelPayload.TYPE) { payload, _ -> PanelScreen.received(payload) }
             event.register(EditCarPanelPayload.TYPE) { payload, _ -> PanelScreen.receivedForACar(payload) }
             event.register(ChooseStopPayload.TYPE) { payload, _ -> StopChoiceScreen.received(payload) }
+            event.register(CarBodyPiecePayload.TYPE) { payload, _ -> BodiesSeen.received(payload) }
         }
         eventBus.addListener { event: RegisterKeyMappingsEvent ->
             event.registerCategory(TrackKeys.CATEGORY)
@@ -49,6 +52,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
         }
         NeoForge.EVENT_BUS.addListener { _: ClientPlayerNetworkEvent.LoggingOut ->
             LinesSeen.forget()
+            BodiesSeen.forget()
             TrackLayingView.forget()
         }
     }

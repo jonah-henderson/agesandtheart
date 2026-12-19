@@ -1,5 +1,8 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.ride.CarOnTrack
+
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Mounting
@@ -73,9 +76,11 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
             return turn.movedTo(moved)
         }
 
-        /** How the car on the track through [anchor] rides it, if there is one. */
-        fun carThrough(lines: List<RailLine>, anchor: BlockPos): Mounting? =
-            lines.firstNotNullOfOrNull { line -> line.legs.firstOrNull { anchor in it.route }?.mounting }
+        /** The car on the track through [anchor] and how it rides it, if there is one, its body as [bodyOf] has it. */
+        fun carThrough(lines: List<RailLine>, anchor: BlockPos, bodyOf: (RailLine) -> CarBody): CarOnTrack? =
+            lines.firstNotNullOfOrNull { line ->
+                line.legs.firstOrNull { anchor in it.route }?.let { CarOnTrack(bodyOf(line), line.holdingFor(it.mounting)) }
+            }
 
         private const val HALF_A_BLOCK = 0.5
     }
@@ -115,7 +120,8 @@ object TrackLaying {
     }
 
     private fun previewOf(from: BlockPos, to: BlockPos, gauge: Gauge, turn: AnchorTurn, level: ServerLevel): LayingPreview {
-        val car = TrackItem.carThrough(RailLines.of(level).all, from)
+        val lines = RailLines.of(level)
+        val car = TrackItem.carThrough(lines.all, from) { lines.bodyOf(it, level) }
         return LayingPreview.of(Tracks.of(level).network, from, to, gauge, turn, level, car)
     }
 

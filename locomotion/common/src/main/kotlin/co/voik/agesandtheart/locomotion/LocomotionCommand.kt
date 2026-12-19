@@ -2,6 +2,9 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.platform.Services
+import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.body.Holding
+import co.voik.agesandtheart.locomotion.ride.CarOnTrack
 import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Mounting
@@ -91,7 +94,7 @@ object LocomotionCommand {
         val tracks = Tracks.of(level)
         anchors.zipWithNext().forEach { (from, to) -> tracks.link(from, to, mounting.gauge, level, longest = Double.MAX_VALUE) }
         val legs = tracks.network.legsThrough(anchors.first(), mounting.gauge) ?: return source.refuse("no_anchor_near")
-        RailLines.of(level).place(legs, tracks.network, legs.chains.map { mounting }, anchors.first(), course.pace)
+        RailLines.of(level).place(legs, tracks.network, legs.chains.map { mounting }, anchors.first(), course.pace, CarBody.debug(listOf(mounting)), level)
         return source.say("laid", anchors.size)
     }
 
@@ -130,11 +133,13 @@ object LocomotionCommand {
         fun holdOn(leg: Int) = holds[minOf(abs(leg - legs.startedFrom), holds.lastIndex)]
         val mountings = legs.chains.mapIndexed { index, chain -> Mounting(chain.gauge, holdOn(index)) }
         val tracks = legs.chains.map(network::trackOf)
+        val body = CarBody.debug(mountings)
         for ((track, mounting) in tracks.zip(mountings)) {
-            val blocked = CarRoom.firstBlocked(track, mounting, level, isLoaded = level::isLoaded) ?: continue
+            val car = CarOnTrack(body, body.holdingFor(mounting) ?: Holding.of(mounting))
+            val blocked = CarRoom.firstBlocked(track, car, level, isLoaded = level::isLoaded) ?: continue
             return source.refuse("no_room_for_car", BlockPos.containing(blocked.pose.placeFromFloor()).toShortString())
         }
-        lines.place(legs, network, mountings, anchor, Pace.ROUGH) ?: return source.refuse("no_anchor_near")
+        lines.place(legs, network, mountings, anchor, Pace.ROUGH, body, level) ?: return source.refuse("no_anchor_near")
         return source.say("car_put")
     }
 
@@ -255,7 +260,7 @@ object LocomotionCommand {
         TrackAnchorBlock.holdsTrack(source.level.getBlockState(at))
 
     /** Where track runs for a car mounted as [mounting] to have its floor at [feet]. */
-    private fun trackFor(feet: Vec3, mounting: Mounting): Vec3 = feet.subtract(mounting.floor)
+    private fun trackFor(feet: Vec3, mounting: Mounting): Vec3 = feet.subtract(Holding.of(mounting).floor)
 
     private fun CommandSourceStack.say(what: String, vararg about: Any): Int {
         sendSuccess({ Component.translatable("commands.${Locomotion.MOD_ID}.$what", *about) }, false)

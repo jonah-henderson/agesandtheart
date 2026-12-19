@@ -3,7 +3,6 @@ package co.voik.agesandtheart.locomotion.track
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.util.StringRepresentable
-import net.minecraft.world.phys.Vec3
 
 /**
  * The rails a track has: one, or two at one of three gauges. Each rail is [across] to the right of the track's line, its
@@ -62,19 +61,10 @@ data class Mounting(val gauge: Gauge, val hold: Hold) {
     /** Only a car hung from a single rail is free to swing out on a bend; two rails, or a rail beneath, hold it steady. */
     val swings: Boolean get() = gauge == Gauge.ONE_RAIL && hold == Hold.HANGING
 
-    /** Where a car's floor is from its track, in the car's own space. */
-    val floor: Vec3 get() = when (hold) {
-        Hold.HANGING -> Vec3(0.0, -HUNG_FLOOR_DROP, 0.0)
-        Hold.STANDING -> Vec3(0.0, STANDING_FLOOR_RISE, 0.0)
-    }
-
     /** What it is called in a command: `standard_hanging`, `one_rail_standing`. */
     val key: String get() = "${gauge.serializedName}_${hold.serializedName}"
 
     companion object {
-        const val HUNG_FLOOR_DROP = 3.25
-        const val STANDING_FLOOR_RISE = 0.7
-
         val ALL: List<Mounting> = Gauge.entries.flatMap { gauge -> Hold.entries.map { hold -> Mounting(gauge, hold) } }
 
         val CODEC: Codec<Mounting> = RecordCodecBuilder.create { instance ->

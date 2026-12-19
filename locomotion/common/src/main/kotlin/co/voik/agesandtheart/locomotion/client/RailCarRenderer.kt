@@ -2,36 +2,42 @@ package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailCar
+import co.voik.agesandtheart.locomotion.RailLine
+import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.panel.CarPanel
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.panel.PlacedControl
 import co.voik.agesandtheart.locomotion.ride.CarPose
-import co.voik.agesandtheart.locomotion.track.Gauge
-import co.voik.agesandtheart.locomotion.track.Hold
-import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.math.Axis
 import net.minecraft.client.Minecraft
+import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.SubmitNodeCollector
+import net.minecraft.client.renderer.block.MovingBlockRenderState
 import net.minecraft.client.renderer.entity.EntityRenderer
 import net.minecraft.client.renderer.entity.EntityRendererProvider
 import net.minecraft.client.renderer.entity.state.EntityRenderState
-import net.minecraft.client.renderer.rendertype.RenderTypes
 import net.minecraft.client.renderer.state.level.CameraRenderState
-import net.minecraft.resources.Identifier
-import net.minecraft.world.phys.AABB
+import net.minecraft.core.BlockPos
+import net.minecraft.world.level.LightLayer
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.phys.Vec3
 import org.joml.Quaterniond
 import org.joml.Quaternionf
+import org.joml.Vector3f
 
 class RailCarRenderState : EntityRenderState() {
     var turned: Quaternionf? = null
-    var mountings: List<Mounting> = listOf(Mounting(Gauge.ONE_RAIL, Hold.HANGING))
+    var cells: List<RailCarRenderer.Drawn> = emptyList()
     var panel: PanelLayout = PanelLayout.BLANK
     var pointedAt: PlacedControl? = null
 }
 
 /**
- * A car as a plain box to sit in, hung by arms or standing on bogies. All of it stands in for models of their own.
+ * A car as the blocks its body is built of, each cell submitted as a moving block that sees the rest of the body about it,
+ * so faces between blocks are not drawn and shade as they would in the world; lit by the world where each cell is now. A
+ * car whose body has not arrived is drawn as the debug car.
  *
  * The car is drawn between its last two ticks exactly as its riders' eyes are, so the cabin is still about them.
  */
@@ -45,13 +51,41 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         super.extractRenderState(entity, state, partialTicks)
         val now = entity.pose
         val before = entity.poseBefore
-        state.turned = if (now != null && before != null) between(before, now, partialTicks) else null
+        val turned = if (now != null && before != null) between(before, now, partialTicks) else null
+        state.turned = turned
+        val level = entity.level() as? ClientLevel
         val line = LinesSeen.line(entity.level(), entity.lineId)
-        state.mountings = line?.legs?.map { it.mounting }?.distinct() ?: listOf(Mounting(Gauge.ONE_RAIL, Hold.HANGING))
+        state.cells = if (turned != null && level != null && line != null) {
+            cellsOf(bodyOf(line, level), Vec3(state.x, state.y, state.z), turned, level)
+        } else {
+            emptyList()
+        }
         state.panel = line?.panel ?: PanelLayout.BLANK
         val isRiddenHere = Minecraft.getInstance().player?.vehicle === entity
         val press = CarControlsView.pointedAt.takeIf { isRiddenHere }
         state.pointedAt = press?.let { state.panel.at(it.column, it.row) }
+    }
+
+    private fun bodyOf(line: RailLine, level: ClientLevel): CarBody =
+        line.body?.let { BodiesSeen.body(level, it.id) } ?: CarBody.debug(line.mountings)
+
+    /**
+     * Every cell of [body] anything can see, each a block state of its own: `submitMovingBlock` keeps it by reference until
+     * the frame is drawn, so none can be shared or kept.
+     */
+    private fun cellsOf(body: CarBody, floorAt: Vec3, turned: Quaternionf, level: ClientLevel): List<Drawn> {
+        val world = CarInTheWorld(body, floorAt, turned, level)
+        val biome = level.getBiome(BlockPos.containing(floorAt))
+        return body.seen.map { cell ->
+            val drawn = CellView(world)
+            drawn.blockPos = cell
+            drawn.randomSeedPos = cell
+            drawn.blockState = body.blocks.getValue(cell)
+            drawn.biome = biome
+            drawn.cardinalLighting = level.cardinalLighting()
+            drawn.lightEngine = level.lightEngine
+            Drawn(body.fromFloor(cell), drawn)
+        }
     }
 
     private fun between(before: CarPose, now: CarPose, partialTicks: Float): Quaternionf =
@@ -62,24 +96,19 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         poseStack.pushPose()
         // Its floor is where the entity is, and it turns about where it is held.
         poseStack.rotate(turned)
-        submitBoxes(CABIN, state, poseStack, collector)
-        submitPanel(state, poseStack, collector)
-        for (mounting in state.mountings) {
-            val floor = mounting.floor
+        for (drawn in state.cells) {
             poseStack.pushPose()
-            poseStack.translate(-floor.x, -floor.y, -floor.z)
-            submitBoxes(heldBy(mounting), state, poseStack, collector)
+            poseStack.translate(drawn.fromFloor.x, drawn.fromFloor.y, drawn.fromFloor.z)
+            collector.submitMovingBlock(poseStack, drawn.block, NO_OUTLINE)
             poseStack.popPose()
         }
+        submitPanel(state, poseStack, collector)
         poseStack.popPose()
         super.submit(state, poseStack, collector, camera)
     }
 
-    /** The panel on its stand before the first seat, turned to face it, the control a rider points at drawn lighter. */
+    /** The panel before the first seat, turned to face it, the control a rider points at drawn lighter. */
     private fun submitPanel(state: RailCarRenderState, poseStack: PoseStack, collector: SubmitNodeCollector) {
-        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(CONSOLE_TEXTURE)) { pose, buffer ->
-            Boxes.box(pose, buffer, state.lightCoords, CarPanel.STAND)
-        }
         poseStack.pushPose()
         val corner = CarPanel.CORNER
         poseStack.translate(corner.x + HALF_A_BLOCK, corner.y, corner.z + HALF_A_BLOCK)
@@ -89,114 +118,43 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         poseStack.popPose()
     }
 
-    private fun submitBoxes(boxes: List<Pair<Identifier, List<AABB>>>, state: RailCarRenderState, poseStack: PoseStack, collector: SubmitNodeCollector) {
-        for ((texture, textured) in boxes) {
-            collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(texture)) { pose, buffer ->
-                textured.forEach { Boxes.box(pose, buffer, state.lightCoords, it) }
-            }
+    /** One cell of a body: where its corner is from the middle of the floor, and the block drawn there. */
+    class Drawn(val fromFloor: Vec3, val block: MovingBlockRenderState)
+
+    /** A body standing in the world, its floor at [floorAt] and [turned] about it, to light its cells by where they are. */
+    private class CarInTheWorld(val body: CarBody, val floorAt: Vec3, val turned: Quaternionf, val level: ClientLevel) {
+        private val lowest = body.blocks.keys.minOf { it.y }
+        private val highest = body.blocks.keys.maxOf { it.y }
+
+        val minY: Int get() = lowest - 1
+        val height: Int get() = highest - lowest + 3
+
+        /** Where in the world the middle of [cell] is. */
+        fun worldPositionOf(cell: BlockPos): BlockPos {
+            val within = body.fromFloor(cell).add(HALF_A_BLOCK, HALF_A_BLOCK, HALF_A_BLOCK)
+            val offset = turned.transform(Vector3f(within.x.toFloat(), within.y.toFloat(), within.z.toFloat()))
+            return BlockPos.containing(floorAt.x + offset.x, floorAt.y + offset.y, floorAt.z + offset.z)
         }
     }
 
+    /**
+     * A cell that sees the rest of its body as its neighbours, so vanilla culls the faces between them and shades them
+     * together; and that takes its light from where it is in the world rather than from its place in the body.
+     */
+    private class CellView(val world: CarInTheWorld) : MovingBlockRenderState() {
+        override fun getBlockState(pos: BlockPos): BlockState = world.body.blocks[pos] ?: Blocks.AIR.defaultBlockState()
+
+        override fun getMinY(): Int = world.minY
+
+        override fun getHeight(): Int = world.height
+
+        override fun getBrightness(layer: LightLayer, pos: BlockPos): Int = world.level.getBrightness(layer, world.worldPositionOf(pos))
+    }
+
     private companion object {
-        val MONORAIL_THICKNESS = Gauge.ONE_RAIL.thickness
-
-        fun block(name: String): Identifier = Identifier.withDefaultNamespace("textures/block/$name.png")
-
-        val CONSOLE_TEXTURE = block("polished_blackstone")
+        /** Nothing here is outlined; 26.2 asks every submitted block to say so. */
+        const val NO_OUTLINE = 0
         const val HALF_A_BLOCK = 0.5
         const val HALF_TURN = 180f
-
-        /** A box measured from the middle of the floor, as the whole cabin is. */
-        fun fromTheFloor(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double) =
-            AABB(minX, minY, minZ, maxX, maxY, maxZ)
-
-        const val HALF_WIDTH = 1.0
-        const val FRONT = -1.5
-        const val BACK = 1.5
-        const val ROOF = 2.4
-        const val SILL = 0.9
-        const val LINTEL = 2.1
-        const val WALL = 0.1
-        const val POST = 0.15
-
-        /** The cabin's floor, roof, back, sides up to the sill and above the windows, posts and nose. */
-        val SHELL: List<AABB> = buildList {
-            add(fromTheFloor(-HALF_WIDTH, -WALL, FRONT, HALF_WIDTH, 0.0, BACK))
-            add(fromTheFloor(-HALF_WIDTH, ROOF, FRONT, HALF_WIDTH, ROOF + WALL, BACK))
-            add(fromTheFloor(-HALF_WIDTH, 0.0, BACK - WALL, HALF_WIDTH, ROOF, BACK))
-            add(fromTheFloor(-HALF_WIDTH, 0.0, FRONT, HALF_WIDTH, SILL - 0.2, FRONT + WALL))
-            add(fromTheFloor(-HALF_WIDTH, LINTEL, FRONT, HALF_WIDTH, ROOF, FRONT + WALL))
-            for (left in listOf(-HALF_WIDTH, HALF_WIDTH - WALL)) {
-                add(fromTheFloor(left, 0.0, FRONT, left + WALL, SILL, BACK))
-                add(fromTheFloor(left, LINTEL, FRONT, left + WALL, ROOF, BACK))
-            }
-            for (left in listOf(-HALF_WIDTH, HALF_WIDTH - POST)) add(fromTheFloor(left, 0.0, FRONT, left + POST, ROOF, FRONT + POST))
-        }
-
-        val HELD_AT: List<Double> = listOf(-CarPose.HANGER_REACH, CarPose.HANGER_REACH)
-
-        /** Measured from where it is held, as everything that holds it is. */
-        val ROOF_FROM_TRACK = ROOF - Mounting.HUNG_FLOOR_DROP
-
-        /**
-         * As Riven's maglev is held: above its two rails a unit riding them, a shoe down on each, and a stalk from the unit
-         * down between them to the roof.
-         */
-        fun hungFromTwoRails(gauge: Gauge): List<AABB> = HELD_AT.flatMap { along ->
-            val railTop = gauge.thickness / 2
-            val outermost = gauge.railsApart / 2 + gauge.thickness
-            gauge.across.map { across ->
-                AABB(across - gauge.thickness, railTop, along - 0.2, across + gauge.thickness, railTop + 0.08, along + 0.2)
-            } + listOf(
-                AABB(-outermost, railTop + 0.08, along - 0.15, outermost, railTop + 0.24, along + 0.15),
-                AABB(-0.08, ROOF_FROM_TRACK, along - 0.08, 0.08, railTop + 0.08, along + 0.08),
-            )
-        }
-
-        /** An arm up beside one rail from the roof, hooked over its top. */
-        val ARMS_TO_ONE_RAIL: List<AABB> = HELD_AT.flatMap { along ->
-            val beside = MONORAIL_THICKNESS / 2 + 0.04
-            listOf(
-                AABB(beside, ROOF_FROM_TRACK, along - 0.1, beside + 0.12, MONORAIL_THICKNESS / 2 + 0.12, along + 0.1),
-                AABB(-beside, MONORAIL_THICKNESS / 2, along - 0.1, beside + 0.12, MONORAIL_THICKNESS / 2 + 0.12, along + 0.1),
-            )
-        }
-
-        /** Under the floor, a block standing on each of two rails, joined across. */
-        fun bogiesOnTwoRails(gauge: Gauge): List<AABB> = HELD_AT.flatMap { along ->
-            val floorBottom = Mounting.STANDING_FLOOR_RISE - WALL
-            val halfApart = gauge.railsApart / 2
-            gauge.across.map { across ->
-                AABB(across - 0.1, 0.0, along - 0.3, across + 0.1, floorBottom, along + 0.3)
-            } + AABB(-halfApart, floorBottom - 0.15, along - 0.08, halfApart, floorBottom, along + 0.08)
-        }
-
-        /** Under the floor, a block astride one rail, its sides reaching down past the rail's. */
-        val BOGIES_ON_ONE_RAIL: List<AABB> = HELD_AT.flatMap { along ->
-            val floorBottom = Mounting.STANDING_FLOOR_RISE - WALL
-            val beside = MONORAIL_THICKNESS / 2 + 0.02
-            listOf(
-                AABB(-beside - 0.1, 0.0, along - 0.35, beside + 0.1, floorBottom, along + 0.35),
-                AABB(-beside - 0.1, -MONORAIL_THICKNESS * 0.8, along - 0.3, -beside, 0.0, along + 0.3),
-                AABB(beside, -MONORAIL_THICKNESS * 0.8, along - 0.3, beside + 0.1, 0.0, along + 0.3),
-            )
-        }
-
-        val SEATS: List<AABB> = RailCar.SEATS.map { AABB(-0.3, -0.5, -0.25, 0.3, -0.02, 0.35).move(it) }
-
-        val CABIN: List<Pair<Identifier, List<AABB>>> = listOf(
-            block("cut_copper") to SHELL,
-            block("dark_oak_planks") to SEATS,
-        )
-
-        /** What holds the car to its track, measured from where it is held. */
-        fun heldBy(mounting: Mounting): List<Pair<Identifier, List<AABB>>> {
-            val gauge = mounting.gauge
-            val boxes = when (mounting.hold) {
-                Hold.HANGING -> if (gauge.hasTwoRails) hungFromTwoRails(gauge) else ARMS_TO_ONE_RAIL
-                Hold.STANDING -> if (gauge.hasTwoRails) bogiesOnTwoRails(gauge) else BOGIES_ON_ONE_RAIL
-            }
-            return listOf(block("polished_blackstone") to boxes)
-        }
     }
 }

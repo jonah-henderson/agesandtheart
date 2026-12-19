@@ -1,5 +1,6 @@
 {
   "block.agesandtheart_locomotion.call_button": "[AI] Call Button",
+  "block.agesandtheart_locomotion.car_connector": "[AI] Car Connector",
   "block.agesandtheart_locomotion.dock": "[AI] Dock",
   "block.agesandtheart_locomotion.instrument_panel": "[AI] Instrument Panel",
   "block.agesandtheart_locomotion.track_anchor": "[AI] Track Anchor",
@@ -47,6 +48,10 @@
   "commands.agesandtheart_locomotion.unlocked": "[AI] The car turns with its track again",
   "commands.agesandtheart_locomotion.where": "[AI] %s of %s blocks along, its floor at %s",
   "config.agesandtheart_locomotion.turns_view": "[AI] Turn my view with the rail car",
+  "connector.agesandtheart_locomotion.gauge.narrow": "[AI] Holds a car to narrow gauge track",
+  "connector.agesandtheart_locomotion.gauge.one_rail": "[AI] Holds a car to one rail",
+  "connector.agesandtheart_locomotion.gauge.standard": "[AI] Holds a car to standard gauge track",
+  "connector.agesandtheart_locomotion.gauge.wide": "[AI] Holds a car to wide gauge track",
   "dock.agesandtheart_locomotion.all_doors": "[AI] All doors",
   "dock.agesandtheart_locomotion.clear": "[AI] Clear",
   "dock.agesandtheart_locomotion.done": "[AI] Done",
