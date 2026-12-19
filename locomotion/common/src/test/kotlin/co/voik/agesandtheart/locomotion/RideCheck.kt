@@ -2,15 +2,19 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarState
+import co.voik.agesandtheart.locomotion.ride.Climb
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.ride.RideClock
 import co.voik.agesandtheart.locomotion.ride.Run
+import co.voik.agesandtheart.locomotion.track.Anchor
+import co.voik.agesandtheart.locomotion.track.Track
+import co.voik.agesandtheart.locomotion.track.TrackStyle
 import io.kotest.core.spec.style.FunSpec
 import net.minecraft.world.phys.Vec3
 import kotlin.math.PI
 import kotlin.math.abs
 
-/** What makes a ride smooth: even steps along the track, speed without jumps, and time that never lurches. */
+/** What makes a ride smooth: even steps along the track, speed without jumps, and time that never lurches; and gravity felt. */
 class RideCheck : FunSpec({
 
     fun laid(course: Course) = course.laidFrom(Vec3(100.0, 80.0, -40.0), Vec3(0.0, 0.0, 1.0))
@@ -26,30 +30,67 @@ class RideCheck : FunSpec({
 
         test("a car on ${course.key} never turns, tips or leans with a jerk") {
             val track = laid(course)
-            val sent = checkNotNull(CarState().sent(0, track.length, course.pace))
-            val ticks = checkNotNull(sent.journey).let { journey -> (0..20_000).first { journey.isOverBy(it.toDouble()) } }
-            val poses = (0..ticks + 1).map { CarPose.of(track, sent, it.toDouble()) }
+            val sent = checkNotNull(CarState().sent(0, track, course.pace))
+            val ticks = checkNotNull(sent.journey).let { journey -> (0..20_000).first { journey.isOverBy(track, it.toDouble()) } }
+            val poses = (0..ticks + 1).map { CarPose.of(track, course.style, sent, it.toDouble()) }
             fun turnedBetween(a: CarPose, b: CarPose) = 2 * kotlin.math.acos(abs(a.turned.dot(b.turned)).coerceAtMost(1.0)) * 180 / PI
             val turns = poses.zipWithNext(::turnedBetween)
             val fastest = turns.max()
             val jerks = turns.zipWithNext { a, b -> abs(b - a) }
             val jerkiest = jerks.max()
-            val where = sent.distanceAt(jerks.indexOf(jerkiest).toDouble()).toInt()
+            val where = sent.distanceAt(track, jerks.indexOf(jerkiest).toDouble()).toInt()
             println("${course.key}: ${track.length.toInt()} blocks, $ticks ticks, turns at most $fastest degrees a tick, changing by at most $jerkiest, $where blocks along")
             check(fastest < 8) { "it turned $fastest degrees in a tick" }
             check(jerkiest < 2) { "how fast it turned changed by $jerkiest degrees a tick in one tick" }
         }
     }
 
-    test("a run ends exactly where it was sent, without its speed ever jumping") {
-        for (pace in Pace.entries) for (length in listOf(0.5, 3.0, 20.0, 90.0, 900.0)) {
-            val run = Run(length, pace)
+    test("a run ends exactly where it was sent, without its speed ever jumping, level or on a slope") {
+        val ways = mapOf("level" to Climb.LEVEL, "downhill" to Climb { -0.5 }, "uphill" to Climb { 0.5 }, "rolling" to Climb { kotlin.math.sin(it / 7) })
+        for (pace in Pace.entries) for (length in listOf(0.5, 3.0, 20.0, 90.0, 900.0)) for ((name, climb) in ways) {
+            val run = Run(length, pace, climb)
             val missedBy = abs(run.distanceAt(run.ticks - 1e-6) - length)
-            check(missedBy < 1e-3) { "$pace over $length blocks missed by $missedBy" }
+            check(missedBy < 1e-3) { "$pace over $length blocks $name missed by $missedBy" }
             val speeds = (0..run.ticks.toInt() + 2).map { run.distanceAt(it + 1.0) - run.distanceAt(it.toDouble()) }
             val sharpest = speeds.zipWithNext { a, b -> abs(b - a) }.max()
-            check(speeds.all { it >= -1e-9 }) { "$pace over $length blocks went backwards" }
-            check(sharpest < 0.08) { "$pace over $length blocks changed speed by $sharpest in a tick" }
+            check(speeds.all { it >= -1e-9 }) { "$pace over $length blocks $name went backwards" }
+            check(sharpest < 0.08) { "$pace over $length blocks $name changed speed by $sharpest in a tick" }
+        }
+    }
+
+    test("a car runs faster downhill and slower uphill") {
+        for (pace in Pace.entries) {
+            val level = Run(120.0, pace).ticks
+            val downhill = Run(120.0, pace, Climb { -0.4 }).ticks
+            val uphill = Run(120.0, pace, Climb { 0.4 }).ticks
+            println("$pace over 120 blocks: $downhill ticks downhill, $level level, $uphill uphill")
+            check(downhill < level * 0.9 && uphill > level * 1.1) { "$pace took $downhill ticks downhill, $level level and $uphill uphill" }
+        }
+    }
+
+    test("a journey back along a slope climbs what it fell") {
+        val slope = Track(listOf(Anchor(Vec3.ZERO, Vec3(0.0, -0.4, 1.0).normalize()), Anchor(Vec3(0.0, -40.0, 100.0), Vec3(0.0, -0.4, 1.0).normalize())))
+        val down = checkNotNull(CarState().sent(0, slope, Pace.ROUGH))
+        val downTicks = (0..20_000).first { down.isAtRest(slope, it.toDouble()) }
+        val turned = checkNotNull(down.turnedRound(downTicks.toLong(), slope))
+        val startsBack = downTicks + CarState.TURN_TICKS.toInt()
+        val up = checkNotNull(turned.sent(startsBack.toLong(), slope, Pace.ROUGH))
+        val upTicks = (startsBack..40_000).first { up.isAtRest(slope, it.toDouble()) } - startsBack
+        check(upTicks > downTicks * 1.1) { "it went down in $downTicks ticks and back up in $upTicks" }
+    }
+
+    test("only a car hung from one rail swings out on a bend") {
+        val track = laid(Course.MAGLEV)
+        val sent = checkNotNull(CarState().sent(0, track, Course.MAGLEV.pace))
+        fun leansAtMost(style: TrackStyle) = (0..400).maxOf { time ->
+            val pose = CarPose.of(track, style, sent, time.toDouble())
+            val up = pose.turned.transform(org.joml.Vector3d(0.0, 1.0, 0.0))
+            val right = pose.facing.cross(Vec3(0.0, 1.0, 0.0)).normalize()
+            abs(up.x * right.x + up.y * right.y + up.z * right.z)
+        }
+        for (style in TrackStyle.ALL) {
+            val lean = leansAtMost(style)
+            if (style.swings) check(lean > 0.1) { "${style.key} leaned at most $lean" } else check(lean < 1e-9) { "${style.key} leaned $lean" }
         }
     }
 
@@ -71,9 +112,9 @@ class RideCheck : FunSpec({
 
     test("turning round leaves a car facing back the way it came") {
         val track = laid(Course.STRAIGHT)
-        val turned = checkNotNull(CarState().turnedRound(0))
-        val before = CarPose.of(track, turned, 0.0)
-        val after = CarPose.of(track, turned, CarState.TURN_TICKS)
+        val turned = checkNotNull(CarState().turnedRound(0, track))
+        val before = CarPose.of(track, Course.STRAIGHT.style, turned, 0.0)
+        val after = CarPose.of(track, Course.STRAIGHT.style, turned, CarState.TURN_TICKS)
         check(before.facing.dot(after.facing) < -0.999) { "it faced ${before.facing} and then ${after.facing}" }
     }
 })

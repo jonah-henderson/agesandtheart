@@ -7,6 +7,7 @@
   "commands.agesandtheart_locomotion.paced": "[AI] Its next run will be at that pace",
   "commands.agesandtheart_locomotion.removed": "[AI] Track removed",
   "commands.agesandtheart_locomotion.sent": "[AI] On its way",
+  "commands.agesandtheart_locomotion.styled": "[AI] Its track is built that way now",
   "commands.agesandtheart_locomotion.too_few_anchors": "[AI] Put down two anchors at least",
   "commands.agesandtheart_locomotion.turning": "[AI] Turning round",
   "commands.agesandtheart_locomotion.where": "[AI] %s of %s blocks along, its floor at %s",

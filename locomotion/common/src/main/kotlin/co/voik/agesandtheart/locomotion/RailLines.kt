@@ -4,6 +4,7 @@ import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.track.Track
+import co.voik.agesandtheart.locomotion.track.TrackStyle
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
@@ -16,21 +17,26 @@ import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.world.level.saveddata.SavedDataType
 import java.util.UUID
 
-/** A track, the one car on it, the pace it is run at, and the players sitting in it, whether or not they are here. */
+/**
+ * A track, what it is built as, the one car on it, the pace it is run at, and the players sitting in it, whether or not they
+ * are here.
+ */
 data class RailLine(
     val id: Int,
     val track: Track,
+    val style: TrackStyle,
     val pace: Pace,
     val car: CarState = CarState(),
     val seated: List<UUID> = emptyList(),
 ) {
-    fun poseAt(time: Double): CarPose = CarPose.of(track, car, time)
+    fun poseAt(time: Double): CarPose = CarPose.of(track, style, car, time)
 
     companion object {
         val CODEC: Codec<RailLine> = RecordCodecBuilder.create { instance ->
             instance.group(
                 Codec.INT.fieldOf("id").forGetter(RailLine::id),
                 Track.CODEC.fieldOf("track").forGetter(RailLine::track),
+                TrackStyle.CODEC.optionalFieldOf("style", TrackStyle.ONE_RAIL_HANGING).forGetter(RailLine::style),
                 Pace.CODEC.fieldOf("pace").forGetter(RailLine::pace),
                 CarState.CODEC.fieldOf("car").forGetter(RailLine::car),
                 UUIDUtil.CODEC.listOf().optionalFieldOf("seated", emptyList()).forGetter(RailLine::seated),
@@ -58,8 +64,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     operator fun get(id: Int): RailLine? = byId[id]
 
-    fun lay(track: Track, pace: Pace): RailLine {
-        val line = RailLine((byId.keys.maxOrNull() ?: 0) + 1, track, pace)
+    fun lay(track: Track, style: TrackStyle, pace: Pace): RailLine {
+        val line = RailLine((byId.keys.maxOrNull() ?: 0) + 1, track, style, pace)
         keep(line)
         return line
     }
@@ -71,14 +77,18 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /** Sends the car on line [id] the way it faces; false where it is busy or has no track that way. */
-    fun send(id: Int, level: ServerLevel): Boolean = moveCar(id) { it.car.sent(level.gameTime, it.track.length, it.pace) }
+    fun send(id: Int, level: ServerLevel): Boolean = moveCar(id) { it.car.sent(level.gameTime, it.track, it.pace) }
 
     /** Turns the car on line [id] right round; false where it is busy. */
-    fun turnRound(id: Int, level: ServerLevel): Boolean = moveCar(id) { it.car.turnedRound(level.gameTime) }
+    fun turnRound(id: Int, level: ServerLevel): Boolean = moveCar(id) { it.car.turnedRound(level.gameTime, it.track) }
 
-    fun setPace(id: Int, pace: Pace): Boolean {
+    fun setPace(id: Int, pace: Pace): Boolean = change(id) { it.copy(pace = pace) }
+
+    fun setStyle(id: Int, style: TrackStyle): Boolean = change(id) { it.copy(style = style) }
+
+    private fun change(id: Int, changed: (RailLine) -> RailLine): Boolean {
         val line = byId[id] ?: return false
-        keep(line.copy(pace = pace))
+        keep(changed(line))
         return true
     }
 

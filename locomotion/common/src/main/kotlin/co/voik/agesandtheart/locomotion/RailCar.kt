@@ -55,7 +55,7 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     fun hang(pose: CarPose) {
         poseBefore = this.pose ?: pose
         this.pose = pose
-        setPos(pose.place(FLOOR))
+        setPos(pose.placeFromFloor())
         yRot = pose.yaw
         xRot = pose.pitch
     }
@@ -86,14 +86,14 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
 
     override fun getPassengerRidingPosition(passenger: Entity): Vec3 {
         val seat = SEATS[passengers.indexOf(passenger).coerceIn(SEATS.indices)]
-        return pose?.place(seat) ?: position()
+        return pose?.placeFromFloor(seat) ?: position()
     }
 
     /** Beside it on a floor if there is one, or else wherever beside it there is room, or else on its own floor. */
     override fun getDismountLocationForPassenger(passenger: LivingEntity): Vec3 {
         val here = pose ?: return position()
-        val beside = WAYS_OUT.map { here.place(FLOOR.add(it)) }.filter { hasRoom(passenger, it) }
-        return beside.firstOrNull { !hasRoom(passenger, it.subtract(0.0, A_STEP_DOWN, 0.0)) } ?: beside.firstOrNull() ?: here.place(FLOOR)
+        val beside = WAYS_OUT.map(here::placeFromFloor).filter { hasRoom(passenger, it) }
+        return beside.firstOrNull { !hasRoom(passenger, it.subtract(0.0, A_STEP_DOWN, 0.0)) } ?: beside.firstOrNull() ?: here.placeFromFloor()
     }
 
     private fun hasRoom(passenger: LivingEntity, feet: Vec3): Boolean {
@@ -106,7 +106,8 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     val isAtRest: Boolean
         get() {
             val level = level() as? ServerLevel ?: return true
-            return RailLines.of(level)[lineId]?.car?.isAtRest(level.gameTime.toDouble()) != false
+            val line = RailLines.of(level)[lineId] ?: return true
+            return line.car.isAtRest(line.track, level.gameTime.toDouble())
         }
 
     /** Where the server has it is nothing to a client that knows its line. */
@@ -135,12 +136,8 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     companion object {
         private val LINE_ID: EntityDataAccessor<Int> = SynchedEntityData.defineId(RailCar::class.java, EntityDataSerializers.INT)
 
-        /** How far its floor hangs below the track, in blocks, and where that is in its own space. */
-        const val FLOOR_DROP = 3.25
-        val FLOOR = Vec3(0.0, -FLOOR_DROP, 0.0)
-
-        /** Where each rider sits, in its own space, in the order they get in. */
-        val SEATS: List<Vec3> = listOf(FLOOR.add(0.0, 0.5, -0.1), FLOOR.add(0.0, 0.5, 0.8))
+        /** Where each rider sits, from the middle of its floor, in the order they get in. */
+        val SEATS: List<Vec3> = listOf(Vec3(0.0, 0.5, -0.1), Vec3(0.0, 0.5, 0.8))
 
         /** Where a rider may be set down, from its floor: to its right, its left, before it and behind it. */
         private val WAYS_OUT = listOf(Vec3(1.8, 0.0, 0.0), Vec3(-1.8, 0.0, 0.0), Vec3(0.0, 0.0, -2.4), Vec3(0.0, 0.0, 2.4))

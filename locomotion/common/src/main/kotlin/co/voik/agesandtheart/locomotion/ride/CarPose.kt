@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion.ride
 
 import co.voik.agesandtheart.locomotion.track.Track
+import co.voik.agesandtheart.locomotion.track.TrackStyle
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix3d
 import org.joml.Quaterniond
@@ -14,10 +15,11 @@ import kotlin.math.sin
 import kotlin.math.tanh
 
 /**
- * How a car hangs: where it is [heldAt], midway between its two hangers on the track; and [turned] from standing level and
- * facing north. Its own space has its right to +x, up to +y and its front to -z, about where it is held.
+ * How a car rides its track: where it is [heldAt], midway between where it is held at front and back; and [turned] from
+ * standing level and facing north. Its own space has its right to +x, up to +y and its front to -z, about where it is held,
+ * and its [floor] is there.
  */
-data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond) {
+data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, val floor: Vec3) {
 
     /** The way it faces, in degrees as an entity's are, whatever it leans. */
     val yaw: Float get() = (atan2(-facing.x, facing.z) * DEGREES).toFloat()
@@ -29,10 +31,13 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond) 
         return heldAt.add(offset.x, offset.y, offset.z)
     }
 
+    /** Where [within], measured from the middle of its floor, is in the world. */
+    fun placeFromFloor(within: Vec3 = Vec3.ZERO): Vec3 = place(floor.add(within))
+
     companion object {
         private const val DEGREES = 180.0 / PI
 
-        /** How far before and behind its middle its hangers hold it. Being held at two places is what eases it round bends. */
+        /** How far before and behind its middle it is held. Being held at two places is what eases it round bends. */
         const val HANGER_REACH = 1.25
 
         /** The most it swings out on a bend, in radians, and the sideways pull that takes it most of the way, in blocks a tick a tick. */
@@ -52,16 +57,16 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond) 
 
         private val UPRIGHT = Vec3(0.0, 1.0, 0.0)
 
-        /** How the car in [state] on [track] hangs at [time]. */
-        fun of(track: Track, state: CarState, time: Double): CarPose {
-            val along = state.distanceAt(time)
+        /** How the car in [state] on [track], built as [style], rides at [time]. */
+        fun of(track: Track, style: TrackStyle, state: CarState, time: Double): CarPose {
+            val along = state.distanceAt(track, time)
             val before = track.pointAt(along + HANGER_REACH)
             val behind = track.pointAt(along - HANGER_REACH)
             val onward = before.subtract(behind).normalize()
             val facing = turnedRound(onward, state.turnedRoundAt(time) * PI)
             val right = facing.cross(UPRIGHT).normalize()
-            val lean = leanOf(track, state, time, right)
-            return CarPose(before.add(behind).scale(0.5), facing, turnedTo(facing, right, lean))
+            val lean = if (style.swings) leanOf(track, state, time, right) else 0.0
+            return CarPose(before.add(behind).scale(0.5), facing, turnedTo(facing, right, lean), style.floor)
         }
 
         /** [onward] swung round to the right by [angle]. */
@@ -73,15 +78,15 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond) 
         /** How far its top leans to its [right] as it swings out on bends, in radians: from all the pulls it has lately felt. */
         private fun leanOf(track: Track, state: CarState, time: Double, right: Vec3): Double {
             val felt = SWING_WEIGHTS.withIndex().sumOf { (step, weight) -> weight * pullToTheRight(track, state, time - step * SWING_STEP) }
-            val isFacingBack = right.dot(track.towardAt(state.distanceAt(time)).cross(UPRIGHT)) < 0
+            val isFacingBack = right.dot(track.towardAt(state.distanceAt(track, time)).cross(UPRIGHT)) < 0
             return SWINGS_AT_MOST * tanh(felt / SWINGS_BY) * if (isFacingBack) -1 else 1
         }
 
         /** How hard the track was turning it at [time], to the right of the way the track runs. */
         private fun pullToTheRight(track: Track, state: CarState, time: Double): Double {
-            val speed = state.speedAt(time)
+            val speed = state.speedAt(track, time)
             if (speed == 0.0) return 0.0
-            val along = state.distanceAt(time)
+            val along = state.distanceAt(track, time)
             val bend = track.towardAt(along + HANGER_REACH).subtract(track.towardAt(along - HANGER_REACH)).scale(0.5 / HANGER_REACH)
             val right = track.towardAt(along).cross(UPRIGHT).normalize()
             return bend.dot(right) * speed * speed

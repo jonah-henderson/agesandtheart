@@ -1,22 +1,39 @@
 package co.voik.agesandtheart.locomotion.ride
 
+import co.voik.agesandtheart.locomotion.track.Track
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import java.util.Optional
 import kotlin.math.abs
 
-/** A car's run from [from] to [to], distances along its track, that set off at [departed], a level's game time. */
+/**
+ * A car's run from [from] to [to], distances along its track, that set off at [departed], a level's game time. How it runs
+ * follows from these and the track's climbs and falls between them.
+ */
 data class Journey(val from: Double, val to: Double, val departed: Long, val pace: Pace) {
-    private val run: Run by lazy { Run(abs(to - from), pace) }
 
-    fun distanceAt(time: Double): Double {
-        val gone = run.distanceAt(time - departed)
-        return if (to >= from) from + gone else from - gone
+    /** The run as last worked out, and the track it was worked out on. */
+    private var measured: Pair<Track, Run>? = null
+
+    private fun runOn(track: Track): Run {
+        measured?.let { (measuredOn, run) -> if (measuredOn === track) return run }
+        return Run(abs(to - from), pace, climbOn(track)).also { measured = track to it }
     }
 
-    fun speedAt(time: Double): Double = run.speedAt(time - departed)
+    /** How the way climbs on [track], in the direction it is travelled. */
+    private fun climbOn(track: Track): Climb =
+        if (isOnward) Climb { gone -> track.towardAt(from + gone).y } else Climb { gone -> -track.towardAt(from - gone).y }
 
-    fun isOverBy(time: Double): Boolean = time - departed >= run.ticks
+    private val isOnward: Boolean get() = to >= from
+
+    fun distanceAt(track: Track, time: Double): Double {
+        val gone = runOn(track).distanceAt(time - departed)
+        return if (isOnward) from + gone else from - gone
+    }
+
+    fun speedAt(track: Track, time: Double): Double = runOn(track).speedAt(time - departed)
+
+    fun isOverBy(track: Track, time: Double): Boolean = time - departed >= runOn(track).ticks
 
     companion object {
         val CODEC: Codec<Journey> = RecordCodecBuilder.create { instance ->
@@ -33,13 +50,13 @@ data class Journey(val from: Double, val to: Double, val departed: Long, val pac
 /**
  * What a car on a track is doing: the last [journey] it was sent on, if any, or else standing at the track's beginning; and
  * which way it faces, onward along the track where [facesOnward], having last begun turning round at [turnedAt]. Where it is
- * at any moment follows from this alone.
+ * at any moment follows from this and its track alone.
  */
 data class CarState(val journey: Journey? = null, val facesOnward: Boolean = true, val turnedAt: Long? = null) {
 
-    fun distanceAt(time: Double): Double = journey?.distanceAt(time) ?: 0.0
+    fun distanceAt(track: Track, time: Double): Double = journey?.distanceAt(track, time) ?: 0.0
 
-    fun speedAt(time: Double): Double = journey?.speedAt(time) ?: 0.0
+    fun speedAt(track: Track, time: Double): Double = journey?.speedAt(track, time) ?: 0.0
 
     /** How far it is turned round from facing onward, as a share of half a turn. */
     fun turnedRoundAt(time: Double): Double {
@@ -47,24 +64,24 @@ data class CarState(val journey: Journey? = null, val facesOnward: Boolean = tru
         return if (facesOnward) 1 - turned else turned
     }
 
-    fun isAtRest(time: Double): Boolean {
-        val hasArrived = journey == null || journey.isOverBy(time)
+    fun isAtRest(track: Track, time: Double): Boolean {
+        val hasArrived = journey == null || journey.isOverBy(track, time)
         val hasTurned = turnedAt == null || time - turnedAt >= TURN_TICKS
         return hasArrived && hasTurned
     }
 
-    /** Sent the way it faces along a track [length] long, or null where it is busy or at the end it faces. */
-    fun sent(time: Long, length: Double, pace: Pace): CarState? {
-        val from = distanceAt(time.toDouble())
-        val to = if (facesOnward) length else 0.0
+    /** Sent the way it faces along [track], or null where it is busy or at the end it faces. */
+    fun sent(time: Long, track: Track, pace: Pace): CarState? {
+        val from = distanceAt(track, time.toDouble())
+        val to = if (facesOnward) track.length else 0.0
         val isThereAlready = abs(to - from) < NEAR_ENOUGH
-        if (!isAtRest(time.toDouble()) || isThereAlready) return null
+        if (!isAtRest(track, time.toDouble()) || isThereAlready) return null
         return copy(journey = Journey(from, to, time, pace))
     }
 
     /** Turning right round where it stands, or null where it is busy. */
-    fun turnedRound(time: Long): CarState? =
-        if (isAtRest(time.toDouble())) copy(facesOnward = !facesOnward, turnedAt = time) else null
+    fun turnedRound(time: Long, track: Track): CarState? =
+        if (isAtRest(track, time.toDouble())) copy(facesOnward = !facesOnward, turnedAt = time) else null
 
     companion object {
         /** How long a car takes to turn right round. */

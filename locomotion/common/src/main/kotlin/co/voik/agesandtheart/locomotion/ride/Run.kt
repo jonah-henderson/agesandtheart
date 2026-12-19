@@ -1,10 +1,109 @@
 package co.voik.agesandtheart.locomotion.ride
 
+import kotlin.math.floor
+import kotlin.math.sqrt
+
+/** How steeply the way climbs at each distance along a run, as rise per block travelled: negative where it falls. */
+fun interface Climb {
+    fun at(distance: Double): Double
+
+    companion object {
+        val LEVEL = Climb { 0.0 }
+    }
+}
+
 /**
- * How far along a run of [length] blocks at [pace] a car is at each moment, and how fast, with every change of speed eased
- * at both ends so nothing starts or stops with a jolt. A run too short for the whole pace reaches as much of it as it can.
+ * How far along a run of [length] blocks at [pace] a car is at each moment, and how fast.
+ *
+ * On the level it keeps to the pace's [Schedule]. On a slope gravity speeds the schedule up or holds it back, and the
+ * motor wins it back as the pace says, so a car runs faster downhill and slower uphill and still stops exactly at the end.
+ * The whole run is worked out at once, the same on every side, from nothing but the pace and the way.
  */
-class Run(val length: Double, pace: Pace) {
+class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL) {
+    private val schedule = Schedule(length, pace)
+
+    /** At each step of time, how far through the schedule the car is, and how fast it is going through it. */
+    private val throughSchedule: DoubleArray
+    private val scheduleRates: DoubleArray
+
+    /** How long the run takes. */
+    val ticks: Double
+
+    init {
+        val through = mutableListOf(0.0)
+        val rates = mutableListOf(1.0)
+        val feelsGravity = pace.regainsSpeedIn > 0
+        var aheadOfSchedule = 0.0
+        while (through.size < 2 || through.last() < schedule.ticks) {
+            if (feelsGravity) {
+                val pulled = -GRAVITY / pace.topSpeed * climb.at(schedule.distanceAt(through.last()))
+                val regained = -aheadOfSchedule / pace.regainsSpeedIn
+                aheadOfSchedule += (pulled + regained) * STEP
+            }
+            val rate = (1 + aheadOfSchedule).coerceIn(SLOWEST_RATE, FASTEST_RATE)
+            through += through.last() + (rates.last() + rate) / 2 * STEP
+            rates += rate
+        }
+        throughSchedule = through.toDoubleArray()
+        scheduleRates = rates.toDoubleArray()
+        ticks = (throughSchedule.size - 2) * STEP + timeIntoStepAt(throughSchedule.size - 2, schedule.ticks)
+    }
+
+    fun distanceAt(tick: Double): Double = when {
+        tick <= 0 -> 0.0
+        tick >= ticks -> length
+        else -> schedule.distanceAt(scheduleAt(tick))
+    }
+
+    fun speedAt(tick: Double): Double = when {
+        tick <= 0 || tick >= ticks -> 0.0
+        else -> schedule.speedAt(scheduleAt(tick)) * rateAt(tick)
+    }
+
+    /** How far through the schedule it is at [tick]: its rate changes evenly over each step. */
+    private fun scheduleAt(tick: Double): Double {
+        val step = stepAt(tick)
+        val into = tick - step * STEP
+        val rate = scheduleRates[step]
+        val rateChange = (scheduleRates[step + 1] - rate) / STEP
+        return throughSchedule[step] + rate * into + rateChange * into * into / 2
+    }
+
+    private fun rateAt(tick: Double): Double {
+        val step = stepAt(tick)
+        val share = (tick - step * STEP) / STEP
+        return scheduleRates[step] + (scheduleRates[step + 1] - scheduleRates[step]) * share
+    }
+
+    private fun stepAt(tick: Double): Int = floor(tick / STEP).toInt().coerceIn(0, throughSchedule.size - 2)
+
+    /** How far into [step] it reaches [through] in the schedule. */
+    private fun timeIntoStepAt(step: Int, through: Double): Double {
+        val rate = scheduleRates[step]
+        val halfRateChange = (scheduleRates[step + 1] - rate) / STEP / 2
+        val left = through - throughSchedule[step]
+        if (halfRateChange == 0.0) return left / rate
+        return (-rate + sqrt(rate * rate + 4 * halfRateChange * left)) / (2 * halfRateChange)
+    }
+
+    private companion object {
+        /** The pull of gravity, in blocks a tick a tick: Earth's. */
+        const val GRAVITY = 0.0245
+
+        /** How finely a run is worked out, in ticks. */
+        const val STEP = 0.25
+
+        /** The slowest and fastest a slope can make a car keep to its schedule. */
+        const val SLOWEST_RATE = 0.3
+        const val FASTEST_RATE = 3.0
+    }
+}
+
+/**
+ * A run of [length] blocks at [pace] on the level, with every change of speed eased at both ends so nothing starts or stops
+ * with a jolt. A run too short for the whole pace reaches as much of it as it can.
+ */
+private class Schedule(val length: Double, pace: Pace) {
 
     /** A stretch of the run over which speed goes from [from] to [to]. */
     private class Stretch(val ticks: Double, val from: Double, val to: Double) {
@@ -27,7 +126,6 @@ class Run(val length: Double, pace: Pace) {
         changes.dropLast(1) + Stretch(heldFor.coerceAtLeast(0.0), top, top) + stop
     }.filter { it.ticks > 0 }
 
-    /** How long the run takes. */
     val ticks: Double = stretches.sumOf { it.ticks }
 
     fun distanceAt(tick: Double): Double {

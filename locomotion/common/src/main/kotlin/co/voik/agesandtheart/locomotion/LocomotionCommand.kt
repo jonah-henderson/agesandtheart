@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.track.Anchor
 import co.voik.agesandtheart.locomotion.track.Track
+import co.voik.agesandtheart.locomotion.track.TrackStyle
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
@@ -39,10 +40,11 @@ object LocomotionCommand {
             Commands.literal("locomotion")
                 .requires(OPERATOR_PERMISSION)
                 .then(Commands.literal("anchor").executes(::putDownAnchor))
-                .then(Commands.literal("lay").executes(::layThroughAnchors))
+                .then(laySubcommand())
                 .then(Commands.literal("clear").executes(::takeUpAnchors))
                 .then(courseSubcommand())
                 .then(paceSubcommand())
+                .then(styleSubcommand())
                 .then(worksTheNearest("go", "sent") { lines, line, source -> lines.send(line.id, source.level) })
                 .then(worksTheNearest("turn", "turning") { lines, line, source -> lines.turnRound(line.id, source.level) })
                 .then(worksTheNearest("remove", "removed") { lines, line, _ -> lines.remove(line.id) })
@@ -53,7 +55,7 @@ object LocomotionCommand {
     private fun putDownAnchor(context: CommandContext<CommandSourceStack>): Int {
         val source = context.source
         val pitch = source.rotation.x.coerceIn(-STEEPEST, STEEPEST)
-        val anchor = Anchor(heldAbove(source.position), Vec3.directionFromRotation(pitch, source.rotation.y))
+        val anchor = Anchor(source.position, Vec3.directionFromRotation(pitch, source.rotation.y))
         val anchors = puttingDown[ownerOf(source)].orEmpty() + anchor
         puttingDown[ownerOf(source)] = anchors
         return source.say("anchor", anchors.size)
@@ -64,27 +66,36 @@ object LocomotionCommand {
         return context.source.say("cleared")
     }
 
-    private fun layThroughAnchors(context: CommandContext<CommandSourceStack>): Int {
-        val source = context.source
-        val anchors = puttingDown[ownerOf(source)].orEmpty()
-        if (anchors.size < 2) return source.refuse("too_few_anchors")
-        puttingDown.remove(ownerOf(source))
-        return lay(source, Track(anchors), Pace.ROUGH)
+    /** `lay`, or `lay <style>`: through the anchors put down, where a car's floor would be at each. */
+    private fun laySubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
+        val lay = Commands.literal("lay").executes { layThroughAnchors(it.source, TrackStyle.ONE_RAIL_HANGING) }
+        for (style in TrackStyle.ALL) lay.then(Commands.literal(style.key).executes { layThroughAnchors(it.source, style) })
+        return lay
     }
 
+    private fun layThroughAnchors(source: CommandSourceStack, style: TrackStyle): Int {
+        val floors = puttingDown[ownerOf(source)].orEmpty()
+        if (floors.size < 2) return source.refuse("too_few_anchors")
+        puttingDown.remove(ownerOf(source))
+        val anchors = floors.map { it.copy(at = trackFor(it.at, style)) }
+        return lay(source, Track(anchors), style, Pace.ROUGH)
+    }
+
+    /** `course <name>`, or `course <name> <style>`. */
     private fun courseSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
         val course = Commands.literal("course")
         for (ready in Course.entries) {
-            course.then(
-                Commands.literal(ready.key).executes { context ->
-                    val source = context.source
-                    val ahead = Vec3.directionFromRotation(0f, source.rotation.y)
-                    val start = heldAbove(source.position.add(ahead.scale(STARTS_AHEAD_BY)))
-                    lay(source, ready.laidFrom(start, ahead), ready.pace)
-                },
-            )
+            val named = Commands.literal(ready.key).executes { layCourse(it.source, ready, ready.style) }
+            for (style in TrackStyle.ALL) named.then(Commands.literal(style.key).executes { layCourse(it.source, ready, style) })
+            course.then(named)
         }
         return course
+    }
+
+    private fun layCourse(source: CommandSourceStack, course: Course, style: TrackStyle): Int {
+        val ahead = Vec3.directionFromRotation(0f, source.rotation.y)
+        val start = trackFor(source.position.add(ahead.scale(STARTS_AHEAD_BY)), style)
+        return lay(source, course.laidFrom(start, ahead), style, course.pace)
     }
 
     private fun paceSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
@@ -95,8 +106,16 @@ object LocomotionCommand {
         return paces
     }
 
-    private fun lay(source: CommandSourceStack, track: Track, pace: Pace): Int {
-        RailLines.of(source.level).lay(track, pace)
+    private fun styleSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
+        val styles = Commands.literal("style")
+        for (style in TrackStyle.ALL) {
+            styles.then(worksTheNearest(style.key, "styled") { lines, line, _ -> lines.setStyle(line.id, style) })
+        }
+        return styles
+    }
+
+    private fun lay(source: CommandSourceStack, track: Track, style: TrackStyle, pace: Pace): Int {
+        RailLines.of(source.level).lay(track, style, pace)
         return source.say("laid", track.length.roundToInt())
     }
 
@@ -119,8 +138,9 @@ object LocomotionCommand {
         val source = context.source
         val line = nearest(source) ?: return source.refuse("no_lines")
         val time = source.level.gameTime.toDouble()
-        val floor = line.poseAt(time).place(RailCar.FLOOR)
-        return source.say("where", line.car.distanceAt(time).roundToInt(), line.track.length.roundToInt(), "%.2f %.2f %.2f".format(floor.x, floor.y, floor.z))
+        val floor = line.poseAt(time).placeFromFloor()
+        val along = line.car.distanceAt(line.track, time).roundToInt()
+        return source.say("where", along, line.track.length.roundToInt(), "%.2f %.2f %.2f".format(floor.x, floor.y, floor.z))
     }
 
     private fun nearest(source: CommandSourceStack): RailLine? {
@@ -128,7 +148,8 @@ object LocomotionCommand {
         return RailLines.of(source.level).all.minByOrNull { it.poseAt(time).heldAt.distanceToSqr(source.position) }
     }
 
-    private fun heldAbove(feet: Vec3): Vec3 = feet.add(0.0, RailCar.FLOOR_DROP, 0.0)
+    /** Where track built as [style] runs for a car's floor to be at [feet]. */
+    private fun trackFor(feet: Vec3, style: TrackStyle): Vec3 = feet.subtract(style.floor)
 
     private fun ownerOf(source: CommandSourceStack): UUID = source.entity?.uuid ?: NOBODY
 
