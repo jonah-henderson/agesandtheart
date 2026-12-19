@@ -52,7 +52,7 @@ class LayingPreview(
                 .filter(::isReshaped)
                 .map { link ->
                     val track = Track(after.pointsOf(link))
-                    ShapedSpan(link, track, SpanFault.of(track), CarRoom.firstBlocked(track, link.style, level))
+                    ShapedSpan(link, track, SpanFault.of(track), CarRoom.firstBlocked(track, link.style, level)?.pose)
                 }
             return LayingPreview(from, to, after, refusal, spans)
         }

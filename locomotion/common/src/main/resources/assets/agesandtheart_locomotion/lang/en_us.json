@@ -1,6 +1,6 @@
 {
   "block.agesandtheart_locomotion.track_anchor": "[AI] Track Anchor",
-  "commands.agesandtheart_locomotion.busy": "[AI] The car is busy, or at the end of its track",
+  "commands.agesandtheart_locomotion.busy": "[AI] The car is busy, at the end of its track, or something is in its way",
   "commands.agesandtheart_locomotion.car_put": "[AI] A car is on the track",
   "commands.agesandtheart_locomotion.has_a_car": "[AI] That track has a car on it already",
   "commands.agesandtheart_locomotion.in_the_way": "[AI] Something is in the way of an anchor at %s",

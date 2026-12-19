@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.track.TrackStyle
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.phys.Vec3
+import kotlin.math.abs
 import kotlin.math.ceil
 
 /**
@@ -38,16 +39,36 @@ object CarRoom {
         spread(first.x, last.x).flatMap { x -> spread(first.y, last.y).flatMap { y -> spread(first.z, last.z).map { z -> Vec3(x, y, z) } } }
     }
 
-    /** Where along [track], built as [style], a car first meets a block in its room, as it would stand there; null where nowhere. */
-    fun firstBlocked(track: Track, style: TrackStyle, level: BlockGetter): CarPose? {
-        val samples = ceil(track.length / SAMPLE_LENGTH).toInt().coerceAtLeast(1)
-        return (0..samples).asSequence()
-            .map { CarPose.of(track, style, CarState(standingAt = track.length * it / samples), 0.0) }
-            .firstOrNull { pose -> POINTS.any { isInsideABlock(pose.placeFromFloor(it), level) } }
+    /**
+     * Where a car going along [track], built as [style], from [from] to [to] first meets a block in its room, and the last
+     * place before it that it fits; null where it meets none. Blocks where [isLoaded] says no are taken as open.
+     */
+    fun firstBlocked(
+        track: Track,
+        style: TrackStyle,
+        level: BlockGetter,
+        from: Double = 0.0,
+        to: Double = track.length,
+        isLoaded: (BlockPos) -> Boolean = { true },
+    ): Blocked? {
+        val samples = ceil(abs(to - from) / SAMPLE_LENGTH).toInt().coerceAtLeast(1)
+        var lastClear: Double? = null
+        for (sample in 0..samples) {
+            val along = from + (to - from) * sample / samples
+            val pose = CarPose.of(track, style, CarState(standingAt = along), 0.0)
+            val isBlocked = POINTS.any { isInsideABlock(pose.placeFromFloor(it), level, isLoaded) }
+            if (isBlocked) return Blocked(along, lastClear, pose)
+            lastClear = along
+        }
+        return null
     }
 
-    private fun isInsideABlock(point: Vec3, level: BlockGetter): Boolean {
+    /** Where a car is first blocked, [distance] along its track and standing as [pose]; and the last place before it that it fits, if any. */
+    class Blocked(val distance: Double, val lastClear: Double?, val pose: CarPose)
+
+    private fun isInsideABlock(point: Vec3, level: BlockGetter, isLoaded: (BlockPos) -> Boolean): Boolean {
         val position = BlockPos.containing(point)
+        if (!isLoaded(position)) return false
         val shape = level.getBlockState(position).getCollisionShape(level, position)
         if (shape.isEmpty) return false
         val within = point.subtract(Vec3.atLowerCornerOf(position))

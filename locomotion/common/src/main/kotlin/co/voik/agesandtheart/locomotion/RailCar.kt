@@ -20,6 +20,7 @@ import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
+import kotlin.math.abs
 
 /**
  * The body of a line's car, which its riders sit in: never saved, and stood by [RailLines] wherever the car is.
@@ -89,17 +90,30 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         return pose?.placeFromFloor(seat) ?: position()
     }
 
-    /** Beside it on a floor if there is one, or else wherever beside it there is room, or else on its own floor. */
+    /**
+     * The nearest place around it with room to stand: one on ground first, then one with ground a short drop below, then
+     * any. Where there is none, in its own room, wherever the rider fits, and on its floor if nowhere.
+     */
     override fun getDismountLocationForPassenger(passenger: LivingEntity): Vec3 {
         val here = pose ?: return position()
-        val beside = WAYS_OUT.map(here::placeFromFloor).filter { hasRoom(passenger, it) }
-        return beside.firstOrNull { !hasRoom(passenger, it.subtract(0.0, A_STEP_DOWN, 0.0)) } ?: beside.firstOrNull() ?: here.placeFromFloor()
+        val around = WAYS_OUT.map(here::placeFromFloor).filter { hasRoom(passenger, it) }
+        return around.firstOrNull { hasGroundWithin(passenger, it, A_STEP_DOWN) }
+            ?: around.firstOrNull { hasGroundWithin(passenger, it, A_SAFE_DROP) }
+            ?: around.firstOrNull()
+            ?: WITHIN.map(here::placeFromFloor).firstOrNull { hasRoom(passenger, it) }
+            ?: here.placeFromFloor()
     }
 
-    private fun hasRoom(passenger: LivingEntity, feet: Vec3): Boolean {
+    private fun hasRoom(passenger: LivingEntity, feet: Vec3): Boolean = level().noCollision(passenger, bodyAt(passenger, feet, 0.0))
+
+    private fun hasGroundWithin(passenger: LivingEntity, feet: Vec3, drop: Double): Boolean =
+        !level().noCollision(passenger, bodyAt(passenger, feet, drop))
+
+    /** The room [passenger] takes standing at [feet], stretched [below] further down. */
+    private fun bodyAt(passenger: LivingEntity, feet: Vec3, below: Double): AABB {
         val half = passenger.bbWidth / 2.0
-        val body = AABB(feet.x - half, feet.y, feet.z - half, feet.x + half, feet.y + passenger.bbHeight, feet.z + half)
-        return level().noCollision(passenger, body)
+        val top = if (below > 0) feet.y else feet.y + passenger.bbHeight
+        return AABB(feet.x - half, feet.y - below, feet.z - half, feet.x + half, top, feet.z + half)
     }
 
     /** Whether it is standing still, when alone its riders can get out. */
@@ -139,9 +153,25 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         /** Where each rider sits, from the middle of its floor, in the order they get in. */
         val SEATS: List<Vec3> = listOf(Vec3(0.0, 0.5, -0.1), Vec3(0.0, 0.5, 0.8))
 
-        /** Where a rider may be set down, from its floor: to its right, its left, before it and behind it. */
-        private val WAYS_OUT = listOf(Vec3(1.8, 0.0, 0.0), Vec3(-1.8, 0.0, 0.0), Vec3(0.0, 0.0, -2.4), Vec3(0.0, 0.0, 2.4))
+        /**
+         * Where a rider may be set down, from its floor, nearest first: in rings about the car's sides and ends, at its floor's
+         * height and a block above and below.
+         */
+        private val WAYS_OUT: List<Vec3> = run {
+            val rings = listOf(0.0, 1.0, 2.0)
+            val heights = listOf(0.0, 1.0, -1.0)
+            rings.flatMap { out ->
+                val sides = listOf(-1.2, 0.0, 1.2).flatMap { along -> listOf(Vec3(1.8 + out, 0.0, along), Vec3(-1.8 - out, 0.0, along)) }
+                val ends = listOf(-0.8, 0.0, 0.8).flatMap { across -> listOf(Vec3(across, 0.0, -2.4 - out), Vec3(across, 0.0, 2.4 + out)) }
+                heights.flatMap { up -> (sides + ends).map { it.add(0.0, up, 0.0) } }
+            }.sortedBy { it.horizontalDistance() + abs(it.y) }
+        }
+
+        /** Where in its own room a rider may stand, from its floor: its seats first. */
+        private val WITHIN: List<Vec3> = SEATS.map { Vec3(it.x, 0.0, it.z) } + listOf(Vec3(0.0, 0.0, -1.0), Vec3(0.0, 0.0, 1.0))
+
         private const val A_STEP_DOWN = 1.0
+        private const val A_SAFE_DROP = 3.0
 
         /** Whether [rider] sits in a car that is moving, which nobody gets out of. */
         @JvmStatic

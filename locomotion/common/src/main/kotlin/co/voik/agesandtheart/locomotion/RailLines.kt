@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.ride.CarPose
+import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.track.Chain
@@ -125,8 +126,35 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return isGone
     }
 
-    /** Sends the car on line [id] the way it faces; false where it is busy or has no track that way. */
-    fun send(id: Int, level: ServerLevel): Boolean = moveCar(id) { it.car.sent(level.gameTime, it.track, it.pace) }
+    /**
+     * Sends the car on line [id] the way it faces, as far as it has room; false where it is busy, has no track that way, or
+     * something is already in its way.
+     */
+    fun send(id: Int, level: ServerLevel): Boolean = moveCar(id) { line ->
+        val sent = line.car.sent(level.gameTime, line.track, line.pace)
+        val journey = sent?.journey ?: return@moveCar null
+        val blocked = CarRoom.firstBlocked(line.track, line.style, level, journey.from, journey.to, level::isLoaded)
+            ?: return@moveCar sent
+        val stopAt = blocked.lastClear?.takeIf { abs(it - journey.from) > NOT_WORTH_SETTING_OFF } ?: return@moveCar null
+        sent.copy(journey = journey.copy(to = stopAt))
+    }
+
+    /**
+     * Brakes the car on [line] short of a block come into its way, looking ahead as far as it takes to stop and a little
+     * more; or halts it where that is too near. Null where its way ahead is clear, or it is not moving.
+     */
+    private fun stoppedShort(line: RailLine, level: ServerLevel): RailLine? {
+        val time = level.gameTime
+        val journey = line.car.journey ?: return null
+        if (journey.isOverBy(line.track, time.toDouble())) return null
+        val here = line.car.distanceAt(line.track, time.toDouble())
+        val speed = line.car.speedAt(line.track, time.toDouble())
+        val lookingAhead = speed * line.pace.stopTicks / 2 + LOOKED_PAST_STOPPING + speed * LOOKED_AHEAD_EVERY
+        val lookedTo = if (journey.isOnward) minOf(here + lookingAhead, journey.to) else maxOf(here - lookingAhead, journey.to)
+        val blocked = CarRoom.firstBlocked(line.track, line.style, level, here, lookedTo, level::isLoaded) ?: return null
+        val stopAt = blocked.lastClear ?: here
+        return line.copy(car = line.car.stoppedShort(time, line.track, line.pace, stopAt))
+    }
 
     /** Turns the car on line [id] right round; false where it is busy. */
     fun turnRound(id: Int, level: ServerLevel): Boolean = moveCar(id) { it.car.turnedRound(level.gameTime, it.track) }
@@ -159,7 +187,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** Moves each car's body to where its line says it is, standing one wherever that has just been loaded. */
     fun tick(level: ServerLevel) {
         bodies.values.removeIf { it.isRemoved }
-        for (line in all) {
+        val isTimeToLookAhead = level.gameTime % LOOKED_AHEAD_EVERY == 0L
+        for (seen in all) {
+            val stopped = if (isTimeToLookAhead) stoppedShort(seen, level) else null
+            if (stopped != null) keep(stopped)
+            val line = stopped ?: seen
             val pose = line.poseAt(level.gameTime.toDouble())
             val body = bodies[line.id] ?: standBody(line, pose, level)
             if (body != null) moveBody(body, pose, level)
@@ -221,6 +253,13 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     companion object {
+        /** A run shorter than this, in blocks, is not begun. */
+        private const val NOT_WORTH_SETTING_OFF = 0.25
+
+        /** How often a moving car looks ahead for a block in its way, in ticks, and how far past its stopping it looks, in blocks. */
+        private const val LOOKED_AHEAD_EVERY = 2L
+        private const val LOOKED_PAST_STOPPING = 2.0
+
         private val CODEC: Codec<RailLines> =
             RailLine.CODEC.listOf().fieldOf("lines").codec().xmap(::RailLines, RailLines::all)
 

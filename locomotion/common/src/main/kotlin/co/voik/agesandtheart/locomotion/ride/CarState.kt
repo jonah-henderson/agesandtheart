@@ -8,23 +8,26 @@ import kotlin.math.abs
 
 /**
  * A car's run from [from] to [to], distances along its track, that set off at [departed], a level's game time. How it runs
- * follows from these and the track's climbs and falls between them.
+ * follows from these and the track's climbs and falls between them; or where it set off already moving at [brakingFrom], it
+ * is braking to a stop at [to].
  */
-data class Journey(val from: Double, val to: Double, val departed: Long, val pace: Pace) {
+data class Journey(val from: Double, val to: Double, val departed: Long, val pace: Pace, val brakingFrom: Double? = null) {
 
     /** The run as last worked out, and the track it was worked out on. */
-    private var measured: Pair<Track, Run>? = null
+    private var measured: Pair<Track, Motion>? = null
 
-    private fun runOn(track: Track): Run {
+    private fun runOn(track: Track): Motion {
         measured?.let { (measuredOn, run) -> if (measuredOn === track) return run }
-        return Run(abs(to - from), pace, climbOn(track)).also { measured = track to it }
+        val length = abs(to - from)
+        val run = if (brakingFrom != null) Braking(length, brakingFrom) else Run(length, pace, climbOn(track))
+        return run.also { measured = track to it }
     }
 
     /** How the way climbs on [track], in the direction it is travelled. */
     private fun climbOn(track: Track): Climb =
         if (isOnward) Climb { gone -> track.towardAt(from + gone).y } else Climb { gone -> -track.towardAt(from - gone).y }
 
-    private val isOnward: Boolean get() = to >= from
+    val isOnward: Boolean get() = to >= from
 
     fun distanceAt(track: Track, time: Double): Double {
         val gone = runOn(track).distanceAt(time - departed)
@@ -42,7 +45,8 @@ data class Journey(val from: Double, val to: Double, val departed: Long, val pac
                 Codec.DOUBLE.fieldOf("to").forGetter(Journey::to),
                 Codec.LONG.fieldOf("departed").forGetter(Journey::departed),
                 Pace.CODEC.fieldOf("pace").forGetter(Journey::pace),
-            ).apply(instance, ::Journey)
+                Codec.DOUBLE.optionalFieldOf("braking_from").forGetter { Optional.ofNullable(it.brakingFrom) },
+            ).apply(instance) { from, to, departed, pace, brakingFrom -> Journey(from, to, departed, pace, brakingFrom.orElse(null)) }
         }
     }
 }
@@ -82,6 +86,15 @@ data class CarState(
         val isThereAlready = abs(to - from) < NEAR_ENOUGH
         if (!isAtRest(track, time.toDouble()) || isThereAlready) return null
         return copy(journey = Journey(from, to, time, pace))
+    }
+
+    /** Braking from where it is at [time] to a stop at [stopAt], or halted there at once where that is too near to brake for. */
+    fun stoppedShort(time: Long, track: Track, pace: Pace, stopAt: Double): CarState {
+        val here = distanceAt(track, time.toDouble())
+        val speed = speedAt(track, time.toDouble())
+        val isTooNearToBrake = abs(stopAt - here) < NEAR_ENOUGH || speed <= 0
+        if (isTooNearToBrake) return copy(journey = null, standingAt = here)
+        return copy(journey = Journey(here, stopAt, time, pace, brakingFrom = speed))
     }
 
     /** Turning right round where it stands, or null where it is busy. */

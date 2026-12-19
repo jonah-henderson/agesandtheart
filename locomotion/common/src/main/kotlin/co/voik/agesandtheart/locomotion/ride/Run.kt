@@ -12,6 +12,32 @@ fun interface Climb {
     }
 }
 
+/** How far a car has gone at each moment since it set off on a stretch, and how fast, until it stops after [ticks]. */
+interface Motion {
+    val ticks: Double
+
+    fun distanceAt(tick: Double): Double
+
+    fun speedAt(tick: Double): Double
+}
+
+/**
+ * A car already moving at [speed] brought to rest in exactly [length] blocks: the brakes come on gently and the car eases to a
+ * stop, as smoothly as the distance allows. Gravity is not felt, the brakes being so much the stronger.
+ */
+class Braking(val length: Double, val speed: Double) : Motion {
+    override val ticks: Double = if (speed > 0) 2 * length / speed else 0.0
+
+    override fun distanceAt(tick: Double): Double {
+        if (tick <= 0) return 0.0
+        if (tick >= ticks) return length
+        val share = tick / ticks
+        return speed * ticks * (share - share * share * share + share * share * share * share / 2)
+    }
+
+    override fun speedAt(tick: Double): Double = if (tick <= 0 || tick >= ticks) 0.0 else speed * (1 - eased(tick / ticks))
+}
+
 /**
  * How far along a run of [length] blocks at [pace] a car is at each moment, and how fast.
  *
@@ -19,7 +45,7 @@ fun interface Climb {
  * motor wins it back as the pace says, so a car runs faster downhill and slower uphill and still stops exactly at the end.
  * The whole run is worked out at once, the same on every side, from nothing but the pace and the way.
  */
-class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL) {
+class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL) : Motion {
     private val schedule = Schedule(length, pace)
 
     /** At each step of time, how far through the schedule the car is, and how fast it is going through it. */
@@ -27,7 +53,7 @@ class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL) {
     private val scheduleRates: DoubleArray
 
     /** How long the run takes. */
-    val ticks: Double
+    override val ticks: Double
 
     init {
         val through = mutableListOf(0.0)
@@ -49,13 +75,13 @@ class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL) {
         ticks = (throughSchedule.size - 2) * STEP + timeIntoStepAt(throughSchedule.size - 2, schedule.ticks)
     }
 
-    fun distanceAt(tick: Double): Double = when {
+    override fun distanceAt(tick: Double): Double = when {
         tick <= 0 -> 0.0
         tick >= ticks -> length
         else -> schedule.distanceAt(scheduleAt(tick))
     }
 
-    fun speedAt(tick: Double): Double = when {
+    override fun speedAt(tick: Double): Double = when {
         tick <= 0 || tick >= ticks -> 0.0
         else -> schedule.speedAt(scheduleAt(tick)) * rateAt(tick)
     }
