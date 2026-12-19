@@ -132,12 +132,25 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /**
-     * Sends the car on line [id] the way it faces, as far as it has room; false where it is busy, has no track that way, or
-     * something is already in its way.
+     * Sends the car on line [id] the way it faces, to the next dock or the end of its track, as far as it has room; false
+     * where it is busy, has no track that way, or something is already in its way.
      */
     fun send(id: Int, level: ServerLevel): Boolean = moveCar(id) { line ->
-        asFarAsItHasRoom(line, line.car.sent(level.gameTime, line.track, line.pace), level)
+        asFarAsItHasRoom(line, line.car.sent(level.gameTime, line.track, line.pace, docksAlong(line, level)), level)
     }
+
+    /** Brakes the car on line [id] to a halt where it is, as sharply as its pace stops; false where it is not moving. */
+    fun stop(id: Int, level: ServerLevel): Boolean {
+        val line = byId[id] ?: return false
+        val stopped = line.car.stopped(level.gameTime, line.track, line.pace) ?: return false
+        keep(line.copy(car = stopped))
+        return true
+    }
+
+    /** How far along [line]'s track each dock on it is. */
+    private fun docksAlong(line: RailLine, level: ServerLevel): List<Double> = line.route.indices
+        .filter { DockBlock.exitSideOf(level.getBlockState(line.route[it])) != null }
+        .map(line.track::distanceToPoint)
 
     /** How a call to [dock] went. */
     enum class Called(val key: String) { COMING("car_coming"), THERE_ALREADY("car_here"), BUSY("car_busy"), BLOCKED("car_blocked"), NO_CAR("no_car") }

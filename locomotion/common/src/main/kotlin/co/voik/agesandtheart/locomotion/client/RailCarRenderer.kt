@@ -92,7 +92,8 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         fun block(name: String): Identifier = Identifier.withDefaultNamespace("textures/block/$name.png")
 
         val CONSOLE_TEXTURE = block("polished_blackstone")
-        val CONTROL_TEXTURES: Map<CarControl, Identifier> = mapOf(CarControl.GO to block("gold_block"), CarControl.TURN to block("copper_block"))
+        val CONTROL_TEXTURES: Map<CarControl, Identifier> =
+            mapOf(CarControl.GO to block("gold_block"), CarControl.STOP to block("redstone_block"), CarControl.TURN to block("copper_block"))
         val RESTING_CONTROL = 0xFFA0A0A0.toInt()
 
         /** A box measured from the middle of the floor, as the whole cabin is. */

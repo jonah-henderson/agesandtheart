@@ -40,6 +40,7 @@ object LocomotionCommand {
                 .then(carSubcommand())
                 .then(paceSubcommand())
                 .then(worksTheNearest("go", "sent") { lines, line, source -> lines.send(line.id, source.level) })
+                .then(worksTheNearest("stop", "stopping") { lines, line, source -> lines.stop(line.id, source.level) })
                 .then(worksTheNearest("turn", "turning") { lines, line, source -> lines.turnRound(line.id, source.level) })
                 .then(worksTheNearest("remove", "removed") { lines, line, _ -> lines.remove(line.id) })
                 .then(Commands.literal("where").executes(::sayWhere)),
