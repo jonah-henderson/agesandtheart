@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.ride.CarState
+import co.voik.agesandtheart.locomotion.ride.Lock
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.track.Chain
 import co.voik.agesandtheart.locomotion.track.Legs
@@ -75,6 +76,7 @@ data class RailLine(
     val onLeg: Int = 0,
     val bound: Bound? = null,
     val crossing: Crossing? = null,
+    val lock: Lock? = null,
     val seated: List<UUID> = emptyList(),
 ) {
     val leg: Leg get() = legs[onLeg]
@@ -89,16 +91,22 @@ data class RailLine(
     fun isAtRest(time: Double): Boolean = crossing == null && bound == null && car.isAtRest(track, time)
 
     fun poseAt(time: Double): CarPose {
-        val crossing = crossing ?: return CarPose.of(track, mounting, car, time)
-        val from = CarPose.of(track, mounting, car, time)
+        val crossing = crossing ?: return poseOnTrackAt(time)
+        val from = poseOnTrackAt(time)
         val to = arrivedAcross(crossing).poseAt(time)
         val moving = (time - crossing.departed - CROSSING_PAUSE) / movingTicksAcross(from, to)
         return CarPose.between(from, to, moving.coerceIn(0.0, 1.0))
     }
 
+    /** Where the car is on the leg it is on, kept upright and facing as it was where its orientation is locked. */
+    private fun poseOnTrackAt(time: Double): CarPose {
+        val onTrack = CarPose.of(track, mounting, car, time)
+        return lock?.applyTo(onTrack, car, time) ?: onTrack
+    }
+
     /** How long crossing [crossing] takes, in ticks, a stop at each end included. */
     fun ticksToCross(crossing: Crossing, time: Double): Double {
-        val from = CarPose.of(track, mounting, car, time)
+        val from = poseOnTrackAt(time)
         val to = arrivedAcross(crossing).poseAt(time)
         return CROSSING_PAUSE * 2 + movingTicksAcross(from, to)
     }
@@ -132,13 +140,17 @@ data class RailLine(
                 Codec.INT.optionalFieldOf("on_leg", 0).forGetter(RailLine::onLeg),
                 Bound.CODEC.optionalFieldOf("bound").forGetter { Optional.ofNullable(it.bound) },
                 Crossing.CODEC.optionalFieldOf("crossing").forGetter { Optional.ofNullable(it.crossing) },
+                Lock.CODEC.optionalFieldOf("lock").forGetter { Optional.ofNullable(it.lock) },
                 UUIDUtil.CODEC.listOf().optionalFieldOf("seated", emptyList()).forGetter(RailLine::seated),
-            ).apply(instance) { id, legs, route, track, mounting, style, pace, car, onLeg, bound, crossing, seated ->
+            ).apply(instance) { id, legs, route, track, mounting, style, pace, car, onLeg, bound, crossing, lock, seated ->
                 val legsBeforeTransfers = track.map { laid ->
                     listOf(Leg(route, laid, mounting.or { style }.orElse(Mounting(Gauge.ONE_RAIL, Hold.HANGING))))
                 }
                 val allLegs = legs.ifEmpty { legsBeforeTransfers.orElse(emptyList()) }
-                RailLine(id, allLegs, pace, car, onLeg.coerceIn(0, maxOf(allLegs.lastIndex, 0)), bound.orElse(null), crossing.orElse(null), seated)
+                RailLine(
+                    id, allLegs, pace, car, onLeg.coerceIn(0, maxOf(allLegs.lastIndex, 0)),
+                    bound.orElse(null), crossing.orElse(null), lock.orElse(null), seated,
+                )
             }
         }
     }
@@ -336,7 +348,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** [moved], its journey ended where the car last has room; null where it has none to set off into. */
     private fun asFarAsItHasRoom(line: RailLine, moved: CarState?, level: ServerLevel): CarState? {
         val journey = moved?.journey ?: return null
-        val blocked = CarRoom.firstBlocked(line.track, line.mounting, level, journey.from, journey.to, level::isLoaded) ?: return moved
+        val blocked = CarRoom.firstBlocked(line.track, line.mounting, level, journey.from, journey.to, level::isLoaded, line.lock)
+            ?: return moved
         val stopAt = blocked.lastClear?.takeIf { abs(it - journey.from) > NOT_WORTH_SETTING_OFF } ?: return null
         return moved.copy(journey = journey.copy(to = stopAt))
     }
@@ -365,7 +378,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val speed = line.car.speedAt(line.track, time.toDouble())
         val lookingAhead = speed * line.pace.stopTicks / 2 + LOOKED_PAST_STOPPING + speed * LOOKED_AHEAD_EVERY
         val lookedTo = if (journey.isOnward) minOf(here + lookingAhead, journey.to) else maxOf(here - lookingAhead, journey.to)
-        val blocked = CarRoom.firstBlocked(line.track, line.mounting, level, here, lookedTo, level::isLoaded) ?: return null
+        val blocked = CarRoom.firstBlocked(line.track, line.mounting, level, here, lookedTo, level::isLoaded, line.lock) ?: return null
         val stopAt = blocked.lastClear ?: here
         return line.copy(car = line.car.stoppedShort(time, line.track, line.pace, stopAt))
     }
@@ -375,6 +388,19 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val line = byId[id] ?: return false
         if (!line.isAtRest(level.gameTime.toDouble())) return false
         return moveCar(id) { it.car.turnedRound(level.gameTime, it.track) }
+    }
+
+    /**
+     * Locks the orientation of the car on line [id], upright and facing as it does now, or lets it turn with its track
+     * again; false where it is busy.
+     */
+    fun toggleLock(id: Int, level: ServerLevel): Boolean {
+        val line = byId[id] ?: return false
+        val time = level.gameTime.toDouble()
+        if (!line.isAtRest(time)) return false
+        val lock = if (line.lock == null) Lock.of(line.poseAt(time), line.car.facesOnward) else null
+        keep(line.copy(lock = lock))
+        return true
     }
 
     fun setPace(id: Int, pace: Pace): Boolean = change(id) { it.copy(pace = pace) }

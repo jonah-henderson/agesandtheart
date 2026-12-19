@@ -79,6 +79,14 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
             return CarPose(heldAt, Vec3(front.x, front.y, front.z), turned, floor)
         }
 
+        /** [pose] stood upright about where it is held, facing [yaw], in degrees as an entity's are. */
+        fun upright(pose: CarPose, yaw: Double): CarPose {
+            val radians = yaw / DEGREES
+            val facing = Vec3(-sin(radians), 0.0, cos(radians))
+            val right = facing.cross(Vec3(0.0, 1.0, 0.0))
+            return CarPose(pose.heldAt, facing, turnedTo(facing, right, 0.0), pose.floor)
+        }
+
         /** How the car in [state] on [track], mounted as [mounting], rides at [time]. */
         fun of(track: Track, mounting: Mounting, state: CarState, time: Double): CarPose {
             val along = state.distanceAt(track, time)

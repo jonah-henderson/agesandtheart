@@ -50,6 +50,7 @@ object LocomotionCommand {
                 .then(worksTheNearest("go", "sent") { lines, line, source -> lines.send(line.id, source.level) })
                 .then(worksTheNearest("stop", "stopping") { lines, line, source -> lines.stop(line.id, source.level) })
                 .then(worksTheNearest("turn", "turning") { lines, line, source -> lines.turnRound(line.id, source.level) })
+                .then(Commands.literal("lock").executes(::toggleLock))
                 .then(worksTheNearest("remove", "removed") { lines, line, _ -> lines.remove(line.id) })
                 .then(Commands.literal("where").executes(::sayWhere)),
         )
@@ -160,6 +161,14 @@ object LocomotionCommand {
             work(RailLines.of(source.level), line, source) -> source.say(said)
             else -> source.refuse("busy")
         }
+    }
+
+    private fun toggleLock(context: CommandContext<CommandSourceStack>): Int {
+        val source = context.source
+        val line = nearest(source) ?: return source.refuse("no_lines")
+        val lines = RailLines.of(source.level)
+        if (!lines.toggleLock(line.id, source.level)) return source.refuse("busy")
+        return source.say(if (lines[line.id]?.lock != null) "locked" else "unlocked")
     }
 
     private fun sayWhere(context: CommandContext<CommandSourceStack>): Int {

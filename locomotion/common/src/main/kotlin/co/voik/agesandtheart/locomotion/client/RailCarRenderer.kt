@@ -24,6 +24,7 @@ class RailCarRenderState : EntityRenderState() {
     var turned: Quaternionf? = null
     var mountings: List<Mounting> = listOf(Mounting(Gauge.ONE_RAIL, Hold.HANGING))
     var pointedAt: CarControl? = null
+    var isLocked: Boolean = false
 }
 
 /**
@@ -44,6 +45,7 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         state.turned = if (now != null && before != null) between(before, now, partialTicks) else null
         val line = LinesSeen.line(entity.level(), entity.lineId)
         state.mountings = line?.legs?.map { it.mounting }?.distinct() ?: listOf(Mounting(Gauge.ONE_RAIL, Hold.HANGING))
+        state.isLocked = line?.lock != null
         val isRiddenHere = Minecraft.getInstance().player?.vehicle === entity
         state.pointedAt = if (isRiddenHere) CarControlsView.pointedAt else null
     }
@@ -76,8 +78,10 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         }
         for (control in CarControl.entries) {
             val colour = if (control == state.pointedAt) Boxes.WHITE else RESTING_CONTROL
+            val isPushedIn = control == CarControl.LOCK && state.isLocked
+            val box = if (isPushedIn) control.box.move(0.0, -PUSHED_IN_BY, 0.0) else control.box
             collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(CONTROL_TEXTURES.getValue(control))) { pose, buffer ->
-                Boxes.box(pose, buffer, state.lightCoords, control.box, colour)
+                Boxes.box(pose, buffer, state.lightCoords, box, colour)
             }
         }
     }
@@ -96,8 +100,15 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         fun block(name: String): Identifier = Identifier.withDefaultNamespace("textures/block/$name.png")
 
         val CONSOLE_TEXTURE = block("polished_blackstone")
-        val CONTROL_TEXTURES: Map<CarControl, Identifier> =
-            mapOf(CarControl.GO to block("gold_block"), CarControl.STOP to block("redstone_block"), CarControl.TURN to block("copper_block"))
+        val CONTROL_TEXTURES: Map<CarControl, Identifier> = mapOf(
+            CarControl.GO to block("gold_block"),
+            CarControl.STOP to block("redstone_block"),
+            CarControl.TURN to block("copper_block"),
+            CarControl.LOCK to block("lapis_block"),
+        )
+
+        /** How far the lock sinks into the console while the car's orientation is locked. */
+        const val PUSHED_IN_BY = 0.06
         val RESTING_CONTROL = 0xFFA0A0A0.toInt()
 
         /** A box measured from the middle of the floor, as the whole cabin is. */

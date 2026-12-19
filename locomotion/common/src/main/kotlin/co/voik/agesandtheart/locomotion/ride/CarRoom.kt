@@ -41,7 +41,8 @@ object CarRoom {
 
     /**
      * Where a car going along [track], mounted as [mounting], from [from] to [to] first meets a block in its room, and the last
-     * place before it that it fits; null where it meets none. Blocks where [isLoaded] says no are taken as open.
+     * place before it that it fits; null where it meets none, its orientation kept as [lock] says, if locked. Blocks where
+     * [isLoaded] says no are taken as open.
      */
     fun firstBlocked(
         track: Track,
@@ -50,12 +51,15 @@ object CarRoom {
         from: Double = 0.0,
         to: Double = track.length,
         isLoaded: (BlockPos) -> Boolean = { true },
+        lock: Lock? = null,
     ): Blocked? {
         val samples = ceil(abs(to - from) / SAMPLE_LENGTH).toInt().coerceAtLeast(1)
         var lastClear: Double? = null
         for (sample in 0..samples) {
             val along = from + (to - from) * sample / samples
-            val pose = CarPose.of(track, mounting, CarState(standingAt = along), 0.0)
+            val standing = CarState(standingAt = along, facesOnward = lock?.facesOnward ?: true)
+            val onTrack = CarPose.of(track, mounting, standing, 0.0)
+            val pose = lock?.applyTo(onTrack, standing, 0.0) ?: onTrack
             val isBlocked = POINTS.any { isInsideABlock(pose.placeFromFloor(it), level, isLoaded) }
             if (isBlocked) return Blocked(along, lastClear, pose)
             lastClear = along

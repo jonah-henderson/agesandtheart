@@ -14,12 +14,14 @@ import net.minecraft.world.phys.Vec3
 /**
  * The car's own controls, until it has an instrument panel: each a box in front of its first seat, measured from the middle of
  * its floor, that a rider clicks. *Go* sends the car the way it faces, to the next dock; *stop* brakes it where it is;
- * *turn* turns it right round, at a dock only.
+ * *turn* turns it right round, at a dock only; *lock* keeps it upright and facing as it is whatever its track does, or
+ * lets it turn with its track again.
  */
 enum class CarControl(val box: AABB) {
     GO(AABB(-0.36, 0.78, -1.06, -0.24, 1.18, -0.94)),
     STOP(AABB(-0.08, 0.8, -1.08, 0.08, 0.9, -0.92)),
     TURN(AABB(0.2, 0.84, -1.1, 0.4, 1.04, -0.9)),
+    LOCK(AABB(-0.52, 0.8, -1.06, -0.42, 0.88, -0.94)),
     ;
 
     companion object {
@@ -60,6 +62,7 @@ data class WorkControlPayload(val control: CarControl) : CustomPacketPayload {
                 CarControl.GO -> lines.send(line.id, level)
                 CarControl.STOP -> lines.stop(line.id, level)
                 CarControl.TURN -> lines.dockStoodAt(line, level) != null && lines.turnRound(line.id, level)
+                CarControl.LOCK -> lines.toggleLock(line.id, level)
             }
             val isTurnedAwayFromADock = payload.control == CarControl.TURN && !isWorked && lines.dockStoodAt(line, level) == null
             if (isTurnedAwayFromADock) player.sendOverlayMessage(CallButtonBlock.message("turns_at_docks"))
