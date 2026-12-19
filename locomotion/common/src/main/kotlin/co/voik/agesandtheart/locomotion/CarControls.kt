@@ -13,15 +13,16 @@ import net.minecraft.world.phys.Vec3
 
 /**
  * The car's own controls, until it has an instrument panel: each a box in front of its first seat, measured from the middle of
- * its floor, that a rider clicks. *Go* sends the car the way it faces, to the next dock; *stop* brakes it where it is;
- * *turn* turns it right round, at a dock only; *lock* keeps it upright and facing as it is whatever its track does, or
- * lets it turn with its track again.
+ * its floor, that a rider clicks. *Go* sends the car to the stop chosen, or else the way it faces to the next dock;
+ * *stop* brakes it where it is; *turn* turns it right round, at a dock only; *lock* keeps it upright and facing as it is
+ * whatever its track does, or lets it turn with its track again; and *stops* chooses each of the line's stops in turn.
  */
 enum class CarControl(val box: AABB) {
     GO(AABB(-0.36, 0.78, -1.06, -0.24, 1.18, -0.94)),
     STOP(AABB(-0.08, 0.8, -1.08, 0.08, 0.9, -0.92)),
     TURN(AABB(0.2, 0.84, -1.1, 0.4, 1.04, -0.9)),
     LOCK(AABB(-0.52, 0.8, -1.06, -0.42, 0.88, -0.94)),
+    STOPS(AABB(0.44, 0.8, -1.06, 0.52, 0.92, -0.94)),
     ;
 
     companion object {
@@ -58,15 +59,30 @@ data class WorkControlPayload(val control: CarControl) : CustomPacketPayload {
             val level = player.level()
             val lines = RailLines.of(level)
             val line = lines[car.lineId] ?: return
+            val chosen = line.chosenStop
             val isWorked = when (payload.control) {
-                CarControl.GO -> lines.send(line.id, level)
+                CarControl.GO -> if (chosen != null) goToChosen(player, lines, line, chosen) else lines.send(line.id, level)
                 CarControl.STOP -> lines.stop(line.id, level)
                 CarControl.TURN -> lines.dockStoodAt(line, level) != null && lines.turnRound(line.id, level)
                 CarControl.LOCK -> lines.toggleLock(line.id, level)
+                CarControl.STOPS -> chooseNextStop(player, lines, line)
             }
             val isTurnedAwayFromADock = payload.control == CarControl.TURN && !isWorked && lines.dockStoodAt(line, level) == null
             if (isTurnedAwayFromADock) player.sendOverlayMessage(CallButtonBlock.message("turns_at_docks"))
             level.playSound(null, car.blockPosition(), SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, CLICK_VOLUME, if (isWorked) WORKED else NOT_WORKED)
+        }
+
+        private fun goToChosen(player: ServerPlayer, lines: RailLines, line: RailLine, chosen: Int): Boolean {
+            val called = lines.sendToStop(line.id, chosen, player.level()) ?: return false
+            if (called != RailLines.Called.COMING) player.sendOverlayMessage(CallButtonBlock.message(called.key))
+            return called == RailLines.Called.COMING
+        }
+
+        private fun chooseNextStop(player: ServerPlayer, lines: RailLines, line: RailLine): Boolean {
+            val (chosen, stops) = lines.chooseNextStop(line.id, player.level())
+                ?: return false.also { player.sendOverlayMessage(CallButtonBlock.message("no_stops")) }
+            player.sendOverlayMessage(CallButtonBlock.message("stop_chosen", chosen, stops))
+            return true
         }
 
         private const val CLICK_VOLUME = 0.4f

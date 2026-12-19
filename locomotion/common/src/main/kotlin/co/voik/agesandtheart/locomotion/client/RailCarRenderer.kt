@@ -105,6 +105,7 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
             CarControl.STOP to block("redstone_block"),
             CarControl.TURN to block("copper_block"),
             CarControl.LOCK to block("lapis_block"),
+            CarControl.STOPS to block("emerald_block"),
         )
 
         /** How far the lock sinks into the console while the car's orientation is locked. */

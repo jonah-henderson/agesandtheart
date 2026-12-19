@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
@@ -36,6 +37,7 @@ object LocomotionCommand {
     private const val ANCHOR_REACH = 8.0
 
     private const val HOLDS = "holds"
+    private const val STOP_NUMBER = "number"
     private const val TRANSFER_FROM = "from"
     private const val TRANSFER_TO = "to"
 
@@ -51,6 +53,7 @@ object LocomotionCommand {
                 .then(worksTheNearest("stop", "stopping") { lines, line, source -> lines.stop(line.id, source.level) })
                 .then(worksTheNearest("turn", "turning") { lines, line, source -> lines.turnRound(line.id, source.level) })
                 .then(Commands.literal("lock").executes(::toggleLock))
+                .then(Commands.literal("to").then(Commands.argument(STOP_NUMBER, IntegerArgumentType.integer(1)).executes(::sendToStop)))
                 .then(worksTheNearest("remove", "removed") { lines, line, _ -> lines.remove(line.id) })
                 .then(Commands.literal("where").executes(::sayWhere)),
         )
@@ -161,6 +164,21 @@ object LocomotionCommand {
             work(RailLines.of(source.level), line, source) -> source.say(said)
             else -> source.refuse("busy")
         }
+    }
+
+    /** `to <number>`: the nearest car sent to that stop on its line, counted from one along the way the line runs. */
+    private fun sendToStop(context: CommandContext<CommandSourceStack>): Int {
+        val source = context.source
+        val line = nearest(source) ?: return source.refuse("no_lines")
+        val number = IntegerArgumentType.getInteger(context, STOP_NUMBER)
+        val called = RailLines.of(source.level).sendToStop(line.id, number, source.level) ?: return source.refuse("no_such_stop", number)
+        val said = CallButtonBlock.message(called.key)
+        if (called != RailLines.Called.COMING) {
+            source.sendFailure(said)
+            return NOTHING_DONE
+        }
+        source.sendSuccess({ said }, false)
+        return DONE
     }
 
     private fun toggleLock(context: CommandContext<CommandSourceStack>): Int {
