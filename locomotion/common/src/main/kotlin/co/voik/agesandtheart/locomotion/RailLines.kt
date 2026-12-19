@@ -174,6 +174,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     private val byId: MutableMap<Int, RailLine> = saved.associateByTo(LinkedHashMap(), RailLine::id)
     private val bodies = mutableMapOf<Int, RailCar>()
 
+    /** The docks a car stands at, as last looked: what a comparator reading a dock reads. */
+    private var docksStoodAt: Set<BlockPos> = emptySet()
+
     /** Who has logged out of a car and not been seated again: everyone, as a level opens. */
     private val away: MutableSet<UUID> = saved.flatMapTo(mutableSetOf(), RailLine::seated)
 
@@ -254,7 +257,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     fun send(id: Int, level: ServerLevel): Boolean {
         val line = byId[id] ?: return false
         val time = level.gameTime
-        if (!line.isAtRest(time.toDouble())) return false
+        if (!line.isAtRest(time.toDouble()) || isHeld(line, level)) return false
         val stop = nextStopAhead(line, level) ?: return false
         val headed = headedFor(line.copy(bound = stop), level)
         if (!isUnderWay(headed, line)) return false
@@ -303,7 +306,14 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /** How a call to [dock] went. */
-    enum class Called(val key: String) { COMING("car_coming"), THERE_ALREADY("car_here"), BUSY("car_busy"), BLOCKED("car_blocked"), NO_CAR("no_car") }
+    enum class Called(val key: String) {
+        COMING("car_coming"),
+        THERE_ALREADY("car_here"),
+        BUSY("car_busy"),
+        BLOCKED("car_blocked"),
+        HELD("car_held"),
+        NO_CAR("no_car"),
+    }
 
     /** Sends the car on the line through [dock] there, across any transfer on the way and as far as it has room. */
     fun callTo(dock: BlockPos, level: ServerLevel): Called {
@@ -325,6 +335,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         if (!line.isAtRest(time)) return Called.BUSY
         val isThereAlready = stop.leg == line.onLeg && abs(line.car.distanceAt(line.track, time) - stop.at) < AT_A_DOCK
         if (isThereAlready) return Called.THERE_ALREADY
+        if (isHeld(line, level)) return Called.HELD
         val headed = headedFor(line.copy(bound = stop), level)
         if (!isUnderWay(headed, line)) return Called.BLOCKED
         keep(headed)
@@ -391,7 +402,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return moved.copy(journey = journey.copy(to = stopAt))
     }
 
-    /** The dock the car on [line] stands at, at rest, if any. */
+    /** The dock the car on [line] stands at, at rest, if any and it is loaded. */
     fun dockStoodAt(line: RailLine, level: ServerLevel): BlockPos? {
         val time = level.gameTime.toDouble()
         if (!line.isAtRest(time)) return null
@@ -399,7 +410,21 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return line.route.withIndex()
             .firstOrNull { (index, _) -> abs(line.track.distanceToPoint(index) - here) < AT_A_DOCK }
             ?.value
-            ?.takeIf { DockBlock.exitSideOf(level.getBlockState(it)) != null }
+            ?.takeIf { level.isLoaded(it) && DockBlock.exitSideOf(level.getBlockState(it)) != null }
+    }
+
+    /** Whether the car on [line] stands at a dock that redstone powers, which holds it there. */
+    fun isHeld(line: RailLine, level: ServerLevel): Boolean = dockStoodAt(line, level)?.let(level::hasNeighborSignal) == true
+
+    /** Whether a car stands at the dock at [dock]. */
+    fun isStoodAt(dock: BlockPos): Boolean = dock in docksStoodAt
+
+    /** Tells the comparators by each dock a car has come to or left. */
+    private fun tellDocksStoodAt(level: ServerLevel) {
+        val now = all.mapNotNullTo(mutableSetOf()) { dockStoodAt(it, level) }
+        val changed = (now - docksStoodAt) + (docksStoodAt - now)
+        docksStoodAt = now
+        for (dock in changed) if (level.isLoaded(dock)) level.updateNeighbourForOutputSignal(dock, level.getBlockState(dock).block)
     }
 
     /**
@@ -481,6 +506,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             noteSeated(line, bodies[line.id], pose, level)
         }
         bodies.filterKeys { it !in byId }.values.forEach(RailCar::discard)
+        tellDocksStoodAt(level)
     }
 
     private fun standBody(line: RailLine, pose: CarPose, level: ServerLevel): RailCar? {

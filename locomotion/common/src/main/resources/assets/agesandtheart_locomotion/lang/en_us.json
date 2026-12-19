@@ -5,6 +5,7 @@
   "call.agesandtheart_locomotion.car_blocked": "[AI] Something is in the car's way",
   "call.agesandtheart_locomotion.car_busy": "[AI] The car is busy",
   "call.agesandtheart_locomotion.car_coming": "[AI] The car is on its way",
+  "call.agesandtheart_locomotion.car_held": "[AI] The car is held at its dock",
   "call.agesandtheart_locomotion.car_here": "[AI] The car is here",
   "call.agesandtheart_locomotion.dock_elsewhere": "[AI] Its dock is in another world",
   "call.agesandtheart_locomotion.no_car": "[AI] There is no car on this dock's track",

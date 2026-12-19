@@ -85,7 +85,8 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
 /**
  * An anchor where a car stops and lets its riders out, on the side [FACING] says: toward whoever placed it, who stood on
  * the platform. It is a stop, named and with the doors that open there set on its own screen, opened by using it with a
- * dock in hand; it is also named by a name tag used on it, and takes both from the dock it was placed from.
+ * dock in hand; it is also named by a name tag used on it, and takes both from the dock it was placed from. A comparator
+ * reads it full while a car stands at it, and powered, it holds that car there.
  */
 class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
 
@@ -132,7 +133,17 @@ class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
         return InteractionResult.SUCCESS
     }
 
+    override fun hasAnalogOutputSignal(state: BlockState): Boolean = true
+
+    /** Full while a car stands at it, as a comparator reads it. */
+    override fun getAnalogOutputSignal(state: BlockState, level: Level, pos: BlockPos, direction: Direction): Int {
+        val isStoodAt = level is ServerLevel && RailLines.of(level).isStoodAt(pos)
+        return if (isStoodAt) FULL_SIGNAL else 0
+    }
+
     companion object {
+        private const val FULL_SIGNAL = 15
+
         val FACING: EnumProperty<Direction> = BlockStateProperties.HORIZONTAL_FACING
 
         /** The way riders get out of a car at [state], if it is a dock. */

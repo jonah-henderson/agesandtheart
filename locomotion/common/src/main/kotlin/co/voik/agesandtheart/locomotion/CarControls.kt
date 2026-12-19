@@ -69,6 +69,8 @@ data class WorkControlPayload(val control: CarControl) : CustomPacketPayload {
             }
             val isTurnedAwayFromADock = payload.control == CarControl.TURN && !isWorked && lines.dockStoodAt(line, level) == null
             if (isTurnedAwayFromADock) player.sendOverlayMessage(CallButtonBlock.message("turns_at_docks"))
+            val isHeldBack = payload.control == CarControl.GO && !isWorked && lines.isHeld(line, level)
+            if (isHeldBack) player.sendOverlayMessage(CallButtonBlock.message(RailLines.Called.HELD.key))
             level.playSound(null, car.blockPosition(), SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, CLICK_VOLUME, if (isWorked) WORKED else NOT_WORKED)
         }
 
