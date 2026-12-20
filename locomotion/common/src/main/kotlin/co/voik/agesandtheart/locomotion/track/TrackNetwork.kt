@@ -185,6 +185,9 @@ class TrackNetwork(
         turntables: Map<BlockPos, Turntable> = this.turntables,
     ) = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables)
 
+    /** Its track divided into sections between places to wait, found as they are asked for. */
+    val sections: TrackSections by lazy { TrackSections(this) }
+
     private val linksByEnd: Map<End, List<Link>> by lazy {
         links.flatMap { link -> listOf(link.from to link, link.to to link) }.groupBy({ it.first }, { it.second })
     }

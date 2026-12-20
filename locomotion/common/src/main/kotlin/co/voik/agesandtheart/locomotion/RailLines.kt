@@ -588,7 +588,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             return true
         }
         val stopped = line.car.stopped(level.gameTime, line.track, line.pace) ?: return false
-        keep(line.copy(car = stopped, bound = null))
+        val halted = line.copy(car = stopped, bound = null)
+        keep(halted)
+        brakeThoseBehind(halted, level)
         return true
     }
 
@@ -766,13 +768,32 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         seatOnTheCar(headed.id, riders, level)
     }
 
-    /** Whether any of the track [routed] would book is booked by another car. */
+    /** [line]'s plan from now. */
+    private fun planOf(line: RailLine, level: ServerLevel): CarPlan =
+        CarPlan(line, bodyOf(line, level), Tracks.of(level).network, level.gameTime.toDouble())
+
+    /** Whether [routed]'s way clashes with another car's plan. */
     private fun isBookedByAnother(routed: RailLine, level: ServerLevel): Boolean {
-        val network = Tracks.of(level).network
-        val time = level.gameTime.toDouble()
-        val wanted = TrackBookings.of(routed, bodyOf(routed, level), network, time)
-        fun bookingOf(other: RailLine) = TrackBookings.of(other, bodyOf(other, level), network, time)
-        return all.any { other -> other.id != routed.id && wanted.clashesWith(bookingOf(other)) }
+        val wanted = planOf(routed, level)
+        return all.any { other -> other.id != routed.id && wanted.clashesWith(planOf(other, level)) }
+    }
+
+    /**
+     * Each car on its way that [changed], cut short, now stands in the way of, braked to a stop as soon as it can, and each
+     * car that one then stands in the way of in turn.
+     */
+    private fun brakeThoseBehind(changed: RailLine, level: ServerLevel, braked: MutableSet<Int> = mutableSetOf(changed.id)) {
+        val time = level.gameTime
+        val changedPlan = planOf(changed, level)
+        for (other in all) {
+            if (other.id in braked || other.isAtRest(time.toDouble())) continue
+            if (!changedPlan.bodiesMeet(planOf(other, level))) continue
+            val stopped = other.car.stopped(time, other.track, other.pace) ?: other.car
+            val halted = other.copy(car = stopped, bound = null)
+            keep(halted)
+            braked += other.id
+            brakeThoseBehind(halted, level, braked)
+        }
     }
 
     /** [line]'s car waiting as [waiting] says, those near told so where it was not already; true, as a send taken. */
@@ -806,9 +827,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** Each turntable on [line]'s legs left lying the way its car last runs across its pivot. */
     private fun turnDecksFor(line: RailLine, level: ServerLevel) {
         val tracks = Tracks.of(level)
-        for (leg in line.legs) {
+        val time = level.gameTime.toDouble()
+        val ahead = TrackBookings.turntablesAhead(line, tracks.network, time)
+        for (leg in TrackBookings.legsAhead(line, time).map(line.legs::get)) {
             for ((index, anchor) in leg.route.withIndex()) {
-                if (!tracks.network.isATurntable(anchor)) continue
+                if (anchor !in ahead) continue
                 tracks.turnDeck(anchor, TrackNetwork.nearestHeadingIndex(leg.track.towardAt(leg.track.distanceToPoint(index))))
             }
         }
@@ -1121,8 +1144,13 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         for (seen in all) {
             val carried = carriedOn(seen, level)
             if (carried != null) keep(carried)
+            val hasEndedItsWay = carried != null && carried.bound == null && carried.crossing == null && seen.bound != null
+            if (carried != null && hasEndedItsWay) brakeThoseBehind(carried, level)
             val stopped = if (isTimeToLookAhead) stoppedShort(carried ?: seen, level) else null
-            if (stopped != null) keep(stopped)
+            if (stopped != null) {
+                keep(stopped)
+                brakeThoseBehind(stopped, level)
+            }
             val line = stopped ?: carried ?: seen
             val pose = line.poseAt(level.gameTime.toDouble())
             val body = bodies[line.id] ?: standBody(line, pose, level)

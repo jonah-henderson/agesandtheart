@@ -45,6 +45,9 @@ data class Journey(
 
     fun isOverBy(track: Track, time: Double): Boolean = time - departed >= runOn(track).ticks
 
+    /** When it is over, a level's game time. */
+    fun endsAt(track: Track): Double = departed + runOn(track).ticks
+
     companion object {
         val CODEC: Codec<Journey> = RecordCodecBuilder.create { instance ->
             instance.group(
