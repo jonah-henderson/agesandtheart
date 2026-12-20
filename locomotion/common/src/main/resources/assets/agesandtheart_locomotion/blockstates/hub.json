@@ -1,6 +1,9 @@
 {
   "variants": {
-    "": {
+    "turntable=false": {
+      "model": "agesandtheart_locomotion:block/hub"
+    },
+    "turntable=true": {
       "model": "agesandtheart_locomotion:block/hub"
     }
   }

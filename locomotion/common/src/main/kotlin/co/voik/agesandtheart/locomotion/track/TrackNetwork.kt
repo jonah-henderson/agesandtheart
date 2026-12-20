@@ -133,8 +133,8 @@ data class Chain(val anchors: List<BlockPos>, val gauge: Gauge) {
  * held by anchors that had track when more was laid from them, so that laying never reshapes track already laid. Any other
  * anchor aims itself along its spans on every axis a player has not turned: from the spans behind it toward the spans ahead,
  * or, at the end of a span from an anchor holding its aim, on round the arc that span begins. A hub's spans leave it like a
- * star instead, each straight out toward its own heading ([headingFromHub]). Every dock is among its [stops], and every
- * hub among its [hubs].
+ * star instead, each straight out toward its own heading ([headingFromHub]). Every dock is among its [stops], every hub
+ * among its [hubs], and every hub with a turntable among its [turntables] too.
  */
 class TrackNetwork(
     val anchors: Set<BlockPos>,
@@ -144,6 +144,7 @@ class TrackNetwork(
     val stops: Map<BlockPos, StopSettings> = emptyMap(),
     val heldAims: Map<BlockPos, Vec3> = emptyMap(),
     val hubs: Set<BlockPos> = emptySet(),
+    val turntables: Set<BlockPos> = emptySet(),
 ) {
     private fun with(
         anchors: Set<BlockPos> = this.anchors,
@@ -153,7 +154,8 @@ class TrackNetwork(
         stops: Map<BlockPos, StopSettings> = this.stops,
         heldAims: Map<BlockPos, Vec3> = this.heldAims,
         hubs: Set<BlockPos> = this.hubs,
-    ) = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, hubs)
+        turntables: Set<BlockPos> = this.turntables,
+    ) = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, hubs, turntables)
 
     private val linksByEnd: Map<End, List<Link>> by lazy {
         links.flatMap { link -> listOf(link.from to link, link.to to link) }.groupBy({ it.first }, { it.second })
@@ -176,6 +178,7 @@ class TrackNetwork(
         stops = stops - anchor,
         heldAims = heldAims - anchor,
         hubs = hubs - anchor,
+        turntables = turntables - anchor,
     )
 
     /** What the dock at [anchor] says of itself as a stop, kept here so it is read without loading the dock. */
@@ -194,7 +197,14 @@ class TrackNetwork(
 
     fun withoutStop(anchor: BlockPos): TrackNetwork = with(stops = stops - anchor)
 
-    fun withHub(anchor: BlockPos, isAHub: Boolean): TrackNetwork = with(hubs = if (isAHub) hubs + anchor else hubs - anchor)
+    /** Whether the anchor at [anchor] is a hub with a turntable, which turns any car to leave by any span. */
+    fun hasATurntable(anchor: BlockPos): Boolean = anchor in turntables
+
+    fun withHub(anchor: BlockPos, isAHub: Boolean): TrackNetwork =
+        if (isAHub) with(hubs = hubs + anchor) else with(hubs = hubs - anchor, turntables = turntables - anchor)
+
+    fun withTurntable(anchor: BlockPos, hasOne: Boolean): TrackNetwork =
+        with(turntables = if (hasOne && isAHub(anchor)) turntables + anchor else turntables - anchor)
 
     fun turnOf(anchor: BlockPos): AnchorTurn = turns[anchor] ?: AnchorTurn.NONE
 
@@ -522,10 +532,11 @@ class TrackNetwork(
                     network.heldAims.map { (anchor, aim) -> AimHeld(anchor, aim) }
                 },
                 BlockPos.CODEC.listOf().optionalFieldOf("hubs", emptyList()).forGetter { it.hubs.toList() },
-            ).apply(instance) { anchors, links, turns, transfers, stops, held, hubs ->
+                BlockPos.CODEC.listOf().optionalFieldOf("turntables", emptyList()).forGetter { it.turntables.toList() },
+            ).apply(instance) { anchors, links, turns, transfers, stops, held, hubs, turntables ->
                 TrackNetwork(
                     anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
-                    held.associate { it.anchor to it.aim }, hubs.toSet(),
+                    held.associate { it.anchor to it.aim }, hubs.toSet(), turntables.toSet(),
                 )
             }
         }

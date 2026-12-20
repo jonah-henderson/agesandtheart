@@ -48,6 +48,7 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
     /** The way a dock's platform lies, while it is shown. */
     var platformSide: Direction? = null
     var isAHub: Boolean = false
+    var turntableAt: Vec3? = null
 
     /** A dock's buildable area, from its block's corner, while its screen says to show it. */
     var carBox: AABB? = null
@@ -96,6 +97,8 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.shownHolding = if (isShown) LinesSeen.networkIn(level).pointOf(anchor.blockPos).subtract(state.origin) else null
         state.platformSide = if (isShown) DockBlock.exitSideOf(anchor.blockState) else null
         state.isAHub = anchor.blockState.block is HubBlock
+        val network = LinesSeen.networkIn(level)
+        state.turntableAt = if (network.hasATurntable(anchor.blockPos)) network.pointOf(anchor.blockPos).subtract(state.origin) else null
         extractCarBox(anchor, state, isShown || isBuildingACar(), level)
         state.ghost = TrackLayingView.ghost?.takeIf { it.from == anchor.blockPos }
         val marker = TrackLayingView.turningMarker(level)
@@ -171,6 +174,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
     override fun submit(state: TrackAnchorRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         for (span in state.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look)
         state.shownHolding?.let { submitBlock(it, state.platformSide, state.isAHub, state.lightCoords, poseStack, collector) }
+        state.turntableAt?.let { submitTurntable(it, state.lightCoords, poseStack, collector) }
         state.ghost?.let { submitGhost(it, state.origin, poseStack, collector) }
         state.marker?.let { submitMarker(it, state.origin, poseStack, collector) }
         state.carBox?.let { submitCarBox(it, poseStack, collector) }
@@ -208,6 +212,17 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
             val isUpright = abs(holding.subtract(middle).normalize().y) > NEARLY_UPRIGHT
             val side = if (isUpright) NORTH else UPRIGHT
             if (isMoved) Boxes.beam(pose, buffer, middle, holding, side, HOLDING_ROD_THICKNESS, light, light, Boxes.WHITE)
+        }
+    }
+
+    /** A hub's turntable: a level ring about where it holds its track, standing in until the model pass. */
+    private fun submitTurntable(middle: Vec3, light: Int, poseStack: PoseStack, collector: SubmitNodeCollector) {
+        val corners = (0..TURNTABLE_SIDES).map { side ->
+            val angle = side * 2 * Math.PI / TURNTABLE_SIDES
+            middle.add(Math.cos(angle) * TURNTABLE_RADIUS, 0.0, Math.sin(angle) * TURNTABLE_RADIUS)
+        }
+        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(ANCHOR_TEXTURE)) { pose, buffer ->
+            for ((from, to) in corners.zipWithNext()) Boxes.beam(pose, buffer, from, to, UPRIGHT, TURNTABLE_RIM, light, light)
         }
     }
 
@@ -253,6 +268,11 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         private const val ANCHOR_HALF = 3.0 / 16
         private const val TONGUE_REACH = 0.45
         private const val TONGUE_HALF = 1.5 / 16
+
+        /** The turntable's ring: how far out from the hub, how many sides, and how thick its rim is. */
+        private const val TURNTABLE_RADIUS = 1.5
+        private const val TURNTABLE_SIDES = 16
+        private const val TURNTABLE_RIM = 2.0 / 16
         private const val NOT_MOVED = 1.0e-6
         private const val HOLDING_ROD_THICKNESS = 0.05
 

@@ -9,6 +9,7 @@ import net.minecraft.world.level.block.Rotation
 import net.minecraft.world.level.block.Mirror
 import net.minecraft.world.level.block.state.StateDefinition
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
+import net.minecraft.world.level.block.state.properties.BooleanProperty
 import net.minecraft.world.level.block.state.properties.EnumProperty
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.BlockGetter
@@ -116,11 +117,11 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
             return isLookingForAnchors(player) || isNamingADock
         }
 
-        /** Whether [player] holds what works anchors, and so is shown them: track, a transfer, an anchor or a dock. */
+        /** Whether [player] holds what works anchors, and so is shown them: track, a transfer, an anchor, a dock, a hub or a turntable. */
         fun isLookingForAnchors(player: Player): Boolean = InteractionHand.entries.any { hand ->
             val item = player.getItemInHand(hand).item
             item is TrackItem || item is TransferItem || item == LocomotionContent.TRACK_ANCHOR || item == LocomotionContent.DOCK ||
-                item == LocomotionContent.HUB
+                item == LocomotionContent.HUB || item == LocomotionContent.TURNTABLE
         }
     }
 }
@@ -226,15 +227,53 @@ class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
  */
 class HubBlock(properties: Properties) : TrackAnchorBlock(properties) {
 
+    init {
+        registerDefaultState(stateDefinition.any().setValue(TURNTABLE, false))
+    }
+
+    override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
+        builder.add(TURNTABLE)
+    }
+
     override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
         super.onPlace(state, level, pos, oldState, movedByPiston)
-        if (level is ServerLevel) Tracks.of(level).setHub(pos, true, level)
+        if (level !is ServerLevel) return
+        Tracks.of(level).setHub(pos, true, level)
+        Tracks.of(level).setTurntable(pos, state.getValue(TURNTABLE), level)
+    }
+
+    /** A turntable used on it gives it one, which turns any car standing in it to leave by any of its spans. */
+    override fun useItemOn(
+        stack: ItemStack,
+        state: BlockState,
+        level: Level,
+        pos: BlockPos,
+        player: Player,
+        hand: InteractionHand,
+        hit: BlockHitResult,
+    ): InteractionResult {
+        val isGivenATurntable = stack.`is`(LocomotionContent.TURNTABLE) && !state.getValue(TURNTABLE)
+        if (!isGivenATurntable) return super.useItemOn(stack, state, level, pos, player, hand, hit)
+        if (level is ServerLevel) {
+            level.setBlock(pos, state.setValue(TURNTABLE, true), UPDATE_ALL)
+            Tracks.of(level).setTurntable(pos, true, level)
+            val sound = state.soundType
+            level.playSound(null, pos, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch * TURNTABLE_PITCH)
+            stack.consume(1, player)
+        }
+        return InteractionResult.SUCCESS
     }
 
     override fun affectNeighborsAfterRemoval(state: BlockState, level: ServerLevel, pos: BlockPos, movedByPiston: Boolean) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston)
         val isStillAHub = level.getBlockState(pos).block is HubBlock
         if (!isStillAHub) Tracks.of(level).setHub(pos, false, level)
+    }
+
+    companion object {
+        private const val TURNTABLE_PITCH = 0.6f
+
+        val TURNTABLE: BooleanProperty = BooleanProperty.create("turntable")
     }
 }
 

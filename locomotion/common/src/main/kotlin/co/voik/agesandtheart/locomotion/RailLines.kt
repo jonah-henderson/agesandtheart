@@ -580,7 +580,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /**
      * The car on [line] going on the way it faces, or backwards where [isBackwards], with nowhere to go: to the first dock or
      * hub it reaches, not one it stands at, steering at each switch as it is set to, or else the end of its track; bound for
-     * where it would rest there, a car that turns on the spot with its bogey on a hub. Null where it has no way on.
+     * where it would rest there: a car that turns on the spot with its bogey on a hub, and any car held at its middle on a
+     * hub's turntable. Null where it has no way on.
      */
     private fun goingOnward(line: RailLine, level: ServerLevel, isBackwards: Boolean): RailLine? {
         val network = Tracks.of(level).network
@@ -597,11 +598,12 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val lastLeg = routed.legs.lastIndex
         val reached = runs.last().chain.anchors.last()
         val end = LineRoutes.boundAt(routed, reached)?.takeIf { isStop(reached) } ?: Bound(lastLeg, routed.legs[lastLeg].track.length)
+        val isTurnedByATurntable = network.hasATurntable(reached)
         val pivotsThere = network.isAHub(reached) && body.isOnASingleBogey(routed.legs[end.leg].mounting)
-        val stop = if (pivotsThere) {
-            end.copy(at = RestingPlaces.withItsBogeysOnTheTrack(routed, body, end.leg, end.at))
-        } else {
-            RestingPlaces.at(routed, body, end, isOnward = true)
+        val stop = when {
+            isTurnedByATurntable -> end
+            pivotsThere -> end.copy(at = RestingPlaces.withItsBogeysOnTheTrack(routed, body, end.leg, end.at))
+            else -> RestingPlaces.at(routed, body, end, isOnward = true)
         }
         val isThereAlready = stop.leg == routed.onLeg && abs(routed.car.distanceAt(routed.track, time) - stop.at) < AT_A_DOCK
         return if (isThereAlready) null else routed.copy(bound = stop)

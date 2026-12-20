@@ -12,6 +12,25 @@
           "name": "agesandtheart_locomotion:hub"
         }
       ]
+    },
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "agesandtheart_locomotion:hub",
+            "state": {
+              "turntable": "true"
+            }
+          },
+          "name": "agesandtheart_locomotion:turntable"
+        }
+      ]
     }
   ],
   "random_sequence": "agesandtheart_locomotion:blocks/hub"

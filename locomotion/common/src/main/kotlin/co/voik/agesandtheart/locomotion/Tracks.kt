@@ -59,6 +59,12 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         setDirty()
     }
 
+    /** Gives the hub at [anchor] a turntable, or takes it away. */
+    fun setTurntable(anchor: BlockPos, hasOne: Boolean, level: ServerLevel) {
+        val isAChange = network.isAHub(anchor) && network.hasATurntable(anchor) != hasOne
+        if (isAChange) change(network.withTurntable(anchor, hasOne), level)
+    }
+
     /** Makes the anchor at [anchor] a hub, or no longer one. */
     fun setHub(anchor: BlockPos, isAHub: Boolean, level: ServerLevel) {
         val isAChange = anchor in network.anchors && network.isAHub(anchor) != isAHub

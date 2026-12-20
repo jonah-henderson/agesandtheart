@@ -51,7 +51,7 @@ data class RouteRun(val chain: Chain, val held: Held)
 /**
  * Ways through the track for a car, which goes on out of an anchor only by the side across from the one it came in by, at a
  * switch along any of the spans there, and across a transfer at the end of its track where its bogeys can hold it beyond.
- * At a hub it leaves by any span where it turns on the spot, and otherwise only straight on. Each way is runs of anchors,
+ * At a hub it leaves by any span where it turns on the spot or the hub has a turntable, and otherwise only straight on. Each way is runs of anchors,
  * every run joined to the next by a transfer or a turn at a hub.
  */
 object Routes {
@@ -169,13 +169,16 @@ object Routes {
         return listOf(Step(here, arriving, held, step.facesTheWayItGoes, isAcrossATransfer = true) to across)
     }
 
-    /** The steps on from [step] at the hub it entered: straight on, or by any other span where the car turns on the spot. */
+    /**
+     * The steps on from [step] at the hub it entered: straight on, or by any other span where the car turns on the spot or a
+     * turntable turns it.
+     */
     private fun stepsThroughAHub(network: TrackNetwork, step: Step, rider: RouteRider): List<Pair<Step, Double>> {
         val hub = step.entered.anchor
         val gauge = step.held.mounting.gauge
         val cameAlong = network.linksAt(hub).firstOrNull { it.touches(step.from) && it.gauge == gauge } ?: return emptyList()
         val cameIn = network.outwardOf(cameAlong, hub)
-        val turns = rider.turnsOnTheSpot(step.held)
+        val turns = rider.turnsOnTheSpot(step.held) || network.hasATurntable(hub)
         return network.linksAt(hub).filter { it != cameAlong && it.gauge == gauge }.mapNotNull { link ->
             val isStraightOn = network.outwardOf(link, hub).dot(cameIn) < -STRAIGHT_ON
             if (!isStraightOn && !turns) return@mapNotNull null
