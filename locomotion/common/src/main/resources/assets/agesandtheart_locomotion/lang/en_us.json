@@ -1,6 +1,7 @@
 {
   "block.agesandtheart_locomotion.call_button": "[AI] Call Button",
   "block.agesandtheart_locomotion.dock": "[AI] Dock",
+  "block.agesandtheart_locomotion.hub": "[AI] Hub",
   "block.agesandtheart_locomotion.instrument_panel": "[AI] Instrument Panel",
   "block.agesandtheart_locomotion.narrow_bogey": "[AI] Narrow Gauge Bogey",
   "block.agesandtheart_locomotion.one_rail_bogey": "[AI] One-Rail Bogey",
@@ -33,6 +34,7 @@
   "call.agesandtheart_locomotion.car_busy": "[AI] The car is busy",
   "call.agesandtheart_locomotion.car_cannot_leave": "[AI] The car cannot leave its dock",
   "call.agesandtheart_locomotion.car_cannot_reach": "[AI] The car has no bogeys for the track there",
+  "call.agesandtheart_locomotion.cannot_turn": "[AI] Only a car on a single bogey turns round",
   "call.agesandtheart_locomotion.car_coming": "[AI] The car is on its way",
   "call.agesandtheart_locomotion.car_held": "[AI] The car is held at its dock",
   "call.agesandtheart_locomotion.car_here": "[AI] The car is here",
@@ -196,6 +198,7 @@
   "track.agesandtheart_locomotion.problem_and_turning": "[AI] %s · %s",
   "track.agesandtheart_locomotion.same_anchor": "[AI] Choose another anchor",
   "track.agesandtheart_locomotion.side_full": "[AI] Three spans already meet that side of the anchor",
+  "track.agesandtheart_locomotion.hub_way_taken": "[AI] A span already leaves the hub that way",
   "track.agesandtheart_locomotion.sixteenths": "[AI] %s/16",
   "track.agesandtheart_locomotion.stopped": "[AI] Stopped laying track",
   "track.agesandtheart_locomotion.too_far": "[AI] Too far: anchors can be 32 blocks apart at most",

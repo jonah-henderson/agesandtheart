@@ -38,8 +38,31 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
 
     /** Keeps what the dock at [anchor] says of itself as a stop; [Docks.setStop] is what a change to a dock goes through. */
     fun setStop(anchor: BlockPos, stop: StopSettings, level: ServerLevel) {
-        val isAChange = anchor in network.anchors && network.stopAt(anchor) != stop
+        val isAChange = anchor in network.anchors && network.stops[anchor] != stop
         if (isAChange) change(network.withStop(anchor, stop), level)
+    }
+
+    /** Forgets the dock at [anchor], which is an anchor of another kind now. */
+    fun removeStop(anchor: BlockPos, level: ServerLevel) {
+        if (network.isADock(anchor)) change(network.withoutStop(anchor), level)
+    }
+
+    /**
+     * Learns of the dock at [anchor], saying [stop] of itself, where the track did not know it: a dock kept before every dock
+     * was, met as its chunk loads. Nothing about the track's shape changes, so no car need follow it.
+     */
+    fun learnOfDock(anchor: BlockPos, stop: StopSettings) {
+        val isUnknown = anchor in network.anchors && !network.isADock(anchor)
+        if (!isUnknown) return
+        network = network.withStop(anchor, stop)
+        revision++
+        setDirty()
+    }
+
+    /** Makes the anchor at [anchor] a hub, or no longer one. */
+    fun setHub(anchor: BlockPos, isAHub: Boolean, level: ServerLevel) {
+        val isAChange = anchor in network.anchors && network.isAHub(anchor) != isAHub
+        if (isAChange) change(network.withHub(anchor, isAHub), level)
     }
 
     /**

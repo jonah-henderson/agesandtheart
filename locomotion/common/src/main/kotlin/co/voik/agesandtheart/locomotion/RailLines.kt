@@ -233,8 +233,15 @@ data class RailLine(
         val crossing = crossing ?: return poseOnTrackAt(time)
         val from = poseOnTrackAt(time)
         val to = arrivedAcross(crossing).poseAt(time)
-        val moving = (time - crossing.departed - CROSSING_PAUSE) / movingTicksAcross(from, to)
-        return CarPose.between(from, to, moving.coerceIn(0.0, 1.0))
+        val moving = ((time - crossing.departed - CROSSING_PAUSE) / movingTicksAcross(from, to)).coerceIn(0.0, 1.0)
+        return if (isTurningAtAHub(crossing)) CarPose.pivotedBetween(from, to, moving) else CarPose.between(from, to, moving)
+    }
+
+    /** Whether [crossing] is a turn at a hub, from one leg onto the next at the same anchor, rather than a transfer. */
+    fun isTurningAtAHub(crossing: Crossing): Boolean {
+        val reached = legs[crossing.toLeg]
+        val isOnward = crossing.toLeg > onLeg
+        return if (isOnward) leg.route.last() == reached.route.first() else leg.route.first() == reached.route.last()
     }
 
     /** Where the car is on the leg it is on, kept upright and facing as it was where its orientation is locked. */
@@ -455,7 +462,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return (0..<route.lastIndex).filter(::isUnderIt).any { !isStillLaid(route[it], route[it + 1]) }
     }
 
-    /** Whether every leg of [line] is laid in [network] as it was, and the transfers between them are there. */
+    /** Whether every leg of [line] is laid in [network] as it was, and the transfers and hubs between them are there. */
     private fun isLaidAsItWas(line: RailLine, network: TrackNetwork): Boolean {
         fun isLaid(leg: Leg): Boolean {
             val gauge = leg.mounting.gauge
@@ -463,8 +470,12 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
                 leg.route.zipWithNext().all { (from, to) -> network.linksAt(from).any { it.touches(to) && it.gauge == gauge } }
             return areLinked && network.trackOf(Chain(leg.route, gauge)).points == leg.track.points
         }
-        fun isTransferredBetween(before: Leg, after: Leg) = network.transferAt(before.route.last())?.anchorAcrossFrom(before.route.last()) == after.route.first()
-        return line.legs.all(::isLaid) && line.legs.zipWithNext().all { (before, after) -> isTransferredBetween(before, after) }
+        fun isJoinedTo(before: Leg, after: Leg): Boolean {
+            val end = before.route.last()
+            val isTurnedAtAHub = end == after.route.first() && network.isAHub(end)
+            return isTurnedAtAHub || network.transferAt(end)?.anchorAcrossFrom(end) == after.route.first()
+        }
+        return line.legs.all(::isLaid) && line.legs.zipWithNext().all { (before, after) -> isJoinedTo(before, after) }
     }
 
     /** The car on [line] broken down where it is: its blocks dropped as broken, what they held with them, and its cushions. */
@@ -481,11 +492,24 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     private fun followed(line: RailLine, network: TrackNetwork, time: Double): RailLine? {
         if (isLaidAsItWas(line, network)) return line
         val here = line.car.distanceAt(line.track, time)
-        val nearestIndex = line.route.indices.minByOrNull { abs(line.track.distanceToPoint(it) - here) } ?: return null
+        val byNearness = line.route.indices.sortedBy { abs(line.track.distanceToPoint(it) - here) }
+        val gauge = line.mounting.gauge
+        fun spanBetweenHubsFrom(index: Int): Chain? {
+            val next = line.route.getOrNull(index + 1) ?: line.route.getOrNull(index - 1) ?: return null
+            val isStillLaid = network.linksAt(line.route[index]).any { it.touches(next) && it.gauge == gauge }
+            return if (isStillLaid) Chain(listOf(line.route[index], next), gauge).orientedLike(line.route) else null
+        }
+        fun chainThrough(index: Int): Chain? {
+            if (network.isAHub(line.route[index])) return spanBetweenHubsFrom(index)
+            val legs = network.legsThrough(line.route[index], gauge, line.route) ?: return null
+            return legs.chains[legs.startedFrom]
+        }
+        val isEveryAnchorAHub = line.route.all(network::isAHub)
+        fun mayStandBy(index: Int) = (isEveryAnchorAHub || !network.isAHub(line.route[index])) && chainThrough(index) != null
+        val nearestIndex = byNearness.firstOrNull(::mayStandBy) ?: return null
         val nearest = line.route[nearestIndex]
         val offTheAnchor = here - line.track.distanceToPoint(nearestIndex)
-        val legs = network.legsThrough(nearest, line.mounting.gauge, line.route) ?: return null
-        val chain = legs.chains[legs.startedFrom]
+        val chain = chainThrough(nearestIndex) ?: return null
         val known = line.mountingKnownFor(chain)
         val startedOn = Leg(chain.anchors, network.trackOf(chain), known?.mounting ?: line.mounting, known?.besideFacing ?: line.leg.besideFacing)
         val anchorAt = startedOn.track.distanceToPoint(startedOn.route.indexOf(nearest))
@@ -508,15 +532,15 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /**
-     * Sends the car on line [id] the way it faces, to the next dock or the end of its track, steering at each switch as it is
-     * set to and across any transfer on the way, as far as it has room; false where it is busy, has no track that way, or
-     * something is already in its way.
+     * Sends the car on line [id] the way it faces, or backwards where [isBackwards], to the next dock or hub or the end of its
+     * track, steering at each switch as it is set to and across any transfer on the way, as far as it has room; false where it
+     * is busy, has no track that way, or something is already in its way.
      */
-    fun send(id: Int, level: ServerLevel): Boolean {
+    fun send(id: Int, level: ServerLevel, isBackwards: Boolean = false): Boolean {
         val line = byId[id] ?: return false
         val time = level.gameTime
         if (!line.isAtRest(time.toDouble()) || isHeld(line, level)) return false
-        val routed = goingOnward(line, level) ?: return false
+        val routed = goingOnward(line, level, isBackwards) ?: return false
         val departure = departing(routed, level) ?: return false
         val headed = headedFor(routed, level, departure)
         if (!isUnderWay(headed, line)) return false
@@ -554,25 +578,31 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /**
-     * The car on [line] going on the way it faces with nowhere to go: to the first dock it reaches, not one it stands at,
-     * steering at each switch as it is set to, or else the end of its track; bound for where it would rest there. Null where
-     * it has no way on.
+     * The car on [line] going on the way it faces, or backwards where [isBackwards], with nowhere to go: to the first dock or
+     * hub it reaches, not one it stands at, steering at each switch as it is set to, or else the end of its track; bound for
+     * where it would rest there, a car that turns on the spot with its bogey on a hub. Null where it has no way on.
      */
-    private fun goingOnward(line: RailLine, level: ServerLevel): RailLine? {
+    private fun goingOnward(line: RailLine, level: ServerLevel, isBackwards: Boolean): RailLine? {
         val network = Tracks.of(level).network
         val time = level.gameTime.toDouble()
         val here = line.car.distanceAt(line.track, time)
         val body = bodyOf(line, level)
-        val setting = LineRoutes.facingSetting(line, network, here) ?: return null
-        val standingAt = line.route.indices.filter { abs(line.track.distanceToPoint(it) - here) < PAST_A_STOP }.map(line.route::get).toSet() +
-            listOfNotNull(dockStoodAt(line, level))
-        fun isStop(anchor: BlockPos) = anchor in network.stops && anchor !in standingAt
-        val runs = Routes.onward(network, setting, line.steering, LineRoutes.crossingsOf(body), ::isStop)
+        val setting = LineRoutes.facingSetting(line, network, here, isBackwards) ?: return null
+        val spanned = RestingPlaces.endsAlongTheTrack(line, body, line.onLeg, here)
+        fun isUnderIt(index: Int) = line.track.distanceToPoint(index) in (spanned.start - PAST_A_STOP)..(spanned.endInclusive + PAST_A_STOP)
+        val standingAt = line.route.indices.filter(::isUnderIt).map(line.route::get).toSet() + listOfNotNull(dockStoodAt(line, level))
+        fun isStop(anchor: BlockPos) = (network.isADock(anchor) || network.isAHub(anchor)) && anchor !in standingAt
+        val runs = Routes.onward(network, setting, line.steering, LineRoutes.riderOf(body), ::isStop)
         val routed = LineRoutes.goingBy(line, runs, network, here) ?: return null
         val lastLeg = routed.legs.lastIndex
         val reached = runs.last().chain.anchors.last()
         val end = LineRoutes.boundAt(routed, reached)?.takeIf { isStop(reached) } ?: Bound(lastLeg, routed.legs[lastLeg].track.length)
-        val stop = RestingPlaces.at(routed, body, end, isOnward = true)
+        val pivotsThere = network.isAHub(reached) && body.isOnASingleBogey(routed.legs[end.leg].mounting)
+        val stop = if (pivotsThere) {
+            end.copy(at = RestingPlaces.withItsBogeysOnTheTrack(routed, body, end.leg, end.at))
+        } else {
+            RestingPlaces.at(routed, body, end, isOnward = true)
+        }
         val isThereAlready = stop.leg == routed.onLeg && abs(routed.car.distanceAt(routed.track, time) - stop.at) < AT_A_DOCK
         return if (isThereAlready) null else routed.copy(bound = stop)
     }
@@ -921,10 +951,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return line.copy(car = line.car.stoppedShort(time, line.track, line.pace, stopAt))
     }
 
-    /** Turns the car on line [id] right round; false where it is busy. */
+    /** Turns the car on line [id] round where it stands, pivoting about its one bogey; false where it is busy or has more. */
     fun turnRound(id: Int, level: ServerLevel): Boolean {
         val line = byId[id] ?: return false
         if (!line.isAtRest(level.gameTime.toDouble())) return false
+        if (!bodyOf(line, level).isOnASingleBogey(line.mounting)) return false
         val departure = departing(line, level) ?: return false
         val turned = line.car.turnedRound(level.gameTime, line.track) ?: return false
         setOff(departure, line.copy(car = turned), level)

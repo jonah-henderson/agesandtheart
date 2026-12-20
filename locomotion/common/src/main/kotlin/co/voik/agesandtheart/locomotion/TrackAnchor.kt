@@ -67,7 +67,10 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
         if (!isStillAnAnchor) Tracks.of(level).removeAnchor(pos, level)
     }
 
-    /** A dock used on a plain anchor makes it a dock, its track kept, its platform toward whoever used it. */
+    /**
+     * A dock used on an anchor that is not one makes it a dock, its track kept, its platform toward whoever used it; and a hub
+     * used on one that is not a hub makes it a hub.
+     */
     override fun useItemOn(
         stack: ItemStack,
         state: BlockState,
@@ -84,13 +87,16 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
             }
             return InteractionResult.SUCCESS
         }
-        val isMadeADock = stack.`is`(LocomotionContent.DOCK) && state.block !is DockBlock
-        if (!isMadeADock) return super.useItemOn(stack, state, level, pos, player, hand, hit)
+        val made = when {
+            stack.`is`(LocomotionContent.DOCK) && state.block !is DockBlock ->
+                LocomotionContent.DOCK_BLOCK.defaultBlockState().setValue(DockBlock.FACING, player.direction.opposite)
+            stack.`is`(LocomotionContent.HUB) && state.block !is HubBlock -> LocomotionContent.HUB_BLOCK.defaultBlockState()
+            else -> return super.useItemOn(stack, state, level, pos, player, hand, hit)
+        }
         if (level is ServerLevel) {
-            val dock = LocomotionContent.DOCK_BLOCK.defaultBlockState().setValue(DockBlock.FACING, player.direction.opposite)
-            level.setBlock(pos, dock, UPDATE_ALL)
-            LocomotionContent.DOCK_BLOCK.setPlacedBy(level, pos, dock, player, stack)
-            val sound = dock.soundType
+            level.setBlock(pos, made, UPDATE_ALL)
+            made.block.setPlacedBy(level, pos, made, player, stack)
+            val sound = made.soundType
             level.playSound(null, pos, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch * PLACED_PITCH)
             stack.consume(1, player)
         }
@@ -113,7 +119,8 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
         /** Whether [player] holds what works anchors, and so is shown them: track, a transfer, an anchor or a dock. */
         fun isLookingForAnchors(player: Player): Boolean = InteractionHand.entries.any { hand ->
             val item = player.getItemInHand(hand).item
-            item is TrackItem || item is TransferItem || item == LocomotionContent.TRACK_ANCHOR || item == LocomotionContent.DOCK
+            item is TrackItem || item is TransferItem || item == LocomotionContent.TRACK_ANCHOR || item == LocomotionContent.DOCK ||
+                item == LocomotionContent.HUB
         }
     }
 }
@@ -141,17 +148,25 @@ class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
 
     override fun mirror(state: BlockState, mirror: Mirror): BlockState = state.rotate(mirror.getRotation(state.getValue(FACING)))
 
-    /** Remembers the ground about it as it is placed, however that happens, which is never part of a car made here. */
+    /**
+     * Remembers the ground about it as it is placed, however that happens, which is never part of a car made here; and makes
+     * it a stop on the track.
+     */
     override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
         super.onPlace(state, level, pos, oldState, movedByPiston)
         val wasADockAlready = oldState.block is DockBlock
-        if (level is ServerLevel && !wasADockAlready) GroundAtDocks.of(level).remember(pos, level)
+        if (level !is ServerLevel || wasADockAlready) return
+        GroundAtDocks.of(level).remember(pos, level)
+        val stop = (level.getBlockEntity(pos) as? TrackAnchorBlockEntity)?.stop ?: StopSettings.PLAIN
+        Tracks.of(level).learnOfDock(pos, stop)
     }
 
     override fun affectNeighborsAfterRemoval(state: BlockState, level: ServerLevel, pos: BlockPos, movedByPiston: Boolean) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston)
         val isStillADock = level.getBlockState(pos).block is DockBlock
-        if (!isStillADock) GroundAtDocks.of(level).forget(pos)
+        if (isStillADock) return
+        GroundAtDocks.of(level).forget(pos)
+        Tracks.of(level).removeStop(pos, level)
     }
 
     override fun setPlacedBy(level: Level, pos: BlockPos, state: BlockState, placer: LivingEntity?, stack: ItemStack) {
@@ -205,6 +220,25 @@ class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
 }
 
 /**
+ * An anchor whose spans leave it like a star, each straight out toward its own heading, up to eight about it and up and
+ * down. A car sent on with nowhere to go stops at one; a car on a single bogey turns there to leave by any of its spans, and
+ * a longer one passes straight through.
+ */
+class HubBlock(properties: Properties) : TrackAnchorBlock(properties) {
+
+    override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
+        super.onPlace(state, level, pos, oldState, movedByPiston)
+        if (level is ServerLevel) Tracks.of(level).setHub(pos, true, level)
+    }
+
+    override fun affectNeighborsAfterRemoval(state: BlockState, level: ServerLevel, pos: BlockPos, movedByPiston: Boolean) {
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston)
+        val isStillAHub = level.getBlockState(pos).block is HubBlock
+        if (!isStillAHub) Tracks.of(level).setHub(pos, false, level)
+    }
+}
+
+/**
  * There so the spans an anchor begins are drawn with it; and a dock's holds what it says of itself as a stop, so a dock
  * broken keeps it on its item. [Tracks] keeps the same, to be read without loading the dock.
  */
@@ -216,6 +250,12 @@ class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loc
     fun keep(stop: StopSettings) {
         this.stop = stop
         setChanged()
+    }
+
+    /** A dock met as its chunk loads is made known to the track, where it was kept before every dock was. */
+    override fun setLevel(level: Level) {
+        super.setLevel(level)
+        if (level is ServerLevel && blockState.block is DockBlock) Tracks.of(level).learnOfDock(blockPos, stop)
     }
 
     override fun saveAdditional(output: ValueOutput) {

@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion.track
 
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
+import kotlin.math.abs
 import net.minecraft.core.BlockPos
 import net.minecraft.util.StringRepresentable
 import net.minecraft.world.phys.Vec3
@@ -97,6 +98,7 @@ enum class LinkRefusal(val key: String) {
     ALREADY_LINKED("already_linked"),
     TOO_FAR("too_far"),
     SIDE_FULL("side_full"),
+    HUB_WAY_TAKEN("hub_way_taken"),
     NOT_A_TRACK_END("not_a_track_end"),
     TRANSFER_TOO_FAR("transfer_too_far"),
 }
@@ -130,7 +132,9 @@ data class Chain(val anchors: List<BlockPos>, val gauge: Gauge) {
  * The track in a level: its anchors, the spans laid between their sides, how players have turned the anchors, and the aims
  * held by anchors that had track when more was laid from them, so that laying never reshapes track already laid. Any other
  * anchor aims itself along its spans on every axis a player has not turned: from the spans behind it toward the spans ahead,
- * or, at the end of a span from an anchor holding its aim, on round the arc that span begins.
+ * or, at the end of a span from an anchor holding its aim, on round the arc that span begins. A hub's spans leave it like a
+ * star instead, each straight out toward its own heading ([headingFromHub]). Every dock is among its [stops], and every
+ * hub among its [hubs].
  */
 class TrackNetwork(
     val anchors: Set<BlockPos>,
@@ -139,6 +143,7 @@ class TrackNetwork(
     val transfers: List<Transfer> = emptyList(),
     val stops: Map<BlockPos, StopSettings> = emptyMap(),
     val heldAims: Map<BlockPos, Vec3> = emptyMap(),
+    val hubs: Set<BlockPos> = emptySet(),
 ) {
     private fun with(
         anchors: Set<BlockPos> = this.anchors,
@@ -147,7 +152,8 @@ class TrackNetwork(
         transfers: List<Transfer> = this.transfers,
         stops: Map<BlockPos, StopSettings> = this.stops,
         heldAims: Map<BlockPos, Vec3> = this.heldAims,
-    ) = TrackNetwork(anchors, links, turns, transfers, stops, heldAims)
+        hubs: Set<BlockPos> = this.hubs,
+    ) = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, hubs)
 
     private val linksByEnd: Map<End, List<Link>> by lazy {
         links.flatMap { link -> listOf(link.from to link, link.to to link) }.groupBy({ it.first }, { it.second })
@@ -169,6 +175,7 @@ class TrackNetwork(
         transfers = transfers.filterNot { it.touches(anchor) },
         stops = stops - anchor,
         heldAims = heldAims - anchor,
+        hubs = hubs - anchor,
     )
 
     /** What the dock at [anchor] says of itself as a stop, kept here so it is read without loading the dock. */
@@ -177,8 +184,17 @@ class TrackNetwork(
     /** The name the dock at [anchor] has been given, if any. */
     fun nameOf(anchor: BlockPos): String? = stops[anchor]?.name
 
-    fun withStop(anchor: BlockPos, stop: StopSettings): TrackNetwork =
-        with(stops = if (stop.isPlain) stops - anchor else stops + (anchor to stop))
+    /** Whether the anchor at [anchor] is a dock. */
+    fun isADock(anchor: BlockPos): Boolean = anchor in stops
+
+    /** Whether the anchor at [anchor] is a hub. */
+    fun isAHub(anchor: BlockPos): Boolean = anchor in hubs
+
+    fun withStop(anchor: BlockPos, stop: StopSettings): TrackNetwork = with(stops = stops + (anchor to stop))
+
+    fun withoutStop(anchor: BlockPos): TrackNetwork = with(stops = stops - anchor)
+
+    fun withHub(anchor: BlockPos, isAHub: Boolean): TrackNetwork = with(hubs = if (isAHub) hubs + anchor else hubs - anchor)
 
     fun turnOf(anchor: BlockPos): AnchorTurn = turns[anchor] ?: AnchorTurn.NONE
 
@@ -210,8 +226,12 @@ class TrackNetwork(
     /** The transfer leaving [anchor], if any. */
     fun transferAt(anchor: BlockPos): Transfer? = transfers.firstOrNull { it.touches(anchor) }
 
-    /** The side of [anchor] a transfer would leave by: the one side no span leaves it by, where it has spans on the other. */
+    /**
+     * The side of [anchor] a transfer would leave by: the one side no span leaves it by, where it has spans on the other. A
+     * hub has none.
+     */
     private fun freeSideOf(anchor: BlockPos): Side? {
+        if (isAHub(anchor)) return null
         val isFrontFree = linksAt(End(anchor, Side.FRONT)).isEmpty()
         val isBackFree = linksAt(End(anchor, Side.BACK)).isEmpty()
         return when {
@@ -252,14 +272,21 @@ class TrackNetwork(
         val isLinkedAlready = linksAt(from).any { it.touches(to) }
         val (laid, link) = withLink(from, to, gauge, holdsLaidTrack, leaving)
         fun isTakenByATransfer(end: End) = transfers.any { it.from == end || it.to == end }
-        val sideIsFull = linksAt(link.from).size >= SPANS_A_SIDE || linksAt(link.to).size >= SPANS_A_SIDE ||
-            isTakenByATransfer(link.from) || isTakenByATransfer(link.to)
+        fun isFullAt(end: End) = !isAHub(end.anchor) && (linksAt(end).size >= SPANS_A_SIDE || isTakenByATransfer(end))
+        fun isAWayTakenAt(end: End): Boolean {
+            if (!isAHub(end.anchor)) return false
+            val heading = laid.outwardOf(link, end.anchor)
+            return linksAt(end.anchor).any { laid.outwardOf(it, end.anchor).distanceToSqr(heading) < SAME_HEADING }
+        }
+        val sideIsFull = isFullAt(link.from) || isFullAt(link.to)
+        val hubWayIsTaken = isAWayTakenAt(link.from) || isAWayTakenAt(link.to)
         val refusal = when {
             from !in anchors || to !in anchors -> LinkRefusal.NOT_AN_ANCHOR
             from == to -> LinkRefusal.SAME_ANCHOR
             isLinkedAlready -> LinkRefusal.ALREADY_LINKED
             isTooFar -> LinkRefusal.TOO_FAR
             sideIsFull -> LinkRefusal.SIDE_FULL
+            hubWayIsTaken -> LinkRefusal.HUB_WAY_TAKEN
             else -> null
         }
         return if (refusal != null) Result.Refused(refusal) else Result.Done(laid)
@@ -295,7 +322,7 @@ class TrackNetwork(
         val link = linksAt(anchor).singleOrNull() ?: return null
         val across = link.endAcrossFrom(anchor)
         if (across.anchor !in heldAims) return null
-        val leaving = outwardAt(across)
+        val leaving = outwardOf(link, across.anchor)
         val chord = pointOf(anchor).subtract(pointOf(across.anchor))
         if (chord.lengthSqr() < TOO_SHORT) return null
         val straight = chord.normalize()
@@ -311,6 +338,23 @@ class TrackNetwork(
     /** The way track leaves through [end]. */
     fun outwardAt(end: End): Vec3 = aimOf(end.anchor).let { if (end.side == Side.FRONT) it else it.reverse() }
 
+    /** The way [link] leaves [anchor]: through its end there, or, at a hub, straight out toward its own heading. */
+    fun outwardOf(link: Link, anchor: BlockPos): Vec3 =
+        if (isAHub(anchor)) headingFromHub(anchor, link.endAcrossFrom(anchor).anchor) else outwardAt(link.endAt(anchor))
+
+    /**
+     * The heading a span from the hub at [hub] to [toward] leaves it by: straight up or down where it climbs more than it runs
+     * across, and otherwise the nearest of the eight ways about it, level.
+     */
+    fun headingFromHub(hub: BlockPos, toward: BlockPos): Vec3 {
+        val apart = pointOf(toward).subtract(pointOf(hub))
+        val across = Math.hypot(apart.x, apart.z)
+        if (abs(apart.y) > across) return Vec3(0.0, Math.signum(apart.y), 0.0)
+        val eighths = Math.round(Math.atan2(apart.z, apart.x) / EIGHTH_OF_A_TURN)
+        val angle = eighths * EIGHTH_OF_A_TURN
+        return Vec3(Math.cos(angle), 0.0, Math.sin(angle))
+    }
+
     /** The side of [anchor] a span to [point] leaves by, as [leaving] says. */
     private fun sideLeftBy(anchor: BlockPos, point: Vec3, leaving: Leaving): Side {
         val facing = sideToward(anchor, point)
@@ -324,15 +368,15 @@ class TrackNetwork(
 
     /** The side of [anchor] that faces [point]: the front of one with no spans yet, which then aims that way. */
     private fun sideToward(anchor: BlockPos, point: Vec3): Side {
-        if (linksAt(anchor).isEmpty()) return Side.FRONT
+        if (linksAt(anchor).isEmpty() || isAHub(anchor)) return Side.FRONT
         val isAhead = aimOf(anchor).dot(point.subtract(pointOf(anchor))) >= 0
         return if (isAhead) Side.FRONT else Side.BACK
     }
 
     /** Where [link] runs from and to, and the way it runs at each. */
     fun pointsOf(link: Link): List<TrackPoint> = listOf(
-        pointAt(link.from.anchor, outwardAt(link.from)),
-        pointAt(link.to.anchor, outwardAt(link.to).reverse()),
+        pointAt(link.from.anchor, outwardOf(link, link.from.anchor)),
+        pointAt(link.to.anchor, outwardOf(link, link.to.anchor).reverse()),
     )
 
     /** A short length of track leaving [anchor] through its [side]: what shows the way an anchor with no spans points. */
@@ -413,7 +457,7 @@ class TrackNetwork(
             val isLast = index == chain.anchors.lastIndex
             val neighbour = if (isLast) chain.anchors[index - 1] else chain.anchors[index + 1]
             val link = linksAt(anchor).first { it.touches(neighbour) }
-            val toNeighbour = outwardAt(link.endAt(anchor))
+            val toNeighbour = outwardOf(link, anchor)
             pointAt(anchor, if (isLast) toNeighbour.reverse() else toNeighbour)
         }
         return Track(points)
@@ -433,6 +477,12 @@ class TrackNetwork(
     companion object {
         /** How many spans may meet one side of an anchor: left, centre and right. */
         const val SPANS_A_SIDE = 3
+
+        /** An eighth of a turn, in radians: the step between a hub's level headings. */
+        private const val EIGHTH_OF_A_TURN = Math.PI / 4
+
+        /** How near two headings are, squared, to be the same way out of a hub. */
+        private const val SAME_HEADING = 1.0e-4
 
         /** How far apart two anchors may be linked, in blocks. */
         const val MAX_SPAN = 32.0
@@ -471,10 +521,11 @@ class TrackNetwork(
                 AIM_HELD_CODEC.listOf().optionalFieldOf("held_aims", emptyList()).forGetter { network ->
                     network.heldAims.map { (anchor, aim) -> AimHeld(anchor, aim) }
                 },
-            ).apply(instance) { anchors, links, turns, transfers, stops, held ->
+                BlockPos.CODEC.listOf().optionalFieldOf("hubs", emptyList()).forGetter { it.hubs.toList() },
+            ).apply(instance) { anchors, links, turns, transfers, stops, held, hubs ->
                 TrackNetwork(
                     anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
-                    held.associate { it.anchor to it.aim },
+                    held.associate { it.anchor to it.aim }, hubs.toSet(),
                 )
             }
         }

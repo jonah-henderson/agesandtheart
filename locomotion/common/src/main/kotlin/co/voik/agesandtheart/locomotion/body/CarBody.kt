@@ -4,9 +4,12 @@ import co.voik.agesandtheart.locomotion.InstrumentPanelBlock
 import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.LocomotionTags
 import co.voik.agesandtheart.locomotion.track.DoorSide
+import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
+import java.util.Optional
+import java.util.stream.IntStream
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.nbt.CompoundTag
@@ -19,8 +22,6 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.Shapes
 import net.minecraft.world.phys.shapes.VoxelShape
-import java.util.Optional
-import java.util.stream.IntStream
 
 /**
  * How a car is held by one way of mounting it: its [floor], the middle of where riders stand, from the point between the
@@ -100,6 +101,13 @@ class CarBody(
     /** The bogeys that hold it to track, and how. */
     val bogeys: Map<BlockPos, Mounting> by lazy {
         blocks.mapNotNull { (cell, state) -> BogeyBlock.mountingOf(state)?.let { cell to it } }.toMap()
+    }
+
+    /** Whether a single bogey holds it on track it is held on as [mounting] says: one block, or one wide pair. */
+    fun isOnASingleBogey(mounting: Mounting): Boolean {
+        val blocksOfIt = bogeys.values.count { it == mounting }
+        val mostInOne = if (mounting.gauge == Gauge.WIDE) WIDE_BOGEY_BLOCKS else 1
+        return blocksOfIt in 1..mostInOne
     }
 
     private val cabin: Collection<BlockPos> by lazy { blocks.keys.filter { it !in bogeys }.ifEmpty { blocks.keys } }
@@ -237,6 +245,9 @@ class CarBody(
     }
 
     companion object {
+        /** How many blocks one wide bogey is: a pair, side by side. */
+        private const val WIDE_BOGEY_BLOCKS = 2
+
         /** Where bogeys in [cells] holding a car as [mounting] say it is held, in its cells: on their track's line. */
         fun heldAt(cells: Collection<BlockPos>, mounting: Mounting): Vec3 {
             fun middleOn(axis: Direction.Axis): Double {

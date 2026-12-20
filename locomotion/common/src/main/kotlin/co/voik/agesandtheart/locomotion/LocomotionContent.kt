@@ -32,6 +32,7 @@ object LocomotionContent {
     private val RAIL_CAR_ID: Identifier = Locomotion.id("rail_car")
     private val TRACK_ANCHOR_ID: Identifier = Locomotion.id("track_anchor")
     private val DOCK_ID: Identifier = Locomotion.id("dock")
+    private val HUB_ID: Identifier = Locomotion.id("hub")
     private val CALL_BUTTON_ID: Identifier = Locomotion.id("call_button")
     private val PAIRED_DOCK_ID: Identifier = Locomotion.id("paired_dock")
     private val TRANSFER_ID: Identifier = Locomotion.id("transfer")
@@ -72,12 +73,14 @@ object LocomotionContent {
 
     val TRACK_ANCHOR_BLOCK: Block = TrackAnchorBlock(anchorProperties(TRACK_ANCHOR_ID))
     val DOCK_BLOCK: Block = DockBlock(anchorProperties(DOCK_ID))
+    val HUB_BLOCK: Block = HubBlock(anchorProperties(HUB_ID))
 
     val TRACK_ANCHOR: Item = BlockItem(TRACK_ANCHOR_BLOCK, properties(TRACK_ANCHOR_ID).useBlockDescriptionPrefix())
     val DOCK: Item = BlockItem(DOCK_BLOCK, properties(DOCK_ID).useBlockDescriptionPrefix())
+    val HUB: Item = BlockItem(HUB_BLOCK, properties(HUB_ID).useBlockDescriptionPrefix())
 
     val TRACK_ANCHOR_ENTITY: BlockEntityType<TrackAnchorBlockEntity> =
-        BlockEntityType({ pos, state -> TrackAnchorBlockEntity(pos, state) }, setOf(TRACK_ANCHOR_BLOCK, DOCK_BLOCK))
+        BlockEntityType({ pos, state -> TrackAnchorBlockEntity(pos, state) }, setOf(TRACK_ANCHOR_BLOCK, DOCK_BLOCK, HUB_BLOCK))
 
     /** The dock a call button was paired with, on the item and so on the button placed from it. */
     val PAIRED_DOCK: DataComponentType<GlobalPos> = DataComponentType.builder<GlobalPos>()
@@ -171,6 +174,7 @@ object LocomotionContent {
         listOf(
             TRACK_ANCHOR_ID to TRACK_ANCHOR_BLOCK,
             DOCK_ID to DOCK_BLOCK,
+            HUB_ID to HUB_BLOCK,
             CALL_BUTTON_ID to CALL_BUTTON_BLOCK,
             INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_BLOCK,
             STOP_PLATE_ID to STOP_PLATE_BLOCK,
@@ -182,13 +186,13 @@ object LocomotionContent {
     val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT)
 
     val items: List<Pair<Identifier, Item>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE) +
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, HUB_ID to HUB, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE) +
             TRACKS.map { (gauge, item) -> trackId(gauge) to item } + BOGEYS.map { (gauge, item) -> bogeyId(gauge) to item }
 
     /** Ages and the Art's creative tab, where the companion's items are shown. */
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)
 
-    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, CALL_BUTTON) + TRACKS.values + TRANSFER + INSTRUMENT_PANEL + BOGEYS.values + STOP_PLATE
+    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, HUB, CALL_BUTTON) + TRACKS.values + TRANSFER + INSTRUMENT_PANEL + BOGEYS.values + STOP_PLATE
 
     private fun properties(id: Identifier): Item.Properties = Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))
 }

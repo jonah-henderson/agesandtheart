@@ -3,17 +3,19 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.track.Chain
-import co.voik.agesandtheart.locomotion.track.Crossings
 import co.voik.agesandtheart.locomotion.track.End
+import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Held
 import co.voik.agesandtheart.locomotion.track.Mounting
+import co.voik.agesandtheart.locomotion.track.RouteRider
 import co.voik.agesandtheart.locomotion.track.RouteRun
 import co.voik.agesandtheart.locomotion.track.Routes
 import co.voik.agesandtheart.locomotion.track.Setting
+import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
+import kotlin.math.abs
 import net.minecraft.core.BlockPos
 import net.minecraft.world.phys.Vec3
-import kotlin.math.abs
 
 /**
  * A line's legs laid again for a journey: the way through the network its car takes, found by [Routes] from where it stands,
@@ -22,54 +24,60 @@ import kotlin.math.abs
  */
 object LineRoutes {
     /**
-     * How a car built of [body] crosses a transfer: held beyond it by its bogeys beside the line it meets, as [DockPlans]
-     * places them at making, where it has bogeys mounted so.
+     * What a route asks of a car built of [body]: across a transfer, it is held beyond by its bogeys beside the line it meets,
+     * as [DockPlans] places them at making, where it has bogeys mounted so; and it turns on the spot where it has a single
+     * bogey for the track it is on.
      */
-    fun crossingsOf(body: CarBody): Crossings {
+    fun riderOf(body: CarBody): RouteRider {
         val box = body.box
         val boxMiddle = Vec3((box.minX() + box.maxX() + 1) / 2.0, (box.minY() + box.maxY() + 1) / 2.0, (box.minZ() + box.maxZ() + 1) / 2.0)
-        return Crossings { from, held, facesTheWayItGoes, reached, gauge ->
-            val holding = body.holdingFor(held.mounting) ?: return@Crossings null
-            val heldAt = body.floorMiddle.subtract(holding.floor)
-            val beyond = DockPlans.bogeysBeyond(
-                from, holding, heldAt, held.besideFacing, isAfter = true, reached, gauge, box, boxMiddle, facesOnward = facesTheWayItGoes,
-            ) ?: return@Crossings null
-            val mounting = Mounting(gauge, beyond.rail)
-            body.holdingFor(mounting)?.let { Held(mounting, beyond.facing) }
+        return object : RouteRider {
+            override fun heldAcross(from: Track, held: Held, facesTheWayItGoes: Boolean, reached: Track, gauge: Gauge): Held? {
+                val holding = body.holdingFor(held.mounting) ?: return null
+                val heldAt = body.floorMiddle.subtract(holding.floor)
+                val beyond = DockPlans.bogeysBeyond(
+                    from, holding, heldAt, held.besideFacing, isAfter = true, reached, gauge, box, boxMiddle, facesOnward = facesTheWayItGoes,
+                ) ?: return null
+                val mounting = Mounting(gauge, beyond.rail)
+                return body.holdingFor(mounting)?.let { Held(mounting, beyond.facing) }
+            }
+
+            override fun turnsOnTheSpot(held: Held): Boolean = body.isOnASingleBogey(held.mounting)
         }
     }
 
-    /** The two ways the car on [line] standing [here] can set off along the span it stands on: onward, then back. */
-    fun settingsOf(line: RailLine, network: TrackNetwork, here: Double): List<Setting> {
+    /** The two ways the car on [line] standing [here] can set off along the span it stands on, onward and back, where laid. */
+    fun settingsOf(line: RailLine, network: TrackNetwork, here: Double): List<Setting> =
+        listOfNotNull(settingOf(line, network, here, isOnward = true), settingOf(line, network, here, isOnward = false))
+
+    /** The way the car on [line] standing [here] faces, or the way behind it where [isBackwards]. */
+    fun facingSetting(line: RailLine, network: TrackNetwork, here: Double, isBackwards: Boolean = false): Setting? =
+        settingOf(line, network, here, isOnward = line.car.facesOnward != isBackwards)
+
+    /** The car on [line] standing [here] setting off along the span it stands on, onward along its leg where [isOnward]. */
+    private fun settingOf(line: RailLine, network: TrackNetwork, here: Double, isOnward: Boolean): Setting? {
         val route = line.route
-        if (route.size < 2) return emptyList()
+        if (route.size < 2) return null
         val gauge = line.mounting.gauge
         val held = Held(line.mounting, line.leg.besideFacing)
         val index = route.indices.last { it == 0 || line.track.distanceToPoint(it) <= here }.coerceAtMost(route.lastIndex - 1)
-        fun entering(anchor: BlockPos, from: BlockPos): End? =
-            network.linksAt(anchor).firstOrNull { it.touches(from) && it.gauge == gauge }?.endAt(anchor)
-        val toTheNext = maxOf(line.track.distanceToPoint(index + 1) - here, 0.0)
-        val toTheLast = maxOf(here - line.track.distanceToPoint(index), 0.0)
-        val faces = line.car.facesOnward
-        val onward = entering(route[index + 1], route[index])?.let { Setting(route[index], it, held, faces, toTheNext) }
-        val back = entering(route[index], route[index + 1])?.let { Setting(route[index + 1], it, held, !faces, toTheLast) }
-        return listOfNotNull(onward, back)
+        val (behind, ahead) = if (isOnward) route[index] to route[index + 1] else route[index + 1] to route[index]
+        val distance = if (isOnward) line.track.distanceToPoint(index + 1) - here else here - line.track.distanceToPoint(index)
+        val entered = network.linksAt(ahead).firstOrNull { it.touches(behind) && it.gauge == gauge }?.endAt(ahead) ?: return null
+        val facesTheWayItGoes = line.car.facesOnward == isOnward
+        return Setting(behind, entered, held, facesTheWayItGoes, maxOf(distance, 0.0))
     }
-
-    /** The way the car on [line] standing [here] faces, of [settingsOf]. */
-    fun facingSetting(line: RailLine, network: TrackNetwork, here: Double): Setting? =
-        settingsOf(line, network, here).getOrNull(if (line.car.facesOnward) 0 else 1)
 
     /** Every anchor the car on [line], built of [body] and standing [here], can reach. */
     fun reachable(line: RailLine, network: TrackNetwork, body: CarBody, here: Double): Set<BlockPos> =
-        Routes.reachable(network, settingsOf(line, network, here), crossingsOf(body))
+        Routes.reachable(network, settingsOf(line, network, here), riderOf(body))
 
     /**
      * [line] going to [anchor] by the shortest way its car can ride, from standing [here], and on past it as far as the track
      * runs unswitched; null where none reaches it.
      */
     fun to(line: RailLine, anchor: BlockPos, network: TrackNetwork, body: CarBody, here: Double): RailLine? {
-        val runs = Routes.shortest(network, settingsOf(line, network, here), crossingsOf(body)) { it == anchor } ?: return null
+        val runs = Routes.shortest(network, settingsOf(line, network, here), riderOf(body)) { it == anchor } ?: return null
         return goingBy(line, runs, network, here)
     }
 

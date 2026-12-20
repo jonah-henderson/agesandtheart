@@ -64,7 +64,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
 
     /** Whether [control] did what its [button] asks; null where it works nothing. */
     fun work(control: PanelControl, button: Int): Boolean? = when (control) {
-        PanelControl.SINGLE_STICK_THROTTLE, PanelControl.TWIN_STICK_THROTTLE -> if (button == PanelControl.PUSHED_FORWARD) go() else stop()
+        PanelControl.SINGLE_STICK_THROTTLE, PanelControl.TWIN_STICK_THROTTLE -> if (button == PanelControl.PUSHED_FORWARD) go() else goBackOrStop()
         PanelControl.STATION_SELECTOR -> offerStops()
         PanelControl.LIFT_BUTTONS, PanelControl.LIFT_KEYPAD -> goToStop(button)
         PanelControl.GO -> go()
@@ -90,7 +90,20 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
 
     private fun stop(): Boolean = lines.stop(line.id, level)
 
-    private fun turnRound(): Boolean = lines.turnRound(line.id, level)
+    /** Backwards to the next dock or hub behind, where the car is at rest; and otherwise a stop. */
+    private fun goBackOrStop(): Boolean {
+        if (!line.isAtRest(level.gameTime.toDouble())) return stop()
+        val isSent = lines.send(line.id, level, isBackwards = true)
+        if (!isSent && lines.isHeld(line, level)) tell(RailLines.Called.HELD.key)
+        return isSent
+    }
+
+    private fun turnRound(): Boolean {
+        val isTurned = lines.turnRound(line.id, level)
+        val hasOneBogey = lines.bodyOf(line, level).isOnASingleBogey(line.mounting)
+        if (!isTurned && !hasOneBogey) tell("cannot_turn")
+        return isTurned
+    }
 
     private fun steer(button: Int): Boolean? {
         val steering = Steering.entries.getOrNull(button) ?: return null

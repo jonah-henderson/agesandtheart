@@ -3,10 +3,11 @@ package co.voik.agesandtheart.locomotion.client
 import co.voik.agesandtheart.locomotion.DockBlock
 import co.voik.agesandtheart.locomotion.DockPlan
 import co.voik.agesandtheart.locomotion.DockPlans
+import co.voik.agesandtheart.locomotion.HubBlock
 import co.voik.agesandtheart.locomotion.LinesSeen
+import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.TrackAnchorBlock
 import co.voik.agesandtheart.locomotion.TrackAnchorBlockEntity
-import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.body.BogeyBlock
 import co.voik.agesandtheart.locomotion.body.BogeyItem
 import co.voik.agesandtheart.locomotion.track.Axis
@@ -14,26 +15,26 @@ import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.SpanFault
 import co.voik.agesandtheart.locomotion.track.Track
 import com.mojang.blaze3d.vertex.PoseStack
+import java.util.WeakHashMap
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.rendertype.RenderTypes
-import net.minecraft.core.BlockPos
-import net.minecraft.core.Direction
-import net.minecraft.resources.Identifier
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer
+import net.minecraft.client.renderer.rendertype.RenderTypes
 import net.minecraft.client.renderer.state.level.CameraRenderState
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
+import net.minecraft.resources.Identifier
 import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
-import java.util.WeakHashMap
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 class TrackAnchorRenderState : BlockEntityRenderState() {
     var spans: List<GhostSpan> = emptyList()
@@ -46,6 +47,7 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
 
     /** The way a dock's platform lies, while it is shown. */
     var platformSide: Direction? = null
+    var isAHub: Boolean = false
 
     /** A dock's buildable area, from its block's corner, while its screen says to show it. */
     var carBox: AABB? = null
@@ -93,6 +95,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         }
         state.shownHolding = if (isShown) LinesSeen.networkIn(level).pointOf(anchor.blockPos).subtract(state.origin) else null
         state.platformSide = if (isShown) DockBlock.exitSideOf(anchor.blockState) else null
+        state.isAHub = anchor.blockState.block is HubBlock
         extractCarBox(anchor, state, isShown || isBuildingACar(), level)
         state.ghost = TrackLayingView.ghost?.takeIf { it.from == anchor.blockPos }
         val marker = TrackLayingView.turningMarker(level)
@@ -167,7 +170,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
 
     override fun submit(state: TrackAnchorRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         for (span in state.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look)
-        state.shownHolding?.let { submitBlock(it, state.platformSide, state.lightCoords, poseStack, collector) }
+        state.shownHolding?.let { submitBlock(it, state.platformSide, state.isAHub, state.lightCoords, poseStack, collector) }
         state.ghost?.let { submitGhost(it, state.origin, poseStack, collector) }
         state.marker?.let { submitMarker(it, state.origin, poseStack, collector) }
         state.carBox?.let { submitCarBox(it, poseStack, collector) }
@@ -190,10 +193,13 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
     }
 
     /** The anchor's block, a tongue toward a dock's platform, and a rod from it to where it holds its track. */
-    private fun submitBlock(holding: Vec3, platformSide: Direction?, light: Int, poseStack: PoseStack, collector: SubmitNodeCollector) {
+    private fun submitBlock(holding: Vec3, platformSide: Direction?, isAHub: Boolean, light: Int, poseStack: PoseStack, collector: SubmitNodeCollector) {
         val middle = Vec3(0.5, 0.5, 0.5)
         collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(ANCHOR_TEXTURE)) { pose, buffer ->
             Boxes.box(pose, buffer, light, AABB(middle, middle).inflate(ANCHOR_HALF))
+            if (isAHub) {
+                for (way in Direction.Plane.HORIZONTAL) Boxes.box(pose, buffer, light, AABB(middle, middle.add(way.unitVec3.scale(TONGUE_REACH))).inflate(TONGUE_HALF))
+            }
             platformSide?.let { side ->
                 val tongueEnd = middle.add(side.unitVec3.scale(TONGUE_REACH))
                 Boxes.box(pose, buffer, light, AABB(middle, tongueEnd).inflate(TONGUE_HALF))
