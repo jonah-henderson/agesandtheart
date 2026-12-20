@@ -104,16 +104,18 @@ data class Bound(val leg: Int, val at: Double) {
 }
 
 /**
- * Where a car waits to go, its way being booked by another car: to the dock at [dock], or where it has none, on the way
- * it faces, or backwards where [isBackwards]. It sets off by itself once its way is clear.
+ * Where a car waits to go, its way being booked by another car: on to [carryingOnTo] on the legs it has, braked there on
+ * its way; to the dock at [dock]; or where it has neither, on the way it faces, or backwards where [isBackwards]. It sets
+ * off by itself once its way is clear.
  */
-data class Waiting(val dock: BlockPos? = null, val isBackwards: Boolean = false) {
+data class Waiting(val dock: BlockPos? = null, val isBackwards: Boolean = false, val carryingOnTo: Bound? = null) {
     companion object {
         val CODEC: Codec<Waiting> = RecordCodecBuilder.create { instance ->
             instance.group(
                 BlockPos.CODEC.optionalFieldOf("dock").forGetter { Optional.ofNullable(it.dock) },
                 Codec.BOOL.optionalFieldOf("backwards", false).forGetter(Waiting::isBackwards),
-            ).apply(instance) { dock, isBackwards -> Waiting(dock.orElse(null), isBackwards) }
+                Bound.CODEC.optionalFieldOf("carrying_on_to").forGetter { Optional.ofNullable(it.carryingOnTo) },
+            ).apply(instance) { dock, isBackwards, carryingOnTo -> Waiting(dock.orElse(null), isBackwards, carryingOnTo.orElse(null)) }
         }
     }
 }
@@ -805,9 +807,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         for (id in touched) {
             val line = byId[id] ?: continue
             if (line.crossing != null || line.isAtRest(now)) continue
-            val halted = line.copy(car = line.car.stoppedShort(level.gameTime, line.track, line.pace, line.car.distanceAt(line.track, now)), bound = null)
-            keep(halted)
-            brakeThoseBehind(halted, level)
+            val here = line.car.distanceAt(line.track, now)
+            brakeThoseBehind(brakedToCarryOn(line, line.car.stoppedShort(level.gameTime, line.track, line.pace, here), level), level)
         }
     }
 
@@ -828,6 +829,29 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         }
         jolt(line, there)
         jolt(other, here)
+    }
+
+    /**
+     * [line] braked to [stopped] for another car, kept, waiting to carry on to where it was going once its way is clear,
+     * those near told so.
+     */
+    private fun brakedToCarryOn(line: RailLine, stopped: CarState, level: ServerLevel): RailLine {
+        val goingTo = line.bound ?: line.car.journey?.let { Bound(line.onLeg, it.to) }
+        val halted = line.copy(car = stopped, bound = null, waiting = goingTo?.let { Waiting(carryingOnTo = it) })
+        if (goingTo != null) tellNear(line, level, "waiting_for_track")
+        keep(halted)
+        return halted
+    }
+
+    /** [line]'s car set off again on to [goingTo] on the legs it has; false where it can no longer go there. */
+    private fun carriedOnTo(line: RailLine, goingTo: Bound, level: ServerLevel): Boolean {
+        val routed = line.copy(bound = goingTo)
+        if (isBookedByAnother(routed, level)) return true
+        val departure = departing(routed, level) ?: return false
+        val headed = headedFor(routed, level, departure)
+        if (!isUnderWay(headed, line)) return false
+        setOff(departure, headed, level)
+        return true
     }
 
     /** [line]'s plan as it stands now. */
@@ -859,9 +883,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         for (other in all) {
             if (other.id in braked || other.isAtRest(time.toDouble())) continue
             if (!changedPlan.bodiesMeet(planOf(other, level))) continue
-            val stopped = other.car.stopped(time, other.track, other.pace) ?: other.car
-            val halted = other.copy(car = stopped, bound = null)
-            keep(halted)
+            val halted = brakedToCarryOn(other, other.car.stopped(time, other.track, other.pace) ?: other.car, level)
             braked += other.id
             brakeThoseBehind(halted, level, braked)
         }
@@ -881,7 +903,12 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             val waiting = line.waiting ?: continue
             if (!line.isAtRest(time)) continue
             val dock = waiting.dock
-            val isTaken = if (dock == null) send(line.id, level, waiting.isBackwards) else retriedTo(line, dock, level)
+            val goingTo = waiting.carryingOnTo
+            val isTaken = when {
+                goingTo != null -> carriedOnTo(line, goingTo, level)
+                dock != null -> retriedTo(line, dock, level)
+                else -> send(line.id, level, waiting.isBackwards)
+            }
             if (!isTaken) byId[line.id]?.let { keep(it.copy(waiting = null)) }
         }
     }
