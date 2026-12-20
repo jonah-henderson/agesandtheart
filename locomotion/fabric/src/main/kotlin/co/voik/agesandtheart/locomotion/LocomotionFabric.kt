@@ -19,6 +19,7 @@ fun init() {
     LocomotionContent.items.forEach { (id, item) -> Registry.register(BuiltInRegistries.ITEM, id, item) }
     LocomotionContent.blockEntities.forEach { (id, type) -> Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, id, type) }
     LocomotionContent.entities.forEach { (id, type) -> Registry.register(BuiltInRegistries.ENTITY_TYPE, id, type) }
+    LocomotionContent.menus.forEach { (id, type) -> Registry.register(BuiltInRegistries.MENU, id, type) }
     CreativeModeTabEvents.modifyOutputEvent(LocomotionContent.TAB).register { output ->
         LocomotionContent.shownInTheTab.forEach(output::accept)
     }

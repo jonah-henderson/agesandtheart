@@ -15,6 +15,10 @@ powerAssert {
 
 neoForge {
     neoFormVersion = libs.versions.neoForm.get()
+    val at = file("src/main/resources/META-INF/accesstransformer.cfg")
+    if (at.exists()) {
+        accessTransformers.from(at.absolutePath)
+    }
 }
 
 configurations {

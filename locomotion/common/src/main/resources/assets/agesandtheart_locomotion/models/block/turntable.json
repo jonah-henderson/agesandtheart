@@ -1,0 +1,42 @@
+{
+  "_comment": "Never drawn as a block (its renderer draws the deck); what breaking it shows.",
+  "parent": "minecraft:block/block",
+  "textures": {
+    "pivot": "minecraft:block/iron_block",
+    "particle": "minecraft:block/iron_block"
+  },
+  "elements": [
+    {
+      "from": [
+        4,
+        4,
+        4
+      ],
+      "to": [
+        12,
+        12,
+        12
+      ],
+      "faces": {
+        "north": {
+          "texture": "#pivot"
+        },
+        "south": {
+          "texture": "#pivot"
+        },
+        "east": {
+          "texture": "#pivot"
+        },
+        "west": {
+          "texture": "#pivot"
+        },
+        "up": {
+          "texture": "#pivot"
+        },
+        "down": {
+          "texture": "#pivot"
+        }
+      }
+    }
+  ]
+}

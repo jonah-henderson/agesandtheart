@@ -27,6 +27,10 @@ loom {
     // Loom would otherwise read Ages and the Art's widener off its unprocessed `fabric.mod.json`, where the name is
     // still a template. Its widener is the loader's to apply at runtime, as any dependency mod's is.
     enableTransitiveAccessWideners = false
+    val aw = project(":locomotion:common").file("src/main/resources/$modId.accesswidener")
+    if (aw.exists()) {
+        accessWidenerPath.set(aw)
+    }
     runs {
         named("client") {
             client()

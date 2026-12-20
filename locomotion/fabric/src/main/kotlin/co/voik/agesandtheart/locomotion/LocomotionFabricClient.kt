@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.client.AnchorScreen
 import co.voik.agesandtheart.locomotion.client.BodiesSeen
 import co.voik.agesandtheart.locomotion.client.CarDetections
 import co.voik.agesandtheart.locomotion.client.CarHints
+import co.voik.agesandtheart.locomotion.client.DecksSeen
 import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
@@ -15,6 +16,7 @@ import co.voik.agesandtheart.locomotion.client.PanelScreen
 import co.voik.agesandtheart.locomotion.client.StopChoiceScreen
 import co.voik.agesandtheart.locomotion.client.TrackKeys
 import co.voik.agesandtheart.locomotion.client.TrackLayingView
+import co.voik.agesandtheart.locomotion.client.TurntableScreen
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.minecraft.client.KeyMapping
 import co.voik.agesandtheart.locomotion.client.ViewInCar
@@ -23,6 +25,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry
+import net.minecraft.client.gui.screens.MenuScreens
 
 fun initClient() {
     // Fabric's own registry rather than vanilla's, which is private and widened only by a widener this project leaves
@@ -31,6 +34,7 @@ fun initClient() {
     EntityRendererRegistry.register(LocomotionContent.RAIL_CAR) { RailCarRenderer(it) }
     BlockEntityRendererRegistry.register(LocomotionContent.TRACK_ANCHOR_ENTITY) { TrackAnchorRenderer(it) }
     BlockEntityRendererRegistry.register(LocomotionContent.INSTRUMENT_PANEL_ENTITY) { InstrumentPanelRenderer(it) }
+    MenuScreens.register(LocomotionContent.TURNTABLE_MENU) { menu, inventory, title -> TurntableScreen(menu, inventory, title) }
     ClientTickEvents.END_CLIENT_TICK.register(ViewInCar::tick)
     ClientTickEvents.END_CLIENT_TICK.register(TrackLayingView::tick)
     ClientTickEvents.START_CLIENT_TICK.register(CarControlsView::beforeTick)
@@ -50,6 +54,7 @@ fun initClient() {
         TrackLayingView.forget()
         CarHints.forget()
         CarDetections.forget()
+        DecksSeen.forget()
     }
     // Vanilla's own registration, which Fabric sorts its categories from; NeoForge registers the same category by event.
     KeyMapping.Category.register(TrackKeys.CATEGORY.id())

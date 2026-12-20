@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.client.AnchorScreen
 import co.voik.agesandtheart.locomotion.client.BodiesSeen
 import co.voik.agesandtheart.locomotion.client.CarDetections
 import co.voik.agesandtheart.locomotion.client.CarHints
+import co.voik.agesandtheart.locomotion.client.DecksSeen
 import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.client.DockScreen
 import co.voik.agesandtheart.locomotion.client.InstrumentPanelRenderer
@@ -15,6 +16,7 @@ import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
 import co.voik.agesandtheart.locomotion.client.CarControlsView
 import co.voik.agesandtheart.locomotion.client.TrackKeys
 import co.voik.agesandtheart.locomotion.client.TrackLayingView
+import co.voik.agesandtheart.locomotion.client.TurntableScreen
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent
 import co.voik.agesandtheart.locomotion.client.ViewInCar
 import net.minecraft.client.Minecraft
@@ -24,6 +26,7 @@ import net.neoforged.fml.common.Mod
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.client.event.ClientTickEvent
 import net.neoforged.neoforge.client.event.EntityRenderersEvent
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent
 import net.neoforged.neoforge.common.NeoForge
 
@@ -35,6 +38,9 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             event.registerEntityRenderer(LocomotionContent.RAIL_CAR) { RailCarRenderer(it) }
             event.registerBlockEntityRenderer(LocomotionContent.TRACK_ANCHOR_ENTITY) { TrackAnchorRenderer(it) }
             event.registerBlockEntityRenderer(LocomotionContent.INSTRUMENT_PANEL_ENTITY) { InstrumentPanelRenderer(it) }
+        }
+        eventBus.addListener { event: RegisterMenuScreensEvent ->
+            event.register(LocomotionContent.TURNTABLE_MENU) { menu, inventory, title -> TurntableScreen(menu, inventory, title) }
         }
         eventBus.addListener { event: RegisterClientPayloadHandlersEvent ->
             event.register(LinesHerePayload.TYPE) { payload, _ -> LinesSeen.received(payload) }
@@ -63,6 +69,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             TrackLayingView.forget()
             CarHints.forget()
             CarDetections.forget()
+            DecksSeen.forget()
         }
     }
 }

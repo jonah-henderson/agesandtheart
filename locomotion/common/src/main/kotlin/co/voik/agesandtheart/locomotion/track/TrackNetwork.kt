@@ -3,8 +3,13 @@ package co.voik.agesandtheart.locomotion.track
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import net.minecraft.core.BlockPos
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.util.Mth
 import net.minecraft.util.StringRepresentable
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.phys.Vec3
 import java.util.Optional
 
@@ -98,9 +103,33 @@ enum class LinkRefusal(val key: String) {
     ALREADY_LINKED("already_linked"),
     TOO_FAR("too_far"),
     SIDE_FULL("side_full"),
-    HUB_WAY_TAKEN("hub_way_taken"),
+    TURNTABLE_DECK("turntable_deck"),
     NOT_A_TRACK_END("not_a_track_end"),
     TRANSFER_TOO_FAR("transfer_too_far"),
+}
+
+/** Why a turntable could not be placed over an anchor. */
+enum class TurntableRefusal(val key: String) {
+    NOT_A_STRAIGHT_END("turntable_not_straight"),
+    SIDES_DIFFER("turntable_sides_differ"),
+}
+
+/**
+ * A turntable over the anchor it pivots about: its deck runs [reach] each way from there, with rails at [gauge], and lies
+ * along [heading], one of the eight level headings ([TrackNetwork.headingOf]) or the one opposite, as it last turned; its
+ * platform is drawn in [platform]'s texture, planks where none was given.
+ */
+data class Turntable(val reach: Double, val gauge: Gauge, val heading: Int, val platform: Block? = null) {
+    companion object {
+        val CODEC: Codec<Turntable> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.DOUBLE.fieldOf("reach").forGetter(Turntable::reach),
+                Gauge.CODEC.fieldOf("gauge").forGetter(Turntable::gauge),
+                Codec.INT.fieldOf("heading").forGetter(Turntable::heading),
+                BuiltInRegistries.BLOCK.byNameCodec().optionalFieldOf("platform").forGetter { Optional.ofNullable(it.platform) },
+            ).apply(instance) { reach, gauge, heading, platform -> Turntable(reach, gauge, heading, platform.orElse(null)) }
+        }
+    }
 }
 
 /**
@@ -132,9 +161,10 @@ data class Chain(val anchors: List<BlockPos>, val gauge: Gauge) {
  * The track in a level: its anchors, the spans laid between their sides, how players have turned the anchors, and the aims
  * held by anchors that had track when more was laid from them, so that laying never reshapes track already laid. Any other
  * anchor aims itself along its spans on every axis a player has not turned: from the spans behind it toward the spans ahead,
- * or, at the end of a span from an anchor holding its aim, on round the arc that span begins. A hub's spans leave it like a
- * star instead, each straight out toward its own heading ([headingFromHub]). Every dock is among its [stops], every hub
- * among its [hubs], and every hub with a turntable among its [turntables] too.
+ * or, at the end of a span from an anchor holding its aim, on round the arc that span begins. Every dock is among its
+ * [stops], and every turntable among its [turntables], under the anchor it pivots about: the deck's halves are spans from
+ * there to an anchor at each end it has track at, its spokes, each straight out toward its own heading
+ * ([headingFromTurntable]).
  */
 class TrackNetwork(
     val anchors: Set<BlockPos>,
@@ -143,8 +173,7 @@ class TrackNetwork(
     val transfers: List<Transfer> = emptyList(),
     val stops: Map<BlockPos, StopSettings> = emptyMap(),
     val heldAims: Map<BlockPos, Vec3> = emptyMap(),
-    val hubs: Set<BlockPos> = emptySet(),
-    val turntables: Set<BlockPos> = emptySet(),
+    val turntables: Map<BlockPos, Turntable> = emptyMap(),
 ) {
     private fun with(
         anchors: Set<BlockPos> = this.anchors,
@@ -153,9 +182,8 @@ class TrackNetwork(
         transfers: List<Transfer> = this.transfers,
         stops: Map<BlockPos, StopSettings> = this.stops,
         heldAims: Map<BlockPos, Vec3> = this.heldAims,
-        hubs: Set<BlockPos> = this.hubs,
-        turntables: Set<BlockPos> = this.turntables,
-    ) = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, hubs, turntables)
+        turntables: Map<BlockPos, Turntable> = this.turntables,
+    ) = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables)
 
     private val linksByEnd: Map<End, List<Link>> by lazy {
         links.flatMap { link -> listOf(link.from to link, link.to to link) }.groupBy({ it.first }, { it.second })
@@ -177,7 +205,6 @@ class TrackNetwork(
         transfers = transfers.filterNot { it.touches(anchor) },
         stops = stops - anchor,
         heldAims = heldAims - anchor,
-        hubs = hubs - anchor,
         turntables = turntables - anchor,
     )
 
@@ -190,21 +217,105 @@ class TrackNetwork(
     /** Whether the anchor at [anchor] is a dock. */
     fun isADock(anchor: BlockPos): Boolean = anchor in stops
 
-    /** Whether the anchor at [anchor] is a hub. */
-    fun isAHub(anchor: BlockPos): Boolean = anchor in hubs
-
     fun withStop(anchor: BlockPos, stop: StopSettings): TrackNetwork = with(stops = stops + (anchor to stop))
 
     fun withoutStop(anchor: BlockPos): TrackNetwork = with(stops = stops - anchor)
 
-    /** Whether the anchor at [anchor] is a hub with a turntable, which turns any car to leave by any span. */
-    fun hasATurntable(anchor: BlockPos): Boolean = anchor in turntables
+    /** Whether a turntable pivots about the anchor at [anchor]. */
+    fun isATurntable(anchor: BlockPos): Boolean = anchor in turntables
 
-    fun withHub(anchor: BlockPos, isAHub: Boolean): TrackNetwork =
-        if (isAHub) with(hubs = hubs + anchor) else with(hubs = hubs - anchor, turntables = turntables - anchor)
+    fun turntableAt(pivot: BlockPos): Turntable? = turntables[pivot]
 
-    fun withTurntable(anchor: BlockPos, hasOne: Boolean): TrackNetwork =
-        with(turntables = if (hasOne && isAHub(anchor)) turntables + anchor else turntables - anchor)
+    /** Whether [link] is one of a turntable's spokes. */
+    fun isASpoke(link: Link): Boolean = isATurntable(link.from.anchor) || isATurntable(link.to.anchor)
+
+    /**
+     * The network with a turntable over the anchor at [pivot], or why there can be none: it must end a span running straight
+     * and level along one of the eight headings, that span its deck's one half, and have nothing else but such a span as
+     * long directly across from it, the other half. The anchors at the deck's ends hold their aims straight along it.
+     */
+    fun withTurntablePlaced(pivot: BlockPos): Result<TrackNetwork, TurntableRefusal> {
+        val spans = linksAt(pivot)
+        val first = spans.firstOrNull()
+        val isAPlainAnchor = pivot in anchors && !isATurntable(pivot) && transferAt(pivot) == null
+        if (!isAPlainAnchor || first == null || spans.size > 2 || !isAStraightDeckHalf(first, pivot)) {
+            return Result.Refused(TurntableRefusal.NOT_A_STRAIGHT_END)
+        }
+        val reach = pointOf(first.endAcrossFrom(pivot).anchor).distanceTo(pointOf(pivot))
+        val heading = nearestHeadingIndex(pointOf(first.endAcrossFrom(pivot).anchor).subtract(pointOf(pivot)))
+        val other = spans.getOrNull(1)
+        if (other != null) {
+            val otherApart = pointOf(other.endAcrossFrom(pivot).anchor).subtract(pointOf(pivot))
+            val isAcrossFromTheFirst = nearestHeadingIndex(otherApart) == (heading + HEADINGS / 2) % HEADINGS
+            val isAsLong = abs(otherApart.length() - reach) < ALIGNED_WITHIN
+            val isTheOtherHalf = isAStraightDeckHalf(other, pivot) && isAcrossFromTheFirst && isAsLong
+            if (!isTheOtherHalf) return Result.Refused(TurntableRefusal.SIDES_DIFFER)
+        }
+        val placed = with(turntables = turntables + (pivot to Turntable(reach, first.gauge, heading)))
+        val aims = spans.associate { spoke ->
+            val end = spoke.endAcrossFrom(pivot)
+            val outward = placed.headingFromTurntable(pivot, end.anchor)
+            end.anchor to if (end.side == Side.BACK) outward else outward.reverse()
+        }
+        return Result.Done(placed.with(heldAims = heldAims + aims))
+    }
+
+    /**
+     * Whether [link] runs from [pivot] straight and level along one of the eight headings, as a deck's half does, alone at its
+     * far end.
+     */
+    private fun isAStraightDeckHalf(link: Link, pivot: BlockPos): Boolean {
+        val far = link.endAcrossFrom(pivot)
+        val apart = pointOf(far.anchor).subtract(pointOf(pivot))
+        val length = apart.length()
+        if (length < SHORTEST_DECK_HALF) return false
+        val way = apart.normalize()
+        val heading = headingOf(nearestHeadingIndex(apart))
+        val isLevel = abs(apart.y) < ALIGNED_WITHIN
+        val isAlongAHeading = heading.cross(apart).length() < ALIGNED_WITHIN
+        val leavesStraight = outwardAt(link.endAt(pivot)).dot(way) > STRAIGHT
+        val arrivesStraight = outwardAt(far).dot(way.reverse()) > STRAIGHT
+        val isAloneThere = linksAt(far).size == 1 && transfers.none { it.from == far || it.to == far }
+        return isLevel && isAlongAHeading && leavesStraight && arrivesStraight && isAloneThere
+    }
+
+    /** The headings about the turntable at [pivot] that have no spoke yet: where track may be attached to its deck. */
+    fun freeHeadingsOf(pivot: BlockPos): List<Int> {
+        if (!isATurntable(pivot)) return emptyList()
+        val taken = linksAt(pivot).map { nearestHeadingIndex(pointOf(it.endAcrossFrom(pivot).anchor).subtract(pointOf(pivot))) }.toSet()
+        return (0..<HEADINGS).filter { it !in taken }
+    }
+
+    /** The end of the turntable at [pivot]'s deck turned toward [heading]: where track is attached to it. */
+    fun deckEndOf(pivot: BlockPos, heading: Int): Vec3? {
+        val turntable = turntableAt(pivot) ?: return null
+        return pointOf(pivot).add(headingOf(heading).scale(turntable.reach))
+    }
+
+    /**
+     * The network with the anchor at [anchor], new and with no spans, attached to the turntable at [pivot]'s deck toward
+     * [heading]: its track held at the deck's end there, its aim straight out along it, and a spoke from the pivot to it.
+     */
+    fun withDeckEnd(pivot: BlockPos, heading: Int, anchor: BlockPos): TrackNetwork {
+        val turntable = turntableAt(pivot) ?: return this
+        val end = deckEndOf(pivot, heading) ?: return this
+        val turn = turnOf(anchor).movedTo(end.subtract(centreOf(anchor)))
+        val spoke = Link(End(pivot, Side.FRONT), End(anchor, Side.BACK), turntable.gauge)
+        return withAnchor(anchor).withTurn(anchor, turn)
+            .with(links = links + spoke, heldAims = heldAims + (anchor to headingOf(heading)))
+    }
+
+    /** The network with the turntable at [pivot]'s deck lying along [heading]. */
+    fun withDeckTurned(pivot: BlockPos, heading: Int): TrackNetwork {
+        val turntable = turntableAt(pivot) ?: return this
+        return with(turntables = turntables + (pivot to turntable.copy(heading = Math.floorMod(heading, HEADINGS))))
+    }
+
+    /** The network with the turntable at [pivot]'s platform drawn in [block]'s texture, or the planks where null. */
+    fun withPlatform(pivot: BlockPos, block: Block?): TrackNetwork {
+        val turntable = turntableAt(pivot) ?: return this
+        return with(turntables = turntables + (pivot to turntable.copy(platform = block)))
+    }
 
     fun turnOf(anchor: BlockPos): AnchorTurn = turns[anchor] ?: AnchorTurn.NONE
 
@@ -238,10 +349,10 @@ class TrackNetwork(
 
     /**
      * The side of [anchor] a transfer would leave by: the one side no span leaves it by, where it has spans on the other. A
-     * hub has none.
+     * turntable's pivot has none.
      */
     private fun freeSideOf(anchor: BlockPos): Side? {
-        if (isAHub(anchor)) return null
+        if (isATurntable(anchor)) return null
         val isFrontFree = linksAt(End(anchor, Side.FRONT)).isEmpty()
         val isBackFree = linksAt(End(anchor, Side.BACK)).isEmpty()
         return when {
@@ -282,21 +393,16 @@ class TrackNetwork(
         val isLinkedAlready = linksAt(from).any { it.touches(to) }
         val (laid, link) = withLink(from, to, gauge, holdsLaidTrack, leaving)
         fun isTakenByATransfer(end: End) = transfers.any { it.from == end || it.to == end }
-        fun isFullAt(end: End) = !isAHub(end.anchor) && (linksAt(end).size >= SPANS_A_SIDE || isTakenByATransfer(end))
-        fun isAWayTakenAt(end: End): Boolean {
-            if (!isAHub(end.anchor)) return false
-            val heading = laid.outwardOf(link, end.anchor)
-            return linksAt(end.anchor).any { laid.outwardOf(it, end.anchor).distanceToSqr(heading) < SAME_HEADING }
-        }
+        fun isTakenByASpoke(end: End) = linksAt(end).any(::isASpoke)
+        fun isFullAt(end: End) = linksAt(end).size >= SPANS_A_SIDE || isTakenByATransfer(end) || isTakenByASpoke(end)
         val sideIsFull = isFullAt(link.from) || isFullAt(link.to)
-        val hubWayIsTaken = isAWayTakenAt(link.from) || isAWayTakenAt(link.to)
         val refusal = when {
             from !in anchors || to !in anchors -> LinkRefusal.NOT_AN_ANCHOR
             from == to -> LinkRefusal.SAME_ANCHOR
+            isATurntable(from) || isATurntable(to) -> LinkRefusal.TURNTABLE_DECK
             isLinkedAlready -> LinkRefusal.ALREADY_LINKED
             isTooFar -> LinkRefusal.TOO_FAR
             sideIsFull -> LinkRefusal.SIDE_FULL
-            hubWayIsTaken -> LinkRefusal.HUB_WAY_TAKEN
             else -> null
         }
         return if (refusal != null) Result.Refused(refusal) else Result.Done(laid)
@@ -348,22 +454,13 @@ class TrackNetwork(
     /** The way track leaves through [end]. */
     fun outwardAt(end: End): Vec3 = aimOf(end.anchor).let { if (end.side == Side.FRONT) it else it.reverse() }
 
-    /** The way [link] leaves [anchor]: through its end there, or, at a hub, straight out toward its own heading. */
+    /** The way [link] leaves [anchor]: through its end there, or, at a turntable's pivot, straight out toward its own heading. */
     fun outwardOf(link: Link, anchor: BlockPos): Vec3 =
-        if (isAHub(anchor)) headingFromHub(anchor, link.endAcrossFrom(anchor).anchor) else outwardAt(link.endAt(anchor))
+        if (isATurntable(anchor)) headingFromTurntable(anchor, link.endAcrossFrom(anchor).anchor) else outwardAt(link.endAt(anchor))
 
-    /**
-     * The heading a span from the hub at [hub] to [toward] leaves it by: straight up or down where it climbs more than it runs
-     * across, and otherwise the nearest of the eight ways about it, level.
-     */
-    fun headingFromHub(hub: BlockPos, toward: BlockPos): Vec3 {
-        val apart = pointOf(toward).subtract(pointOf(hub))
-        val across = Math.hypot(apart.x, apart.z)
-        if (abs(apart.y) > across) return Vec3(0.0, Math.signum(apart.y), 0.0)
-        val eighths = Math.round(Math.atan2(apart.z, apart.x) / EIGHTH_OF_A_TURN)
-        val angle = eighths * EIGHTH_OF_A_TURN
-        return Vec3(Math.cos(angle), 0.0, Math.sin(angle))
-    }
+    /** The heading a spoke from the turntable at [pivot] to [toward] leaves it by: the nearest of the eight about it. */
+    fun headingFromTurntable(pivot: BlockPos, toward: BlockPos): Vec3 =
+        headingOf(nearestHeadingIndex(pointOf(toward).subtract(pointOf(pivot))))
 
     /** The side of [anchor] a span to [point] leaves by, as [leaving] says. */
     private fun sideLeftBy(anchor: BlockPos, point: Vec3, leaving: Leaving): Side {
@@ -378,7 +475,7 @@ class TrackNetwork(
 
     /** The side of [anchor] that faces [point]: the front of one with no spans yet, which then aims that way. */
     private fun sideToward(anchor: BlockPos, point: Vec3): Side {
-        if (linksAt(anchor).isEmpty() || isAHub(anchor)) return Side.FRONT
+        if (linksAt(anchor).isEmpty() || isATurntable(anchor)) return Side.FRONT
         val isAhead = aimOf(anchor).dot(point.subtract(pointOf(anchor))) >= 0
         return if (isAhead) Side.FRONT else Side.BACK
     }
@@ -413,7 +510,7 @@ class TrackNetwork(
 
     /**
      * The run of track through [anchor] with no junction in it, or null where it has no spans. It runs out each side of
-     * [anchor] until an anchor with a junction, track built another way, or its own beginning.
+     * [anchor] until an anchor with a junction, a turntable, track built another way, or its own beginning.
      */
     fun chainThrough(anchor: BlockPos, gauge: Gauge? = null): Chain? {
         val first = linksAt(anchor).firstOrNull { gauge == null || it.gauge == gauge } ?: return null
@@ -433,6 +530,7 @@ class TrackNetwork(
             val isBackAtTheStart = arriving.anchor == start || arriving.anchor in reached
             if (isBackAtTheStart) break
             reached += arriving.anchor
+            if (isATurntable(arriving.anchor)) break
             val onward = End(arriving.anchor, arriving.side.opposite)
             val isAJunction = linksAt(arriving).size > 1 || linksAt(onward).size > 1
             if (isAJunction) break
@@ -488,11 +586,23 @@ class TrackNetwork(
         /** How many spans may meet one side of an anchor: left, centre and right. */
         const val SPANS_A_SIDE = 3
 
-        /** An eighth of a turn, in radians: the step between a hub's level headings. */
+        /** How many level headings a turntable turns to, an eighth of a turn apart. */
+        const val HEADINGS = 8
         private const val EIGHTH_OF_A_TURN = Math.PI / 4
 
-        /** How near two headings are, squared, to be the same way out of a hub. */
-        private const val SAME_HEADING = 1.0e-4
+        /** How far off straight, level and along a heading a deck's half may be, in blocks, and how nearly straight its ends run. */
+        private const val ALIGNED_WITHIN = 0.1
+        private const val STRAIGHT = 0.9995
+        private const val SHORTEST_DECK_HALF = 1.0
+
+        /** Heading [index] of the eight a turntable turns to, round from east toward south. */
+        fun headingOf(index: Int): Vec3 {
+            val angle = index * EIGHTH_OF_A_TURN
+            return Vec3(cos(angle), 0.0, sin(angle))
+        }
+
+        /** The index of the heading nearest [way], seen from above. */
+        fun nearestHeadingIndex(way: Vec3): Int = Math.floorMod(Math.round(Mth.atan2(way.z, way.x) / EIGHTH_OF_A_TURN).toInt(), HEADINGS)
 
         /** How far apart two anchors may be linked, in blocks. */
         const val MAX_SPAN = 32.0
@@ -531,12 +641,13 @@ class TrackNetwork(
                 AIM_HELD_CODEC.listOf().optionalFieldOf("held_aims", emptyList()).forGetter { network ->
                     network.heldAims.map { (anchor, aim) -> AimHeld(anchor, aim) }
                 },
-                BlockPos.CODEC.listOf().optionalFieldOf("hubs", emptyList()).forGetter { it.hubs.toList() },
-                BlockPos.CODEC.listOf().optionalFieldOf("turntables", emptyList()).forGetter { it.turntables.toList() },
-            ).apply(instance) { anchors, links, turns, transfers, stops, held, hubs, turntables ->
+                TurntableAt.CODEC.listOf().optionalFieldOf("turntable_decks", emptyList()).forGetter { network ->
+                    network.turntables.map { (pivot, turntable) -> TurntableAt(pivot, turntable) }
+                },
+            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables ->
                 TrackNetwork(
                     anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
-                    held.associate { it.anchor to it.aim }, hubs.toSet(), turntables.toSet(),
+                    held.associate { it.anchor to it.aim }, turntables.associate { it.pivot to it.turntable },
                 )
             }
         }
@@ -554,6 +665,18 @@ private data class StopAt(val anchor: BlockPos, val stop: StopSettings) {
                 BlockPos.CODEC.fieldOf("anchor").forGetter(StopAt::anchor),
                 StopSettings.CODEC.fieldOf("stop").forGetter(StopAt::stop),
             ).apply(instance, ::StopAt)
+        }
+    }
+}
+
+/** The turntable pivoting about [pivot], as it is saved. */
+private data class TurntableAt(val pivot: BlockPos, val turntable: Turntable) {
+    companion object {
+        val CODEC: Codec<TurntableAt> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.fieldOf("pivot").forGetter(TurntableAt::pivot),
+                Turntable.CODEC.fieldOf("turntable").forGetter(TurntableAt::turntable),
+            ).apply(instance, ::TurntableAt)
         }
     }
 }

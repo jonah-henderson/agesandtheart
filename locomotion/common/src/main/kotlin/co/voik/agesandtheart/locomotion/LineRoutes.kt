@@ -23,10 +23,12 @@ import net.minecraft.world.phys.Vec3
  * which shows where it would go.
  */
 object LineRoutes {
+    private const val HALF_A_BLOCK = 0.5
+
     /**
      * What a route asks of a car built of [body]: across a transfer, it is held beyond by its bogeys beside the line it meets,
-     * as [DockPlans] places them at making, where it has bogeys mounted so; and it turns on the spot where it has a single
-     * bogey for the track it is on.
+     * as [DockPlans] places them at making, where it has bogeys mounted so; and it fits on a turntable's deck where its
+     * ends, held at the pivot, stand within the deck.
      */
     fun riderOf(body: CarBody): RouteRider {
         val box = body.box
@@ -42,7 +44,11 @@ object LineRoutes {
                 return body.holdingFor(mounting)?.let { Held(mounting, beyond.facing) }
             }
 
-            override fun turnsOnTheSpot(held: Held): Boolean = body.isOnASingleBogey(held.mounting)
+            override fun fitsOnADeck(held: Held, reach: Double): Boolean {
+                val holding = body.holdingFor(held.mounting) ?: return false
+                val ends = body.endsAhead(holding)
+                return maxOf(abs(ends.start), abs(ends.endInclusive)) + HALF_A_BLOCK <= reach
+            }
         }
     }
 

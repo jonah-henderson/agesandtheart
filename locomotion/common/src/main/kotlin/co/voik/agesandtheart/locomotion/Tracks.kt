@@ -5,11 +5,13 @@ import co.voik.agesandtheart.locomotion.track.Leaving
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
 import co.voik.agesandtheart.locomotion.track.StopSettings
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
+import co.voik.agesandtheart.locomotion.track.TurntableRefusal
 import co.voik.agesandtheart.locomotion.track.Gauge
 import com.mojang.serialization.Codec
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.util.datafix.DataFixTypes
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.world.level.saveddata.SavedDataType
 
@@ -59,16 +61,41 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         setDirty()
     }
 
-    /** Gives the hub at [anchor] a turntable, or takes it away. */
-    fun setTurntable(anchor: BlockPos, hasOne: Boolean, level: ServerLevel) {
-        val isAChange = network.isAHub(anchor) && network.hasATurntable(anchor) != hasOne
-        if (isAChange) change(network.withTurntable(anchor, hasOne), level)
+    /** Why no turntable can be placed over the anchor at [pivot]; null where one can. */
+    fun turntableRefusal(pivot: BlockPos): TurntableRefusal? =
+        (network.withTurntablePlaced(pivot) as? TrackNetwork.Result.Refused)?.why
+
+    /** Places a turntable over the anchor at [pivot], where one can be; false where it cannot. */
+    fun placeTurntable(pivot: BlockPos, level: ServerLevel): Boolean {
+        val placed = network.withTurntablePlaced(pivot) as? TrackNetwork.Result.Done ?: return false
+        change(placed.value, level)
+        return true
     }
 
-    /** Makes the anchor at [anchor] a hub, or no longer one. */
-    fun setHub(anchor: BlockPos, isAHub: Boolean, level: ServerLevel) {
-        val isAChange = anchor in network.anchors && network.isAHub(anchor) != isAHub
-        if (isAChange) change(network.withHub(anchor, isAHub), level)
+    /** Attaches the new anchor at [anchor] to the turntable at [pivot]'s deck toward [heading]. */
+    fun attachToDeck(pivot: BlockPos, heading: Int, anchor: BlockPos, level: ServerLevel) {
+        if (heading in network.freeHeadingsOf(pivot)) change(network.withDeckEnd(pivot, heading, anchor), level)
+    }
+
+    /**
+     * Leaves the turntable at [pivot]'s deck lying along [heading]. Its track keeps its shape, so no car need follow it;
+     * clients hear of it, to swing the deck round.
+     */
+    fun turnDeck(pivot: BlockPos, heading: Int) {
+        val turntable = network.turntableAt(pivot) ?: return
+        val isAChange = Math.floorMod(turntable.heading - heading, TrackNetwork.HEADINGS / 2) != 0
+        if (!isAChange) return
+        network = network.withDeckTurned(pivot, heading)
+        revision++
+        setDirty()
+    }
+
+    /** Draws the turntable at [pivot]'s platform in [block]'s texture, or the planks where null. */
+    fun setPlatform(pivot: BlockPos, block: Block?) {
+        if (network.turntableAt(pivot)?.platform == block) return
+        network = network.withPlatform(pivot, block)
+        revision++
+        setDirty()
     }
 
     /**

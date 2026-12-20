@@ -90,7 +90,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
 
     private fun stop(): Boolean = lines.stop(line.id, level)
 
-    /** Backwards to the next dock or hub behind, where the car is at rest; and otherwise a stop. */
+    /** Backwards to the next dock or turntable behind, where the car is at rest; and otherwise a stop. */
     private fun goBackOrStop(): Boolean {
         if (!line.isAtRest(level.gameTime.toDouble())) return stop()
         val isSent = lines.send(line.id, level, isBackwards = true)

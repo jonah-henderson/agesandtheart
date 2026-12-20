@@ -1,0 +1,11 @@
+accessWidener v2 official
+
+# Kept in step with META-INF/accesstransformer.cfg, which is what `common` compiles against; this is Fabric's half.
+
+# So the turntable's MenuType can be built in `common`, as Ages and the Art's own are.
+accessible	method	net/minecraft/world/inventory/MenuType	<init>	(Lnet/minecraft/world/inventory/MenuType$MenuSupplier;Lnet/minecraft/world/flag/FeatureFlagSet;)V
+
+# Vanilla's table of container screens, which Fabric registers the turntable's screen in; NeoForge registers through an
+# event, and the transformer keeps the two files in step.
+accessible	method	net/minecraft/client/gui/screens/MenuScreens	register	(Lnet/minecraft/world/inventory/MenuType;Lnet/minecraft/client/gui/screens/MenuScreens$ScreenConstructor;)V
+accessible	class	net/minecraft/client/gui/screens/MenuScreens$ScreenConstructor

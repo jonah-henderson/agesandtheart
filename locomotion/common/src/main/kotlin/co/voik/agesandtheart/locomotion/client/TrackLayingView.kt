@@ -1,6 +1,8 @@
 package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.client.sendToServer
+import co.voik.agesandtheart.locomotion.DeckEnd
+import co.voik.agesandtheart.locomotion.DeckEnds
 import co.voik.agesandtheart.locomotion.LayingPayload
 import co.voik.agesandtheart.locomotion.LayingPreview
 import co.voik.agesandtheart.locomotion.LinesSeen
@@ -8,6 +10,7 @@ import co.voik.agesandtheart.locomotion.SwitchSidePayload
 import co.voik.agesandtheart.locomotion.TrackItem
 import co.voik.agesandtheart.locomotion.TurnAnchorPayload
 import co.voik.agesandtheart.locomotion.RailLine
+import co.voik.agesandtheart.locomotion.body.Aim
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
@@ -67,6 +70,10 @@ object TrackLayingView {
     var turning: TurnTarget? = null
         private set
 
+    /** The turntable's free deck end the player aims at, holding track, if any: where the next click attaches an anchor. */
+    var aimedDeckEnd: DeckEnd? = null
+        private set
+
     /** The network as it would be with the anchor the next click would place, for turning it before it is placed. */
     private var nextAnchorNetwork: TrackNetwork? = null
 
@@ -99,6 +106,7 @@ object TrackLayingView {
         turning = null
         previewed = null
         nextAnchorNetwork = null
+        aimedDeckEnd = null
     }
 
     fun tick(minecraft: Minecraft) {
@@ -107,14 +115,18 @@ object TrackLayingView {
         if (player == null || level == null) return forget()
         val hand = InteractionHand.entries.firstOrNull { player.getItemInHand(it).item is TrackItem }
         val gauge = hand?.let { (player.getItemInHand(it).item as TrackItem).gauge }
-        val target = if (hand != null) targetOf(minecraft, player, hand, level) else null
+        val seen = LinesSeen.networkIn(level)
+        val deckEnd = if (hand != null) DeckEnds.aimed(Aim.of(player), seen, reachedABlockAt(minecraft, player)) else null
+        aimedDeckEnd = deckEnd
+        val target = deckEnd?.anchor ?: if (hand != null) targetOf(minecraft, player, hand, level) else null
+        val network = deckEnd?.let { seen.withDeckEnd(it.pivot, it.heading, it.anchor) } ?: seen
         val from = layingFrom
         val isLayingSomewhere = gauge != null && from != null && target != null && target != from
-        val preview = if (isLayingSomewhere) previewOf(from, target, gauge, startingTurnAt(minecraft, player, gauge, target, level), level) else null
-        val stub = if (gauge != null && target != null && preview == null) stubAt(minecraft, player, gauge, target, level) else null
+        val preview = if (isLayingSomewhere) previewOf(from, target, gauge, startingTurnAt(minecraft, player, gauge, target, level), level, network) else null
+        val stub = if (gauge != null && target != null && preview == null && deckEnd == null) stubAt(minecraft, player, gauge, target, level) else null
         nextAnchorNetwork = preview?.network ?: stub?.network
         turning = when {
-            target == null -> null
+            target == null || deckEnd != null -> null
             TrackItem.isAnAnchor(level, target) -> TurnTarget.Placed(target)
             preview != null || stub != null -> TurnTarget.Next(target)
             else -> null
@@ -122,6 +134,12 @@ object TrackLayingView {
         ghost = preview?.let { ghostOf(it, level) } ?: stub?.ghost
         pressKeys(player, level)
         sayWhatIsSeen(minecraft, preview, level)
+    }
+
+    /** How far off the block the player looks at is, if they look at one. */
+    private fun reachedABlockAt(minecraft: Minecraft, player: LocalPlayer): Double? {
+        val hit = minecraft.hitResult as? BlockHitResult ?: return null
+        return if (hit.type == HitResult.Type.BLOCK) hit.location.distanceTo(player.eyePosition) else null
     }
 
     /** The anchor the player looks at, or where one would be placed on the block they look at. */
@@ -164,8 +182,15 @@ object TrackLayingView {
     }
 
     /** The preview, worked out again only when what it is of changes, or now and then for the blocks about it. */
-    private fun previewOf(from: BlockPos, to: BlockPos, gauge: Gauge, turn: AnchorTurn, level: Level): LayingPreview {
-        val key = PreviewKey(LinesSeen.networkIn(level), from, to, gauge, turn, leaving)
+    private fun previewOf(
+        from: BlockPos,
+        to: BlockPos,
+        gauge: Gauge,
+        turn: AnchorTurn,
+        level: Level,
+        network: TrackNetwork = LinesSeen.networkIn(level),
+    ): LayingPreview {
+        val key = PreviewKey(network, from, to, gauge, turn, leaving)
         val known = previewed
         val isFresh = known != null && known.first == key && level.gameTime - previewedAt in 0..<LOOKED_AGAIN_EVERY
         if (known != null && isFresh) return known.second

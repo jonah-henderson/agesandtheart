@@ -30,6 +30,7 @@ class LocomotionNeoForge(eventBus: IEventBus, modContainer: ModContainer) {
                 LocomotionContent.blockEntities.forEach { (id, type) -> helper.register(id, type) }
             }
             event.register(Registries.ENTITY_TYPE) { helper -> LocomotionContent.entities.forEach { (id, type) -> helper.register(id, type) } }
+            event.register(Registries.MENU) { helper -> LocomotionContent.menus.forEach { (id, type) -> helper.register(id, type) } }
         }
         eventBus.addListener { event: BuildCreativeModeTabContentsEvent ->
             if (event.tabKey == LocomotionContent.TAB) LocomotionContent.shownInTheTab.forEach(event::accept)

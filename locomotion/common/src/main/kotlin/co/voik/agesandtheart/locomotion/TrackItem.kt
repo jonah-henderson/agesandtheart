@@ -1,11 +1,13 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.body.Aim
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.ride.CarOnTrack
 
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Leaving
+import co.voik.agesandtheart.locomotion.track.LinkRefusal
 import co.voik.agesandtheart.locomotion.track.Mounting
 import co.voik.agesandtheart.platform.Services
 import net.minecraft.core.BlockPos
@@ -32,20 +34,31 @@ import java.util.UUID
  * Track with its rails at [gauge]. Used on an anchor it lays a span there from the anchor last reached; used on any other block it
  * places an anchor there, from the player's own, and lays the span to that. Either way it carries on from where it
  * reached. Sneaking, it stops laying from that anchor and does nothing else; with nothing being laid, it starts from the
- * anchor used, or one placed.
+ * anchor used, or one placed. Aimed at a turntable's deck end with no track, it attaches an anchor there ([DeckEnds]).
  */
 class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
 
     override fun useOn(context: UseOnContext): InteractionResult {
         val level = context.level as? ServerLevel ?: return InteractionResult.SUCCESS
         val player = context.player as? ServerPlayer ?: return InteractionResult.PASS
+        val deckEnd = DeckEnds.aimed(Aim.of(player), Tracks.of(level).network, context.clickLocation.distanceTo(player.eyePosition))
+        if (deckEnd != null) {
+            TrackLaying.attached(player, context.hand, deckEnd, gauge, level)
+            return InteractionResult.SUCCESS
+        }
         val hit = BlockHitResult(context.clickLocation, context.clickedFace, context.clickedPos, context.isInside)
         TrackLaying.used(player, context.hand, hit, gauge, level)
         return InteractionResult.SUCCESS
     }
 
+    /** Aimed at a turntable's free deck end, attaches track there; sneaking, stops laying. */
     override fun use(level: Level, player: Player, hand: InteractionHand): InteractionResult {
-        if (!player.isSecondaryUseActive) return InteractionResult.PASS
+        if (!player.isSecondaryUseActive) {
+            val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
+            val deckEnd = DeckEnds.aimed(Aim.of(player), network, reachedABlockAt = null) ?: return InteractionResult.PASS
+            if (player is ServerPlayer && level is ServerLevel) TrackLaying.attached(player, hand, deckEnd, gauge, level)
+            return InteractionResult.SUCCESS
+        }
         if (player is ServerPlayer && TrackLaying.stop(player)) player.sendOverlayMessage(message("stopped"))
         return InteractionResult.SUCCESS
     }
@@ -114,6 +127,7 @@ object TrackLaying {
         val clicked = hit.blockPos
         if (TrackItem.isAnAnchor(level, clicked)) {
             when {
+                Tracks.of(level).network.isATurntable(clicked) -> player.sendOverlayMessage(TrackItem.message(LinkRefusal.TURNTABLE_DECK.key))
                 from == null -> layFrom(player, clicked, gauge, level, "laying_from")
                 from == clicked -> stopWith(player, "stopped")
                 else -> layTo(player, from, clicked, gauge, level, turnSet, known.leaving)
@@ -131,6 +145,24 @@ object TrackLaying {
         if (!placeAnchor(player, hand, hit, target, level)) return player.sendOverlayMessage(TrackItem.message("no_anchors"))
         Tracks.of(level).turn(target, turn, level)
         if (startsAfresh || from == null) layFrom(player, target, gauge, level, "laying_from") else layTo(player, from, target, gauge, level, turn, known.leaving)
+    }
+
+    /**
+     * Attaches a new anchor to the turntable's deck at [deckEnd], from [player]'s inventory as [placeAnchor] does, and lays
+     * on from it, or to it from the anchor they were laying from. The deck's gauge is the only one attached to it.
+     */
+    fun attached(player: ServerPlayer, hand: InteractionHand, deckEnd: DeckEnd, gauge: Gauge, level: ServerLevel) {
+        val tracks = Tracks.of(level)
+        val turntable = tracks.network.turntableAt(deckEnd.pivot) ?: return
+        if (turntable.gauge != gauge) return player.sendOverlayMessage(TrackItem.message("turntable_gauge"))
+        if (!level.getBlockState(deckEnd.anchor).canBeReplaced()) return player.sendOverlayMessage(TrackItem.message("cannot_place"))
+        val known = laying[player.uuid]
+        val from = known?.anchor?.takeIf { known.dimension == level.dimension() && known.gauge == gauge }
+        val hit = BlockHitResult(deckEnd.at, Direction.UP, deckEnd.anchor, false)
+        if (!placeAnchor(player, hand, hit, deckEnd.anchor, level)) return player.sendOverlayMessage(TrackItem.message("no_anchors"))
+        tracks.attachToDeck(deckEnd.pivot, deckEnd.heading, deckEnd.anchor, level)
+        if (from == null) return layFrom(player, deckEnd.anchor, gauge, level, "laying_from")
+        layTo(player, from, deckEnd.anchor, gauge, level, AnchorTurn.NONE, known.leaving)
     }
 
     private fun previewOf(from: BlockPos, to: BlockPos, gauge: Gauge, turn: AnchorTurn, level: ServerLevel, leaving: Leaving): LayingPreview {

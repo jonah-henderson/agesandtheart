@@ -9,7 +9,6 @@ import net.minecraft.world.level.block.Rotation
 import net.minecraft.world.level.block.Mirror
 import net.minecraft.world.level.block.state.StateDefinition
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
-import net.minecraft.world.level.block.state.properties.BooleanProperty
 import net.minecraft.world.level.block.state.properties.EnumProperty
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.BlockGetter
@@ -30,6 +29,7 @@ import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
+import net.minecraft.world.SimpleMenuProvider
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -69,8 +69,9 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
     }
 
     /**
-     * A dock used on an anchor that is not one makes it a dock, its track kept, its platform toward whoever used it; and a hub
-     * used on one that is not a hub makes it a hub.
+     * A dock used on an anchor that is not one makes it a dock, its track kept, its platform toward whoever used it; and a
+     * turntable used on one makes it a turntable's pivot, where it ends a straight span as a deck's half. A turntable's pivot
+     * is not made anything else, and track used on it is left to the track, which says it takes none.
      */
     override fun useItemOn(
         stack: ItemStack,
@@ -89,9 +90,11 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
             return InteractionResult.SUCCESS
         }
         val made = when {
+            state.block is TurntableBlock && stack.item is TrackItem -> return InteractionResult.PASS
+            state.block is TurntableBlock -> return super.useItemOn(stack, state, level, pos, player, hand, hit)
             stack.`is`(LocomotionContent.DOCK) && state.block !is DockBlock ->
                 LocomotionContent.DOCK_BLOCK.defaultBlockState().setValue(DockBlock.FACING, player.direction.opposite)
-            stack.`is`(LocomotionContent.HUB) && state.block !is HubBlock -> LocomotionContent.HUB_BLOCK.defaultBlockState()
+            stack.`is`(LocomotionContent.TURNTABLE) -> return placedATurntable(stack, level, pos, player)
             else -> return super.useItemOn(stack, state, level, pos, player, hand, hit)
         }
         if (level is ServerLevel) {
@@ -104,8 +107,27 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
         return InteractionResult.SUCCESS
     }
 
+    /** A turntable placed over the anchor at [pos] from [stack], where it ends a straight span; the player told why not otherwise. */
+    private fun placedATurntable(stack: ItemStack, level: Level, pos: BlockPos, player: Player): InteractionResult {
+        if (level !is ServerLevel) return InteractionResult.SUCCESS
+        val tracks = Tracks.of(level)
+        val refusal = tracks.turntableRefusal(pos)
+        if (refusal != null) {
+            (player as? ServerPlayer)?.sendOverlayMessage(TrackItem.message(refusal.key))
+            return InteractionResult.FAIL
+        }
+        val made = LocomotionContent.TURNTABLE_BLOCK.defaultBlockState()
+        level.setBlock(pos, made, UPDATE_ALL)
+        tracks.placeTurntable(pos, level)
+        val sound = made.soundType
+        level.playSound(null, pos, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch * TURNTABLE_PITCH)
+        stack.consume(1, player)
+        return InteractionResult.SUCCESS
+    }
+
     companion object {
         private val SHAPE: VoxelShape = box(5.0, 5.0, 5.0, 11.0, 11.0, 11.0)
+        private const val TURNTABLE_PITCH = 0.6f
         private const val PLACED_PITCH = 0.8f
 
         /** Whether [state] holds track: an anchor, or a dock. */
@@ -117,11 +139,11 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
             return isLookingForAnchors(player) || isNamingADock
         }
 
-        /** Whether [player] holds what works anchors, and so is shown them: track, a transfer, an anchor, a dock, a hub or a turntable. */
+        /** Whether [player] holds what works anchors, and so is shown them: track, a transfer, an anchor, a dock or a turntable. */
         fun isLookingForAnchors(player: Player): Boolean = InteractionHand.entries.any { hand ->
             val item = player.getItemInHand(hand).item
             item is TrackItem || item is TransferItem || item == LocomotionContent.TRACK_ANCHOR || item == LocomotionContent.DOCK ||
-                item == LocomotionContent.HUB || item == LocomotionContent.TURNTABLE
+                item == LocomotionContent.TURNTABLE
         }
     }
 }
@@ -221,59 +243,34 @@ class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
 }
 
 /**
- * An anchor whose spans leave it like a star, each straight out toward its own heading, up to eight about it and up and
- * down. A car sent on with nowhere to go stops at one; a car on a single bogey turns there to leave by any of its spans, and
- * a longer one passes straight through.
+ * The anchor a turntable pivots about, made from one by using a turntable on it ([Tracks.placeTurntable]). Its block can
+ * always be picked out, though nothing collides with it, and used opens the turntable's screen, whose one slot holds the
+ * block its platform is drawn in.
  */
-class HubBlock(properties: Properties) : TrackAnchorBlock(properties) {
+class TurntableBlock(properties: Properties) : TrackAnchorBlock(properties) {
 
-    init {
-        registerDefaultState(stateDefinition.any().setValue(TURNTABLE, false))
-    }
+    override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape = PIVOT_SHAPE
 
-    override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(TURNTABLE)
-    }
+    override fun getCollisionShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape = Shapes.empty()
 
-    override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
-        super.onPlace(state, level, pos, oldState, movedByPiston)
-        if (level !is ServerLevel) return
-        Tracks.of(level).setHub(pos, true, level)
-        Tracks.of(level).setTurntable(pos, state.getValue(TURNTABLE), level)
-    }
-
-    /** A turntable used on it gives it one, which turns any car standing in it to leave by any of its spans. */
-    override fun useItemOn(
-        stack: ItemStack,
-        state: BlockState,
-        level: Level,
-        pos: BlockPos,
-        player: Player,
-        hand: InteractionHand,
-        hit: BlockHitResult,
-    ): InteractionResult {
-        val isGivenATurntable = stack.`is`(LocomotionContent.TURNTABLE) && !state.getValue(TURNTABLE)
-        if (!isGivenATurntable) return super.useItemOn(stack, state, level, pos, player, hand, hit)
+    override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
         if (level is ServerLevel) {
-            level.setBlock(pos, state.setValue(TURNTABLE, true), UPDATE_ALL)
-            Tracks.of(level).setTurntable(pos, true, level)
-            val sound = state.soundType
-            level.playSound(null, pos, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch * TURNTABLE_PITCH)
-            stack.consume(1, player)
+            player.openMenu(SimpleMenuProvider({ id, inventory, _ -> TurntableMenu(id, inventory, TurntablePlatform(level, pos)) }, TITLE))
         }
         return InteractionResult.SUCCESS
     }
 
+    /** Its platform's block is dropped with it. */
     override fun affectNeighborsAfterRemoval(state: BlockState, level: ServerLevel, pos: BlockPos, movedByPiston: Boolean) {
+        val platform = Tracks.of(level).network.turntableAt(pos)?.platform
+        val isStillATurntable = level.getBlockState(pos).block is TurntableBlock
+        if (!isStillATurntable && platform != null) popResource(level, pos, ItemStack(platform))
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston)
-        val isStillAHub = level.getBlockState(pos).block is HubBlock
-        if (!isStillAHub) Tracks.of(level).setHub(pos, false, level)
     }
 
-    companion object {
-        private const val TURNTABLE_PITCH = 0.6f
-
-        val TURNTABLE: BooleanProperty = BooleanProperty.create("turntable")
+    private companion object {
+        val PIVOT_SHAPE: VoxelShape = box(4.0, 4.0, 4.0, 12.0, 12.0, 12.0)
+        val TITLE: Component = Component.translatable("block.${Locomotion.MOD_ID}.turntable")
     }
 }
 
