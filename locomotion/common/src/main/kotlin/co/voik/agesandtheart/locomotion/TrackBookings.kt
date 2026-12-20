@@ -116,6 +116,9 @@ class LinePlan(val line: RailLine, private val body: CarBody, val network: Track
 
     val restsAt: Double get() = forecast.restsAt
 
+    /** Where the car will come to rest where it is bound. */
+    fun restingPlace(): HeldRange? = forecast.heldOver(restsAt, restsAt, withStoppingRoom = false).lastOrNull()
+
     /**
      * The track the car's body sweeps over from tick [start] for [ticks] ticks, with the room it needs to stop; from [now]
      * where the window began before it, which is not kept, as it changes with [now].

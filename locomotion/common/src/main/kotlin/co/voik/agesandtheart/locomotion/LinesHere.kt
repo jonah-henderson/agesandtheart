@@ -45,6 +45,8 @@ object LocomotionPayloads {
         Payloads.Serverbound(WorkPanelPayload.TYPE, WorkPanelPayload.STREAM_CODEC, WorkPanelPayload::handle),
         Payloads.Clientbound(ChooseStopPayload.TYPE, ChooseStopPayload.STREAM_CODEC),
         Payloads.Serverbound(GoToStopPayload.TYPE, GoToStopPayload.STREAM_CODEC, GoToStopPayload::handle),
+        Payloads.Clientbound(OfferRescuePayload.TYPE, OfferRescuePayload.STREAM_CODEC),
+        Payloads.Serverbound(RescueCarPayload.TYPE, RescueCarPayload.STREAM_CODEC, RescueCarPayload::handle),
         Payloads.Clientbound(EditStopPayload.TYPE, EditStopPayload.STREAM_CODEC),
         Payloads.Clientbound(ShowCarPayload.TYPE, ShowCarPayload.STREAM_CODEC),
         Payloads.Serverbound(SetStopPayload.TYPE, SetStopPayload.STREAM_CODEC, SetStopPayload::handle),

@@ -96,7 +96,10 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
      * shuts a door on board by clicking it, whichever is nearer.
      */
     override fun interact(player: Player, hand: InteractionHand, location: Vec3): InteractionResult {
-        if (player.isSecondaryUseActive) return InteractionResult.PASS
+        if (player.isSecondaryUseActive) {
+            if (player is ServerPlayer) OfferRescuePayload.offer(player, lineId)
+            return InteractionResult.SUCCESS
+        }
         val seatClicked = if (canAddPassenger(player)) seatClicked(player) else null
         val doorClicked = doorClicked(player)?.takeIf { door -> seatClicked == null || door.second < seatClicked.second }
         if (seatClicked == null && doorClicked == null) return InteractionResult.PASS
