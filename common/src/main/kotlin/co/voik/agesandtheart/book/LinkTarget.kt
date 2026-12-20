@@ -4,8 +4,8 @@ import co.voik.agesandtheart.age.AgeRecipe
 import co.voik.agesandtheart.age.word.WordNames
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
-import io.netty.buffer.ByteBuf
 import net.minecraft.core.registries.Registries
+import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.resources.ResourceKey
@@ -72,29 +72,11 @@ data class LinkTarget(
 
         private const val HALF_BLOCK = 0.5
 
-        val STREAM_CODEC: StreamCodec<ByteBuf, LinkTarget> = StreamCodec.of(
-            { buffer, value ->
-                ResourceKey.streamCodec(Registries.DIMENSION).encode(buffer, value.dimension)
-                ByteBufCodecs.DOUBLE.encode(buffer, value.position.x)
-                ByteBufCodecs.DOUBLE.encode(buffer, value.position.y)
-                ByteBufCodecs.DOUBLE.encode(buffer, value.position.z)
-                ByteBufCodecs.FLOAT.encode(buffer, value.yaw)
-                ByteBufCodecs.STRING_UTF8.encode(buffer, value.name)
-                // The recipe never leaves the server: a client draws the book's cover and its destination
-                // name, and has no use for the world behind it.
-            },
-            { buffer ->
-                LinkTarget(
-                    dimension = ResourceKey.streamCodec(Registries.DIMENSION).decode(buffer),
-                    position = Vec3(
-                        ByteBufCodecs.DOUBLE.decode(buffer),
-                        ByteBufCodecs.DOUBLE.decode(buffer),
-                        ByteBufCodecs.DOUBLE.decode(buffer),
-                    ),
-                    yaw = ByteBufCodecs.FLOAT.decode(buffer),
-                    name = ByteBufCodecs.STRING_UTF8.decode(buffer),
-                )
-            },
-        )
+        /**
+         * The whole of it, the recipe too, as [CODEC] writes it: a client's copy must equal the server's, or every
+         * click on a linking book is judged a mismatch and the cursor corrected after the fact, and a creative
+         * player's copy, sent back, would lose the recipe.
+         */
+        val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, LinkTarget> = ByteBufCodecs.fromCodecWithRegistries(CODEC)
     }
 }
