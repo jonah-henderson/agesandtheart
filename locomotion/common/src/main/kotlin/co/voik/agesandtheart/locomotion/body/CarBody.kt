@@ -9,12 +9,15 @@ import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
+import net.minecraft.nbt.CompoundTag
 import net.minecraft.world.item.DyeColor
 import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.levelgen.structure.BoundingBox
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
+import java.util.Optional
 import java.util.stream.IntStream
 
 /**
@@ -63,9 +66,21 @@ data class BodyPanel(val cell: BlockPos, val facing: Direction)
 
 /**
  * The blocks a car is built of, each in its cell, a cell's corner at its position, all in the car's own space: its right to
- * +x, up to +y and its front to -z; and the cushions resting on them. A body is never changed; a car changed is a new body.
+ * +x, up to +y and its front to -z; the cushions resting on them; what its block entities hold, by cell; and the [box] of
+ * cells it may fill, its blocks' own where it was given none. A body is never changed; a car changed is a new body.
  */
-class CarBody(val blocks: Map<BlockPos, BlockState>, val cushions: List<BodyCushion> = emptyList()) {
+class CarBody(
+    val blocks: Map<BlockPos, BlockState>,
+    val cushions: List<BodyCushion> = emptyList(),
+    val blockEntities: Map<BlockPos, CompoundTag> = emptyMap(),
+    private val givenBox: BoundingBox? = null,
+) {
+    /** The cells it may fill: what it is found within, where it stands as blocks. */
+    val box: BoundingBox by lazy { givenBox ?: BoundingBox.encapsulatingPositions(blocks.keys).orElse(BoundingBox(BlockPos.ZERO)) }
+
+    /** Whether it is built just as [other] is. */
+    fun isBuiltAs(other: CarBody): Boolean =
+        blocks == other.blocks && cushions == other.cushions && blockEntities == other.blockEntities && box == other.box
 
     /** What holds it to track, and how. */
     val connectors: Map<BlockPos, Mounting> by lazy {
@@ -138,6 +153,12 @@ class CarBody(val blocks: Map<BlockPos, BlockState>, val cushions: List<BodyCush
         (onCushions + onSeatBlocks).sortedWith(compareBy({ it.at.z }, { it.at.x }))
     }
 
+    /** The seat on [cushion], one of its own, as [seats] counts them. */
+    fun seatOn(cushion: BodyCushion): Int? {
+        val sitsAt = cushion.at.subtract(floorMiddle).add(0.0, CUSHION_HEIGHT, 0.0)
+        return seats.indexOfFirst { it.at.distanceToSqr(sitsAt) < SAME_PLACE }.takeIf { it >= 0 }
+    }
+
     /** Its instrument panels. */
     val panels: List<BodyPanel> by lazy {
         blocks.filterValues { it.block is InstrumentPanelBlock }.map { (cell, state) -> BodyPanel(cell, state.getValue(InstrumentPanelBlock.FACING)) }
@@ -164,6 +185,7 @@ class CarBody(val blocks: Map<BlockPos, BlockState>, val cushions: List<BodyCush
     companion object {
         private const val HALF_A_BLOCK = 0.5
         private const val CUSHION_HEIGHT = 0.25
+        private const val SAME_PLACE = 1.0e-4
         private const val LEAST_REACH = 0.5
         private const val ALLOWANCE = 0.3
 
@@ -178,7 +200,12 @@ class CarBody(val blocks: Map<BlockPos, BlockState>, val cushions: List<BodyCush
                 BlockState.CODEC.listOf().fieldOf("palette").forGetter { it.palette },
                 Codec.INT_STREAM.fieldOf("cells").forGetter { IntStream.of(*it.packedCells) },
                 BodyCushion.CODEC.listOf().optionalFieldOf("cushions", emptyList()).forGetter(CarBody::cushions),
-            ).apply(instance) { palette, cells, cushions -> unpacked(palette, cells.toArray(), cushions) }
+                HeldByACell.CODEC.listOf().optionalFieldOf("block_entities", emptyList())
+                    .forGetter { body -> body.blockEntities.map { (cell, data) -> HeldByACell(cell, data) } },
+                BoundingBox.CODEC.optionalFieldOf("box").forGetter { Optional.ofNullable(it.givenBox) },
+            ).apply(instance) { palette, cells, cushions, held, box ->
+                unpacked(palette, cells.toArray(), cushions, held.associate { it.cell to it.data }, box.orElse(null))
+            }
         }
 
         private val CarBody.palette: List<BlockState> get() = blocks.values.distinct()
@@ -190,12 +217,30 @@ class CarBody(val blocks: Map<BlockPos, BlockState>, val cushions: List<BodyCush
             return blocks.entries.flatMap { (cell, state) -> listOf(cell.x, cell.y, cell.z, index.getValue(state)) }.toIntArray()
         }
 
-        private fun unpacked(palette: List<BlockState>, cells: IntArray, cushions: List<BodyCushion>): CarBody {
+        /** What the block entity in [cell] holds. */
+        private data class HeldByACell(val cell: BlockPos, val data: CompoundTag) {
+            companion object {
+                val CODEC: Codec<HeldByACell> = RecordCodecBuilder.create { instance ->
+                    instance.group(
+                        BlockPos.CODEC.fieldOf("cell").forGetter(HeldByACell::cell),
+                        CompoundTag.CODEC.fieldOf("data").forGetter(HeldByACell::data),
+                    ).apply(instance, ::HeldByACell)
+                }
+            }
+        }
+
+        private fun unpacked(
+            palette: List<BlockState>,
+            cells: IntArray,
+            cushions: List<BodyCushion>,
+            blockEntities: Map<BlockPos, CompoundTag>,
+            box: BoundingBox?,
+        ): CarBody {
             val blocks = (cells.indices step NUMBERS_TO_A_CELL)
                 .filter { it + NUMBERS_TO_A_CELL <= cells.size }
                 .associate { at -> BlockPos(cells[at], cells[at + 1], cells[at + 2]) to (palette.getOrNull(cells[at + 3]) ?: Blocks.AIR.defaultBlockState()) }
                 .filterValues { !it.isAir }
-            return CarBody(blocks, cushions)
+            return CarBody(blocks, cushions, blockEntities.filterKeys { it in blocks }, box)
         }
 
         /** Unweathered cut copper, the first of its kinds. */

@@ -2,6 +2,8 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
+import co.voik.agesandtheart.locomotion.body.StandingCars
+import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import net.minecraft.network.syncher.EntityDataAccessor
 import net.minecraft.network.syncher.EntityDataSerializers
@@ -189,7 +191,14 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         override fun interpolateTo(position: PositionPath?, yRot: Float, xRot: Float, hasRotation: Boolean): Boolean = pose != null
     }
 
-    override fun isPickable(): Boolean = !isRemoved
+    /** Whether it stands as blocks, which are what is clicked and stood on, as this side knows it. */
+    private val isStandingAsBlocks: Boolean
+        get() = when (val level = level()) {
+            is ServerLevel -> StandingCars.of(level)[lineId] != null
+            else -> line()?.let { StandingSeen.isStanding(level, it, body()) } == true
+        }
+
+    override fun isPickable(): Boolean = !isRemoved && !isStandingAsBlocks
 
     override fun hurtServer(level: ServerLevel, source: DamageSource, amount: Float): Boolean = false
 

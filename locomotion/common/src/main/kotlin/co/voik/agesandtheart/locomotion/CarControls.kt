@@ -41,8 +41,13 @@ data class WorkPanelPayload(val cell: BlockPos, val press: PanelPress) : CustomP
             val placed = line.panelAt(payload.cell).at(press.column, press.row) ?: return
             val isWhereItWasPressed = placed.column == press.column && placed.row == press.row
             if (!isWhereItWasPressed) return
-            val isWorked = CarCommands(player, lines, line).work(placed.control, press.button) ?: return
-            player.level().playSound(null, car.blockPosition(), SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, CLICK_VOLUME, if (isWorked) WORKED else NOT_WORKED)
+            work(player, lines, line, placed.control, press.button, car.blockPosition())
+        }
+
+        /** [player] working [control] on a panel of [line]'s car, by its [button], heard at [heardAt]. */
+        fun work(player: ServerPlayer, lines: RailLines, line: RailLine, control: PanelControl, button: Int, heardAt: BlockPos) {
+            val isWorked = CarCommands(player, lines, line).work(control, button) ?: return
+            player.level().playSound(null, heardAt, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, CLICK_VOLUME, if (isWorked) WORKED else NOT_WORKED)
         }
 
         private const val CLICK_VOLUME = 0.4f

@@ -10,6 +10,6 @@ import net.minecraft.world.level.Level
 object CarBodyOf {
     fun line(level: Level, line: RailLine): CarBody = when (level) {
         is ServerLevel -> RailLines.of(level).bodyOf(line, level)
-        else -> line.body?.let { BodiesSeen.body(level, it.id) } ?: CarBody.debug(line.mountings)
+        else -> line.body?.let { BodiesSeen.bodyOfLine(level, line.id, it.id) } ?: CarBody.debug(line.mountings)
     }
 }

@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.panel.PanelFace
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.platform.Services
 import net.minecraft.core.BlockPos
@@ -20,6 +21,8 @@ import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.BaseEntityBlock
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Mirror
+import net.minecraft.world.level.block.Rotation
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
@@ -28,13 +31,14 @@ import net.minecraft.world.level.block.state.properties.EnumProperty
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.CollisionContext
 import net.minecraft.world.phys.shapes.Shapes
 import net.minecraft.world.phys.shapes.VoxelShape
 
 /**
  * A slanted metal face that controls are placed on, its user standing on the side [FACING] says. Used blank, or used while
- * sneaking, it opens its editor. It works nothing yet: a car will carry panels once there are custom cars.
+ * sneaking, it opens its editor. On a car standing as blocks, its controls work that car's line.
  */
 class InstrumentPanelBlock(properties: Properties) : BaseEntityBlock(properties) {
 
@@ -51,14 +55,30 @@ class InstrumentPanelBlock(properties: Properties) : BaseEntityBlock(properties)
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
         defaultBlockState().setValue(FACING, context.horizontalDirection.opposite)
 
+    override fun rotate(state: BlockState, rotation: Rotation): BlockState = state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
+
+    override fun mirror(state: BlockState, mirror: Mirror): BlockState = state.rotate(mirror.getRotation(state.getValue(FACING)))
+
     override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape =
         SHAPES.getValue(state.getValue(FACING))
 
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
         val layout = (level.getBlockEntity(pos) as? InstrumentPanelBlockEntity)?.layout ?: return InteractionResult.PASS
         val opensTheEditor = layout.isBlank || player.isSecondaryUseActive
-        if (!opensTheEditor) return InteractionResult.PASS
-        if (level is ServerLevel && player is ServerPlayer) Services.NETWORK.sendToPlayer(player, EditPanelPayload(pos, layout))
+        if (opensTheEditor) {
+            if (level is ServerLevel && player is ServerPlayer) Services.NETWORK.sendToPlayer(player, EditPanelPayload(pos, layout))
+            return InteractionResult.SUCCESS
+        }
+        if (level !is ServerLevel || player !is ServerPlayer) return InteractionResult.SUCCESS
+        val lines = RailLines.of(level)
+        val line = lines.lineStandingAround(pos, level) ?: return InteractionResult.PASS
+        val facing = state.getValue(FACING)
+        val corner = Vec3.atLowerCornerOf(pos)
+        val eye = PanelFace.asFacingNorth(facing, player.eyePosition.subtract(corner))
+        val reached = PanelFace.asFacingNorth(facing, player.eyePosition.add(player.lookAngle.scale(player.blockInteractionRange())).subtract(corner))
+        val press = PanelFace.pressFrom(layout, eye, reached) ?: return InteractionResult.PASS
+        val placed = layout.at(press.column, press.row) ?: return InteractionResult.PASS
+        WorkPanelPayload.work(player, lines, line, placed.control, press.button, pos)
         return InteractionResult.SUCCESS
     }
 

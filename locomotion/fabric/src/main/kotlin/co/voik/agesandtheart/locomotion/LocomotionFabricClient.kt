@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarBodyPiecePayload
 import co.voik.agesandtheart.locomotion.client.BodiesSeen
+import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
 import co.voik.agesandtheart.locomotion.client.CarControlsView
@@ -40,6 +41,7 @@ fun initClient() {
     ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
         LinesSeen.forget()
         BodiesSeen.forget()
+        StandingSeen.forget()
         TrackLayingView.forget()
     }
     // Vanilla's own registration, which Fabric sorts its categories from; NeoForge registers the same category by event.

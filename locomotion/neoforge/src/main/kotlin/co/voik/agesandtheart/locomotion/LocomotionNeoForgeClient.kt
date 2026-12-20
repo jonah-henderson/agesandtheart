@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarBodyPiecePayload
 import co.voik.agesandtheart.locomotion.client.BodiesSeen
+import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.client.DockScreen
 import co.voik.agesandtheart.locomotion.client.InstrumentPanelRenderer
 import co.voik.agesandtheart.locomotion.client.PanelScreen
@@ -53,6 +54,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
         NeoForge.EVENT_BUS.addListener { _: ClientPlayerNetworkEvent.LoggingOut ->
             LinesSeen.forget()
             BodiesSeen.forget()
+            StandingSeen.forget()
             TrackLayingView.forget()
         }
     }

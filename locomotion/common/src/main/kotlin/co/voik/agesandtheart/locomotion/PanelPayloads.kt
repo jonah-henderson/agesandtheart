@@ -42,7 +42,11 @@ data class SetPanelPayload(val panel: BlockPos, val layout: PanelLayout) : Custo
             val level = player.level()
             val panel = level.getBlockEntity(payload.panel) as? InstrumentPanelBlockEntity ?: return
             val mayWorkIt = player.isWithinBlockInteractionRange(payload.panel, REACH_TO_SPARE) && level.mayInteract(player, payload.panel)
-            if (mayWorkIt) panel.carry(payload.layout.tidied())
+            if (!mayWorkIt) return
+            panel.carry(payload.layout.tidied())
+            val lines = RailLines.of(level)
+            val line = lines.lineStandingAround(payload.panel, level) ?: return
+            lines.cellStoodAt(line, payload.panel, level)?.let { lines.setPanel(line.id, it, payload.layout) }
         }
     }
 }

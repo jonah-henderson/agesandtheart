@@ -7,9 +7,6 @@ import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.world.phys.Vec3
-import kotlin.math.cos
-import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /** What the panel in [cell] of a car's body carries. */
 data class LinePanel(val cell: BlockPos, val layout: PanelLayout) {
@@ -31,7 +28,6 @@ object CarPanels {
     /** How far a rider's hand reaches in the car, in blocks. */
     private const val REACH = 3.0
     private const val HALF_A_BLOCK = 0.5
-    private const val QUARTER_TURN = 90.0
 
     /** What a new car's panel carries: every control the line has a command for, and a few displays. */
     val FIRST_LAYOUT = PanelLayout(
@@ -53,18 +49,10 @@ object CarPanels {
     )
 
     /** How far a panel facing [facing] is turned clockwise from north, seen from above, as its blockstate turns its model. */
-    fun turnFromNorth(facing: Direction): Double = ((facing.get2DDataValue() + 2) % 4) * QUARTER_TURN
+    fun turnFromNorth(facing: Direction): Double = PanelFace.turnFromNorth(facing)
 
     /** [inCar], measured from the car's floor, in [panel]'s block as its model has it facing north. */
-    fun inThePanel(body: CarBody, panel: BodyPanel, inCar: Vec3): Vec3 {
-        val within = inCar.subtract(body.fromFloor(panel.cell))
-        val angle = Math.toRadians(turnFromNorth(panel.facing))
-        val x = within.x - HALF_A_BLOCK
-        val z = within.z - HALF_A_BLOCK
-        val turnedX = x * cos(angle).roundToInt() + z * sin(angle).roundToInt()
-        val turnedZ = -x * sin(angle).roundToInt() + z * cos(angle).roundToInt()
-        return Vec3(turnedX + HALF_A_BLOCK, within.y, turnedZ + HALF_A_BLOCK)
-    }
+    fun inThePanel(body: CarBody, panel: BodyPanel, inCar: Vec3): Vec3 = PanelFace.asFacingNorth(panel.facing, inCar.subtract(body.fromFloor(panel.cell)))
 
     /** The press a rider at [eye] looking along [look], both measured in the car, makes on the nearest of [body]'s panels they reach. */
     fun pressAimedAt(body: CarBody, layoutOf: (BlockPos) -> PanelLayout, eye: Vec3, look: Vec3): AimedPress? {

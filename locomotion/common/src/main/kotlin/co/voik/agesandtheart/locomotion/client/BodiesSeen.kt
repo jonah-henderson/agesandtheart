@@ -13,6 +13,7 @@ object BodiesSeen {
     private data class Key(val dimension: ResourceKey<Level>, val id: Int)
 
     private val bodies = mutableMapOf<Key, CarBody>()
+    private val lastForLine = mutableMapOf<Key, CarBody>()
     private val asked = mutableSetOf<Key>()
     private val arriving = mutableMapOf<Key, Array<ByteArray?>>()
 
@@ -22,6 +23,14 @@ object BodiesSeen {
         bodies[key]?.let { return it }
         if (asked.add(key)) sendToServer(WantCarBodyPayload(id))
         return null
+    }
+
+    /** The body numbered [bodyId] the car on line [lineId] is built of, or the last it was seen built of until that arrives. */
+    fun bodyOfLine(level: Level, lineId: Int, bodyId: Int): CarBody? {
+        val key = Key(level.dimension(), lineId)
+        val body = body(level, bodyId) ?: return lastForLine[key]
+        lastForLine[key] = body
+        return body
     }
 
     fun received(payload: CarBodyPiecePayload) {
@@ -37,6 +46,7 @@ object BodiesSeen {
 
     fun forget() {
         bodies.clear()
+        lastForLine.clear()
         asked.clear()
         arriving.clear()
     }

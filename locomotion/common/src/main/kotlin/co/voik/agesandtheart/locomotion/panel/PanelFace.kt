@@ -1,8 +1,10 @@
 package co.voik.agesandtheart.locomotion.panel
 
+import net.minecraft.core.Direction
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -38,6 +40,22 @@ object PanelFace {
         TOP + part.high * PIXEL,
         FAR_Z - (placed.row + part.bottom) * CELL_DEPTH,
     )
+
+    private const val HALF_A_BLOCK = 0.5
+    private const val QUARTER_TURN = 90.0
+
+    /** How far a panel facing [facing] is turned clockwise from north, seen from above, as its blockstate turns its model. */
+    fun turnFromNorth(facing: Direction): Double = ((facing.get2DDataValue() + 2) % 4) * QUARTER_TURN
+
+    /** [within] a panel's block facing [facing], from its corner, where it is in the block as its model has it facing north. */
+    fun asFacingNorth(facing: Direction, within: Vec3): Vec3 {
+        val angle = Math.toRadians(turnFromNorth(facing))
+        val x = within.x - HALF_A_BLOCK
+        val z = within.z - HALF_A_BLOCK
+        val turnedX = x * cos(angle).roundToInt() + z * sin(angle).roundToInt()
+        val turnedZ = -x * sin(angle).roundToInt() + z * cos(angle).roundToInt()
+        return Vec3(turnedX + HALF_A_BLOCK, within.y, turnedZ + HALF_A_BLOCK)
+    }
 
     /** [point], in the panel's block as it is drawn, where it would be on the face before it is tilted. */
     fun untilted(point: Vec3): Vec3 {

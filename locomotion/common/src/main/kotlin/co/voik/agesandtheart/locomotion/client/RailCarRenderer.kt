@@ -65,6 +65,12 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
             return
         }
         val body = CarBodyOf.line(level, line)
+        if (StandingSeen.isHandedOver(level, line, body)) {
+            state.cells = emptyList()
+            state.panels = emptyList()
+            state.cushions = emptyList()
+            return
+        }
         state.cells = cellsOf(body, Vec3(state.x, state.y, state.z), turned, level)
         val isRiddenHere = Minecraft.getInstance().player?.vehicle === entity
         val aimed = CarControlsView.pointedAt.takeIf { isRiddenHere }
