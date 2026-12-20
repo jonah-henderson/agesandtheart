@@ -51,23 +51,23 @@ object LocomotionCommand {
     private const val TRANSFER_TO = "to"
 
     fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
-        dispatcher.register(
-            Commands.literal("locomotion")
-                .requires(OPERATOR_PERMISSION)
-                .then(courseSubcommand())
-                .then(carSubcommand())
-                .then(transferSubcommand())
-                .then(nameSubcommand())
-                .then(paceSubcommand())
-                .then(worksTheNearest("go", "sent") { lines, line, source -> lines.send(line.id, source.level) })
-                .then(worksTheNearest("stop", "stopping") { lines, line, source -> lines.stop(line.id, source.level) })
-                .then(worksTheNearest("turn", "turning") { lines, line, source -> lines.turnRound(line.id, source.level) })
-                .then(Commands.literal("lock").executes(::toggleLock))
-                .then(Commands.literal("to").then(Commands.argument(STOP, StringArgumentType.greedyString()).suggests(::suggestStops).executes(::sendToStop)))
-                .then(worksTheNearest("remove", "removed") { lines, line, _ -> lines.remove(line.id) })
-                .then(Commands.literal("where").executes(::sayWhere))
-                .then(Commands.literal("panel").executes(::editPanel)),
-        )
+        val root = Commands.literal("locomotion")
+            .requires(OPERATOR_PERMISSION)
+            .then(courseSubcommand())
+            .then(carSubcommand())
+            .then(transferSubcommand())
+            .then(nameSubcommand())
+            .then(paceSubcommand())
+            .then(worksTheNearest("go", "sent") { lines, line, source -> lines.send(line.id, source.level) })
+            .then(worksTheNearest("stop", "stopping") { lines, line, source -> lines.stop(line.id, source.level) })
+            .then(worksTheNearest("turn", "turning") { lines, line, source -> lines.turnRound(line.id, source.level) })
+            .then(Commands.literal("lock").executes(::toggleLock))
+            .then(Commands.literal("to").then(Commands.argument(STOP, StringArgumentType.greedyString()).suggests(::suggestStops).executes(::sendToStop)))
+            .then(worksTheNearest("remove", "removed") { lines, line, _ -> lines.remove(line.id) })
+            .then(Commands.literal("where").executes(::sayWhere))
+            .then(Commands.literal("panel").executes(::editPanel))
+        if (Services.PLATFORM.isDevelopment) LocomotionInstruments.addTo(root)
+        dispatcher.register(root)
     }
 
     /** `course <name>`, or `course <name> <mounting>`: anchors laid as the course has them, square to the world along the way the layer most faces, docks at its ends with their platforms to the right, track between, and a car at the first. */

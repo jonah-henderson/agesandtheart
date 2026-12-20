@@ -108,7 +108,7 @@ private data class HeldAlong(val leg: Int, val along: ClosedFloatingPointRange<D
  * What holds of [line]'s car while neither it nor [network] changes: its forecast from [madeAt], where its legs' anchors
  * are, and the track its body sweeps over each window of time it is asked about, kept as it is found.
  */
-class LinePlan(val line: RailLine, private val body: CarBody, val network: TrackNetwork, madeAt: Double) {
+class LinePlan(val line: RailLine, private val body: CarBody, val network: TrackNetwork, madeAt: Double, val costs: PlanCosts) {
     private val forecast = LineForecast.of(line, madeAt)
     private val legAnchors = arrayOfNulls<LegAnchors>(line.legs.size)
     private val reaches = DoubleArray(line.legs.size) { reachOn(it) }
@@ -125,9 +125,19 @@ class LinePlan(val line: RailLine, private val body: CarBody, val network: Track
      */
     fun sweptOver(start: Long, ticks: Int, now: Double): Booking {
         val end = (start + ticks).toDouble()
-        if (start < now) return booked(forecast.heldOver(now, maxOf(end, now)))
+        val isKept = start >= now && costs.isEfficient
+        if (!isKept) {
+            costs.windowsSwept++
+            return booked(forecast.heldOver(maxOf(start.toDouble(), now), maxOf(end, now)))
+        }
         if (swept.size > MOST_WINDOWS_KEPT) swept.keys.removeIf { key -> startOf(key) + ticksOf(key) < now }
-        return swept.getOrPut(keyOf(start, ticks)) { booked(forecast.heldOver(start.toDouble(), end)) }
+        val key = keyOf(start, ticks)
+        swept[key]?.let {
+            costs.windowsKept++
+            return it
+        }
+        costs.windowsSwept++
+        return booked(forecast.heldOver(start.toDouble(), end)).also { swept[key] = it }
     }
 
     /** The track the car's body itself takes up at [time], from its back cell to its front, with nothing kept clear. */
@@ -262,13 +272,24 @@ class CarPlan(private val plan: LinePlan, private val now: Double) {
      * lie on whole multiples of their length, so the windows of a plan kept from one check are met again in the next.
      */
     fun bodiesMeet(other: CarPlan): Boolean {
+        plan.costs.comparisons++
         if (!wholeWay.clashesWith(other.wholeWay)) return false
+        if (!plan.costs.isEfficient) return meetTickByTick(other)
         val first = Math.floorDiv(ceil(now).toLong(), LONGEST_WINDOW.toLong()) * LONGEST_WINDOW
         val last = ceil(minOf(maxOf(plan.restsAt, other.plan.restsAt), now + MOST_TICKS_LOOKED)).toLong()
         var start = first
         while (start <= last) {
             if (meetWithin(other, start, LONGEST_WINDOW)) return true
             start += LONGEST_WINDOW
+        }
+        return false
+    }
+
+    /** [bodiesMeet] asked of each tick in turn, as it was before windows: what [PlanCosts.isEfficient] off measures. */
+    private fun meetTickByTick(other: CarPlan): Boolean {
+        val last = ceil(minOf(maxOf(plan.restsAt, other.plan.restsAt), now + MOST_TICKS_LOOKED)).toLong()
+        for (tick in ceil(now).toLong()..last) {
+            if (plan.sweptOver(tick, 0, now).clashesWith(other.plan.sweptOver(tick, 0, now))) return true
         }
         return false
     }

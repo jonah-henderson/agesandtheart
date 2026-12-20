@@ -378,6 +378,12 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** Each line's plan, kept while the line and the network stand as they are. */
     private val linePlans = HashMap<Int, LinePlan>()
 
+    /** What planning has cost here, for `/locomotion plans`. */
+    val planCosts = PlanCosts()
+
+    /** Cars kept running for `/locomotion stress`, if any. */
+    var stressTraffic: StressTraffic? = null
+
     /** The docks a car stands at, as last looked: what a comparator reading a dock reads. */
     private var docksStoodAt: Set<BlockPos> = emptySet()
 
@@ -804,7 +810,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val now = level.gameTime.toDouble()
         val moving = all.filter { !it.isAtRest(now) }
         if (moving.isEmpty()) return
-        val plans = all.associate { it.id to linePlanOf(it, level) }
+        val began = System.nanoTime()
+        val plans = all.associate { it.id to linePlanOf(it, level, mayBeKept = true) }
         val bodiesNow = plans.mapValues { (_, plan) -> plan.bodyAt(now) }
         val bodiesNext = plans.mapValues { (_, plan) -> plan.bodyAt(now + 1) }
         val touched = mutableSetOf<Int>()
@@ -822,6 +829,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
                 knock(line, other, level)
             }
         }
+        planCosts.contactNanos += System.nanoTime() - began
         for (id in touched) {
             val line = byId[id] ?: continue
             if (line.crossing != null || line.isAtRest(now)) continue
@@ -875,20 +883,34 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** [line]'s plan as it stands now. */
     private fun planOf(line: RailLine, level: ServerLevel): CarPlan = CarPlan(linePlanOf(line, level), level.gameTime.toDouble())
 
+    /** How many cars are on their way, and how many wait to go. */
+    fun movingAndWaiting(level: ServerLevel): Pair<Int, Int> {
+        val now = level.gameTime.toDouble()
+        return all.count { !it.isAtRest(now) } to all.count { it.waiting != null }
+    }
+
     /** What holds of [line]'s plan, kept while the line is as it is kept and the network unchanged; a trial line's made afresh. */
-    private fun linePlanOf(line: RailLine, level: ServerLevel): LinePlan {
+    private fun linePlanOf(line: RailLine, level: ServerLevel, mayBeKept: Boolean = planCosts.isEfficient): LinePlan {
         val network = Tracks.of(level).network
         val known = linePlans[line.id]
-        if (known != null && known.line === line && known.network === network) return known
-        val made = LinePlan(line, bodyOf(line, level), network, level.gameTime.toDouble())
-        if (byId[line.id] === line) linePlans[line.id] = made
+        if (mayBeKept && known != null && known.line === line && known.network === network) {
+            planCosts.plansKept++
+            return known
+        }
+        planCosts.plansMade++
+        val made = LinePlan(line, bodyOf(line, level), network, level.gameTime.toDouble(), planCosts)
+        if (mayBeKept && byId[line.id] === line) linePlans[line.id] = made
         return made
     }
 
     /** Whether [routed]'s way clashes with another car's plan. */
     private fun isBookedByAnother(routed: RailLine, level: ServerLevel): Boolean {
+        val began = System.nanoTime()
         val wanted = planOf(routed, level)
-        return all.any { other -> other.id != routed.id && wanted.clashesWith(planOf(other, level)) }
+        val isBooked = all.any { other -> other.id != routed.id && wanted.clashesWith(planOf(other, level)) }
+        planCosts.checks++
+        planCosts.checkNanos += System.nanoTime() - began
+        return isBooked
     }
 
     /**
@@ -1347,6 +1369,13 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     /** Moves each car's body to where its line says it is, standing one wherever that has just been loaded. */
     fun tick(level: ServerLevel) {
+        val began = System.nanoTime()
+        stressTraffic?.tick(this, level)
+        tickLines(level)
+        planCosts.tookATick(System.nanoTime() - began)
+    }
+
+    private fun tickLines(level: ServerLevel) {
         if (revision != bodiesKeptAt) {
             keepBodies(level)
             bodiesKeptAt = revision
