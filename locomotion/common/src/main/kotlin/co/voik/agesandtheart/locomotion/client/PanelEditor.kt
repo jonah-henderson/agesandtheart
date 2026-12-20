@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.panel.PanelCategory
 import co.voik.agesandtheart.locomotion.panel.PanelControl
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.panel.PlacedControl
+import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
@@ -179,8 +180,8 @@ class PanelFaceWidget(private val editing: PanelEditing) :
         const val CELL = 28
         private const val FRAME = 4
         private const val HALF_A_CELL = 0.5
-        const val LEFT_BUTTON = 0
-        const val RIGHT_BUTTON = 1
+        const val LEFT_BUTTON = InputConstants.MOUSE_BUTTON_LEFT
+        const val RIGHT_BUTTON = InputConstants.MOUSE_BUTTON_RIGHT
 
         private val FRAME_COLOUR = 0xFF26282A.toInt()
         private val FACE_COLOUR = 0xFF4B5054.toInt()
