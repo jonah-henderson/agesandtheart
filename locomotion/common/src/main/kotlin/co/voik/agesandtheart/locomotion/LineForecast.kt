@@ -18,12 +18,12 @@ class LineForecast private constructor(private val stages: List<Stage>) {
      * Everywhere the car may be held from [start] to [end], and as far as it would come to rest braking at any moment
      * between: a range on each leg it is on, both legs while it crosses from one to the next.
      */
-    fun heldOver(start: Double, end: Double): List<HeldRange> {
+    fun heldOver(start: Double, end: Double, withStoppingRoom: Boolean = true): List<HeldRange> {
         val held = mutableListOf<HeldRange>()
         for ((index, stage) in stages.withIndex()) {
             val lastsUntil = if (index == stages.lastIndex) Double.POSITIVE_INFINITY else stage.until
             val isDuring = stage.from <= end && lastsUntil >= start
-            if (isDuring) held += heldDuring(stage, maxOf(start, stage.from), end)
+            if (isDuring) held += heldDuring(stage, maxOf(start, stage.from), end, withStoppingRoom)
         }
         return held
     }
@@ -31,7 +31,7 @@ class LineForecast private constructor(private val stages: List<Stage>) {
     /** When the car comes to rest where it is bound. */
     val restsAt: Double get() = stages.lastOrNull()?.until ?: Double.NEGATIVE_INFINITY
 
-    private fun heldDuring(stage: Stage, start: Double, end: Double): List<HeldRange> {
+    private fun heldDuring(stage: Stage, start: Double, end: Double, withStoppingRoom: Boolean): List<HeldRange> {
         val during = stage.line
         val crossing = during.crossing
         if (crossing != null) {
@@ -39,15 +39,16 @@ class LineForecast private constructor(private val stages: List<Stage>) {
             val arriving = during.arrivedAcross(crossing).car.standingAt
             return listOf(HeldRange(during.onLeg, leaving, leaving), HeldRange(crossing.toLeg, arriving, arriving))
         }
-        val reached = listOf(start, end).flatMap { time -> placesReached(stage, minOf(time, stage.until)) }
+        val reached = listOf(start, end).flatMap { time -> placesReached(stage, minOf(time, stage.until), withStoppingRoom) }
         return listOf(HeldRange(during.onLeg, reached.min(), reached.max()))
     }
 
     /** Where the car is held at [time] in [stage], and where it would come to rest braking then. */
-    private fun placesReached(stage: Stage, time: Double): List<Double> {
+    private fun placesReached(stage: Stage, time: Double, withStoppingRoom: Boolean): List<Double> {
         val during = stage.line
         val here = during.car.distanceAt(during.track, time)
-        val journey = during.car.journey ?: return listOf(here)
+        val journey = during.car.journey
+        if (journey == null || !withStoppingRoom) return listOf(here)
         val stoppingIn = during.car.speedAt(during.track, time) * during.pace.stopTicks / 2
         val stopsBy = if (journey.isOnward) minOf(here + stoppingIn, journey.to) else maxOf(here - stoppingIn, journey.to)
         return listOf(here, stopsBy)

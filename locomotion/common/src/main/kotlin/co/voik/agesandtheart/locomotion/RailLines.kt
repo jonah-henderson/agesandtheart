@@ -34,12 +34,16 @@ import com.mojang.serialization.codecs.RecordCodecBuilder
 import java.util.Optional
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.atan2
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.UUIDUtil
 import net.minecraft.network.chat.Component
+import net.minecraft.network.protocol.game.ClientboundHurtAnimationPacket
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.sounds.SoundSource
 import net.minecraft.util.datafix.DataFixTypes
 import net.minecraft.world.entity.EntitySpawnReason
 import net.minecraft.world.level.BlockGetter
@@ -771,6 +775,61 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         seatOnTheCar(headed.id, riders, level)
     }
 
+    /**
+     * Each moving car whose body would next tick take up track another's does, where they are clear now, halted where it
+     * is: a fallback for whatever planning missed, with a knock heard and felt by those aboard. A car crossing a transfer
+     * cannot halt, so only the other does.
+     */
+    private fun haltWhereCarsWouldTouch(level: ServerLevel) {
+        val now = level.gameTime.toDouble()
+        val moving = all.filter { !it.isAtRest(now) }
+        if (moving.isEmpty()) return
+        val plans = all.associate { it.id to linePlanOf(it, level) }
+        val bodiesNow = plans.mapValues { (_, plan) -> plan.bodyAt(now) }
+        val bodiesNext = plans.mapValues { (_, plan) -> plan.bodyAt(now + 1) }
+        val touched = mutableSetOf<Int>()
+        val knocked = mutableSetOf<Pair<Int, Int>>()
+        for (line in moving) {
+            for (other in all) {
+                val pair = minOf(line.id, other.id) to maxOf(line.id, other.id)
+                if (other.id == line.id || pair in knocked) continue
+                val touchNext = bodiesNext.getValue(line.id).clashesWith(bodiesNext.getValue(other.id))
+                val touchNow = bodiesNow.getValue(line.id).clashesWith(bodiesNow.getValue(other.id))
+                if (!touchNext || touchNow) continue
+                knocked += pair
+                touched += line.id
+                touched += other.id
+                knock(line, other, level)
+            }
+        }
+        for (id in touched) {
+            val line = byId[id] ?: continue
+            if (line.crossing != null || line.isAtRest(now)) continue
+            val halted = line.copy(car = line.car.stoppedShort(level.gameTime, line.track, line.pace, line.car.distanceAt(line.track, now)), bound = null)
+            keep(halted)
+            brakeThoseBehind(halted, level)
+        }
+    }
+
+    /** The knock of [line]'s car meeting [other]'s: heard where they meet, and felt by each rider aboard either as a jolt from the other. */
+    private fun knock(line: RailLine, other: RailLine, level: ServerLevel) {
+        val now = level.gameTime.toDouble()
+        val here = line.poseAt(now).placeFromFloor()
+        val there = other.poseAt(now).placeFromFloor()
+        val between = here.add(there).scale(HALF)
+        level.playSound(null, between.x, between.y, between.z, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, KNOCK_VOLUME, KNOCK_PITCH)
+        fun jolt(riding: RailLine, from: Vec3) {
+            val riders = bodies[riding.id]?.passengers?.filterIsInstance<ServerPlayer>().orEmpty()
+            for (rider in riders) {
+                val toward = from.subtract(rider.position())
+                val yaw = Math.toDegrees(atan2(toward.z, toward.x)).toFloat() - rider.yRot
+                rider.connection.send(ClientboundHurtAnimationPacket(rider.id, yaw))
+            }
+        }
+        jolt(line, there)
+        jolt(other, here)
+    }
+
     /** [line]'s plan as it stands now. */
     private fun planOf(line: RailLine, level: ServerLevel): CarPlan = CarPlan(linePlanOf(line, level), level.gameTime.toDouble())
 
@@ -1174,6 +1233,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             noteSeated(line, bodies[line.id], pose, level)
             setDownWhereSquare(line, pose, level)
         }
+        haltWhereCarsWouldTouch(level)
         bodies.filterKeys { it !in byId }.values.forEach(RailCar::discard)
         StandingCars.of(level).all.filter { it.lineId !in byId }.forEach { StandingCars.of(level).forget(it.lineId) }
         tellDocksStoodAt(level)
@@ -1259,6 +1319,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
         /** How often a moving car looks ahead for a block in its way, in ticks, and how far past its stopping it looks, in blocks. */
         private const val LOOKED_AHEAD_EVERY = 2L
+
+        /** How loud and how low the knock of two cars meeting is. */
+        private const val KNOCK_VOLUME = 0.6f
+        private const val KNOCK_PITCH = 0.6f
+        private const val HALF = 0.5
 
         /** How often a car waiting for its way to clear looks again, in ticks. */
         private const val WAITING_TRIED_EVERY = 20L

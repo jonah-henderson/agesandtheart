@@ -35,8 +35,17 @@ private class LegAnchors(leg: Leg, network: TrackNetwork) {
     private val isHeldWhole = BooleanArray(route.size) { isAJunction(route[it], network) || network.isATurntable(route[it]) }
     private val isATurntable = BooleanArray(route.size) { network.isATurntable(route[it]) }
 
-    /** [along] booked span by span into [stretches]; with each anchor held whole within [reach] of it into [anchors]. */
-    fun book(along: ClosedFloatingPointRange<Double>, reach: Double, stretches: MutableList<BookedStretch>, anchors: MutableSet<BlockPos>) {
+    /**
+     * [along] booked span by span into [stretches]; with each anchor held whole within [reach] of it into [anchors], and
+     * where [takesWholeDecks], each turntable at either end of a span it touches.
+     */
+    fun book(
+        along: ClosedFloatingPointRange<Double>,
+        reach: Double,
+        stretches: MutableList<BookedStretch>,
+        anchors: MutableSet<BlockPos>,
+        takesWholeDecks: Boolean = true,
+    ) {
         if (route.isEmpty()) return
         var index = firstAtOrPast(along.start - reach)
         while (index < route.size && distances[index] <= along.endInclusive + reach) {
@@ -59,8 +68,8 @@ private class LegAnchors(leg: Leg, network: TrackNetwork) {
             } else {
                 BookedStretch(span, length - (to - starts), length - (from - starts))
             }
-            if (isATurntable[spanIndex]) anchors += route[spanIndex]
-            if (isATurntable[spanIndex + 1]) anchors += route[spanIndex + 1]
+            if (takesWholeDecks && isATurntable[spanIndex]) anchors += route[spanIndex]
+            if (takesWholeDecks && isATurntable[spanIndex + 1]) anchors += route[spanIndex + 1]
         }
     }
 
@@ -116,6 +125,19 @@ class LinePlan(val line: RailLine, private val body: CarBody, val network: Track
         if (start < now) return booked(forecast.heldOver(now, maxOf(end, now)))
         if (swept.size > MOST_WINDOWS_KEPT) swept.keys.removeIf { key -> startOf(key) + ticksOf(key) < now }
         return swept.getOrPut(keyOf(start, ticks)) { booked(forecast.heldOver(start.toDouble(), end)) }
+    }
+
+    /** The track the car's body itself takes up at [time], from its back cell to its front, with nothing kept clear. */
+    fun bodyAt(time: Double): Booking {
+        val stretches = mutableListOf<BookedStretch>()
+        val anchors = mutableSetOf<BlockPos>()
+        for (place in forecast.heldOver(time, time, withStoppingRoom = false)) {
+            if (place.leg !in line.legs.indices) continue
+            val ends = RestingPlaces.endsAlongTheTrack(line, body, place.leg, place.from)
+            val along = (place.from + ends.start)..(place.from + ends.endInclusive)
+            anchorsOf(place.leg).book(along, 0.0, stretches, anchors, takesWholeDecks = false)
+        }
+        return Booking(stretches, anchors)
     }
 
     /** The whole of the car's way from [time]: where it is, and on to where it is bound. */
