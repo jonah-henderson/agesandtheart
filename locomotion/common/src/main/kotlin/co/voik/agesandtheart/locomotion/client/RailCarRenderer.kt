@@ -21,6 +21,7 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState
 import net.minecraft.resources.Identifier
 import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.core.BlockPos
+import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.level.LightLayer
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
@@ -74,8 +75,9 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         }
         state.cushions = body.cushions.map { cushion ->
             val drawn = CushionRenderState()
+            drawn.entityType = EntityTypes.CUSHION
             drawn.direction = cushion.facing
-            drawn.texture = Identifier.withDefaultNamespace("textures/entity/cushion/${cushion.color.serializedName}_cushion.png")
+            drawn.texture = Identifier.withDefaultNamespace("textures/entity/cushion/${cushion.color.getName()}_cushion.png")
             drawn.lightCoords = state.lightCoords
             DrawnCushion(cushion.at.subtract(body.floorMiddle), drawn)
         }
@@ -133,10 +135,13 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
 
     /** A cushion, drawn by vanilla's own renderer where it rests. */
     private fun submitCushion(cushion: DrawnCushion, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
-        poseStack.pushPose()
-        poseStack.translate(cushion.fromFloor.x, cushion.fromFloor.y, cushion.fromFloor.z)
-        Minecraft.getInstance().entityRenderDispatcher.getRenderer(cushion.state).submit(cushion.state, poseStack, collector, camera)
-        poseStack.popPose()
+        val renderer = Minecraft.getInstance().entityRenderDispatcher.getRenderer(cushion.state)
+        if (renderer != null) {
+            poseStack.pushPose()
+            poseStack.translate(cushion.fromFloor.x, cushion.fromFloor.y, cushion.fromFloor.z)
+            renderer.submit(cushion.state, poseStack, collector, camera)
+            poseStack.popPose()
+        }
     }
 
     /** One cell of a body: where its corner is from the middle of the floor, and the block drawn there. */
