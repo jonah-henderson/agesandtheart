@@ -25,11 +25,14 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.Items
 import java.util.WeakHashMap
 import net.minecraft.world.level.BlockGetter
+import net.minecraft.world.level.ClipContext
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.SignalGetter
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
+import net.minecraft.world.phys.shapes.CollisionContext
 
 /**
  * What a block of arc crystal actually *does* to the metal around it (design §7.1.2) — iron pulls, gold
@@ -404,16 +407,26 @@ object ChargedMetal {
 
     /**
      * And whatever the mast reaches, **measured from the tip** — a ball round it rather than a box, so a
-     * stack of rods reads as one thing throwing rather than as a cube nobody can see the edges of.
+     * stack of rods reads as one thing throwing rather than as a cube nobody can see the edges of — and
+     * sees from the top of it, past nothing solid.
      */
     private fun thrownAt(level: ServerLevel, ground: Ground, rods: Set<BlockPos>): Set<LivingEntity> {
         val throws = Arcs.reachOfAMast(rods.size)
         if (throws <= NONE) return emptySet()
-        val tip = rods.map { ground.toTheWorld(Vec3.atCenterOf(it)) }.maxBy { it.y }
+        val top = rods.maxBy { ground.toTheWorld(Vec3.atCenterOf(it)).y }
+        val tip = ground.toTheWorld(Vec3.atCenterOf(top))
+        val seesFrom = ground.toTheWorld(Vec3.atCenterOf(top).add(0.0, ABOVE_THE_TIP, 0.0))
+        fun isInSight(entity: LivingEntity) = listOf(entity.eyePosition, entity.boundingBox.center).any { canSee(level, seesFrom, it) }
         val around = AABB.ofSize(tip, throws * 2, throws * 2, throws * 2)
         return level.getEntities(null as Entity?, around) { it is LivingEntity }
             .filterIsInstanceTo(LinkedHashSet<LivingEntity>())
-            .filterTo(LinkedHashSet()) { it.position().distanceTo(tip) <= throws }
+            .filterTo(LinkedHashSet()) { it.position().distanceTo(tip) <= throws && isInSight(it) }
+    }
+
+    /** Whether nothing solid stands between [from] and [to], as vanilla's own line of sight asks. */
+    private fun canSee(level: ServerLevel, from: Vec3, to: Vec3): Boolean {
+        val hit = level.clip(ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()))
+        return hit.type == HitResult.Type.MISS
     }
 
     /** What a bite costs the crystal feeding it: one charge, as every use pays. A pull or a push spends nothing. */
@@ -604,4 +617,7 @@ object ChargedMetal {
     private const val CLOSEST = 0.001
     private const val NONE = 0.0
     private const val HALF = 0.5
+
+    /** Where a mast sees from: just over the top of its highest rod, out of the rod's own shape. */
+    private const val ABOVE_THE_TIP = 0.51
 }
