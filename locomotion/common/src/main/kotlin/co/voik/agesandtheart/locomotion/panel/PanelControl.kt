@@ -1,7 +1,8 @@
 package co.voik.agesandtheart.locomotion.panel
 
-import com.mojang.serialization.Codec
 import co.voik.agesandtheart.locomotion.track.DoorSide
+import co.voik.agesandtheart.locomotion.track.Steering
+import com.mojang.serialization.Codec
 import net.minecraft.util.StringRepresentable
 
 /** The kinds the editor's catalogue sorts controls into, in the order it shows them. */
@@ -52,6 +53,7 @@ enum class PanelControl(
     GO("go", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.pushButton(ControlLooks.GREEN)),
     STOP("stop", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.mushroomButton()),
     TURN_ROUND("turn_round", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.rotaryKnob(ControlLooks.COPPER)),
+    STEERING("steering", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.steering()),
     LOCK_ORIENTATION("lock_orientation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.BLUE, guarded = false)),
     SWING_LOCK("swing_lock", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.AMBER, guarded = true)),
     COMPENSATION("compensation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.dial()),
@@ -74,7 +76,7 @@ enum class PanelControl(
      */
     fun appliesTo(abilities: PanelAbilities): Boolean = when (this) {
         SWING_LOCK -> abilities.canSwing
-        SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE, STATION_SELECTOR, LIFT_BUTTONS, LIFT_KEYPAD, GO, STOP, TURN_ROUND,
+        SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE, STATION_SELECTOR, LIFT_BUTTONS, LIFT_KEYPAD, GO, STOP, TURN_ROUND, STEERING,
         LOCK_ORIENTATION, COMPENSATION, DOORS_AT_DOCKS, DOOR_BUTTONS, NEXT_STOP, SPEED_GAUGE, RED_LAMP, AMBER_LAMP, GREEN_LAMP, BLUE_LAMP, WHITE_LAMP,
         -> true
     }
@@ -202,6 +204,13 @@ internal object ControlLooks {
         }
         val every = square(middleOf(1), middleOf(1), 0.22, PLATE_HIGH, 1.1, RED, button = DoorButtons.ALL_DOORS)
         return listOf(plate(2, 2)) + sides + every
+    }
+
+    /** Three buttons across, left, straight on and right, numbered as [Steering] is. */
+    fun steering(): List<ControlPart> {
+        val across = listOf(0.24 to SILVER, 0.5 to AMBER, 0.76 to SILVER)
+        val buttons = across.mapIndexed { index, (middle, colour) -> square(middle, 0.5, 0.1, PLATE_HIGH, 1.0, colour, button = Steering.entries[index].ordinal) }
+        return listOf(plate(1, 1)) + buttons
     }
 
     fun pushButton(colour: Int) = listOf(plate(1, 1), square(0.5, 0.5, 0.34, PLATE_HIGH, 0.7, SILVER), square(0.5, 0.5, 0.26, 0.7, 1.8, colour))

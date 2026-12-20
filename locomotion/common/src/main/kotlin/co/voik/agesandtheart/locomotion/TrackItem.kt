@@ -80,10 +80,10 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
             return faced.movedTo(moved)
         }
 
-        /** The car on the track through [anchor] and how it rides it, if there is one, its body as [bodyOf] has it. */
+        /** The car that has run on the track through [anchor] and how it rides it, if there is one, its body as [bodyOf] has it. */
         fun carThrough(lines: List<RailLine>, anchor: BlockPos, bodyOf: (RailLine) -> CarBody): CarOnTrack? =
             lines.firstNotNullOfOrNull { line ->
-                line.legs.firstOrNull { anchor in it.route }?.let { CarOnTrack(bodyOf(line), line.holdingFor(it.mounting), it.besideFacing) }
+                line.knownMountings.firstOrNull { anchor in it.route }?.let { CarOnTrack(bodyOf(line), line.holdingFor(it.mounting), it.besideFacing) }
             }
 
         private const val HALF_A_BLOCK = 0.5

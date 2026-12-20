@@ -34,6 +34,7 @@ object CarPanels {
         listOf(
             PlacedControl(PanelControl.STATION_SELECTOR, 0, 0),
             PlacedControl(PanelControl.SINGLE_STICK_THROTTLE, 3, 0),
+            PlacedControl(PanelControl.STEERING, 4, 0),
             PlacedControl(PanelControl.LIFT_BUTTONS, 5, 0),
             PlacedControl(PanelControl.GO, 0, 2),
             PlacedControl(PanelControl.STOP, 1, 2),

@@ -3,6 +3,8 @@ package co.voik.agesandtheart.locomotion.client
 import co.voik.agesandtheart.locomotion.Bound
 import co.voik.agesandtheart.locomotion.DockBlock
 import co.voik.agesandtheart.locomotion.DockPlans
+import co.voik.agesandtheart.locomotion.Leg
+import co.voik.agesandtheart.locomotion.LineRoutes
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.RailLine
@@ -13,6 +15,8 @@ import co.voik.agesandtheart.locomotion.body.Squared
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.ride.CarState
+import co.voik.agesandtheart.locomotion.track.Mounting
+import co.voik.agesandtheart.locomotion.track.Routes
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.SubmitNodeCollector
@@ -66,9 +70,11 @@ object CarHints {
         worked.remove(key)
     }
 
-    /** The cars whose lines run through [anchor], which it can show. */
-    fun carsThrough(level: Level, anchor: BlockPos): List<RailLine> =
-        LinesSeen.linesIn(level).filter { line -> line.legs.any { anchor in it.route } }.sortedBy { it.id }
+    /** The cars on track that reaches [anchor], which it can show. */
+    fun carsThrough(level: Level, anchor: BlockPos): List<RailLine> {
+        val reached = Routes.reachedInOrder(LinesSeen.networkIn(level), anchor) { true }.toSet()
+        return LinesSeen.linesIn(level).filter { line -> line.legs.any { leg -> leg.route.any { it in reached } } }.sortedBy { it.id }
+    }
 
     fun forget() {
         hints.clear()
@@ -98,7 +104,15 @@ object CarHints {
         return shown
     }
 
-    private fun workedOut(anchor: BlockPos, hint: CarHint, line: RailLine, body: CarBody, level: Level): Shown? {
+    /** [line] as it runs through [anchor]: as it is where its legs do, or else laid along the way its car would go there. */
+    private fun throughAnchor(line: RailLine, anchor: BlockPos, body: CarBody, level: Level): RailLine? {
+        if (line.runsThrough(anchor)) return line
+        val here = line.car.distanceAt(line.track, LinesSeen.clock.time)
+        return LineRoutes.to(line, anchor, LinesSeen.networkIn(level), body, here)
+    }
+
+    private fun workedOut(anchor: BlockPos, hint: CarHint, seen: RailLine, body: CarBody, level: Level): Shown? {
+        val line = throughAnchor(seen, anchor, body, level) ?: return null
         val legIndex = line.legs.indexOfFirst { anchor in it.route }.takeIf { it >= 0 } ?: return null
         val leg = line.legs[legIndex]
         val index = leg.route.indexOf(anchor)
@@ -119,7 +133,7 @@ object CarHints {
         val onTrack = CarPose.of(leg.track, line.holdingFor(leg.mounting), state, time, isHeldRigid = true, besideFacing = leg.besideFacing)
         val pose = line.lock?.applyTo(onTrack, state, time) ?: onTrack
         val (cells, world) = if (hint.showsWhatIsInTheWay) inTheWay(line, body, pose, level) else emptySet<BlockPos>() to emptySet()
-        val missing = if (isADock && hint.showsMissingBogeys) missingBogeys(line, body) else emptyList()
+        val missing = if (isADock && hint.showsMissingBogeys) missingBogeys(dockLegs(anchor, line, body, level), body) else emptyList()
         return Shown(body, pose, cells, world, missing)
     }
 
@@ -149,16 +163,30 @@ object CarHints {
         return cells to world
     }
 
-    /** Ghosts of the bogeys [body] lacks to hold it on each leg of [line] beyond a transfer, in its cells. */
-    private fun missingBogeys(line: RailLine, body: CarBody): List<GhostBlock> {
+    /**
+     * The legs through [anchor] and across its transfers, each mounted as the car on [line] is known to have been on it, or
+     * by a bogey of [body]'s for its gauge.
+     */
+    private fun dockLegs(anchor: BlockPos, line: RailLine, body: CarBody, level: Level): List<Leg> {
+        val network = LinesSeen.networkIn(level)
+        val chains = network.legsThrough(anchor)?.chains.orEmpty()
+        return chains.map { chain ->
+            val known = line.mountingKnownFor(chain)
+            val held = body.holdings.firstOrNull { it.mounting.gauge == chain.gauge }?.mounting
+            Leg(chain.anchors, network.trackOf(chain), known?.mounting ?: held ?: Mounting(chain.gauge, line.mounting.rail), known?.besideFacing)
+        }
+    }
+
+    /** Ghosts of the bogeys [body] lacks to hold it on each of [legs] beyond a transfer, in its cells. */
+    private fun missingBogeys(legs: List<Leg>, body: CarBody): List<GhostBlock> {
         val cellBox = body.box
         val boxMiddle = Vec3((cellBox.minX() + cellBox.maxX() + 1) / 2.0, (cellBox.minY() + cellBox.maxY() + 1) / 2.0, (cellBox.minZ() + cellBox.maxZ() + 1) / 2.0)
-        return line.legs.indices.filter { body.holdingFor(line.legs[it].mounting) == null }.flatMap { index ->
-            val neighbour = listOf(index - 1, index + 1).firstOrNull { it in line.legs.indices && body.holdingFor(line.legs[it].mounting) != null }
+        return legs.indices.filter { body.holdingFor(legs[it].mounting) == null }.flatMap { index ->
+            val neighbour = listOf(index - 1, index + 1).firstOrNull { it in legs.indices && body.holdingFor(legs[it].mounting) != null }
                 ?: return@flatMap emptyList()
-            val from = line.legs[neighbour]
+            val from = legs[neighbour]
             val holding = body.holdingFor(from.mounting) ?: return@flatMap emptyList()
-            val reached = line.legs[index]
+            val reached = legs[index]
             val beyond = DockPlans.bogeysBeyond(
                 from.track, holding, body.floorMiddle.subtract(holding.floor), from.besideFacing, index > neighbour,
                 reached.track, reached.mounting.gauge, cellBox, boxMiddle,

@@ -40,7 +40,7 @@ object MakingACar {
         val scenery = GroundAtDocks.of(level)[dock] ?: return refused("dock_remembers_nothing")
         val legs = network.legsThrough(dock) ?: return refused("no_track")
         val lines = RailLines.of(level)
-        val onTheTrack = legs.chains.flatMap { it.anchors }.firstNotNullOfOrNull(lines::lineThrough)
+        val onTheTrack = lines.lineReaching(dock, level)
         val replacing = onTheTrack?.takeIf { isStandingAt(it, dock, level) }
         if (onTheTrack != null && replacing == null) return refused("has_a_car")
         val plan = DockPlans.of(dock, network, level) ?: return refused("track_not_square")

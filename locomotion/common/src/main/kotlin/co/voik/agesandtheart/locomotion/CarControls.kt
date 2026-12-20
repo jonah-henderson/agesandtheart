@@ -6,6 +6,7 @@ import co.voik.agesandtheart.locomotion.panel.PanelControl
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.panel.PanelPress
 import co.voik.agesandtheart.locomotion.ride.Pace
+import co.voik.agesandtheart.locomotion.track.Steering
 import co.voik.agesandtheart.platform.Services
 import io.netty.buffer.ByteBuf
 import net.minecraft.core.BlockPos
@@ -69,6 +70,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         PanelControl.GO -> go()
         PanelControl.STOP -> stop()
         PanelControl.TURN_ROUND -> turnRound()
+        PanelControl.STEERING -> steer(button)
         PanelControl.LOCK_ORIENTATION -> lines.toggleLock(line.id, level)
         PanelControl.SWING_LOCK -> toggleHeldRigid()
         PanelControl.COMPENSATION -> changePace()
@@ -89,6 +91,13 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
     private fun stop(): Boolean = lines.stop(line.id, level)
 
     private fun turnRound(): Boolean = lines.turnRound(line.id, level)
+
+    private fun steer(button: Int): Boolean? {
+        val steering = Steering.entries.getOrNull(button) ?: return null
+        lines.steer(line.id, steering)
+        tell("steering_${steering.serializedName}")
+        return true
+    }
 
     private fun toggleDoorsAtDocks(): Boolean {
         val isToggled = lines.toggleDoorsAtDocks(line.id)
@@ -121,7 +130,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
     }
 
     private fun toggleHeldRigid(): Boolean {
-        val couldSwing = line.legs.any { it.mounting.swings }
+        val couldSwing = line.panelAbilities.canSwing
         if (!couldSwing) {
             tell("does_not_swing")
             return false

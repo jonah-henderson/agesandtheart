@@ -129,7 +129,7 @@ object LocomotionCommand {
             ?: return source.refuse("no_anchor_near")
         val legs = network.legsThrough(anchor) ?: return source.refuse("no_anchor_near")
         val lines = RailLines.of(level)
-        if (legs.chains.any { chain -> chain.anchors.any { lines.lineThrough(it) != null } }) return source.refuse("has_a_car")
+        if (legs.chains.any { chain -> chain.anchors.any { lines.lineReaching(it, source.level) != null } }) return source.refuse("has_a_car")
         fun holdOn(leg: Int) = holds[minOf(abs(leg - legs.startedFrom), holds.lastIndex)]
         val mountings = legs.chains.mapIndexed { index, chain -> Mounting(chain.gauge, holdOn(index)) }
         val tracks = legs.chains.map(network::trackOf)

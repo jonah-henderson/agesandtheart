@@ -3,6 +3,9 @@ package co.voik.agesandtheart.locomotion.client
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.Locomotion
 import co.voik.agesandtheart.locomotion.RailLine
+import co.voik.agesandtheart.locomotion.track.Routes
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.StringWidget
@@ -10,8 +13,6 @@ import net.minecraft.client.gui.layouts.LinearLayout
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.world.level.Level
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * The controls for which car a dock or an anchor shows standing there, and how: at a dock, the whole car or only what is in
@@ -108,10 +109,11 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos, pr
         return text("shows_car", nameOf(line))
     }
 
-    /** What a car is called here: the named stops along its line, or its number. */
+    /** What a car is called here: the named stops it can reach, or its number. */
     private fun nameOf(line: RailLine): Component {
         val network = LinesSeen.networkIn(level)
-        val stopNames = line.legs.flatMap { it.route }.mapNotNull { network.stops[it]?.name }.distinct()
+        val reached = line.route.firstOrNull()?.let { from -> Routes.reachedInOrder(network, from) { true } }.orEmpty()
+        val stopNames = reached.mapNotNull { network.stops[it]?.name }.distinct()
         return if (stopNames.isEmpty()) text("car_number", line.id) else Component.literal(stopNames.joinToString(STOP_NAMES_BETWEEN))
     }
 
