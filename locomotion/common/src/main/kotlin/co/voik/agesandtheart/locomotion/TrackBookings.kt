@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.track.SpanBetween
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import net.minecraft.core.BlockPos
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
@@ -24,76 +25,109 @@ data class Booking(val stretches: List<BookedStretch>, val anchors: Set<BlockPos
         val sharesAnAnchor = anchors.any { it in other.anchors }
         return sharesAnAnchor || stretches.any { mine -> other.stretches.any(mine::overlaps) }
     }
+}
 
-    companion object {
-        val NONE = Booking(emptyList(), emptySet())
+/** Where along [leg]'s track each of its anchors is, the span each pair of them makes, and which are held whole. */
+private class LegAnchors(leg: Leg, network: TrackNetwork) {
+    private val route = leg.route
+    private val distances = DoubleArray(route.size) { leg.track.distanceToPoint(it) }
+    private val spans = route.zipWithNext { one, other -> SpanBetween.of(one, other) }
+    private val isHeldWhole = BooleanArray(route.size) { isAJunction(route[it], network) || network.isATurntable(route[it]) }
+    private val isATurntable = BooleanArray(route.size) { network.isATurntable(route[it]) }
+
+    /** [along] booked span by span into [stretches]; with each anchor held whole within [reach] of it into [anchors]. */
+    fun book(along: ClosedFloatingPointRange<Double>, reach: Double, stretches: MutableList<BookedStretch>, anchors: MutableSet<BlockPos>) {
+        if (route.isEmpty()) return
+        var index = firstAtOrPast(along.start - reach)
+        while (index < route.size && distances[index] <= along.endInclusive + reach) {
+            if (isHeldWhole[index]) anchors += route[index]
+            index++
+        }
+        val firstSpan = max(0, firstAtOrPast(along.start) - 1)
+        for (spanIndex in firstSpan..<spans.size) {
+            val starts = distances[spanIndex]
+            val ends = distances[spanIndex + 1]
+            if (starts >= along.endInclusive) break
+            val from = max(along.start, starts)
+            val to = min(along.endInclusive, ends)
+            if (from >= to) continue
+            val span = spans[spanIndex]
+            val length = ends - starts
+            val isRunFromItsFirst = span.first == route[spanIndex]
+            stretches += if (isRunFromItsFirst) {
+                BookedStretch(span, from - starts, to - starts)
+            } else {
+                BookedStretch(span, length - (to - starts), length - (from - starts))
+            }
+            if (isATurntable[spanIndex]) anchors += route[spanIndex]
+            if (isATurntable[spanIndex + 1]) anchors += route[spanIndex + 1]
+        }
+    }
+
+    /** Each anchor within [along] that is a turntable's pivot. */
+    fun turntablesWithin(along: ClosedFloatingPointRange<Double>): List<BlockPos> =
+        route.indices.filter { isATurntable[it] && distances[it] in along }.map(route::get)
+
+    /** The spans [along] runs through, each as its two anchors in the order [isOnward] runs them. */
+    fun spansWithin(along: ClosedFloatingPointRange<Double>, isOnward: Boolean): List<Pair<BlockPos, BlockPos>> {
+        fun isWithin(spanIndex: Int) = max(along.start, distances[spanIndex]) < min(along.endInclusive, distances[spanIndex + 1])
+        return spans.indices.filter(::isWithin).map { if (isOnward) route[it] to route[it + 1] else route[it + 1] to route[it] }
+    }
+
+    /** The first anchor at [distance] along or past it. */
+    private fun firstAtOrPast(distance: Double): Int {
+        var low = 0
+        var high = distances.size
+        while (low < high) {
+            val middle = (low + high) / 2
+            if (distances[middle] < distance) low = middle + 1 else high = middle
+        }
+        return low
+    }
+
+    private companion object {
+        /** Whether [anchor] is a junction: one of its sides holding more than one span. */
+        fun isAJunction(anchor: BlockPos, network: TrackNetwork): Boolean =
+            Side.entries.any { side -> network.linksAt(End(anchor, side)).size > 1 }
     }
 }
 
+/** Where along leg [leg] a car is held while it books it, and which way it goes there: onward, back, or null standing. */
+private data class HeldAlong(val leg: Int, val along: ClosedFloatingPointRange<Double>, val isOnward: Boolean?)
+
 /**
- * The track a car takes up: the whole of its way from where it is, the body at any place it is forecast to be, and the
- * sections and turntables ahead of it. [CarPlan] puts them together to say whether two cars may both go.
+ * What holds of [line]'s car while neither it nor [network] changes: its forecast from [madeAt], where its legs' anchors
+ * are, and the track its body sweeps over each window of time it is asked about, kept as it is found.
  */
-object TrackBookings {
-    /** How far either side of its body a car keeps clear, in blocks. */
-    private const val CLEARANCE = 0.5
+class LinePlan(val line: RailLine, private val body: CarBody, val network: TrackNetwork, madeAt: Double) {
+    private val forecast = LineForecast.of(line, madeAt)
+    private val legAnchors = arrayOfNulls<LegAnchors>(line.legs.size)
+    private val reaches = DoubleArray(line.legs.size) { reachOn(it) }
+    private val swept = HashMap<Long, Booking>()
 
-    /** The track the car on [line], built of [body], books at [time] in [network]: where it is, and the whole of its way on. */
-    fun of(line: RailLine, body: CarBody, network: TrackNetwork, time: Double): Booking {
-        if (line.legs.isEmpty()) return Booking.NONE
-        val stretches = mutableListOf<BookedStretch>()
-        val anchors = mutableSetOf<BlockPos>()
-        for (held in heldAlongEachLeg(line, time)) {
-            val reach = reachOf(line, body, held.leg)
-            booked(line.legs[held.leg], (held.along.start - reach)..(held.along.endInclusive + reach), reach, network, stretches, anchors)
-        }
-        return Booking(stretches, anchors)
-    }
-
-    /** The track the body of [line]'s car takes up held at [places], as far as where it would stop braking there. */
-    fun bodyAt(line: RailLine, body: CarBody, network: TrackNetwork, places: List<HeldPlace>): Booking {
-        val stretches = mutableListOf<BookedStretch>()
-        val anchors = mutableSetOf<BlockPos>()
-        for (place in places) {
-            val leg = line.legs.getOrNull(place.leg) ?: continue
-            val reach = reachOf(line, body, place.leg)
-            val along = (min(place.at, place.stopsBy) - reach)..(max(place.at, place.stopsBy) + reach)
-            booked(leg, along, reach, network, stretches, anchors)
-        }
-        return Booking(stretches, anchors)
-    }
-
-    /** Each turntable the car on [line] will run onto or off from [time] on its way, whose deck it turns as it sets off. */
-    fun turntablesAhead(line: RailLine, network: TrackNetwork, time: Double): Set<BlockPos> {
-        val ahead = mutableSetOf<BlockPos>()
-        for (held in heldAlongEachLeg(line, time)) {
-            if (held.isOnward == null) continue
-            val leg = line.legs[held.leg]
-            for ((index, anchor) in leg.route.withIndex()) {
-                val isOnTheWay = leg.track.distanceToPoint(index) in held.along
-                if (isOnTheWay && network.isATurntable(anchor)) ahead += anchor
-            }
-        }
-        return ahead
-    }
-
-    /** The legs the car on [line] will run on from [time], by index: none for a car going nowhere. */
-    fun legsAhead(line: RailLine, time: Double): List<Int> = heldAlongEachLeg(line, time).filter { it.isOnward != null }.map { it.leg }
+    val restsAt: Double get() = forecast.restsAt
 
     /**
-     * Each section the car on [line] will run through from [time] on its way, named by [TrackSection.key], and whether it
-     * runs along it; both, where it runs it each way. None for a car going nowhere.
+     * The track the car's body sweeps over from tick [start] for [ticks] ticks, with the room it needs to stop; from [now]
+     * where the window began before it, which is not kept, as it changes with [now].
      */
-    fun sectionsAhead(line: RailLine, network: TrackNetwork, time: Double): Map<SpanBetween, Set<Boolean>> {
+    fun sweptOver(start: Long, ticks: Int, now: Double): Booking {
+        val end = (start + ticks).toDouble()
+        if (start < now) return booked(forecast.heldOver(now, maxOf(end, now)))
+        if (swept.size > MOST_WINDOWS_KEPT) swept.keys.removeIf { key -> startOf(key) + ticksOf(key) < now }
+        return swept.getOrPut(keyOf(start, ticks)) { booked(forecast.heldOver(start.toDouble(), end)) }
+    }
+
+    /** The whole of the car's way from [time]: where it is, and on to where it is bound. */
+    fun wholeWayFrom(time: Double): Booking =
+        booked(heldAlongEachLeg(time).map { held -> HeldRange(held.leg, held.along.start, held.along.endInclusive) })
+
+    /** Each section the car will run through from [time], named by its key, and whether it runs along it; both, where it runs it each way. */
+    fun sectionsAheadFrom(time: Double): Map<SpanBetween, Set<Boolean>> {
         val ahead = HashMap<SpanBetween, MutableSet<Boolean>>()
-        for (held in heldAlongEachLeg(line, time)) {
+        for (held in heldAlongEachLeg(time)) {
             val isOnward = held.isOnward ?: continue
-            val leg = line.legs[held.leg]
-            for (index in 0..<leg.route.lastIndex) {
-                val starts = leg.track.distanceToPoint(index)
-                val ends = leg.track.distanceToPoint(index + 1)
-                if (max(held.along.start, starts) >= min(held.along.endInclusive, ends)) continue
-                val (from, to) = if (isOnward) leg.route[index] to leg.route[index + 1] else leg.route[index + 1] to leg.route[index]
+            for ((from, to) in anchorsOf(held.leg).spansWithin(held.along, isOnward)) {
                 val section = network.sections.of(from, to) ?: continue
                 ahead.getOrPut(section.key, ::HashSet) += section.runsAlong(from, to)
             }
@@ -101,14 +135,39 @@ object TrackBookings {
         return ahead
     }
 
-    /** Where along leg [leg] a car is held while it books it, and which way it goes there: onward, back, or null standing. */
-    private data class HeldAlong(val leg: Int, val along: ClosedFloatingPointRange<Double>, val isOnward: Boolean?)
+    /** Each turntable the car will run onto or off from [time], whose deck it turns as it sets off. */
+    fun turntablesAheadFrom(time: Double): Set<BlockPos> =
+        heldAlongEachLeg(time).filter { it.isOnward != null }.flatMapTo(mutableSetOf()) { anchorsOf(it.leg).turntablesWithin(it.along) }
+
+    /** The legs the car will run on from [time], by index: none for a car going nowhere. */
+    fun legsAheadFrom(time: Double): List<Int> = heldAlongEachLeg(time).filter { it.isOnward != null }.map { it.leg }
+
+    private fun booked(held: List<HeldRange>): Booking {
+        val stretches = mutableListOf<BookedStretch>()
+        val anchors = mutableSetOf<BlockPos>()
+        for (range in held) {
+            if (range.leg !in line.legs.indices) continue
+            val reach = reaches[range.leg]
+            anchorsOf(range.leg).book((range.from - reach)..(range.to + reach), reach, stretches, anchors)
+        }
+        return Booking(stretches, anchors)
+    }
+
+    private fun anchorsOf(legIndex: Int): LegAnchors =
+        legAnchors[legIndex] ?: LegAnchors(line.legs[legIndex], network).also { legAnchors[legIndex] = it }
+
+    /** How far the car's body reaches along the track either way from where it is held on leg [legIndex], clearance included. */
+    private fun reachOn(legIndex: Int): Double {
+        val ends = body.endsAhead(line.holdingFor(line.legs[legIndex].mounting))
+        return max(abs(ends.start), abs(ends.endInclusive)) + CLEARANCE
+    }
 
     /**
-     * Where along each leg the car is held while it books it: where it is now on the leg it is on, and on to where it is
-     * bound, across each leg it will cross and as far as it stops on the last.
+     * Where along each leg the car is held while it books it: where it is at [time] on the leg it is on, and on to where it
+     * is bound, across each leg it will cross and as far as it stops on the last.
      */
-    private fun heldAlongEachLeg(line: RailLine, time: Double): List<HeldAlong> {
+    private fun heldAlongEachLeg(time: Double): List<HeldAlong> {
+        if (line.legs.isEmpty()) return emptyList()
         val here = line.car.distanceAt(line.track, time)
         val bound = line.bound
         val crossing = line.crossing
@@ -141,81 +200,61 @@ object TrackBookings {
         return held
     }
 
-    /** How far the car's body reaches along the track either way from where it is held on leg [legIndex], clearance included. */
-    private fun reachOf(line: RailLine, body: CarBody, legIndex: Int): Double {
-        val ends = body.endsAhead(line.holdingFor(line.legs[legIndex].mounting))
-        return max(abs(ends.start), abs(ends.endInclusive)) + CLEARANCE
-    }
+    private companion object {
+        /** How far either side of its body a car keeps clear, in blocks. */
+        const val CLEARANCE = 0.5
 
-    /** [along], a stretch of [leg]'s track, booked span by span; with each junction within [reach] of it and each turntable it touches. */
-    private fun booked(
-        leg: Leg,
-        along: ClosedFloatingPointRange<Double>,
-        reach: Double,
-        network: TrackNetwork,
-        stretches: MutableList<BookedStretch>,
-        anchors: MutableSet<BlockPos>,
-    ) {
-        val route = leg.route
-        for (index in route.indices) {
-            val anchorAt = leg.track.distanceToPoint(index)
-            val isNear = anchorAt >= along.start - reach && anchorAt <= along.endInclusive + reach
-            val anchor = route[index]
-            if (isNear && (isAJunction(anchor, network) || network.isATurntable(anchor))) anchors += anchor
-        }
-        for (index in 0..<route.lastIndex) {
-            val starts = leg.track.distanceToPoint(index)
-            val ends = leg.track.distanceToPoint(index + 1)
-            val from = max(along.start, starts)
-            val to = min(along.endInclusive, ends)
-            if (from >= to) continue
-            val one = route[index]
-            val other = route[index + 1]
-            val span = SpanBetween.of(one, other)
-            val length = ends - starts
-            val isRunFromItsFirst = span.first == one
-            stretches += if (isRunFromItsFirst) {
-                BookedStretch(span, from - starts, to - starts)
-            } else {
-                BookedStretch(span, length - (to - starts), length - (from - starts))
-            }
-            if (network.isATurntable(one)) anchors += one
-            if (network.isATurntable(other)) anchors += other
-        }
-    }
+        /** How many swept windows a plan keeps before letting go of those already past. */
+        const val MOST_WINDOWS_KEPT = 4096
 
-    /** Whether [anchor] is a junction: one of its sides holding more than one span. */
-    private fun isAJunction(anchor: BlockPos, network: TrackNetwork): Boolean =
-        Side.entries.any { side -> network.linksAt(End(anchor, side)).size > 1 }
+        /** A window's start tick and length packed into one key, the length in its lowest bits. */
+        const val LENGTH_BITS = 16
+
+        fun keyOf(start: Long, ticks: Int): Long = (start shl LENGTH_BITS) or ticks.toLong()
+
+        fun startOf(key: Long): Long = key shr LENGTH_BITS
+
+        fun ticksOf(key: Long): Long = key and ((1L shl LENGTH_BITS) - 1)
+    }
 }
 
 /**
- * What the car on [line], built of [body], means to do from [now]: where it will be, the sections it will run and which
- * way, and the turntables it will turn. Two plans clash where the cars would meet, run a section against each other, or
- * one would turn a deck the other is on or will run onto.
+ * What [plan]'s car means to do as it stands at [now]: where it will be, the sections it will run and which way, and the
+ * turntables it will turn. Two plans clash where the cars would meet, run a section against each other, or one would turn
+ * a deck the other is on or will run onto.
  */
-class CarPlan(private val line: RailLine, private val body: CarBody, private val network: TrackNetwork, private val now: Double) {
-    private val forecast = LineForecast.of(line, now)
-    private val wholeWay by lazy { TrackBookings.of(line, body, network, now) }
-    private val sectionsAhead by lazy { TrackBookings.sectionsAhead(line, network, now) }
-    private val turntablesAhead by lazy { TrackBookings.turntablesAhead(line, network, now) }
-    private val bodyNow by lazy { bodyAt(now) }
+class CarPlan(private val plan: LinePlan, private val now: Double) {
+    private val wholeWay by lazy { plan.wholeWayFrom(now) }
+    private val sectionsAhead by lazy { plan.sectionsAheadFrom(now) }
+    private val turntablesAhead by lazy { plan.turntablesAheadFrom(now) }
+    private val bodyNow by lazy { plan.sweptOver(ceil(now).toLong(), 0, now) }
 
     fun clashesWith(other: CarPlan): Boolean = runsAgainst(other) || turnsADeckUnder(other) || other.turnsADeckUnder(this) || bodiesMeet(other)
 
-    /** Whether the two cars' bodies, with the room each needs to stop, would ever take up the same track. */
+    /**
+     * Whether the two cars' bodies, with the room each needs to stop, would ever take up the same track: compared over
+     * long windows of what each sweeps, and only where two sweeps meet, over halves of the window, down to a tick. Windows
+     * lie on whole multiples of their length, so the windows of a plan kept from one check are met again in the next.
+     */
     fun bodiesMeet(other: CarPlan): Boolean {
         if (!wholeWay.clashesWith(other.wholeWay)) return false
-        val lastTick = minOf(maxOf(forecast.restsAt, other.forecast.restsAt), now + MOST_TICKS_LOOKED)
-        var time = now
-        while (time <= lastTick) {
-            if (bodyAt(time).clashesWith(other.bodyAt(time))) return true
-            time += 1.0
+        val first = Math.floorDiv(ceil(now).toLong(), LONGEST_WINDOW.toLong()) * LONGEST_WINDOW
+        val last = ceil(minOf(maxOf(plan.restsAt, other.plan.restsAt), now + MOST_TICKS_LOOKED)).toLong()
+        var start = first
+        while (start <= last) {
+            if (meetWithin(other, start, LONGEST_WINDOW)) return true
+            start += LONGEST_WINDOW
         }
-        return bodyAt(lastTick + 1).clashesWith(other.bodyAt(lastTick + 1))
+        return false
     }
 
-    private fun bodyAt(time: Double): Booking = TrackBookings.bodyAt(line, body, network, forecast.placesAt(time))
+    private fun meetWithin(other: CarPlan, start: Long, ticks: Int): Boolean {
+        if (start + ticks < now) return false
+        val doSweepsMeet = plan.sweptOver(start, ticks, now).clashesWith(other.plan.sweptOver(start, ticks, now))
+        if (!doSweepsMeet || ticks == 1) return doSweepsMeet
+        val half = ticks / 2
+        return meetWithin(other, start, half) || meetWithin(other, start + half, half)
+    }
 
     private fun runsAgainst(other: CarPlan): Boolean = sectionsAhead.any { (section, ways) ->
         val theirs = other.sectionsAhead[section] ?: return@any false
@@ -228,5 +267,8 @@ class CarPlan(private val line: RailLine, private val body: CarBody, private val
     private companion object {
         /** The furthest ahead two plans are compared, in ticks. */
         const val MOST_TICKS_LOOKED = 12_000.0
+
+        /** The longest window two plans' sweeps are compared over, in ticks: a power of two, so halving it reaches one. */
+        const val LONGEST_WINDOW = 64
     }
 }

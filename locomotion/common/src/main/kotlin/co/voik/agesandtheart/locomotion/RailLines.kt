@@ -352,6 +352,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     private val byId: MutableMap<Int, RailLine> = saved.associateByTo(LinkedHashMap(), RailLine::id)
     private val bodies = mutableMapOf<Int, RailCar>()
 
+    /** Each line's plan, kept while the line and the network stand as they are. */
+    private val linePlans = HashMap<Int, LinePlan>()
+
     /** The docks a car stands at, as last looked: what a comparator reading a dock reads. */
     private var docksStoodAt: Set<BlockPos> = emptySet()
 
@@ -768,9 +771,18 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         seatOnTheCar(headed.id, riders, level)
     }
 
-    /** [line]'s plan from now. */
-    private fun planOf(line: RailLine, level: ServerLevel): CarPlan =
-        CarPlan(line, bodyOf(line, level), Tracks.of(level).network, level.gameTime.toDouble())
+    /** [line]'s plan as it stands now. */
+    private fun planOf(line: RailLine, level: ServerLevel): CarPlan = CarPlan(linePlanOf(line, level), level.gameTime.toDouble())
+
+    /** What holds of [line]'s plan, kept while the line is as it is kept and the network unchanged; a trial line's made afresh. */
+    private fun linePlanOf(line: RailLine, level: ServerLevel): LinePlan {
+        val network = Tracks.of(level).network
+        val known = linePlans[line.id]
+        if (known != null && known.line === line && known.network === network) return known
+        val made = LinePlan(line, bodyOf(line, level), network, level.gameTime.toDouble())
+        if (byId[line.id] === line) linePlans[line.id] = made
+        return made
+    }
 
     /** Whether [routed]'s way clashes with another car's plan. */
     private fun isBookedByAnother(routed: RailLine, level: ServerLevel): Boolean {
@@ -828,8 +840,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     private fun turnDecksFor(line: RailLine, level: ServerLevel) {
         val tracks = Tracks.of(level)
         val time = level.gameTime.toDouble()
-        val ahead = TrackBookings.turntablesAhead(line, tracks.network, time)
-        for (leg in TrackBookings.legsAhead(line, time).map(line.legs::get)) {
+        val plan = linePlanOf(line, level)
+        val ahead = plan.turntablesAheadFrom(time)
+        for (leg in plan.legsAheadFrom(time).map(line.legs::get)) {
             for ((index, anchor) in leg.route.withIndex()) {
                 if (anchor !in ahead) continue
                 tracks.turnDeck(anchor, TrackNetwork.nearestHeadingIndex(leg.track.towardAt(leg.track.distanceToPoint(index))))
@@ -1139,7 +1152,10 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             bodiesKeptAt = revision
         }
         bodies.values.removeIf { it.isRemoved }
-        if (level.gameTime % WAITING_TRIED_EVERY == 0L) tryTheWaiting(level)
+        if (level.gameTime % WAITING_TRIED_EVERY == 0L) {
+            linePlans.keys.retainAll(byId.keys)
+            tryTheWaiting(level)
+        }
         val isTimeToLookAhead = level.gameTime % LOOKED_AHEAD_EVERY == 0L
         for (seen in all) {
             val carried = carriedOn(seen, level)

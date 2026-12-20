@@ -5,8 +5,8 @@ import co.voik.agesandtheart.locomotion.ride.Journey
 import kotlin.math.abs
 import kotlin.math.ceil
 
-/** Where a car is held on a line: [at] blocks along leg [leg], and [stopsBy], where it would come to rest braking now. */
-data class HeldPlace(val leg: Int, val at: Double, val stopsBy: Double = at)
+/** Where a car may be held on leg [leg] over a stretch of time: anywhere from [from] to [to] along it, braking included. */
+data class HeldRange(val leg: Int, val from: Double, val to: Double)
 
 /**
  * Where a car will be, worked out as the line carries it on: along each leg to its end, across to the next, and on to
@@ -14,22 +14,44 @@ data class HeldPlace(val leg: Int, val at: Double, val stopsBy: Double = at)
  * not foreseen, so a car can stop short of its forecast, never pass it.
  */
 class LineForecast private constructor(private val stages: List<Stage>) {
-    /** Where the car is held at [time]: one place, or two while it crosses from one leg to the next. */
-    fun placesAt(time: Double): List<HeldPlace> {
-        val stage = stages.firstOrNull { time < it.until } ?: stages.lastOrNull() ?: return emptyList()
-        val during = stage.line
-        val at = minOf(time, stage.until)
-        val here = during.car.distanceAt(during.track, at)
-        val crossing = during.crossing
-        if (crossing != null) return listOf(HeldPlace(during.onLeg, here), HeldPlace(crossing.toLeg, during.arrivedAcross(crossing).car.standingAt))
-        val journey = during.car.journey ?: return listOf(HeldPlace(during.onLeg, here))
-        val stoppingIn = during.car.speedAt(during.track, at) * during.pace.stopTicks / 2
-        val stopsBy = if (journey.isOnward) minOf(here + stoppingIn, journey.to) else maxOf(here - stoppingIn, journey.to)
-        return listOf(HeldPlace(during.onLeg, here, stopsBy))
+    /**
+     * Everywhere the car may be held from [start] to [end], and as far as it would come to rest braking at any moment
+     * between: a range on each leg it is on, both legs while it crosses from one to the next.
+     */
+    fun heldOver(start: Double, end: Double): List<HeldRange> {
+        val held = mutableListOf<HeldRange>()
+        for ((index, stage) in stages.withIndex()) {
+            val lastsUntil = if (index == stages.lastIndex) Double.POSITIVE_INFINITY else stage.until
+            val isDuring = stage.from <= end && lastsUntil >= start
+            if (isDuring) held += heldDuring(stage, maxOf(start, stage.from), end)
+        }
+        return held
     }
 
     /** When the car comes to rest where it is bound. */
     val restsAt: Double get() = stages.lastOrNull()?.until ?: Double.NEGATIVE_INFINITY
+
+    private fun heldDuring(stage: Stage, start: Double, end: Double): List<HeldRange> {
+        val during = stage.line
+        val crossing = during.crossing
+        if (crossing != null) {
+            val leaving = during.car.distanceAt(during.track, start)
+            val arriving = during.arrivedAcross(crossing).car.standingAt
+            return listOf(HeldRange(during.onLeg, leaving, leaving), HeldRange(crossing.toLeg, arriving, arriving))
+        }
+        val reached = listOf(start, end).flatMap { time -> placesReached(stage, minOf(time, stage.until)) }
+        return listOf(HeldRange(during.onLeg, reached.min(), reached.max()))
+    }
+
+    /** Where the car is held at [time] in [stage], and where it would come to rest braking then. */
+    private fun placesReached(stage: Stage, time: Double): List<Double> {
+        val during = stage.line
+        val here = during.car.distanceAt(during.track, time)
+        val journey = during.car.journey ?: return listOf(here)
+        val stoppingIn = during.car.speedAt(during.track, time) * during.pace.stopTicks / 2
+        val stopsBy = if (journey.isOnward) minOf(here + stoppingIn, journey.to) else maxOf(here - stoppingIn, journey.to)
+        return listOf(here, stopsBy)
+    }
 
     /** A stage of a car's way, from [from] until [until]: [line] as it stands through it, along its leg or crossing from it. */
     private class Stage(val line: RailLine, val from: Double, val until: Double)
