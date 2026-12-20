@@ -14,7 +14,6 @@
   "call.agesandtheart_locomotion.cannot_leave.does_not_move": "[AI] The car cannot leave: the block at %s %s %s cannot be moved",
   "call.agesandtheart_locomotion.cannot_leave.no_bogey_for": "[AI] The car cannot leave: it has no bogey for %s",
   "call.agesandtheart_locomotion.cannot_leave.too_many_blocks": "[AI] The car cannot leave: it is built of more than 2048 blocks",
-  "call.agesandtheart_locomotion.cannot_make.bogeys_off_the_dock": "[AI] Its bogeys are not centred on the dock along the track",
   "call.agesandtheart_locomotion.cannot_make.bogeys_off_the_track": "[AI] Its bogeys on this track do not sit square on the track's line",
   "call.agesandtheart_locomotion.cannot_make.dock_remembers_nothing": "[AI] This dock was placed before docks remembered the ground about them: break it and place it again",
   "call.agesandtheart_locomotion.cannot_make.does_not_move": "[AI] The block at %s %s %s cannot be moved",

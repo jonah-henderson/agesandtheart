@@ -115,6 +115,25 @@ class CarBody(
     /** Where [cell]'s corner is, from the middle of its floor. */
     fun fromFloor(cell: BlockPos): Vec3 = Vec3.atLowerCornerOf(cell).subtract(floorMiddle)
 
+    /**
+     * How far before where [holding] holds it, toward its front along its track, the middles of its back and front cells
+     * stand: the back's negative where it is held ahead of it.
+     */
+    fun endsAhead(holding: Holding): ClosedFloatingPointRange<Double> {
+        val axis = holding.mounting.trackAxis
+        val heldFromTheFloor = -holding.floor.get(axis)
+        return (heldFromTheFloor - (bounds.max(axis) - HALF_A_BLOCK))..(heldFromTheFloor - (bounds.min(axis) + HALF_A_BLOCK))
+    }
+
+    /** [endsAhead] for its bogeys that hold it as [holding] does; where it has none, where it is held. */
+    fun bogeysAhead(holding: Holding): ClosedFloatingPointRange<Double> {
+        val axis = holding.mounting.trackAxis
+        val heldFromTheFloor = -holding.floor.get(axis)
+        val middles = bogeys.filterValues { it == holding.mounting }.keys.map { fromFloor(it).get(axis) + HALF_A_BLOCK }
+        if (middles.isEmpty()) return 0.0..0.0
+        return (heldFromTheFloor - middles.max())..(heldFromTheFloor - middles.min())
+    }
+
     /** The box it fills, from the middle of its floor. */
     val bounds: AABB by lazy {
         val all = blocks.keys

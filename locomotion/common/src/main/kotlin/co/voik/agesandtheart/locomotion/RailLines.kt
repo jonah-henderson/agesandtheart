@@ -418,8 +418,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     private fun followed(line: RailLine, network: TrackNetwork, time: Double): RailLine? {
         val here = line.car.distanceAt(line.track, time)
-        val nearest = line.route.indices.minByOrNull { abs(line.track.distanceToPoint(it) - here) }?.let(line.route::get)
-            ?: return null
+        val nearestIndex = line.route.indices.minByOrNull { abs(line.track.distanceToPoint(it) - here) } ?: return null
+        val nearest = line.route[nearestIndex]
+        val offTheAnchor = here - line.track.distanceToPoint(nearestIndex)
         val legs = network.legsThrough(nearest, line.mounting.gauge, line.route) ?: return null
         fun legLike(chain: Chain) = line.legs.firstOrNull { chain.sharesASpanWith(it.route) }
         val laid = legs.chains.map { chain ->
@@ -430,7 +431,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val isUnchanged = laid.size == line.legs.size && laid.zip(line.legs).all { (now, before) -> isLaidTheSame(now, before) }
         if (isUnchanged) return line
         val startedOn = laid[legs.startedFrom]
-        val standingAt = startedOn.track.distanceToPoint(startedOn.route.indexOf(nearest))
+        val anchorAt = startedOn.track.distanceToPoint(startedOn.route.indexOf(nearest))
+        val runsTheSameWay = startedOn.track.towardAt(anchorAt).dot(line.track.towardAt(here)) >= 0
+        val standingAt = (anchorAt + if (runsTheSameWay) offTheAnchor else -offTheAnchor).coerceIn(0.0, startedOn.track.length)
         val facing = line.track.towardAt(here).scale(if (line.car.facesOnward) 1.0 else -1.0)
         val facesOnward = startedOn.track.towardAt(standingAt).dot(facing) >= 0
         return line.copy(
@@ -534,7 +537,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val time = level.gameTime.toDouble()
         val stop = restingPlaceAt(line, dock, level)
         if (!line.isAtRest(time)) return Called.BUSY
-        val isThereAlready = dock.leg == line.onLeg && abs(line.car.distanceAt(line.track, time) - dock.at) < AT_A_DOCK
+        val isThereAlready = stop.leg == line.onLeg && abs(line.car.distanceAt(line.track, time) - stop.at) < AT_A_DOCK
         if (isThereAlready) return Called.THERE_ALREADY
         if (isHeld(line, level)) return Called.HELD
         val departure = departing(line, level) ?: return Called.CANNOT_LEAVE
@@ -545,17 +548,57 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /**
-     * Where the car on [line] comes to rest at [stop]: half a block on the way it faces where its cells would otherwise stand
-     * half off the grid there, so that it stands square at a dock squared to the world.
+     * Where the car on [line] comes to rest at [stop], arriving onward along the line where [isOnward]: with its leading end's
+     * cell there, the end toward the way it goes, so that it stands square at a dock squared to the world. One held beside
+     * its track rests where it is held, half a block up where its cells would otherwise stand half off the grid. Never so
+     * near an end of the line that a bogey would leave the track.
      */
-    private fun restingPlaceAt(line: RailLine, stop: Bound, level: ServerLevel): Bound {
+    private fun restingPlaceAt(line: RailLine, stop: Bound, level: ServerLevel, isOnward: Boolean = isHeadedOnward(line, stop, level)): Bound {
         val leg = line.legs.getOrNull(stop.leg) ?: return stop
         val body = bodyOf(line, level)
-        val heldAt = body.floorMiddle.subtract(line.holdingFor(leg.mounting).floor).get(leg.mounting.trackAxis)
+        val holding = line.holdingFor(leg.mounting)
+        val heldAt = if (leg.mounting.isBeside) onTheGridBeside(stop.at, body, holding) else stop.at - leadingEnd(body.endsAhead(holding), line.car.facesOnward, isOnward)
+        return stop.copy(at = withItsBogeysOnTheTrack(line, stop.leg, heldAt, alongTheTrack(body.bogeysAhead(holding), line.car.facesOnward, leg.mounting.isBeside)))
+    }
+
+    /** Whether the car on [line] would go onward along it to reach [stop]: the way it faces, where it is there already. */
+    private fun isHeadedOnward(line: RailLine, stop: Bound, level: ServerLevel): Boolean {
+        val here = line.car.distanceAt(line.track, level.gameTime.toDouble())
+        return when {
+            stop.leg != line.onLeg -> stop.leg > line.onLeg
+            abs(stop.at - here) < SAME_PLACE -> line.car.facesOnward
+            else -> stop.at > here
+        }
+    }
+
+    /** [ahead], toward a car's front, as distances along its track from where it is held, as it [facesOnward]. */
+    private fun alongTheTrack(ahead: ClosedFloatingPointRange<Double>, facesOnward: Boolean, isBeside: Boolean): ClosedFloatingPointRange<Double> {
+        if (isBeside) return maxOf(abs(ahead.start), abs(ahead.endInclusive)).let { -it..it }
+        return if (facesOnward) ahead else -ahead.endInclusive..-ahead.start
+    }
+
+    /** How far along the track from where a car is held its leading end's cell stands, of [endsAhead], as it faces and goes. */
+    private fun leadingEnd(endsAhead: ClosedFloatingPointRange<Double>, facesOnward: Boolean, isOnward: Boolean): Double {
+        val ends = alongTheTrack(endsAhead, facesOnward, isBeside = false)
+        return if (isOnward) ends.endInclusive else ends.start
+    }
+
+    /** [at], or half a block up the track where a car held beside it as [holding] says would stand half off the grid there. */
+    private fun onTheGridBeside(at: Double, body: CarBody, holding: Holding): Double {
+        val heldAt = body.floorMiddle.subtract(holding.floor).get(holding.mounting.trackAxis)
         val isHalfOffTheGrid = abs(heldAt - floor(heldAt) - HALF_A_BLOCK) > OFF_THE_GRID
-        if (!isHalfOffTheGrid) return stop
-        val on = if (line.car.facesOnward || leg.mounting.isBeside) HALF_A_BLOCK else -HALF_A_BLOCK
-        return stop.copy(at = (stop.at + on).coerceIn(0.0, leg.track.length))
+        return if (isHalfOffTheGrid) at + HALF_A_BLOCK else at
+    }
+
+    /**
+     * [heldAt] on leg [legIndex] of [line], kept on its track, and from its ends where they are the line's by as far as
+     * [bogeys], distances along the track from where it is held, reach past it.
+     */
+    private fun withItsBogeysOnTheTrack(line: RailLine, legIndex: Int, heldAt: Double, bogeys: ClosedFloatingPointRange<Double>): Double {
+        val length = line.legs[legIndex].track.length
+        val least = if (legIndex == 0) maxOf(-bogeys.start, 0.0) else 0.0
+        val most = if (legIndex == line.legs.lastIndex) minOf(length - bogeys.endInclusive, length) else length
+        return if (least <= most) heldAt.coerceIn(least, most) else (least + most) / 2
     }
 
     /**
@@ -791,15 +834,18 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return moved.copy(journey = journey.copy(to = stopAt))
     }
 
-    /** The dock the car on [line] stands at, at rest, if any and it is loaded. */
+    /** The dock the car on [line] stands at, at rest, if any and it is loaded: the first its body spans along the track. */
     fun dockStoodAt(line: RailLine, level: ServerLevel): BlockPos? {
         val time = level.gameTime.toDouble()
         if (!line.isAtRest(time)) return null
         val here = line.car.distanceAt(line.track, time)
-        return line.route.withIndex()
-            .firstOrNull { (index, _) -> abs(line.track.distanceToPoint(index) - here) < AT_A_DOCK }
-            ?.value
-            ?.takeIf { level.isLoaded(it) && DockBlock.exitSideOf(level.getBlockState(it)) != null }
+        val ends = alongTheTrack(bodyOf(line, level).endsAhead(line.holdingFor(line.mounting)), line.car.facesOnward, line.mounting.isBeside)
+        fun isUnderTheCar(index: Int): Boolean {
+            val fromWhereItIsHeld = line.track.distanceToPoint(index) - here
+            return fromWhereItIsHeld in (ends.start - HALF_A_BLOCK)..(ends.endInclusive + HALF_A_BLOCK)
+        }
+        fun isADock(at: BlockPos) = level.isLoaded(at) && DockBlock.exitSideOf(level.getBlockState(at)) != null
+        return line.route.withIndex().firstOrNull { (index, at) -> isUnderTheCar(index) && isADock(at) }?.value
     }
 
     /** Whether the car on [line] stands at a dock that redstone powers, which holds it there. */

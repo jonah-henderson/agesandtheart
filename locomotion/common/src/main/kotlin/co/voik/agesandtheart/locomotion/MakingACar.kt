@@ -11,7 +11,6 @@ import co.voik.agesandtheart.locomotion.ride.Pace
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.levelgen.structure.BoundingBox
-import kotlin.math.abs
 
 /**
  * A car made at a dock squared to the world, from its screen: what is built in the dock's box, joined to bogeys on the track
@@ -22,7 +21,6 @@ object MakingACar {
     /** How far the car's held point may be from the track, and still count. */
     private const val OFF_THE_TRACK = 0.02
 
-    private const val HALF_A_BLOCK = 0.5
 
     /** Makes what is built in the box of the dock at [dock] a car; or says why it cannot be one. */
     fun at(dock: BlockPos, level: ServerLevel): CarsAsBlocks.Refused? {
@@ -60,7 +58,6 @@ object MakingACar {
         val along = fromTheDock.dot(onward)
         val isOnTheTrack = fromTheDock.subtract(onward.scale(along)).length() < OFF_THE_TRACK
         if (!isOnTheTrack) return refused("bogeys_off_the_track")
-        if (abs(along) > HALF_A_BLOCK + OFF_THE_TRACK) return refused("bogeys_off_the_dock")
         val pose = CarPose.of(track, holding, CarState(standingAt = dockAt + along), level.gameTime.toDouble(), besideFacing = dockLeg.besideFacing)
         if (Squared.of(pose, body) != squared) return refused("not_square")
         val besideFacings = plan.legs.map(LegPlan::besideFacing)
