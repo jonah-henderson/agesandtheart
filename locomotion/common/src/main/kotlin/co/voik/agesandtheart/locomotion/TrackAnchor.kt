@@ -231,7 +231,7 @@ class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loc
     override fun applyImplicitComponents(components: DataComponentGetter) {
         super.applyImplicitComponents(components)
         val name = components.get(DataComponents.CUSTOM_NAME)?.string
-        stop = StopSettings(name, components.get(LocomotionContent.STOP_DOORS) ?: StopSettings.ALL_DOORS, stop.box)
+        stop = StopSettings(name, components.get(LocomotionContent.STOP_DOORS) ?: StopSettings.ALL_DOORS, stop.area)
     }
 
     override fun collectImplicitComponents(components: DataComponentMap.Builder) {
@@ -255,7 +255,7 @@ object Docks {
     /** Sets what the dock at [pos] says of itself, its name tidied and cut short, a blank one taken away. */
     fun setStop(level: ServerLevel, pos: BlockPos, stop: StopSettings) {
         val name = stop.name?.trim()?.take(StopSettings.LONGEST_NAME)?.takeIf(String::isNotEmpty)
-        val tidied = stop.copy(name = name, box = stop.box.tidied())
+        val tidied = stop.copy(name = name)
         (level.getBlockEntity(pos) as? TrackAnchorBlockEntity)?.keep(tidied)
         Tracks.of(level).setStop(pos, tidied, level)
     }

@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.body.CarBodyPiecePayload
 import co.voik.agesandtheart.locomotion.client.AnchorScreen
 import co.voik.agesandtheart.locomotion.client.BodiesSeen
+import co.voik.agesandtheart.locomotion.client.CarDetections
 import co.voik.agesandtheart.locomotion.client.CarHints
 import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.client.DockScreen
@@ -40,6 +41,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             event.register(LayingPayload.TYPE) { payload, _ -> TrackLayingView.received(payload) }
             event.register(EditStopPayload.TYPE) { payload, _ -> DockScreen.received(payload) }
             event.register(ShowCarPayload.TYPE) { payload, _ -> AnchorScreen.received(payload) }
+            event.register(CarDetectedPayload.TYPE) { payload, _ -> CarDetections.received(payload) }
             event.register(EditPanelPayload.TYPE) { payload, _ -> PanelScreen.received(payload) }
             event.register(EditCarPanelPayload.TYPE) { payload, _ -> PanelScreen.receivedForACar(payload) }
             event.register(ChooseStopPayload.TYPE) { payload, _ -> StopChoiceScreen.received(payload) }
@@ -60,6 +62,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             StandingSeen.forget()
             TrackLayingView.forget()
             CarHints.forget()
+            CarDetections.forget()
         }
     }
 }

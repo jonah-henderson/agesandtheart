@@ -6,7 +6,7 @@ import co.voik.agesandtheart.locomotion.body.Holding
 import co.voik.agesandtheart.locomotion.body.Squared
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarState
-import co.voik.agesandtheart.locomotion.track.DockBox
+import co.voik.agesandtheart.locomotion.track.BuildableArea
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Legs
 import co.voik.agesandtheart.locomotion.track.Mounting
@@ -22,7 +22,7 @@ import net.minecraft.world.phys.Vec3
 /**
  * Where the bogeys of a car made at a dock go for one leg of its line: the [gauge] of the leg's track, the way its line lies
  * from them in the car ([rail]), and the way the car faces where they hold it beside the track. [bogeys] are where they
- * stand in the box, each with the side its partner is on where it is wide; or, where none stands there yet, where one
+ * stand in the buildable area, each with the side its partner is on where it is wide; or, where none stands there yet, where one
  * should, drawn as a ghost. A leg whose track would run across the car can have none.
  */
 data class LegPlan(
@@ -63,9 +63,9 @@ class DockPlan(
 }
 
 /**
- * How a car made at a dock would be held: by bogeys on the dock's track on the box's side of it, and on every leg beyond a
- * transfer by bogeys beside that leg's line as it runs past the car standing at the transfer, within the car's box, on the
- * side of the line the box's middle is.
+ * How a car made at a dock would be held: by bogeys on the dock's track on its buildable area's side of it, and on every leg
+ * beyond a transfer by bogeys beside that leg's line as it runs past the car standing at the transfer, within the area, on
+ * the side of the line the area's middle is.
  */
 object DockPlans {
     /** How far along the track either side of the dock its way is read, in blocks; and how far off square it may run. */
@@ -73,7 +73,7 @@ object DockPlans {
     private const val TURNED_OFF = 1.0e-3
     private const val HALF_A_BLOCK = 0.5
 
-    /** The plan for a car at [dock], its box on [onSide] of the track where given, or null where no track runs square through it. */
+    /** The plan for a car at [dock], its buildable area on [onSide] of the track where given, or null where no track runs square through it. */
     fun of(dock: BlockPos, network: TrackNetwork, level: BlockGetter, onSide: Direction? = null): DockPlan? {
         val legs = network.legsThrough(dock) ?: return null
         val chain = legs.chains[legs.startedFrom]
@@ -83,12 +83,12 @@ object DockPlans {
         val runs = Direction.getApproximateNearest(onward)
         if (onward.dot(runs.unitVec3) < 1 - TURNED_OFF) return null
         val platform = DockBlock.exitSideOf(level.getBlockState(dock))
-        val kept = network.stopAt(dock).box
-        val box = if (onSide != null && DockBox.mayLie(onSide, runs.axis)) kept.copy(side = onSide) else kept
-        val side = box.sideAbout(runs.axis, platform)
+        val kept = network.stopAt(dock).area
+        val area = if (onSide != null && BuildableArea.mayLie(onSide, runs.axis)) BuildableArea(onSide) else kept
+        val side = area.sideAbout(runs.axis, platform)
         val carFacing = if (runs.axis.isVertical) platform ?: side else runs
         val squared = Squared(dock, Squared.rotationFacing(carFacing))
-        val worldBox = box.blocksAbout(dock, runs.axis, platform)
+        val worldBox = area.blocksAbout(dock, runs.axis, platform)
         val cellBox = BoundingBox.fromCorners(
             squared.cellOf(BlockPos(worldBox.minX(), worldBox.minY(), worldBox.minZ())),
             squared.cellOf(BlockPos(worldBox.maxX(), worldBox.maxY(), worldBox.maxZ())),

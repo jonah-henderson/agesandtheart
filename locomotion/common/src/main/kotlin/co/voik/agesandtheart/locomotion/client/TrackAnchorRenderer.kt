@@ -47,10 +47,10 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
     /** The way a dock's platform lies, while it is shown. */
     var platformSide: Direction? = null
 
-    /** A dock's box for a car made there, from its block's corner, while it is shown; and whether its track there is not square. */
+    /** A dock's buildable area, from its block's corner, while its screen says to show it. */
     var carBox: AABB? = null
 
-    /** Where a dock's car still wants bogeys, from its block's corner, while its box is shown. */
+    /** Where a dock's car still wants bogeys, from its block's corner, to a player who works anchors. */
     var bogeyGhosts: List<GhostBlock> = emptyList()
 }
 
@@ -123,22 +123,23 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
     }
 
     /**
-     * A dock's box, where it is shown, on the side of its track it lies, and the ghosts of the bogeys its car still wants.
-     * An empty box shows nothing, since which side it lies is for its first bogey to say: only that bogey's ghost, at the
-     * dock, while the player aims one at its track.
+     * A dock's buildable area, on the side of its track it lies, while its screen says to show it; and where [isShown], the
+     * ghosts of the bogeys its car still wants. With no bogey in the area, only the first bogey's ghost, at the dock, while
+     * the player aims one at its track, since which side the area lies is for that bogey to say.
      */
     private fun extractCarBox(anchor: TrackAnchorBlockEntity, state: TrackAnchorRenderState, isShown: Boolean, level: Level) {
         val isADock = anchor.blockState.block is DockBlock
         state.carBox = null
         state.bogeyGhosts = emptyList()
-        if (!isShown || !isADock) return
+        if (!isADock) return
         val plan = planOf(anchor.blockPos, level) ?: return
+        val blocks = plan.worldBox
+        if (CarDetections.showsAreaAt(level, anchor.blockPos)) state.carBox = AABB.of(blocks).move(state.origin.reverse()).inflate(CAR_BOX_OUTSIDE)
+        if (!isShown) return
         if (!plan.hasABogey) {
             state.bogeyGhosts = firstBogeyAimedAt(anchor.blockPos, state, level)
             return
         }
-        val blocks = plan.worldBox
-        state.carBox = AABB.of(blocks).move(state.origin.reverse()).inflate(CAR_BOX_OUTSIDE)
         state.bogeyGhosts = plan.ghosts.flatMap { leg ->
             leg.ghostOf(bogeyShownFor(leg.gauge)).map { (cell, bogey) ->
                 val isWrong = !blocks.isInside(cell) || !level.getBlockState(cell).canBeReplaced()
@@ -172,7 +173,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         if (state.bogeyGhosts.isNotEmpty()) GhostBlocks.submit(state.bogeyGhosts, poseStack, collector)
     }
 
-    /** The edges of a dock's box for a car. */
+    /** The edges of a dock's buildable area. */
     private fun submitCarBox(box: AABB, poseStack: PoseStack, collector: SubmitNodeCollector) {
         val look = TrackLook.of(isGhost = true, isWrong = false)
         val light = LightCoordsUtil.FULL_BRIGHT

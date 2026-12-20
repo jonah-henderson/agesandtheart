@@ -8,7 +8,7 @@ import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.Locomotion
 import co.voik.agesandtheart.locomotion.Tracks
 import co.voik.agesandtheart.locomotion.track.Gauge
-import co.voik.agesandtheart.locomotion.track.DockBox
+import co.voik.agesandtheart.locomotion.track.BuildableArea
 import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
@@ -30,8 +30,9 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 /**
- * A bogey, put where it holds a car: aimed at the track through a dock with nothing in its box yet, at the dock, on the side
- * of the track the player looks from; aimed into a dock's box that wants a bogey of its gauge, where the dock's ghost shows;
+ * A bogey, put where it holds a car: aimed at the track through a dock with no bogey in its buildable area yet, at the dock,
+ * on the side of the track the player looks from; aimed into a dock's area that wants a bogey of its gauge, where the dock's
+ * ghost shows;
  * aimed at other track of its gauge running square to the world, beside it on the side the player looks from. Put anywhere
  * else, it is only what it looks like.
  */
@@ -65,14 +66,14 @@ class BogeyItem(private val bogey: BogeyBlock, properties: Properties) : BlockIt
         val sound = first.value.soundType
         level.playSound(null, first.key, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch * PITCHED)
         player.getItemInHand(hand).consume(1, player)
-        placing.emptyDock?.let { turnTheBoxOf(it, level) }
+        placing.emptyDock?.let { turnTheAreaOf(it, level) }
         return InteractionResult.SUCCESS
     }
 
-    /** The empty box of [plan]'s dock turned to the side its first bogey went on, as [plan] has it. */
-    private fun turnTheBoxOf(plan: DockPlan, level: ServerLevel) {
+    /** The empty buildable area of [plan]'s dock turned to the side its first bogey went on, as [plan] has it. */
+    private fun turnTheAreaOf(plan: DockPlan, level: ServerLevel) {
         val stop = Tracks.of(level).network.stopAt(plan.dock)
-        if (stop.box.side != plan.side) Docks.setStop(level, plan.dock, stop.copy(box = stop.box.copy(side = plan.side)))
+        if (stop.area.side != plan.side) Docks.setStop(level, plan.dock, stop.copy(area = BuildableArea(plan.side)))
     }
 
     companion object {
@@ -107,7 +108,7 @@ object BogeyPlacing {
     /** Where a bogey of [bogey]'s kind aimed as [aim] goes to hold a car, with a block aimed at [reachedABlockAt] away if any. */
     fun aimed(aim: Aim, bogey: BogeyBlock, network: TrackNetwork, level: Level, reachedABlockAt: Double?): Placing? {
         val docks = docksNear(aim.eye, network, level)
-        intoABox(aim, bogey, docks)?.let { return it }
+        intoTheArea(aim, bogey, docks)?.let { return it }
         val aimedAt = trackAimedAt(aim, bogey, network, reachedABlockAt) ?: return null
         return atAnEmptyDock(aimedAt, aim, bogey, docks, network, level) ?: onTrack(aimedAt, aim, bogey)
     }
@@ -117,7 +118,7 @@ object BogeyPlacing {
         .mapNotNull { DockPlans.of(it, network, level) }
 
     /**
-     * Where a bogey aimed at the track through a dock among [docks] with nothing in its box goes: at the dock, on the side of
+     * Where a bogey aimed at the track through a dock among [docks] with no bogey in its buildable area goes: at the dock, on the side of
      * its track the player looks from, where it holds a car made there.
      */
     private fun atAnEmptyDock(aimedAt: TrackAimedAt, aim: Aim, bogey: BogeyBlock, docks: List<DockPlan>, network: TrackNetwork, level: Level): Placing? {
@@ -126,7 +127,7 @@ object BogeyPlacing {
         fun isEmptyForIt(plan: DockPlan) = !plan.hasABogey && plan.dockLeg.gauge == bogey.gauge
         val dock = docks.firstOrNull { isEmptyForIt(it) && isThroughIt(it) } ?: return null
         val toTheEye = aim.eye.subtract(aimedAt.point)
-        val side = Direction.entries.filter { DockBox.mayLie(it, dock.trackAxis) }.maxBy { it.unitVec3.dot(toTheEye) }
+        val side = Direction.entries.filter { BuildableArea.mayLie(it, dock.trackAxis) }.maxBy { it.unitVec3.dot(toTheEye) }
         val sided = DockPlans.of(dock.dock, network, level, onSide = side) ?: return null
         return Placing(sided.dockLeg.ghostOf(bogey), emptyDock = sided)
     }
@@ -135,18 +136,18 @@ object BogeyPlacing {
     class TrackAimedAt(val link: Link, val point: Vec3, val toward: Vec3)
 
     /**
-     * Where the ghost of a bogey of [bogey]'s gauge stands: the ghost aimed at, or else the one in the first of [docks]' boxes
-     * the aim passes through.
+     * Where the ghost of a bogey of [bogey]'s gauge stands: the ghost aimed at, or else the one in the first of [docks]'
+     * buildable areas the aim passes through.
      */
-    fun intoABox(aim: Aim, bogey: BogeyBlock, docks: List<DockPlan>): Placing? {
+    fun intoTheArea(aim: Aim, bogey: BogeyBlock, docks: List<DockPlan>): Placing? {
         fun isAimedAt(cell: BlockPos) = AABB(cell).clip(aim.eye, aim.end).isPresent
         fun ghostsIn(plan: DockPlan) = plan.ghosts.filter { it.gauge == bogey.gauge }.map { plan to it }
         val ghosts = docks.flatMap(::ghostsIn)
         val aimedAt = ghosts.firstOrNull { (_, ghost) -> ghost.bogeys.keys.any(::isAimedAt) }
         val aimedInto = ghosts.firstOrNull { (plan, _) -> AABB.of(plan.worldBox).clip(aim.eye, aim.end).isPresent }
         val (plan, ghost) = aimedAt ?: aimedInto ?: return null
-        val isWithinTheBox = ghost.bogeys.keys.all(plan.worldBox::isInside)
-        return if (isWithinTheBox) Placing(ghost.ghostOf(bogey)) else Placing(emptyMap(), refusal = "ghost_outside_the_box")
+        val isWithinTheArea = ghost.bogeys.keys.all(plan.worldBox::isInside)
+        return if (isWithinTheArea) Placing(ghost.ghostOf(bogey)) else Placing(emptyMap(), refusal = "ghost_outside_the_area")
     }
 
     /** The track of [bogey]'s gauge nearest the aim, where the aim passes near enough to it. */

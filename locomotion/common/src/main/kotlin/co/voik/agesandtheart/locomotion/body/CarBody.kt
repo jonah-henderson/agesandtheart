@@ -66,21 +66,20 @@ data class BodyPanel(val cell: BlockPos, val facing: Direction)
 
 /**
  * The blocks a car is built of, each in its cell, a cell's corner at its position, all in the car's own space: its right to
- * +x, up to +y and its front to -z; the cushions resting on them; what its block entities hold, by cell; and the [box] of
- * cells it may fill, its blocks' own where it was given none. A body is never changed; a car changed is a new body.
+ * +x, up to +y and its front to -z; the cushions resting on them; and what its block entities hold, by cell. A body is
+ * never changed; a car changed is a new body.
  */
 class CarBody(
     val blocks: Map<BlockPos, BlockState>,
     val cushions: List<BodyCushion> = emptyList(),
     val blockEntities: Map<BlockPos, CompoundTag> = emptyMap(),
-    private val givenBox: BoundingBox? = null,
 ) {
-    /** The cells it may fill: what it is found within, where it stands as blocks. */
-    val box: BoundingBox by lazy { givenBox ?: BoundingBox.encapsulatingPositions(blocks.keys).orElse(BoundingBox(BlockPos.ZERO)) }
+    /** The cells its blocks reach across. */
+    val box: BoundingBox by lazy { BoundingBox.encapsulatingPositions(blocks.keys).orElse(BoundingBox(BlockPos.ZERO)) }
 
     /** Whether it is built just as [other] is. */
     fun isBuiltAs(other: CarBody): Boolean =
-        blocks == other.blocks && cushions == other.cushions && blockEntities == other.blockEntities && box == other.box
+        blocks == other.blocks && cushions == other.cushions && blockEntities == other.blockEntities
 
     /** Its doors, trapdoors and fence gates, each on the side of the car it is in. */
     val doors: Map<BlockPos, DoorSide> by lazy { CarDoors.sidesOf(this) }
@@ -93,7 +92,7 @@ class CarBody(
         if (changed.isEmpty()) return this
         lastChanged?.takeIf { it.first == changed }?.let { return it.second }
         val inItsCells = changed.filterKeys { it in blocks }
-        val body = CarBody(blocks + inItsCells, cushions, blockEntities, box)
+        val body = CarBody(blocks + inItsCells, cushions, blockEntities)
         lastChanged = changed to body
         return body
     }
@@ -265,7 +264,10 @@ class CarBody(
                 listOf(ALLOWANCE, 1 - ALLOWANCE).flatMap { y -> listOf(ALLOWANCE, 1 - ALLOWANCE).map { z -> Vec3(x, y, z) } }
             }
 
-        /** As saved and sent: each block state once, and every cell as its position and which of them it holds. */
+        /**
+         * As saved and sent: each block state once, and every cell as its position and which of them it holds. The box a body
+         * once kept is read and let go.
+         */
         val CODEC: Codec<CarBody> = RecordCodecBuilder.create { instance ->
             instance.group(
                 BlockState.CODEC.listOf().fieldOf("palette").forGetter { it.palette },
@@ -273,9 +275,9 @@ class CarBody(
                 BodyCushion.CODEC.listOf().optionalFieldOf("cushions", emptyList()).forGetter(CarBody::cushions),
                 HeldByACell.CODEC.listOf().optionalFieldOf("block_entities", emptyList())
                     .forGetter { body -> body.blockEntities.map { (cell, data) -> HeldByACell(cell, data) } },
-                BoundingBox.CODEC.optionalFieldOf("box").forGetter { Optional.ofNullable(it.givenBox) },
-            ).apply(instance) { palette, cells, cushions, held, box ->
-                unpacked(palette, cells.toArray(), cushions, held.associate { it.cell to it.data }, box.orElse(null))
+                BoundingBox.CODEC.optionalFieldOf("box").forGetter { Optional.empty() },
+            ).apply(instance) { palette, cells, cushions, held, _ ->
+                unpacked(palette, cells.toArray(), cushions, held.associate { it.cell to it.data })
             }
         }
 
@@ -305,13 +307,12 @@ class CarBody(
             cells: IntArray,
             cushions: List<BodyCushion>,
             blockEntities: Map<BlockPos, CompoundTag>,
-            box: BoundingBox?,
         ): CarBody {
             val blocks = (cells.indices step NUMBERS_TO_A_CELL)
                 .filter { it + NUMBERS_TO_A_CELL <= cells.size }
                 .associate { at -> BlockPos(cells[at], cells[at + 1], cells[at + 2]) to (palette.getOrNull(cells[at + 3]) ?: Blocks.AIR.defaultBlockState()) }
                 .filterValues { !it.isAir }
-            return CarBody(blocks, cushions, blockEntities.filterKeys { it in blocks }, box)
+            return CarBody(blocks, cushions, blockEntities.filterKeys { it in blocks })
         }
 
         /** Unweathered cut copper, the first of its kinds. */

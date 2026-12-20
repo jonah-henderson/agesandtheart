@@ -666,7 +666,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val first = toShut.first()
         if (standing != null) CarDoors.heard(level, Vec3.atCenterOf(standing.squared.worldOf(first)), body.blocks.getValue(first), open = false)
         val shut = toShut.associateWith { CarDoors.turned(body.blocks.getValue(it), open = false) }
-        val leaving = CarBody(body.blocks + shut, body.cushions, body.blockEntities, body.box)
+        val leaving = CarBody(body.blocks + shut, body.cushions, body.blockEntities)
         return CarsAsBlocks.Found(leaving, found.blocks, found.cushions, found.panels)
     }
 

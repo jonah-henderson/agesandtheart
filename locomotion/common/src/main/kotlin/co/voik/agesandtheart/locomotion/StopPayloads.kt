@@ -1,12 +1,16 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.body.CarsAsBlocks
+import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.StopSettings
+import co.voik.agesandtheart.platform.Services
 import io.netty.buffer.ByteBuf
 import net.minecraft.core.BlockPos
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.server.level.ServerPlayer
+import java.util.Optional
 
 /** Opens the screen of the dock at [dock], showing what it says of itself now. */
 data class EditStopPayload(val dock: BlockPos, val stop: StopSettings) : CustomPacketPayload {
@@ -34,37 +38,121 @@ data class SetStopPayload(val dock: BlockPos, val stop: StopSettings) : CustomPa
             ::SetStopPayload,
         )
 
-        /** How far beyond their reach a player may still be from a dock whose screen they close. */
-        private const val REACH_TO_SPARE = 2.0
-
-        /** Only for a dock within the player's reach, where they may work blocks. */
         fun handle(player: ServerPlayer, payload: SetStopPayload) {
-            val level = player.level()
-            val isADock = DockBlock.exitSideOf(level.getBlockState(payload.dock)) != null
-            val mayWorkIt = player.isWithinBlockInteractionRange(payload.dock, REACH_TO_SPARE) && level.mayInteract(player, payload.dock)
-            if (isADock && mayWorkIt) Docks.setStop(level, payload.dock, payload.stop)
+            if (mayWorkTheDock(player, payload.dock)) Docks.setStop(player.level(), payload.dock, payload.stop)
         }
     }
 }
 
-/** A player making what is built in the box of the dock at [dock] a car, from its screen. */
-data class MakeCarPayload(val dock: BlockPos) : CustomPacketPayload {
+/**
+ * Whether [player] may work the dock at [dock] from its screen: it is one, within their reach and a little beyond, where they
+ * may work blocks.
+ */
+private fun mayWorkTheDock(player: ServerPlayer, dock: BlockPos): Boolean {
+    val level = player.level()
+    val isADock = DockBlock.exitSideOf(level.getBlockState(dock)) != null
+    return isADock && player.isWithinBlockInteractionRange(dock, DOCK_REACH_TO_SPARE) && level.mayInteract(player, dock)
+}
+
+private const val DOCK_REACH_TO_SPARE = 2.0
+
+/** A player asking what the car built at the dock at [dock] would be, from its screen. */
+data class DetectCarPayload(val dock: BlockPos) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<DetectCarPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<DetectCarPayload> = CustomPacketPayload.Type(Locomotion.id("detect_car"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, DetectCarPayload> = BlockPos.STREAM_CODEC.map(::DetectCarPayload, DetectCarPayload::dock)
+
+        fun handle(player: ServerPlayer, payload: DetectCarPayload) {
+            if (!mayWorkTheDock(player, payload.dock)) return
+            Services.NETWORK.sendToPlayer(player, CarDetectedPayload.of(payload.dock, MakingACar.detect(payload.dock, player.level()), afterMaking = false))
+        }
+    }
+}
+
+/** Something wrong with a car to be made: why, and where, if it is one block, or which gauge of track, if it wants a bogey for one. */
+data class CarProblem(val reason: String, val at: Optional<BlockPos>, val gauge: Optional<Gauge>) {
+    companion object {
+        fun of(refused: CarsAsBlocks.Refused) = CarProblem(refused.reason, Optional.ofNullable(refused.at), Optional.ofNullable(refused.gauge))
+
+        val STREAM_CODEC: StreamCodec<ByteBuf, CarProblem> = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8, CarProblem::reason,
+            ByteBufCodecs.optional(BlockPos.STREAM_CODEC), CarProblem::at,
+            ByteBufCodecs.optional(ByteBufCodecs.fromCodec(Gauge.CODEC)), CarProblem::gauge,
+            ::CarProblem,
+        )
+    }
+}
+
+/**
+ * What the car built at the dock at [dock] would be: its [blocks] in the world, what is wrong with it, and the [stamp] making
+ * it must name. [afterMaking] where it answers making, which found it changed or wrong.
+ */
+data class CarDetectedPayload(
+    val dock: BlockPos,
+    val blocks: List<BlockPos>,
+    val problems: List<CarProblem>,
+    val stamp: Int,
+    val afterMaking: Boolean,
+) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<CarDetectedPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<CarDetectedPayload> = CustomPacketPayload.Type(Locomotion.id("car_detected"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, CarDetectedPayload> = StreamCodec.composite(
+            BlockPos.STREAM_CODEC, CarDetectedPayload::dock,
+            BlockPos.STREAM_CODEC.apply(ByteBufCodecs.list()), CarDetectedPayload::blocks,
+            CarProblem.STREAM_CODEC.apply(ByteBufCodecs.list()), CarDetectedPayload::problems,
+            ByteBufCodecs.INT, CarDetectedPayload::stamp,
+            ByteBufCodecs.BOOL, CarDetectedPayload::afterMaking,
+            ::CarDetectedPayload,
+        )
+
+        fun of(dock: BlockPos, detection: MakingACar.Detection, afterMaking: Boolean) = CarDetectedPayload(
+            dock, detection.blocks.toList(), detection.problems.map(CarProblem::of), detection.stamp, afterMaking,
+        )
+    }
+}
+
+/** A player making the car built at the dock at [dock] a car, from its screen, as it was detected with [stamp]. */
+data class MakeCarPayload(val dock: BlockPos, val stamp: Int) : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<MakeCarPayload> = TYPE
 
     companion object {
         val TYPE: CustomPacketPayload.Type<MakeCarPayload> = CustomPacketPayload.Type(Locomotion.id("make_car"))
-        val STREAM_CODEC: StreamCodec<ByteBuf, MakeCarPayload> = BlockPos.STREAM_CODEC.map(::MakeCarPayload, MakeCarPayload::dock)
+        val STREAM_CODEC: StreamCodec<ByteBuf, MakeCarPayload> = StreamCodec.composite(
+            BlockPos.STREAM_CODEC, MakeCarPayload::dock,
+            ByteBufCodecs.INT, MakeCarPayload::stamp,
+            ::MakeCarPayload,
+        )
 
-        private const val REACH_TO_SPARE = 2.0
-
-        /** Only at a dock within the player's reach, where they may work blocks; they are told how it went. */
+        /** Told it was made; or, where the car changed since it was detected or something is wrong, shown it again. */
         fun handle(player: ServerPlayer, payload: MakeCarPayload) {
-            val level = player.level()
-            val isADock = DockBlock.exitSideOf(level.getBlockState(payload.dock)) != null
-            val mayWorkIt = player.isWithinBlockInteractionRange(payload.dock, REACH_TO_SPARE) && level.mayInteract(player, payload.dock)
-            if (!isADock || !mayWorkIt) return
-            val refusal = MakingACar.at(payload.dock, level)
-            val message = refusal?.let { CallButtonBlock.message("cannot_make.${it.reason}", *it.about) } ?: CallButtonBlock.message("car_made")
+            if (!mayWorkTheDock(player, payload.dock)) return
+            val detection = MakingACar.make(payload.dock, payload.stamp, player.level())
+            if (detection == null) {
+                player.sendOverlayMessage(CallButtonBlock.message("car_made"))
+                Services.NETWORK.sendToPlayer(player, CarDetectedPayload(payload.dock, emptyList(), emptyList(), 0, afterMaking = true))
+                return
+            }
+            Services.NETWORK.sendToPlayer(player, CarDetectedPayload.of(payload.dock, detection, afterMaking = true))
+        }
+    }
+}
+
+/** A player taking everything about the dock at [dock] as it stands now for its scenery, from its screen. */
+data class MarkSceneryPayload(val dock: BlockPos) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<MarkSceneryPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<MarkSceneryPayload> = CustomPacketPayload.Type(Locomotion.id("mark_scenery"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, MarkSceneryPayload> = BlockPos.STREAM_CODEC.map(::MarkSceneryPayload, MarkSceneryPayload::dock)
+
+        fun handle(player: ServerPlayer, payload: MarkSceneryPayload) {
+            if (!mayWorkTheDock(player, payload.dock)) return
+            val refusal = MakingACar.markScenery(payload.dock, player.level())
+            val message = refusal?.let { CallButtonBlock.message("cannot_mark_scenery.${it.reason}", *it.about) } ?: CallButtonBlock.message("scenery_marked")
             player.sendOverlayMessage(message)
         }
     }

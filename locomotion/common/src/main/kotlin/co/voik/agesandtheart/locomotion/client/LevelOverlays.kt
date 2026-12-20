@@ -9,6 +9,7 @@ object LevelOverlays {
     @JvmStatic
     fun submit(poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {
         CarHints.submit(poseStack, collector, camera)
+        CarDetections.submit(poseStack, collector, camera)
         LooseAnchorGhost.submit(poseStack, collector, camera)
     }
 }

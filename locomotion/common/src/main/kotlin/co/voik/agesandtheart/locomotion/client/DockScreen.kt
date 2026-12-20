@@ -1,15 +1,17 @@
 package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.client.sendToServer
-import co.voik.agesandtheart.locomotion.DockBlock
+import co.voik.agesandtheart.locomotion.CarProblem
+import co.voik.agesandtheart.locomotion.DetectCarPayload
 import co.voik.agesandtheart.locomotion.EditStopPayload
-import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.Locomotion
 import co.voik.agesandtheart.locomotion.MakeCarPayload
+import co.voik.agesandtheart.locomotion.MarkSceneryPayload
 import co.voik.agesandtheart.locomotion.SetStopPayload
-import co.voik.agesandtheart.locomotion.track.DockBox
+import co.voik.agesandtheart.locomotion.track.BuildableArea
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.StopSettings
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.EditBox
@@ -19,28 +21,19 @@ import net.minecraft.client.gui.layouts.GridLayout
 import net.minecraft.client.gui.layouts.LinearLayout
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.core.BlockPos
-import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
 
 /**
- * A dock's own screen: its name, freely changed or cleared, which of a car's doors open there, and the box a car made there
- * may fill, with the button that makes one; and which car on its track is shown standing there. What it says of the dock is
- * sent to it as the screen is closed.
+ * A dock's own screen: its name, freely changed or cleared, and which of a car's doors open there; making a car there,
+ * detected and then made, its scenery marked and its buildable area shown; and which car on its track is shown standing
+ * there. What it says of the dock is sent to it as the screen is closed.
  */
-class DockScreen(private val dock: BlockPos, stop: StopSettings) : Screen(text("title")) {
-    private val hints: CarHintControls? = Minecraft.getInstance().level?.let { CarHintControls(it, dock, isADock = true) }
+class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title")) {
     private var doors: Set<DoorSide> = stop.doors
-    private var box: DockBox = stop.box
-    private val boxLabels = mutableListOf<() -> Unit>()
+    private val area: BuildableArea = stop.area
     private val name = EditBox(Minecraft.getInstance().font, NAME_WIDTH, Button.DEFAULT_HEIGHT, text("name"))
     private val doorButtons = mutableMapOf<DoorSide, Button>()
-
-    /** The way the dock's track runs, and the way its platform lies, which say the sides its box may lie on. */
-    private val trackAxis: Direction.Axis = Minecraft.getInstance().level
-        ?.let { Direction.getApproximateNearest(LinesSeen.networkIn(it).aimOf(dock)).axis } ?: Direction.Axis.Z
-    private val platform: Direction? = Minecraft.getInstance().level?.let { DockBlock.exitSideOf(it.getBlockState(dock)) }
-    private val sides: List<Direction> =
-        if (trackAxis.isVertical) Direction.Plane.HORIZONTAL.toList() else listOf(Direction.DOWN, Direction.UP)
+    private val hints: CarHintControls? = Minecraft.getInstance().level?.let { CarHintControls(it, dock, isADock = true) }
 
     init {
         name.setMaxLength(StopSettings.LONGEST_NAME)
@@ -48,12 +41,11 @@ class DockScreen(private val dock: BlockPos, stop: StopSettings) : Screen(text("
     }
 
     override fun init() {
-        boxLabels.clear()
         val layout = LinearLayout.vertical().spacing(SPACING)
         layout.addChild(StringWidget(title, font))
         val columns = LinearLayout.horizontal().spacing(COLUMN_GAP)
         columns.addChild(stopColumn())
-        columns.addChild(boxColumn())
+        columns.addChild(makingColumn())
         hints?.let { columns.addChild(it.layout(font)) }
         layout.addChild(columns)
         layout.addChild(Button.builder(text("done")) { onClose() }.width(QUICK_BUTTON * 2 + SPACING).build())
@@ -62,6 +54,9 @@ class DockScreen(private val dock: BlockPos, stop: StopSettings) : Screen(text("
         layout.visitWidgets(::addRenderableWidget)
         setInitialFocus(name)
     }
+
+    /** Shown again, as what was detected here has changed. */
+    fun refresh() = rebuildWidgets()
 
     /** Its name and the doors that open there. */
     private fun stopColumn(): LinearLayout {
@@ -87,54 +82,63 @@ class DockScreen(private val dock: BlockPos, stop: StopSettings) : Screen(text("
         return layout
     }
 
-    /** The box a car made there may fill, and the button that makes one. */
-    private fun boxColumn(): LinearLayout {
+    /** Making a car here: detecting it, making what was detected, marking the scenery, and showing where it may be built. */
+    private fun makingColumn(): LinearLayout {
         val layout = LinearLayout.vertical().spacing(SPACING)
-        layout.addChild(StringWidget(text("box"), font))
-        val isUpright = trackAxis.isVertical
-        layout.addChild(sizeRow("width", { it.width }) { sized, by -> sized.copy(width = sized.width + by) })
-        layout.addChild(sizeRow(if (isUpright) "out" else "height", { it.height }) { sized, by -> sized.copy(height = sized.height + by) })
-        layout.addChild(sizeRow(if (isUpright) "up" else "length", { it.length }) { sized, by -> sized.copy(length = sized.length + by) })
-        val side = Button.builder(sideLabel()) { setBox(box.copy(side = nextSide())) }.width(WHOLE_ROW).build()
-        boxLabels += { side.message = sideLabel() }
-        layout.addChild(side)
-        layout.addChild(Button.builder(text("make_car")) { makeACar() }.width(WHOLE_ROW).build())
+        layout.addChild(StringWidget(text("making"), font))
+        val level = Minecraft.getInstance().level
+        val detected = level?.let { CarDetections.at(it, dock) }
+        layout.addChild(Button.builder(text("detect_car")) { sendToServer(DetectCarPayload(dock)) }.width(WHOLE_ROW).build())
+        val make = Button.builder(text("make_car")) { makeACar() }.width(WHOLE_ROW).build()
+        make.active = detected?.mayBeMade == true
+        layout.addChild(make)
+        layout.addChild(Button.builder(text("mark_scenery")) { sendToServer(MarkSceneryPayload(dock)) }.width(WHOLE_ROW).build())
+        val isAreaShown = level != null && CarDetections.showsAreaAt(level, dock)
+        layout.addChild(
+            Button.builder(text(if (isAreaShown) "area_shown" else "area_hidden")) {
+                level?.let { CarDetections.showArea(it, dock, !isAreaShown) }
+                rebuildWidgets()
+            }.width(WHOLE_ROW).build(),
+        )
+        detected?.let { layout.addChild(outcome(it)) }
         return layout
     }
 
-    /** A row that sets one side of the box a block at a time, its size shown between. */
-    private fun sizeRow(what: String, sizeOf: (DockBox) -> Int, resized: (DockBox, Int) -> DockBox): LinearLayout {
-        val row = LinearLayout.horizontal().spacing(SPACING)
-        val shown = StringWidget(SIZE_SHOWN, Button.DEFAULT_HEIGHT, text(what, sizeOf(box)), font)
-        boxLabels += { shown.message = text(what, sizeOf(box)) }
-        row.addChild(Button.builder(Component.literal("-")) { setBox(resized(box, -1)) }.width(Button.DEFAULT_HEIGHT).build())
-        row.addChild(shown)
-        row.addChild(Button.builder(Component.literal("+")) { setBox(resized(box, 1)) }.width(Button.DEFAULT_HEIGHT).build())
-        return row
+    /** What the last detection found: the car's size, or what is wrong with it, the first few named. */
+    private fun outcome(detected: CarDetections.Detected): LinearLayout {
+        val layout = LinearLayout.vertical().spacing(LINE_GAP)
+        fun line(message: Component) {
+            layout.addChild(StringWidget(message, font).setMaxWidth(WHOLE_ROW))
+        }
+        when {
+            detected.problems.isNotEmpty() -> {
+                detected.problems.take(PROBLEMS_SHOWN).forEach { line(problemText(it).copy().withStyle(ChatFormatting.RED)) }
+                val more = detected.problems.size - PROBLEMS_SHOWN
+                if (more > 0) line(text("more_problems", more).copy().withStyle(ChatFormatting.RED))
+            }
+            detected.isAfterMaking -> line(text("changed_since").copy().withStyle(ChatFormatting.YELLOW))
+            else -> line(text("detected", detected.blocks.size).copy().withStyle(ChatFormatting.GREEN))
+        }
+        return layout
     }
 
-    private fun setBox(now: DockBox) {
-        box = now.tidied()
-        boxLabels.forEach { it() }
+    private fun problemText(problem: CarProblem): Component {
+        val about: Array<Any> = when {
+            problem.at.isPresent -> problem.at.get().let { arrayOf(it.x, it.y, it.z) }
+            problem.gauge.isPresent -> arrayOf(Component.translatable("gauge.${Locomotion.MOD_ID}.${problem.gauge.get().serializedName}"))
+            else -> emptyArray()
+        }
+        return Component.translatable("call.${Locomotion.MOD_ID}.cannot_make.${problem.reason}", *about)
     }
 
-    private val side: Direction get() = box.sideAbout(trackAxis, platform)
+    private val settings: StopSettings get() = StopSettings(name.value, doors, area)
 
-    private fun nextSide(): Direction = sides[(sides.indexOf(side) + 1) % sides.size]
-
-    private fun sideLabel(): Component = when (side) {
-        Direction.UP -> text("above")
-        Direction.DOWN -> text("below")
-        else -> text("beside", text("toward.${side.serializedName}"))
-    }
-
-    private val settings: StopSettings get() = StopSettings(name.value, doors, box)
-
-    /** The box as set here first, then the car made in it. */
+    /** What was detected made a car, its settings as set here first. */
     private fun makeACar() {
+        val level = Minecraft.getInstance().level ?: return
+        val detected = CarDetections.at(level, dock) ?: return
         sendToServer(SetStopPayload(dock, settings))
-        sendToServer(MakeCarPayload(dock))
-        onClose()
+        sendToServer(MakeCarPayload(dock, detected.stamp))
     }
 
     private fun toggle(side: DoorSide) = setDoors(if (side in doors) doors - side else doors + side)
@@ -156,6 +160,7 @@ class DockScreen(private val dock: BlockPos, stop: StopSettings) : Screen(text("
 
     companion object {
         private const val SPACING = 6
+        private const val LINE_GAP = 2
         private const val NAME_WIDTH = 180
         private const val SMALL_BUTTON = 50
         private const val DOOR_COLUMNS = 3
@@ -163,7 +168,7 @@ class DockScreen(private val dock: BlockPos, stop: StopSettings) : Screen(text("
         private const val QUICK_BUTTON = 117
         private const val COLUMN_GAP = 12
         private const val WHOLE_ROW = 150
-        private const val SIZE_SHOWN = WHOLE_ROW - 2 * (Button.DEFAULT_HEIGHT + SPACING)
+        private const val PROBLEMS_SHOWN = 4
 
         private fun text(what: String, vararg about: Any): Component =
             Component.translatable("dock.${Locomotion.MOD_ID}.$what", *about)

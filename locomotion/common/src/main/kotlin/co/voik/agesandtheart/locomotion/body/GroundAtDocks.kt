@@ -1,7 +1,7 @@
 package co.voik.agesandtheart.locomotion.body
 
 import co.voik.agesandtheart.locomotion.Locomotion
-import co.voik.agesandtheart.locomotion.track.DockBox
+import co.voik.agesandtheart.locomotion.track.BuildableArea
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.util.Mth
 import net.minecraft.util.SimpleBitStorage
 import net.minecraft.util.datafix.DataFixTypes
+import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.levelgen.structure.BoundingBox
 import net.minecraft.world.level.saveddata.SavedData
@@ -39,14 +40,15 @@ class Ground private constructor(val box: BoundingBox, private val palette: List
 
         private fun bitsFor(paletteSize: Int): Int = maxOf(1, Mth.ceillog2(paletteSize))
 
-        /** [box] in [level] as it stands now. */
-        fun of(box: BoundingBox, level: ServerLevel): Ground {
+        /** [box] in [level] as it stands now, [except] those blocks, taken for air. */
+        fun of(box: BoundingBox, level: ServerLevel, except: Set<BlockPos> = emptySet()): Ground {
             val numbers = LinkedHashMap<BlockState, Int>()
             val cells = IntArray(box.cellCount())
             // Some twenty-five thousand blocks, numbered in the order indexOf counts them.
             var index = 0
             for (y in box.minY()..box.maxY()) for (z in box.minZ()..box.maxZ()) for (x in box.minX()..box.maxX()) {
-                val state = level.getBlockState(BlockPos(x, y, z))
+                val position = BlockPos(x, y, z)
+                val state = if (position in except) Blocks.AIR.defaultBlockState() else level.getBlockState(position)
                 cells[index++] = numbers.getOrPut(state) { numbers.size }
             }
             val storage = SimpleBitStorage(bitsFor(numbers.size), cells.size)
@@ -73,8 +75,9 @@ class GroundAtDocks private constructor(saved: Map<BlockPos, Ground>) : SavedDat
 
     operator fun get(dock: BlockPos): Ground? = byDock[dock]
 
-    fun remember(dock: BlockPos, level: ServerLevel) {
-        byDock[dock] = Ground.of(DockBox.everywhereAbout(dock), level)
+    /** Remembers what stands about [dock] now as its scenery, [except] those blocks, which are taken for air. */
+    fun remember(dock: BlockPos, level: ServerLevel, except: Set<BlockPos> = emptySet()) {
+        byDock[dock] = Ground.of(BuildableArea.everywhereAbout(dock), level, except)
         setDirty()
     }
 
