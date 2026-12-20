@@ -1,0 +1,7 @@
+{
+  "_comment": "[AI] The shared tag other mods ask for stripped wood by, Create's casings among them.",
+  "replace": false,
+  "values": [
+    "agesandtheart:stripped_palm_wood"
+  ]
+}
