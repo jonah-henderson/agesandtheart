@@ -70,7 +70,7 @@ object LocomotionCommand {
         )
     }
 
-    /** `course <name>`, or `course <name> <mounting>`: anchors laid as the course has them, docks at its ends with their platforms to the right, track between, and a car at the first. */
+    /** `course <name>`, or `course <name> <mounting>`: anchors laid as the course has them, square to the world along the way the layer most faces, docks at its ends with their platforms to the right, track between, and a car at the first. */
     private fun courseSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
         val course = Commands.literal("course")
         for (ready in Course.entries) {
@@ -83,7 +83,7 @@ object LocomotionCommand {
 
     private fun layCourse(source: CommandSourceStack, course: Course, mounting: Mounting): Int {
         val level = source.level
-        val ahead = Vec3.directionFromRotation(0f, source.rotation.y)
+        val ahead = Direction.fromYRot(source.rotation.y.toDouble()).unitVec3
         val start = trackFor(source.position.add(ahead.scale(STARTS_AHEAD_BY)), mounting)
         val anchors = course.anchorsFrom(start, ahead).map(BlockPos::containing)
         val inTheWay = anchors.firstOrNull { !level.getBlockState(it).canBeReplaced() && !isAnAnchor(source, it) }
