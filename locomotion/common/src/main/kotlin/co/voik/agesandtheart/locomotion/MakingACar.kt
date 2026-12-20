@@ -44,6 +44,7 @@ object MakingACar {
             is CarsAsBlocks.Found -> finding
         }
         val body = found.body
+        if (body.stopPlates.size > 1) return refused("two_stop_plates")
         val mountings = plan.legs.map(LegPlan::mounting)
         val missing = plan.legs.firstOrNull { body.holdingFor(it.mounting) == null }
         if (missing != null) return CarsAsBlocks.Refused("no_bogey_for", gauge = missing.gauge)

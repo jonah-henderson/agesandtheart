@@ -117,13 +117,27 @@ class CarBody(
 
     /**
      * How far before where [holding] holds it, toward its front along its track, the middles of its back and front cells
-     * stand: the back's negative where it is held ahead of it.
+     * stand: the back's negative where it is held ahead of it. For one held beside its track, whose track runs up it, ahead
+     * is down.
      */
     fun endsAhead(holding: Holding): ClosedFloatingPointRange<Double> {
         val axis = holding.mounting.trackAxis
         val heldFromTheFloor = -holding.floor.get(axis)
         return (heldFromTheFloor - (bounds.max(axis) - HALF_A_BLOCK))..(heldFromTheFloor - (bounds.min(axis) + HALF_A_BLOCK))
     }
+
+    /** Its stop plates' cells: one at most, in a car that can be made. */
+    val stopPlates: List<BlockPos> by lazy { blocks.filterValues { it.block is StopPlateBlock }.keys.toList() }
+
+    /** How far before where [holding] holds it, toward its front along its track, its stop plate's middle stands, if it has one. */
+    fun stopPlateAhead(holding: Holding): Double? {
+        val plate = stopPlates.singleOrNull() ?: return null
+        val axis = holding.mounting.trackAxis
+        return -holding.floor.get(axis) - (fromFloor(plate).get(axis) + HALF_A_BLOCK)
+    }
+
+    /** How far below where [holding] holds it beside its track the middle of the cells over its floor stands, as [endsAhead] counts. */
+    fun floorAhead(holding: Holding): Double = -holding.floor.get(holding.mounting.trackAxis) - HALF_A_BLOCK
 
     /** [endsAhead] for its bogeys that hold it as [holding] does; where it has none, where it is held. */
     fun bogeysAhead(holding: Holding): ClosedFloatingPointRange<Double> {

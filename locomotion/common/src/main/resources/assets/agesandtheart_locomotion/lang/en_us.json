@@ -1,5 +1,6 @@
 {
   "block.agesandtheart_locomotion.call_button": "[AI] Call Button",
+  "block.agesandtheart_locomotion.stop_plate": "[AI] Stop Plate",
   "block.agesandtheart_locomotion.dock": "[AI] Dock",
   "block.agesandtheart_locomotion.instrument_panel": "[AI] Instrument Panel",
   "block.agesandtheart_locomotion.narrow_bogey": "[AI] Narrow Gauge Bogey",
@@ -21,6 +22,7 @@
   "call.agesandtheart_locomotion.cannot_make.no_bogey": "[AI] There is no bogey on track in this dock's box put there since the dock was",
   "call.agesandtheart_locomotion.cannot_make.no_bogey_for": "[AI] It needs a bogey for %s: aim one into the box to put it where its ghost shows",
   "call.agesandtheart_locomotion.cannot_make.no_track": "[AI] There is no track through this dock",
+  "call.agesandtheart_locomotion.cannot_make.two_stop_plates": "[AI] It has more than one stop plate: a car keeps one, where its doorway should meet the platform",
   "call.agesandtheart_locomotion.cannot_make.not_square": "[AI] It would not stand square to the world here: the track bends too near the dock",
   "call.agesandtheart_locomotion.cannot_make.too_many_blocks": "[AI] It would be built of more than 2048 blocks",
   "call.agesandtheart_locomotion.cannot_make.track_across_the_car": "[AI] Track beyond a transfer would run across the car",

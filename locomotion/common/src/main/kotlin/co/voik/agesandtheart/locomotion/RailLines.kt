@@ -48,7 +48,6 @@ import net.minecraft.world.phys.Vec3
 import java.util.Optional
 import java.util.UUID
 import kotlin.math.abs
-import kotlin.math.floor
 
 /**
  * One stretch of a line with no transfer in it: the anchors of [route], laid as [track], and the car mounted on it as
@@ -548,17 +547,19 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /**
-     * Where the car on [line] comes to rest at [stop], arriving onward along the line where [isOnward]: with its leading end's
-     * cell there, the end toward the way it goes, so that it stands square at a dock squared to the world. One held beside
-     * its track rests where it is held, half a block up where its cells would otherwise stand half off the grid. Never so
-     * near an end of the line that a bogey would leave the track.
+     * Where the car on [line] comes to rest at [stop], arriving onward along the line where [isOnward]: with its stop plate's
+     * cell there; where it has none, its leading end's, the end toward the way it goes, or for a car held beside its track
+     * the cell over its floor, as though a plate lay there. So it stands square at a dock squared to the world. Never so near
+     * an end of the line that a bogey would leave the track.
      */
     private fun restingPlaceAt(line: RailLine, stop: Bound, level: ServerLevel, isOnward: Boolean = isHeadedOnward(line, stop, level)): Bound {
         val leg = line.legs.getOrNull(stop.leg) ?: return stop
         val body = bodyOf(line, level)
         val holding = line.holdingFor(leg.mounting)
-        val heldAt = if (leg.mounting.isBeside) onTheGridBeside(stop.at, body, holding) else stop.at - leadingEnd(body.endsAhead(holding), line.car.facesOnward, isOnward)
-        return stop.copy(at = withItsBogeysOnTheTrack(line, stop.leg, heldAt, alongTheTrack(body.bogeysAhead(holding), line.car.facesOnward, leg.mounting.isBeside)))
+        val ahead = aheadAlongTheTrack(leg, stop.at, line.car.facesOnward)
+        val linedUp = body.stopPlateAhead(holding) ?: body.floorAhead(holding).takeIf { leg.mounting.isBeside }
+        val heldAt = if (linedUp != null) stop.at - ahead * linedUp else stop.at - leadingEnd(alongTheTrack(body.endsAhead(holding), ahead), isOnward)
+        return stop.copy(at = withItsBogeysOnTheTrack(line, stop.leg, heldAt, alongTheTrack(body.bogeysAhead(holding), ahead)))
     }
 
     /** Whether the car on [line] would go onward along it to reach [stop]: the way it faces, where it is there already. */
@@ -571,24 +572,22 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         }
     }
 
-    /** [ahead], toward a car's front, as distances along its track from where it is held, as it [facesOnward]. */
-    private fun alongTheTrack(ahead: ClosedFloatingPointRange<Double>, facesOnward: Boolean, isBeside: Boolean): ClosedFloatingPointRange<Double> {
-        if (isBeside) return maxOf(abs(ahead.start), abs(ahead.endInclusive)).let { -it..it }
-        return if (facesOnward) ahead else -ahead.endInclusive..-ahead.start
+    /**
+     * Which way along the track at [at] on [leg] a car's body counts ahead ([CarBody.endsAhead]): onward, 1, or back, -1. Its
+     * front as it faces; for one held beside its track, down it, its up being the way the track runs upward.
+     */
+    private fun aheadAlongTheTrack(leg: Leg, at: Double, facesOnward: Boolean): Double = when {
+        leg.mounting.isBeside -> if (leg.track.towardAt(at).y >= 0) -1.0 else 1.0
+        facesOnward -> 1.0
+        else -> -1.0
     }
 
-    /** How far along the track from where a car is held its leading end's cell stands, of [endsAhead], as it faces and goes. */
-    private fun leadingEnd(endsAhead: ClosedFloatingPointRange<Double>, facesOnward: Boolean, isOnward: Boolean): Double {
-        val ends = alongTheTrack(endsAhead, facesOnward, isBeside = false)
-        return if (isOnward) ends.endInclusive else ends.start
-    }
+    /** [ahead], counted as [CarBody.endsAhead] counts, as distances along the track from where a car is held, [onward] saying which way is ahead. */
+    private fun alongTheTrack(ahead: ClosedFloatingPointRange<Double>, onward: Double): ClosedFloatingPointRange<Double> =
+        if (onward > 0) ahead else -ahead.endInclusive..-ahead.start
 
-    /** [at], or half a block up the track where a car held beside it as [holding] says would stand half off the grid there. */
-    private fun onTheGridBeside(at: Double, body: CarBody, holding: Holding): Double {
-        val heldAt = body.floorMiddle.subtract(holding.floor).get(holding.mounting.trackAxis)
-        val isHalfOffTheGrid = abs(heldAt - floor(heldAt) - HALF_A_BLOCK) > OFF_THE_GRID
-        return if (isHalfOffTheGrid) at + HALF_A_BLOCK else at
-    }
+    /** Of [ends], distances along the track from where a car is held, its leading end's, as it goes onward where [isOnward]. */
+    private fun leadingEnd(ends: ClosedFloatingPointRange<Double>, isOnward: Boolean): Double = if (isOnward) ends.endInclusive else ends.start
 
     /**
      * [heldAt] on leg [legIndex] of [line], kept on its track, and from its ends where they are the line's by as far as
@@ -839,7 +838,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val time = level.gameTime.toDouble()
         if (!line.isAtRest(time)) return null
         val here = line.car.distanceAt(line.track, time)
-        val ends = alongTheTrack(bodyOf(line, level).endsAhead(line.holdingFor(line.mounting)), line.car.facesOnward, line.mounting.isBeside)
+        val ends = alongTheTrack(bodyOf(line, level).endsAhead(line.holdingFor(line.mounting)), aheadAlongTheTrack(line.leg, here, line.car.facesOnward))
         fun isUnderTheCar(index: Int): Boolean {
             val fromWhereItIsHeld = line.track.distanceToPoint(index) - here
             return fromWhereItIsHeld in (ends.start - HALF_A_BLOCK)..(ends.endInclusive + HALF_A_BLOCK)
@@ -1040,8 +1039,6 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         /** How near the end of a leg a car must stand to cross the transfer there, in blocks. */
         private const val AT_THE_END = 0.5
 
-        /** How far from the middle of a cell a car's held point may be and count as on it, in blocks. */
-        private const val OFF_THE_GRID = 0.02
         private const val HALF_A_BLOCK = 0.5
 
         /** Why a car with no bogey left cannot leave: it is no longer a car. */

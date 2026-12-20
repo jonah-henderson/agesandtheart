@@ -1,0 +1,7 @@
+{
+  "_comment": "Vanilla's heavy weighted pressure plate stands in until the model pass.",
+  "model": {
+    "type": "minecraft:model",
+    "model": "minecraft:block/heavy_weighted_pressure_plate"
+  }
+}
