@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
+import co.voik.agesandtheart.locomotion.body.Seat
 import co.voik.agesandtheart.locomotion.body.StandingCars
 import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.ride.CarFrame
@@ -11,6 +12,7 @@ import net.minecraft.network.syncher.EntityDataAccessor
 import net.minecraft.network.syncher.EntityDataSerializers
 import net.minecraft.network.syncher.SynchedEntityData
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.damagesource.DamageSource
@@ -67,10 +69,16 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         if (level is ServerLevel && was != null) CarFrame.carryOnTheServer(this, level)
     }
 
+    private val seatedDriving = SeatedDriving()
+
     override fun tick() {
         super.tick()
         MovingCarCollision.keep(this)
-        if (!level().isClientSide) return
+        if (!level().isClientSide) {
+            val riders = passengers.filterIsInstance<ServerPlayer>()
+            if (riders.isNotEmpty()) seatedDriving.heed(riders, lineId, body(), ::seatOf, blockPosition())
+            return
+        }
         LinesSeen.line(level(), lineId)?.let { hang(it.poseAt(LinesSeen.clock.time)) }
     }
 
@@ -132,6 +140,9 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         val nearest = body.blocks.keys.mapNotNull { cell -> metAt(cell)?.let { cell to it } }.minByOrNull { it.second } ?: return null
         return nearest.takeIf { it.first in body.doors }
     }
+
+    /** The seat [passenger] sits in, where they ride it. */
+    fun seatOf(passenger: Entity): Seat? = if (passenger.vehicle === this) seatIndexOf(passenger)?.let { body().seats.getOrNull(it) } else null
 
     /** The seat [passenger] sits in: the one the line noted, or else the first not taken. */
     private fun seatIndexOf(passenger: Entity): Int? {

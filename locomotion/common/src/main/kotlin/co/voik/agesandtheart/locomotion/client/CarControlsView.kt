@@ -6,6 +6,7 @@ import co.voik.agesandtheart.locomotion.Locomotion
 import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.RailCar
 import co.voik.agesandtheart.locomotion.RailLine
+import co.voik.agesandtheart.locomotion.SeatedDriving
 import co.voik.agesandtheart.locomotion.TrackItem
 import co.voik.agesandtheart.locomotion.WorkPanelPayload
 import co.voik.agesandtheart.locomotion.body.BogeyItem
@@ -31,12 +32,19 @@ object CarControlsView {
 
     private var lastNamed: AimedPress? = null
 
+    /** Whether the rider was last seen seated before a panel their keys drive by, told so as they sat down. */
+    private var wasSeatedToDrive = false
+
     fun beforeTick(minecraft: Minecraft) {
         val player = minecraft.player
         RailCar.isClickedPastOnThisClient = player != null && InteractionHand.entries.any { isForBuilding(player.getItemInHand(it).item) }
         val car = player?.let { it.vehicle as? RailCar ?: CarFrame.carOf(it) }
         val pose = car?.pose
         val line = car?.let { LinesSeen.line(it.level(), it.lineId) }
+        val seat = (player?.vehicle as? RailCar)?.seatOf(player)
+        val isSeatedToDrive = car != null && line != null && seat != null && SeatedDriving.throttleBefore(seat, car.body(), line::panelAt) != null
+        if (isSeatedToDrive && !wasSeatedToDrive) player?.sendOverlayMessage(drivingKeysHint(minecraft))
+        wasSeatedToDrive = isSeatedToDrive
         val isLooking = player != null && pose != null && line != null && minecraft.gui.screen() == null
         pointedAt = if (isLooking) {
             CarPanels.pressAimedAt(car.body(), line::panelAt, pose.fromFloorOf(player.getEyePosition()), pose.turnedBack(player.lookAngle))
@@ -50,6 +58,18 @@ object CarControlsView {
         var isClicked = false
         while (minecraft.options.keyUse.consumeClick()) isClicked = true
         if (isClicked) sendToServer(WorkPanelPayload(aimed.cell, aimed.press))
+    }
+
+    /** Which of the rider's own keys drive the car. */
+    private fun drivingKeysHint(minecraft: Minecraft): Component {
+        val options = minecraft.options
+        return Component.translatable(
+            "panel.${Locomotion.MOD_ID}.driving_keys",
+            options.keyUp.translatedKeyMessage,
+            options.keyDown.translatedKeyMessage,
+            options.keyLeft.translatedKeyMessage,
+            options.keyRight.translatedKeyMessage,
+        )
     }
 
     /** What [aimed] on [line]'s car works: its control's name, and a door button's side. */

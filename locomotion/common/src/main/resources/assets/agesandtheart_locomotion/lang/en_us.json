@@ -147,6 +147,7 @@
   "panel.agesandtheart_locomotion.does_not_apply.swing_lock": "[AI] This car cannot swing: it is held by two rails, or stands on its track",
   "panel.agesandtheart_locomotion.done": "[AI] Done",
   "panel.agesandtheart_locomotion.doors_on": "[AI] %s doors",
+  "panel.agesandtheart_locomotion.driving_keys": "[AI] %s and %s work the throttle, %s and %s the steering",
   "panel.agesandtheart_locomotion.every_door": "[AI] Every door",
   "panel.agesandtheart_locomotion.title": "[AI] Instrument Panel",
   "panel_category.agesandtheart_locomotion.displays": "[AI] Displays",
