@@ -4,6 +4,7 @@ import co.voik.agesandtheart.client.sendToServer
 import co.voik.agesandtheart.locomotion.LayingPayload
 import co.voik.agesandtheart.locomotion.LayingPreview
 import co.voik.agesandtheart.locomotion.LinesSeen
+import co.voik.agesandtheart.locomotion.SwitchSidePayload
 import co.voik.agesandtheart.locomotion.TrackItem
 import co.voik.agesandtheart.locomotion.TurnAnchorPayload
 import co.voik.agesandtheart.locomotion.RailLine
@@ -14,6 +15,9 @@ import co.voik.agesandtheart.locomotion.track.Axis
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Hold
+import co.voik.agesandtheart.locomotion.track.Leaving
+import co.voik.agesandtheart.locomotion.track.Side
+import co.voik.agesandtheart.locomotion.track.Track
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
@@ -52,6 +56,7 @@ object TrackLayingView {
         private set
 
     private var nextTurn = AnchorTurn.NONE
+    private var leaving = Leaving.FREE_SIDE
 
     var axis = Axis.YAW
         private set
@@ -62,25 +67,38 @@ object TrackLayingView {
     var turning: TurnTarget? = null
         private set
 
+    /** The network as it would be with the anchor the next click would place, for turning it before it is placed. */
+    private var nextAnchorNetwork: TrackNetwork? = null
+
     private var previewed: Pair<PreviewKey, LayingPreview>? = null
     private var previewedAt = 0L
     private var scrollCarried = 0.0
     private var said: Component? = null
     private var saidAt = 0L
 
-    private data class PreviewKey(val network: TrackNetwork, val from: BlockPos, val to: BlockPos, val gauge: Gauge, val turn: AnchorTurn)
+    private data class PreviewKey(
+        val network: TrackNetwork,
+        val from: BlockPos,
+        val to: BlockPos,
+        val gauge: Gauge,
+        val turn: AnchorTurn,
+        val leaving: Leaving,
+    )
 
     fun received(payload: LayingPayload) {
         layingFrom = payload.from.orElse(null)
         nextTurn = payload.nextTurn
+        leaving = if (payload.leavesByTheOtherSide) Leaving.OTHER_SIDE else Leaving.FREE_SIDE
     }
 
     fun forget() {
         layingFrom = null
         nextTurn = AnchorTurn.NONE
+        leaving = Leaving.FREE_SIDE
         ghost = null
         turning = null
         previewed = null
+        nextAnchorNetwork = null
     }
 
     fun tick(minecraft: Minecraft) {
@@ -93,13 +111,15 @@ object TrackLayingView {
         val from = layingFrom
         val isLayingSomewhere = gauge != null && from != null && target != null && target != from
         val preview = if (isLayingSomewhere) previewOf(from, target, gauge, startingTurnAt(minecraft, player, gauge, target, level), level) else null
+        val stub = if (gauge != null && target != null && preview == null) stubAt(minecraft, player, gauge, target, level) else null
+        nextAnchorNetwork = preview?.network ?: stub?.network
         turning = when {
             target == null -> null
             TrackItem.isAnAnchor(level, target) -> TurnTarget.Placed(target)
-            preview != null -> TurnTarget.Next(target)
+            preview != null || stub != null -> TurnTarget.Next(target)
             else -> null
         }
-        ghost = preview?.let { ghostOf(it, level) }
+        ghost = preview?.let { ghostOf(it, level) } ?: stub?.ghost
         pressKeys(player, level)
         sayWhatIsSeen(minecraft, preview, level)
     }
@@ -113,21 +133,44 @@ object TrackLayingView {
         return if (placement.canPlace()) placement.clickedPos else null
     }
 
+    /** An anchor with no spans as drawn: a little of its track, the way it points, and the network it is in. */
+    private class Stub(val network: TrackNetwork, val ghost: Ghost)
+
+    /**
+     * The anchor with no spans at [target], placed or the one the next click would place with nothing being laid, drawn with a
+     * little of its track leaving the side the next span would; null where there is no such anchor.
+     */
+    private fun stubAt(minecraft: Minecraft, player: LocalPlayer, gauge: Gauge, target: BlockPos, level: Level): Stub? {
+        val seen = LinesSeen.networkIn(level)
+        val isPlaced = TrackItem.isAnAnchor(level, target)
+        val isNewAndLone = !isPlaced && layingFrom == null
+        val network = when {
+            isPlaced && target in seen.anchors -> seen
+            isNewAndLone -> seen.withAnchor(target).withTurn(target, startingTurnAt(minecraft, player, gauge, target, level))
+            else -> return null
+        }
+        if (network.linksAt(target).isNotEmpty()) return null
+        val side = if (target == layingFrom && leaving == Leaving.OTHER_SIDE) Side.BACK else Side.FRONT
+        val track = Track(network.stubOf(target, side, STUB_LENGTH))
+        val span = GhostSpan(gauge, null, TrackDrawing.piecesOf(track, level), TrackLook.of(isGhost = true, isWrong = false))
+        return Stub(network, Ghost(target, target.takeIf { isNewAndLone }, listOf(span), emptyList(), isWrong = false))
+    }
+
     /** How the anchor the next click would place at [target] starts out: as turned, and a wide one moved to the side looked at. */
     private fun startingTurnAt(minecraft: Minecraft, player: LocalPlayer, gauge: Gauge, target: BlockPos, level: Level): AnchorTurn {
         val hit = minecraft.hitResult as? BlockHitResult
         if (hit == null || TrackItem.isAnAnchor(level, target)) return nextTurn
-        return TrackItem.startingTurn(gauge, player, hit, target, nextTurn)
+        return TrackItem.startingTurn(gauge, player, hit, target, nextTurn, isLone = layingFrom == null)
     }
 
     /** The preview, worked out again only when what it is of changes, or now and then for the blocks about it. */
     private fun previewOf(from: BlockPos, to: BlockPos, gauge: Gauge, turn: AnchorTurn, level: Level): LayingPreview {
-        val key = PreviewKey(LinesSeen.networkIn(level), from, to, gauge, turn)
+        val key = PreviewKey(LinesSeen.networkIn(level), from, to, gauge, turn, leaving)
         val known = previewed
         val isFresh = known != null && known.first == key && level.gameTime - previewedAt in 0..<LOOKED_AGAIN_EVERY
         if (known != null && isFresh) return known.second
         val car = TrackItem.carThrough(LinesSeen.linesIn(level), from) { bodyOf(it, level) }
-        val preview = LayingPreview.of(key.network, from, to, gauge, turn, level, car)
+        val preview = LayingPreview.of(key.network, from, to, gauge, turn, level, car, leaving)
         previewed = key to preview
         previewedAt = level.gameTime
         return preview
@@ -156,6 +199,7 @@ object TrackLayingView {
         while (TrackKeys.TURN_ON.consumeClick()) turn(level, 1)
         while (TrackKeys.RESET_AXIS.consumeClick()) turnTo(level) { it.reset(axis) }
         while (TrackKeys.RESET_ALL.consumeClick()) turnTo(level) { AnchorTurn.NONE }
+        while (TrackKeys.SWITCH_SIDE.consumeClick()) if (layingFrom != null) sendToServer(SwitchSidePayload)
     }
 
     /** The wheel, turned while sneaking with track in hand and an anchor to turn; true where it turned it, and so is spent. */
@@ -205,7 +249,7 @@ object TrackLayingView {
     /** Where the anchor being turned is aimed now. */
     private fun aimOfTarget(level: Level): Vec3 = when (val target = turning) {
         is TurnTarget.Placed -> LinesSeen.networkIn(level).aimOf(target.anchor)
-        is TurnTarget.Next -> previewed?.second?.network?.aimOf(target.anchor) ?: SOUTH
+        is TurnTarget.Next -> nextAnchorNetwork?.aimOf(target.anchor) ?: SOUTH
         null -> SOUTH
     }
 
@@ -215,7 +259,7 @@ object TrackLayingView {
     /** Where the anchor being turned holds its track now. */
     private fun pointOfTarget(level: Level): Vec3 = when (val target = turning) {
         is TurnTarget.Placed -> LinesSeen.networkIn(level).pointOf(target.anchor)
-        is TurnTarget.Next -> previewed?.second?.network?.pointOf(target.anchor) ?: Vec3.atCenterOf(target.anchor)
+        is TurnTarget.Next -> nextAnchorNetwork?.pointOf(target.anchor) ?: Vec3.atCenterOf(target.anchor)
         null -> Vec3.ZERO
     }
 
@@ -268,6 +312,9 @@ object TrackLayingView {
     private fun axisName(each: Axis): Component = TrackItem.message("axis.${each.serializedName}")
 
     private val SOUTH = Vec3(0.0, 0.0, 1.0)
+
+    /** How far the track drawn on an anchor with no spans reaches, to show the way it points. */
+    private const val STUB_LENGTH = 1.5
 
     /** How often the ghost looks again at the blocks about it, and the line above the hotbar is said again, in ticks. */
     private const val COARSE_TURN = 45.0

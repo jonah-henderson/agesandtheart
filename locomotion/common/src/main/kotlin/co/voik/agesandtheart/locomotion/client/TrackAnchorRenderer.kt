@@ -203,42 +203,42 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         }
     }
 
-    private fun submitGhost(ghost: Ghost, origin: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
-        for (span in ghost.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, origin, poseStack, collector, span.look)
-        val look = TrackLook.of(isGhost = true, isWrong = ghost.isWrong)
-        collector.submitCustomGeometry(poseStack, TrackDrawing.renderTypeFor(look)) { pose, buffer ->
-            ghost.newAnchor?.let { newAnchor ->
-                val box = AABB(newAnchor).move(origin.reverse()).deflate(ANCHOR_INSET)
-                Boxes.box(pose, buffer, LightCoordsUtil.FULL_BRIGHT, box, look.colour)
-            }
-            for (corners in ghost.blockedCars) {
-                Boxes.solid(pose, buffer, LightCoordsUtil.FULL_BRIGHT, LightCoordsUtil.FULL_BRIGHT, corners.map { it.subtract(origin) }, TrackLook.GHOST_WRONG.colour)
-            }
-        }
-    }
-
-    /** A rod along the way the anchor is aimed, and a bar across it as it is rolled; the one the keys turn drawn bright. */
-    private fun submitMarker(marker: TurningMarker, origin: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
-        val centre = marker.at.subtract(origin)
-        val aim = marker.aim
-        val levelRight = (if (abs(aim.y) > NEARLY_UPRIGHT) NORTH else aim.cross(UPRIGHT)).normalize()
-        val levelUp = levelRight.cross(aim)
-        val right = levelRight.scale(cos(marker.roll)).subtract(levelUp.scale(sin(marker.roll)))
-        val isAiming = marker.axis == Axis.YAW || marker.axis == Axis.PITCH
-        val light = LightCoordsUtil.FULL_BRIGHT
-        collector.submitCustomGeometry(poseStack, TrackDrawing.renderTypeFor(TrackLook.LAID)) { pose, buffer ->
-            val aimColour = if (isAiming) AIM_TURNED else AIM_RESTING
-            val rollColour = if (marker.axis == Axis.ROLL) ROLL_TURNED else ROLL_RESTING
-            Boxes.beam(pose, buffer, centre.subtract(aim.scale(ROD_BEHIND)), centre.add(aim.scale(ROD_AHEAD)), right, ROD_THICKNESS, light, light, aimColour)
-            Boxes.beam(pose, buffer, centre.subtract(right.scale(BAR_HALF)), centre.add(right.scale(BAR_HALF)), aim, BAR_THICKNESS, light, light, rollColour)
-        }
-    }
-
     override fun shouldRenderOffScreen(): Boolean = true
 
     override fun getViewDistance(): Int = VIEW_DISTANCE
 
     companion object {
+        internal fun submitGhost(ghost: Ghost, origin: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
+            for (span in ghost.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, origin, poseStack, collector, span.look)
+            val look = TrackLook.of(isGhost = true, isWrong = ghost.isWrong)
+            collector.submitCustomGeometry(poseStack, TrackDrawing.renderTypeFor(look)) { pose, buffer ->
+                ghost.newAnchor?.let { newAnchor ->
+                    val box = AABB(newAnchor).move(origin.reverse()).deflate(ANCHOR_INSET)
+                    Boxes.box(pose, buffer, LightCoordsUtil.FULL_BRIGHT, box, look.colour)
+                }
+                for (corners in ghost.blockedCars) {
+                    Boxes.solid(pose, buffer, LightCoordsUtil.FULL_BRIGHT, LightCoordsUtil.FULL_BRIGHT, corners.map { it.subtract(origin) }, TrackLook.GHOST_WRONG.colour)
+                }
+            }
+        }
+
+        /** A rod along the way the anchor is aimed, and a bar across it as it is rolled; the one the keys turn drawn bright. */
+        internal fun submitMarker(marker: TurningMarker, origin: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
+            val centre = marker.at.subtract(origin)
+            val aim = marker.aim
+            val levelRight = (if (abs(aim.y) > NEARLY_UPRIGHT) NORTH else aim.cross(UPRIGHT)).normalize()
+            val levelUp = levelRight.cross(aim)
+            val right = levelRight.scale(cos(marker.roll)).subtract(levelUp.scale(sin(marker.roll)))
+            val isAiming = marker.axis == Axis.YAW || marker.axis == Axis.PITCH
+            val light = LightCoordsUtil.FULL_BRIGHT
+            collector.submitCustomGeometry(poseStack, TrackDrawing.renderTypeFor(TrackLook.LAID)) { pose, buffer ->
+                val aimColour = if (isAiming) AIM_TURNED else AIM_RESTING
+                val rollColour = if (marker.axis == Axis.ROLL) ROLL_TURNED else ROLL_RESTING
+                Boxes.beam(pose, buffer, centre.subtract(aim.scale(ROD_BEHIND)), centre.add(aim.scale(ROD_AHEAD)), right, ROD_THICKNESS, light, light, aimColour)
+                Boxes.beam(pose, buffer, centre.subtract(right.scale(BAR_HALF)), centre.add(right.scale(BAR_HALF)), aim, BAR_THICKNESS, light, light, rollColour)
+            }
+        }
+
         private const val LIGHT_KEPT_FOR = 20L
 
         private val ANCHOR_TEXTURE: Identifier = Identifier.withDefaultNamespace("textures/block/iron_block.png")

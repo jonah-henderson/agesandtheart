@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
+import co.voik.agesandtheart.locomotion.track.Leaving
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
 import co.voik.agesandtheart.locomotion.track.StopSettings
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
@@ -43,7 +44,7 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
 
     /**
      * Lays a span from [from] to [to] with rails at [gauge], or says why it cannot be laid; the track already at either
-     * keeping its shape where [holdsLaidTrack].
+     * keeping its shape where [holdsLaidTrack], and leaving [from] as [leaving] says.
      */
     fun link(
         from: BlockPos,
@@ -52,7 +53,8 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         level: ServerLevel,
         longest: Double = TrackNetwork.MAX_SPAN,
         holdsLaidTrack: Boolean = true,
-    ): LinkRefusal? = when (val linked = network.linked(from, to, gauge, longest, holdsLaidTrack)) {
+        leaving: Leaving = Leaving.TOWARD,
+    ): LinkRefusal? = when (val linked = network.linked(from, to, gauge, longest, holdsLaidTrack, leaving)) {
         is TrackNetwork.Result.Done -> {
             change(linked.value, level)
             null

@@ -9,8 +9,11 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.server.level.ServerPlayer
 import java.util.Optional
 
-/** Where a player is laying track from, if anywhere, and how the anchor they would place next is turned: sent as either changes. */
-data class LayingPayload(val from: Optional<BlockPos>, val nextTurn: AnchorTurn) : CustomPacketPayload {
+/**
+ * Where a player is laying track from, if anywhere, how the anchor they would place next is turned, and whether the next span
+ * leaves by the other side from the free one: sent as any changes.
+ */
+data class LayingPayload(val from: Optional<BlockPos>, val nextTurn: AnchorTurn, val leavesByTheOtherSide: Boolean) : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<LayingPayload> = TYPE
 
     companion object {
@@ -18,8 +21,22 @@ data class LayingPayload(val from: Optional<BlockPos>, val nextTurn: AnchorTurn)
         val STREAM_CODEC: StreamCodec<ByteBuf, LayingPayload> = StreamCodec.composite(
             ByteBufCodecs.optional(BlockPos.STREAM_CODEC), LayingPayload::from,
             ByteBufCodecs.fromCodec(AnchorTurn.CODEC), LayingPayload::nextTurn,
+            ByteBufCodecs.BOOL, LayingPayload::leavesByTheOtherSide,
             ::LayingPayload,
         )
+    }
+}
+
+/** A player laying track switching the side of its anchor their next span leaves by. */
+data object SwitchSidePayload : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<SwitchSidePayload> = TYPE
+
+    val TYPE: CustomPacketPayload.Type<SwitchSidePayload> = CustomPacketPayload.Type(Locomotion.id("switch_side"))
+    val STREAM_CODEC: StreamCodec<ByteBuf, SwitchSidePayload> = StreamCodec.unit(SwitchSidePayload)
+
+    /** Only from a player holding track. */
+    fun handle(player: ServerPlayer, payload: SwitchSidePayload) {
+        if (TrackItem.gaugeHeldBy(player) != null) TrackLaying.switchSide(player)
     }
 }
 

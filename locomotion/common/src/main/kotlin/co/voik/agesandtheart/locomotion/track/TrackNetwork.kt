@@ -22,6 +22,18 @@ enum class Side(private val key: String) : StringRepresentable {
     }
 }
 
+/** Which side of the anchor it is laid from a new span leaves by. */
+enum class Leaving {
+    /** The side facing the anchor across the span, as a course is laid. */
+    TOWARD,
+
+    /** The side no span leaves by yet, however far the span curves back; where both sides or neither have spans, the side facing. */
+    FREE_SIDE,
+
+    /** The side across from [FREE_SIDE]'s. */
+    OTHER_SIDE,
+}
+
 /** One side of one anchor, where spans meet it. */
 data class End(val anchor: BlockPos, val side: Side) {
     companion object {
@@ -175,11 +187,17 @@ class TrackNetwork(
 
     /**
      * The network with a span from [from] to [to] laid whatever would refuse it, and that span. Where [holdsLaidTrack], each
-     * end that has track already holds the aim it has, so its track keeps its shape.
+     * end that has track already holds the aim it has, so its track keeps its shape. It leaves [from] as [leaving] says.
      */
-    fun withLink(from: BlockPos, to: BlockPos, gauge: Gauge, holdsLaidTrack: Boolean = true): Pair<TrackNetwork, Link> {
+    fun withLink(
+        from: BlockPos,
+        to: BlockPos,
+        gauge: Gauge,
+        holdsLaidTrack: Boolean = true,
+        leaving: Leaving = Leaving.TOWARD,
+    ): Pair<TrackNetwork, Link> {
         val holding = if (holdsLaidTrack) withAimsHeldAt(listOf(from, to)) else this
-        val link = Link(End(from, holding.sideToward(from, pointOf(to))), End(to, holding.sideToward(to, pointOf(from))), gauge)
+        val link = Link(End(from, holding.sideLeftBy(from, pointOf(to), leaving)), End(to, holding.sideToward(to, pointOf(from))), gauge)
         return holding.with(links = links + link) to link
     }
 
@@ -228,10 +246,11 @@ class TrackNetwork(
         gauge: Gauge,
         longest: Double = MAX_SPAN,
         holdsLaidTrack: Boolean = true,
+        leaving: Leaving = Leaving.TOWARD,
     ): Result<TrackNetwork, LinkRefusal> {
         val isTooFar = from.distSqr(to) > longest * longest
         val isLinkedAlready = linksAt(from).any { it.touches(to) }
-        val (laid, link) = withLink(from, to, gauge, holdsLaidTrack)
+        val (laid, link) = withLink(from, to, gauge, holdsLaidTrack, leaving)
         fun isTakenByATransfer(end: End) = transfers.any { it.from == end || it.to == end }
         val sideIsFull = linksAt(link.from).size >= SPANS_A_SIDE || linksAt(link.to).size >= SPANS_A_SIDE ||
             isTakenByATransfer(link.from) || isTakenByATransfer(link.to)
@@ -292,6 +311,17 @@ class TrackNetwork(
     /** The way track leaves through [end]. */
     fun outwardAt(end: End): Vec3 = aimOf(end.anchor).let { if (end.side == Side.FRONT) it else it.reverse() }
 
+    /** The side of [anchor] a span to [point] leaves by, as [leaving] says. */
+    private fun sideLeftBy(anchor: BlockPos, point: Vec3, leaving: Leaving): Side {
+        val facing = sideToward(anchor, point)
+        val free = freeSideOf(anchor) ?: facing
+        return when (leaving) {
+            Leaving.TOWARD -> facing
+            Leaving.FREE_SIDE -> free
+            Leaving.OTHER_SIDE -> free.opposite
+        }
+    }
+
     /** The side of [anchor] that faces [point]: the front of one with no spans yet, which then aims that way. */
     private fun sideToward(anchor: BlockPos, point: Vec3): Side {
         if (linksAt(anchor).isEmpty()) return Side.FRONT
@@ -304,6 +334,13 @@ class TrackNetwork(
         pointAt(link.from.anchor, outwardAt(link.from)),
         pointAt(link.to.anchor, outwardAt(link.to).reverse()),
     )
+
+    /** A short length of track leaving [anchor] through its [side]: what shows the way an anchor with no spans points. */
+    fun stubOf(anchor: BlockPos, side: Side, length: Double): List<TrackPoint> {
+        val outward = outwardAt(End(anchor, side))
+        val start = pointAt(anchor, outward)
+        return listOf(start, start.copy(at = start.at.add(outward.scale(length))))
+    }
 
     /** Where [anchor] holds its track: its middle, moved as it was turned. */
     fun pointOf(anchor: BlockPos): Vec3 = centreOf(anchor).add(turnOf(anchor).offset)

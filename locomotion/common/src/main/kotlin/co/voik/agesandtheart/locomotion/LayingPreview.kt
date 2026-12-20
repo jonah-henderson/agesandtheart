@@ -4,6 +4,7 @@ import co.voik.agesandtheart.locomotion.ride.CarOnTrack
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
+import co.voik.agesandtheart.locomotion.track.Leaving
 import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
 import co.voik.agesandtheart.locomotion.track.SpanFault
@@ -40,7 +41,8 @@ class LayingPreview(
         /**
          * Laying from [from] to [to] with rails at [gauge] on [network], in [level]: to an anchor already there, or where none
          * is yet, to one placed and turned as [newAnchorTurn] says. A car's room is looked for where [car] says how one
-         * rides this track, there being one on it already; otherwise there is no car yet to know the room of.
+         * rides this track, there being one on it already; otherwise there is no car yet to know the room of. The span leaves
+         * [from] as [leaving] says.
          */
         fun of(
             network: TrackNetwork,
@@ -50,12 +52,13 @@ class LayingPreview(
             newAnchorTurn: AnchorTurn,
             level: BlockGetter,
             car: CarOnTrack?,
+            leaving: Leaving,
         ): LayingPreview {
             if (from == to) return LayingPreview(from, to, network, LinkRefusal.SAME_ANCHOR, emptyList())
             val isNewAnchor = to !in network.anchors
             val before = if (isNewAnchor) network.withAnchor(to).withTurn(to, newAnchorTurn) else network
-            val refusal = (before.linked(from, to, gauge) as? TrackNetwork.Result.Refused)?.why
-            val (after, laid) = before.withLink(from, to, gauge)
+            val refusal = (before.linked(from, to, gauge, leaving = leaving) as? TrackNetwork.Result.Refused)?.why
+            val (after, laid) = before.withLink(from, to, gauge, leaving = leaving)
             fun isReshaped(link: Link): Boolean = link == laid || before.pointsOf(link) != after.pointsOf(link)
             val spans = after.links
                 .filter { it.touches(from) || it.touches(to) }

@@ -79,6 +79,13 @@ data class AnchorTurn(
         return with(axis, turnedTo)
     }
 
+    /** With its yaw the way a player turned [yRotDegrees] faces, to the nearest [strideDegrees], where its yaw was never turned. */
+    fun facing(yRotDegrees: Double, strideDegrees: Double): AnchorTurn {
+        if (yaw != null) return this
+        val strides = (yRotDegrees / strideDegrees).roundToInt()
+        return with(Axis.YAW, strides * (strideDegrees / Axis.YAW.stepDegrees).roundToInt())
+    }
+
     /** [axis] left to the anchor again. */
     fun reset(axis: Axis): AnchorTurn = with(axis, null)
 
