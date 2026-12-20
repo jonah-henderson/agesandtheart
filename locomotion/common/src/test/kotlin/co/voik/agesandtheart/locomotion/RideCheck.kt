@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.body.Holding
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.ride.Climb
@@ -22,7 +23,7 @@ class RideCheck : FunSpec({
     fun laid(course: Course): Track {
         val anchors = course.anchorsFrom(Vec3(100.0, 80.0, -40.0), Vec3(0.0, 0.0, 1.0)).map(BlockPos::containing)
         val network = anchors.zipWithNext().fold(TrackNetwork(anchors.toSet(), emptyList())) { laid, (from, to) ->
-            laid.withLink(from, to, course.mounting.gauge).first
+            laid.withLink(from, to, course.mounting.gauge, holdsLaidTrack = false).first
         }
         return network.trackOf(checkNotNull(network.chainThrough(anchors.first())))
     }
@@ -40,7 +41,7 @@ class RideCheck : FunSpec({
             val track = laid(course)
             val sent = checkNotNull(CarState().sent(0, track, course.pace))
             val ticks = checkNotNull(sent.journey).let { journey -> (0..20_000).first { journey.isOverBy(track, it.toDouble()) } }
-            val poses = (0..ticks + 1).map { CarPose.of(track, course.mounting, sent, it.toDouble()) }
+            val poses = (0..ticks + 1).map { CarPose.of(track, Holding.of(course.mounting), sent, it.toDouble()) }
             fun turnedBetween(a: CarPose, b: CarPose) = 2 * kotlin.math.acos(abs(a.turned.dot(b.turned)).coerceAtMost(1.0)) * 180 / PI
             val turns = poses.zipWithNext(::turnedBetween)
             val fastest = turns.max()
@@ -91,7 +92,7 @@ class RideCheck : FunSpec({
         val track = laid(Course.MAGLEV)
         val sent = checkNotNull(CarState().sent(0, track, Course.MAGLEV.pace))
         fun leansAtMost(mounting: Mounting) = (0..400).maxOf { time ->
-            val pose = CarPose.of(track, mounting, sent, time.toDouble())
+            val pose = CarPose.of(track, Holding.of(mounting), sent, time.toDouble())
             val up = pose.turned.transform(org.joml.Vector3d(0.0, 1.0, 0.0))
             val right = pose.facing.cross(Vec3(0.0, 1.0, 0.0)).normalize()
             abs(up.x * right.x + up.y * right.y + up.z * right.z)
@@ -121,8 +122,8 @@ class RideCheck : FunSpec({
     test("turning round leaves a car facing back the way it came") {
         val track = laid(Course.STRAIGHT)
         val turned = checkNotNull(CarState().turnedRound(0, track))
-        val before = CarPose.of(track, Course.STRAIGHT.mounting, turned, 0.0)
-        val after = CarPose.of(track, Course.STRAIGHT.mounting, turned, CarState.TURN_TICKS)
+        val before = CarPose.of(track, Holding.of(Course.STRAIGHT.mounting), turned, 0.0)
+        val after = CarPose.of(track, Holding.of(Course.STRAIGHT.mounting), turned, CarState.TURN_TICKS)
         check(before.facing.dot(after.facing) < -0.999) { "it faced ${before.facing} and then ${after.facing}" }
     }
 })

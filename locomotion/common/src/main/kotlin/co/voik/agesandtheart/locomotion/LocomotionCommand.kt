@@ -92,7 +92,7 @@ object LocomotionCommand {
         val ends = setOf(anchors.first(), anchors.last())
         anchors.forEach { level.setBlockAndUpdate(it, if (it in ends) dock else LocomotionContent.TRACK_ANCHOR_BLOCK.defaultBlockState()) }
         val tracks = Tracks.of(level)
-        anchors.zipWithNext().forEach { (from, to) -> tracks.link(from, to, mounting.gauge, level, longest = Double.MAX_VALUE) }
+        anchors.zipWithNext().forEach { (from, to) -> tracks.link(from, to, mounting.gauge, level, longest = Double.MAX_VALUE, holdsLaidTrack = false) }
         val legs = tracks.network.legsThrough(anchors.first(), mounting.gauge) ?: return source.refuse("no_anchor_near")
         RailLines.of(level).place(legs, tracks.network, legs.chains.map { mounting }, anchors.first(), course.pace, CarBody.debug(listOf(mounting)), level)
         return source.say("laid", anchors.size)
@@ -106,7 +106,7 @@ object LocomotionCommand {
         val car = Commands.literal("car").executes { putCarAtNearestAnchor(it.source, listOf(Hold.HANGING)) }
         fun holdsFrom(context: CommandContext<CommandSourceStack>): List<Hold>? =
             StringArgumentType.getString(context, HOLDS).split(' ').filter(String::isNotBlank).map { said ->
-                Hold.entries.firstOrNull { it.serializedName == said } ?: return null
+                Hold.entries.firstOrNull { it.serializedName == said && it != Hold.BESIDE } ?: return null
             }.ifEmpty { null }
         val holds = Commands.argument(HOLDS, StringArgumentType.greedyString()).executes { context ->
             val given = holdsFrom(context) ?: return@executes context.source.refuse("unknown_hold")

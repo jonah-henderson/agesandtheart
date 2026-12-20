@@ -3,10 +3,14 @@
   "package": "co.voik.agesandtheart.locomotion.mixin",
   "compatibilityLevel": "JAVA_${java_version}",
   "mixins": [
-    "PlayerMixin"
+    "EntityCollideMixin",
+    "EntityStandsInACarMixin",
+    "PlayerEdgeMixin",
+    "ServerGamePacketListenerImplMixin"
   ],
   "client": [
     "client.CameraMixin",
+    "client.LocalPlayerMixin",
     "client.MouseHandlerMixin"
   ],
   "injectors": {

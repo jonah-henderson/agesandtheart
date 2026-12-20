@@ -1,0 +1,49 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:all_of",
+        "terms": [
+          {
+            "type": "minecraft:survives_explosion"
+          },
+          {
+            "type": "minecraft:any_of",
+            "terms": [
+              {
+                "type": "minecraft:match_block",
+                "blocks": "agesandtheart_locomotion:wide_bogey",
+                "state": {
+                  "partner": "east"
+                }
+              },
+              {
+                "type": "minecraft:match_block",
+                "blocks": "agesandtheart_locomotion:wide_bogey",
+                "state": {
+                  "partner": "south"
+                }
+              },
+              {
+                "type": "minecraft:match_block",
+                "blocks": "agesandtheart_locomotion:wide_bogey",
+                "state": {
+                  "partner": "up"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "agesandtheart_locomotion:wide_bogey"
+        }
+      ]
+    }
+  ],
+  "random_sequence": "agesandtheart_locomotion:blocks/wide_bogey"
+}

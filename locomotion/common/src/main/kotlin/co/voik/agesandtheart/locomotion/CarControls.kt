@@ -32,9 +32,9 @@ data class WorkPanelPayload(val cell: BlockPos, val press: PanelPress) : CustomP
             ::WorkPanelPayload,
         )
 
-        /** Only from someone riding the car, on a control its panel carries. */
+        /** Only from someone in the car, seated or standing, on a control its panel carries. */
         fun handle(player: ServerPlayer, payload: WorkPanelPayload) {
-            val car = player.vehicle as? RailCar ?: return
+            val car = player.vehicle as? RailCar ?: MovingCarCollision.carAboard(player) ?: return
             val lines = RailLines.of(player.level())
             val line = lines[car.lineId] ?: return
             val press = payload.press
@@ -85,11 +85,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
 
     private fun stop(): Boolean = lines.stop(line.id, level)
 
-    private fun turnRound(): Boolean {
-        val isAtADock = lines.dockStoodAt(line, level) != null
-        if (!isAtADock) tell("turns_at_docks")
-        return isAtADock && lines.turnRound(line.id, level)
-    }
+    private fun turnRound(): Boolean = lines.turnRound(line.id, level)
 
     private fun offerStops(): Boolean {
         val stops = lines.stopsOn(line, level)

@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.body.CarBodyOf
 import co.voik.agesandtheart.locomotion.panel.CarPanels
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.panel.PlacedControl
+import co.voik.agesandtheart.locomotion.ride.CarFrame
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.math.Axis
@@ -72,7 +73,7 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
             return
         }
         state.cells = cellsOf(body, Vec3(state.x, state.y, state.z), turned, level)
-        val isRiddenHere = Minecraft.getInstance().player?.vehicle === entity
+        val isRiddenHere = Minecraft.getInstance().player?.let { it.vehicle === entity || CarFrame.carOf(it) === entity } == true
         val aimed = CarControlsView.pointedAt.takeIf { isRiddenHere }
         state.panels = body.panels.map { panel ->
             val layout = line.panelAt(panel.cell)

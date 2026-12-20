@@ -4,6 +4,7 @@ import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
 import co.voik.agesandtheart.locomotion.body.StandingCars
 import co.voik.agesandtheart.locomotion.client.StandingSeen
+import co.voik.agesandtheart.locomotion.ride.CarFrame
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import net.minecraft.network.syncher.EntityDataAccessor
 import net.minecraft.network.syncher.EntityDataSerializers
@@ -52,17 +53,21 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         builder.define(LINE_ID, 0)
     }
 
-    /** Puts it where [pose] has it. */
+    /** Puts it where [pose] has it, carrying with it on the server what stood in it. */
     fun hang(pose: CarPose) {
-        poseBefore = this.pose ?: pose
+        val was = this.pose
+        poseBefore = was ?: pose
         this.pose = pose
         setPos(pose.placeFromFloor())
         yRot = pose.yaw
         xRot = pose.pitch
+        val level = level()
+        if (level is ServerLevel && was != null) CarFrame.carryOnTheServer(this, level)
     }
 
     override fun tick() {
         super.tick()
+        MovingCarCollision.keep(this)
         if (!level().isClientSide) return
         LinesSeen.line(level(), lineId)?.let { hang(it.poseAt(LinesSeen.clock.time)) }
     }
@@ -136,12 +141,14 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     }
 
     /**
-     * The nearest place around it with room to stand, on the platform's side at a dock: one on ground first, then one with
-     * ground a short drop below, then any. Where there is none, in its own room, wherever the rider fits, and on its floor if
-     * nowhere.
+     * Where [passenger] stands up: in the car, on its floor by their seat, where they fit. Failing that, the nearest place
+     * around it with room to stand, on the platform's side at a dock: one on ground first, then one with ground a short drop
+     * below, then any; and on its floor if nowhere.
      */
     override fun getDismountLocationForPassenger(passenger: LivingEntity): Vec3 {
         val here = pose ?: return position()
+        val bySeat = standingPlacesBySeatOf(passenger).firstOrNull { hasRoomInTheCar(passenger, it, here) }
+        if (bySeat != null) return here.placeFromFloor(bySeat)
         val exit = platformSide()
         fun isOnThePlatformSide(place: Vec3) = exit != null && place.subtract(here.placeFromFloor()).dot(exit) > 0
         val roomy = waysOutOf(bounds()).map(here::placeFromFloor).filter { hasRoom(passenger, it) }
@@ -170,6 +177,27 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
 
     private fun hasRoom(passenger: LivingEntity, feet: Vec3): Boolean = level().noCollision(passenger, bodyAt(passenger, feet, 0.0))
 
+    /** Where in the car, from the middle of its floor, [passenger] might stand up: on the floor under their seat, then beside it. */
+    private fun standingPlacesBySeatOf(passenger: LivingEntity): List<Vec3> {
+        val body = body()
+        val seat = seatIndexOf(passenger)?.let { body.seats.getOrNull(it) } ?: return emptyList()
+        fun floorUnder(x: Double, z: Double): Double? = body.solidBoxes
+            .filter { it.minX < x && x < it.maxX && it.minZ < z && z < it.maxZ && it.maxY <= seat.at.y + STANDS_UP_BY }
+            .maxOfOrNull { it.maxY }
+        return BESIDE_A_SEAT.mapNotNull { (across, along) ->
+            val x = seat.at.x + across
+            val z = seat.at.z + along
+            floorUnder(x, z)?.let { Vec3(x, it, z) }
+        }
+    }
+
+    /** Whether [passenger] fits standing at [feet], from the middle of the car's floor as it stands at [here]: clear of its blocks, and of the world's. */
+    private fun hasRoomInTheCar(passenger: LivingEntity, feet: Vec3, here: CarPose): Boolean {
+        val inTheCar = bodyAt(passenger, feet, 0.0)
+        val isClearOfTheCar = body().solidBoxes.none(inTheCar::intersects)
+        return isClearOfTheCar && level().noCollision(passenger, bodyAt(passenger, here.placeFromFloor(feet), 0.0))
+    }
+
     private fun hasGroundWithin(passenger: LivingEntity, feet: Vec3, drop: Double): Boolean =
         !level().noCollision(passenger, bodyAt(passenger, feet, drop))
 
@@ -180,7 +208,7 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         return AABB(feet.x - half, feet.y - below, feet.z - half, feet.x + half, top, feet.z + half)
     }
 
-    /** Whether it is standing still, when alone its riders can get out. */
+    /** Whether it is standing still. */
     val isAtRest: Boolean
         get() {
             val level = level() as? ServerLevel ?: return true
@@ -193,6 +221,43 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         override fun interpolateTo(position: PositionPath?, yRot: Float, xRot: Float, hasRotation: Boolean): Boolean = pose != null
     }
 
+    /**
+     * How it stands this tick for bumping into and standing on, as this side has it: on a client by its line at the ride
+     * clock's time, as the player ticks, and on the server as it was last hung.
+     */
+    fun solidPose(): CarPose? = when (level()) {
+        is ServerLevel -> pose
+        else -> line()?.poseAt(LinesSeen.clock.time)
+    }
+
+    /** How it stood a tick before [solidPose]: on a client by its line at the ride clock's time a tick ago. */
+    fun solidPoseBefore(): CarPose? = when (level()) {
+        is ServerLevel -> poseBefore
+        else -> line()?.poseAt(LinesSeen.clock.before)
+    }
+
+    private var solidBoxesFor: CarPose? = null
+    private var solidBoxesThen: List<AABB>? = null
+
+    /**
+     * Its blocks as boxes in the world as it stands this tick, or null where they are nothing to bump into: standing as blocks,
+     * which are, or turned other than in quarter turns.
+     */
+    fun solidBoxes(): List<AABB>? {
+        val here = solidPose() ?: return null
+        if (here == solidBoxesFor) return solidBoxesThen
+        val boxes = if (isSolidAt(here)) body().solidBoxes.map(here::placeBoxFromFloor) else null
+        solidBoxesFor = here
+        solidBoxesThen = boxes
+        return boxes
+    }
+
+    /** Whether its blocks are something to bump into from outside where it stands as [here] says. */
+    fun isSolidAt(here: CarPose): Boolean = here.isSquare && !isStandingAsBlocks
+
+    /** Whether it can be stood in, moving in its own space: not standing as blocks, which are stood in as any are. */
+    fun canBeStoodIn(): Boolean = !isStandingAsBlocks
+
     /** Whether it stands as blocks, which are what is clicked and stood on, as this side knows it. */
     private val isStandingAsBlocks: Boolean
         get() = when (val level = level()) {
@@ -200,7 +265,11 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
             else -> line()?.let { StandingSeen.isStanding(level, it, body()) } == true
         }
 
-    override fun isPickable(): Boolean = !isRemoved && !isStandingAsBlocks
+    /** Clicked where it does not stand as blocks; never by a player of this client laying track or building a car, who clicks past it. */
+    override fun isPickable(): Boolean {
+        val isClickedPast = level().isClientSide && isClickedPastOnThisClient
+        return !isRemoved && !isStandingAsBlocks && !isClickedPast
+    }
 
     override fun hurtServer(level: ServerLevel, source: DamageSource, amount: Float): Boolean = false
 
@@ -219,6 +288,10 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     override fun readAdditionalSaveData(input: ValueInput) = Unit
 
     companion object {
+        /** Whether the player of this client holds what lays track or builds a car; set each tick by the client. */
+        @Volatile
+        var isClickedPastOnThisClient = false
+
         private val LINE_ID: EntityDataAccessor<Int> = SynchedEntityData.defineId(RailCar::class.java, EntityDataSerializers.INT)
 
         private val DEBUG_BOUNDS: AABB by lazy { CarBody.debug(emptyList()).bounds }
@@ -247,11 +320,11 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         /** Where in [body]'s own room a rider may stand, from its floor: beside its seats, and then its middle. */
         private fun withinOf(body: CarBody): List<Vec3> = body.seats.map { Vec3(it.at.x, 0.0, it.at.z) } + Vec3.ZERO
 
+        /** Where beside a seat a rider may stand up, across and along, nearest first; and how far above the seat's floor may be. */
+        private val BESIDE_A_SEAT = listOf(0.0 to 0.0, 1.0 to 0.0, -1.0 to 0.0, 0.0 to 1.0, 0.0 to -1.0, 1.0 to 1.0, -1.0 to 1.0, 1.0 to -1.0, -1.0 to -1.0)
+        private const val STANDS_UP_BY = 0.6
+
         private const val A_STEP_DOWN = 1.0
         private const val A_SAFE_DROP = 3.0
-
-        /** Whether [rider] sits in a car that is moving, which nobody gets out of. */
-        @JvmStatic
-        fun isShutIn(rider: Entity): Boolean = (rider.vehicle as? RailCar)?.isAtRest == false
     }
 }

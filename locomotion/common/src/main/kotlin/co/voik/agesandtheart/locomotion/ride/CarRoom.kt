@@ -4,13 +4,14 @@ import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.Holding
 import co.voik.agesandtheart.locomotion.track.Track
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.phys.Vec3
 import kotlin.math.abs
 import kotlin.math.ceil
 
-/** A car's body, and how it is held on the track it is on. */
-data class CarOnTrack(val body: CarBody, val holding: Holding)
+/** A car's body, how it is held on the track it is on, and the way it faces there where it is held beside it. */
+data class CarOnTrack(val body: CarBody, val holding: Holding, val besideFacing: Direction? = null)
 
 /**
  * The room a car needs: its own cells, less an allowance in each (`CarBody.roomPoints`), so that a tunnel dug to the car's
@@ -39,7 +40,7 @@ object CarRoom {
         for (sample in 0..samples) {
             val along = from + (to - from) * sample / samples
             val standing = CarState(standingAt = along, facesOnward = lock?.facesOnward ?: true)
-            val onTrack = CarPose.of(track, car.holding, standing, 0.0)
+            val onTrack = CarPose.of(track, car.holding, standing, 0.0, besideFacing = car.besideFacing)
             val pose = lock?.applyTo(onTrack, standing, 0.0) ?: onTrack
             val isBlocked = car.body.roomPoints.any { isInsideABlock(pose.placeFromFloor(it), level, isLoaded) }
             if (isBlocked) return Blocked(along, lastClear, pose)

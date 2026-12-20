@@ -27,6 +27,7 @@ import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.core.UUIDUtil
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerLevel
@@ -45,16 +46,21 @@ import net.minecraft.world.phys.Vec3
 import java.util.Optional
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.floor
 
-/** One stretch of a line with no transfer in it: the anchors of [route], laid as [track], and the car mounted on it as [mounting]. */
-data class Leg(val route: List<BlockPos>, val track: Track, val mounting: Mounting) {
+/**
+ * One stretch of a line with no transfer in it: the anchors of [route], laid as [track], and the car mounted on it as
+ * [mounting], facing the way [besideFacing] says where that holds it beside the track.
+ */
+data class Leg(val route: List<BlockPos>, val track: Track, val mounting: Mounting, val besideFacing: Direction? = null) {
     companion object {
         val CODEC: Codec<Leg> = RecordCodecBuilder.create { instance ->
             instance.group(
                 BlockPos.CODEC.listOf().fieldOf("route").forGetter(Leg::route),
                 Track.CODEC.fieldOf("track").forGetter(Leg::track),
                 Mounting.CODEC.fieldOf("mounting").forGetter(Leg::mounting),
-            ).apply(instance, ::Leg)
+                Direction.CODEC.optionalFieldOf("beside_facing").forGetter { Optional.ofNullable(it.besideFacing) },
+            ).apply(instance) { route, track, mounting, facing -> Leg(route, track, mounting, facing.orElse(null)) }
         }
     }
 }
@@ -79,7 +85,7 @@ data class Stop(val dock: BlockPos, val at: Bound, val name: String?) {
 }
 
 /**
- * The body numbered [id] a line's car is built of; how it is held by each way it is mounted, there being connectors for it;
+ * The body numbered [id] a line's car is built of; how it is held by each way it is mounted, there being bogeys for it;
  * and what each of its panels carries.
  */
 data class LineBody(val id: Int, val holdings: List<Holding>, val panels: List<LinePanel>) {
@@ -143,7 +149,7 @@ data class RailLine(
     val mounting: Mounting get() = leg.mounting
     val panelAbilities: PanelAbilities get() = abilitiesOf(legs)
 
-    /** How the car is held by [mounting]: as its body is, or as the debug car is where its body has no connector for it. */
+    /** How the car is held by [mounting]: as its body is, or as the debug car is where its body has no bogey for it. */
     fun holdingFor(mounting: Mounting): Holding = body?.holdings?.firstOrNull { it.mounting == mounting } ?: Holding.of(mounting)
 
     /** The seat [rider] took, if they took one. */
@@ -171,7 +177,7 @@ data class RailLine(
 
     /** Where the car is on the leg it is on, kept upright and facing as it was where its orientation is locked. */
     private fun poseOnTrackAt(time: Double): CarPose {
-        val onTrack = CarPose.of(track, holdingFor(mounting), car, time, isHeldRigid)
+        val onTrack = CarPose.of(track, holdingFor(mounting), car, time, isHeldRigid, leg.besideFacing)
         return lock?.applyTo(onTrack, car, time) ?: onTrack
     }
 
@@ -259,28 +265,46 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     operator fun get(id: Int): RailLine? = byId[id]
 
     /**
-     * A car built of [body] put on [legs], mounted on each as [mountings] says, standing at [anchor] on the leg it started from
-     * and facing onward.
+     * A car built of [body] put on [legs], mounted on each as [mountings] says and facing as [besideFacings] says where held
+     * beside it, standing [along] on from [anchor] on the leg it started from and facing onward, its panels carrying what
+     * [layouts] says of each.
      */
-    fun place(legs: Legs, network: TrackNetwork, mountings: List<Mounting>, anchor: BlockPos, pace: Pace, body: CarBody, level: ServerLevel): RailLine? {
-        val laid = legs.chains.zip(mountings) { chain, mounting -> Leg(chain.anchors, network.trackOf(chain), mounting) }
+    fun place(
+        legs: Legs,
+        network: TrackNetwork,
+        mountings: List<Mounting>,
+        anchor: BlockPos,
+        pace: Pace,
+        body: CarBody,
+        level: ServerLevel,
+        along: Double = 0.0,
+        layouts: Map<BlockPos, PanelLayout> = emptyMap(),
+        besideFacings: List<Direction?> = emptyList(),
+    ): RailLine? {
+        val laid = legs.chains.zip(mountings).mapIndexed { index, (chain, mounting) ->
+            Leg(chain.anchors, network.trackOf(chain), mounting, besideFacings.getOrNull(index))
+        }
         val startedOn = laid.getOrNull(legs.startedFrom) ?: return null
-        val standingAt = startedOn.track.distanceToPoint(startedOn.route.indexOf(anchor).takeIf { it >= 0 } ?: return null)
+        val standingAt = startedOn.track.distanceToPoint(startedOn.route.indexOf(anchor).takeIf { it >= 0 } ?: return null) + along
         val line = RailLine(
             id = (byId.keys.maxOrNull() ?: 0) + 1,
             legs = laid,
             pace = pace,
             car = CarState(standingAt = standingAt),
             onLeg = legs.startedFrom,
-            body = kept(body, level, RailLine.abilitiesOf(laid)),
+            body = kept(body, level, RailLine.abilitiesOf(laid), layouts),
         )
         keep(line)
         return line
     }
 
-    /** [body] kept with the level's bodies, as a line holds it, each of its panels carrying the first layout as far as [abilities] let it. */
-    private fun kept(body: CarBody, level: ServerLevel, abilities: PanelAbilities): LineBody {
-        val panels = body.panels.map { LinePanel(it.cell, CarPanels.FIRST_LAYOUT.tidied(abilities)) }
+    /**
+     * [body] kept with the level's bodies, as a line holds it, each of its panels carrying what [layouts] says, or else the
+     * first layout, as far as [abilities] let it.
+     */
+    private fun kept(body: CarBody, level: ServerLevel, abilities: PanelAbilities, layouts: Map<BlockPos, PanelLayout> = emptyMap()): LineBody {
+        fun layoutOf(cell: BlockPos) = layouts[cell]?.takeIf { it != PanelLayout.BLANK } ?: CarPanels.FIRST_LAYOUT
+        val panels = body.panels.map { LinePanel(it.cell, layoutOf(it.cell).tidied(abilities)) }
         return LineBody(CarBodies.of(level).add(body), body.holdings, panels)
     }
 
@@ -289,7 +313,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         line.body?.let { CarBodies.of(level)[it.id] } ?: CarBody.debug(line.mountings)
 
     /** The car on [line] as it rides the leg it is on, for its room. */
-    private fun onTrack(line: RailLine, level: ServerLevel) = CarOnTrack(bodyOf(line, level), line.holdingFor(line.mounting))
+    private fun onTrack(line: RailLine, level: ServerLevel) = CarOnTrack(bodyOf(line, level), line.holdingFor(line.mounting), line.leg.besideFacing)
 
     /**
      * Gives every car without a body the debug car's, as it does one still built as the debug car was before it had seats; and
@@ -308,14 +332,20 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     /**
      * Moves every car to follow [network] as it now is. A car whose track is unchanged carries on; any other is stood at the
-     * anchor it was nearest, on the track through it now, facing as it did; and one whose anchor is gone is taken off.
+     * anchor it was nearest, on the track through it now, facing as it did; and one whose track under it is gone, an anchor
+     * or a span it stands on, breaks down into its blocks where it is.
      */
     fun followTrack(network: TrackNetwork, level: ServerLevel) {
         val time = level.gameTime.toDouble()
         val toSeat = mutableListOf<Pair<Int, Map<ServerPlayer, BodyCushion>>>()
         for (line in all) {
-            val followed = followed(line, network, time)
             val standing = StandingCars.of(level)[line.id]
+            if (standing == null && hasLostTheTrackUnderIt(line, network, time)) {
+                breakDown(line, level)
+                byId.remove(line.id)
+                continue
+            }
+            val followed = followed(line, network, time)
             val stillStands = followed != null && Squared.of(followed.poseAt(time), bodyOf(line, level)) == standing?.squared
             val mustBeTakenUp = standing != null && followed !== line && !stillStands
             val found = if (mustBeTakenUp && followed != null) departing(line, level)?.found else null
@@ -336,14 +366,39 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         for ((id, riders) in toSeat) seatOnTheCar(id, riders, level)
     }
 
+    /** Whether an anchor or a span of track the car on [line] stands on at [time] is no longer in [network]. */
+    private fun hasLostTheTrackUnderIt(line: RailLine, network: TrackNetwork, time: Double): Boolean {
+        val here = line.car.distanceAt(line.track, time)
+        val route = line.route
+        fun distanceOf(index: Int) = line.track.distanceToPoint(index)
+        fun isUnderIt(index: Int): Boolean {
+            val isPastItsStart = distanceOf(index) - UNDER_IT_WITHIN <= here
+            val isBeforeItsEnd = here <= distanceOf(index + 1) + UNDER_IT_WITHIN
+            return isPastItsStart && isBeforeItsEnd
+        }
+        fun isStillLaid(from: BlockPos, to: BlockPos): Boolean {
+            val areAnchored = from in network.anchors && to in network.anchors
+            return areAnchored && network.linksAt(from).any { it.touches(to) && it.gauge == line.leg.mounting.gauge }
+        }
+        return (0..<route.lastIndex).filter(::isUnderIt).any { !isStillLaid(route[it], route[it + 1]) }
+    }
+
+    /** The car on [line] broken down where it is: its blocks dropped as broken, what they held with them, and its cushions. */
+    private fun breakDown(line: RailLine, level: ServerLevel) {
+        val pose = line.poseAt(level.gameTime.toDouble())
+        CarsAsBlocks.breakDown(bodyOf(line, level), pose, level)
+    }
+
     private fun followed(line: RailLine, network: TrackNetwork, time: Double): RailLine? {
         val here = line.car.distanceAt(line.track, time)
         val nearest = line.route.indices.minByOrNull { abs(line.track.distanceToPoint(it) - here) }?.let(line.route::get)
             ?: return null
         val legs = network.legsThrough(nearest, line.mounting.gauge, line.route) ?: return null
-        fun mountingFor(chain: Chain) = line.legs.firstOrNull { chain.sharesASpanWith(it.route) }?.mounting
-            ?: Mounting(chain.gauge, line.mounting.hold)
-        val laid = legs.chains.map { chain -> Leg(chain.anchors, network.trackOf(chain), mountingFor(chain)) }
+        fun legLike(chain: Chain) = line.legs.firstOrNull { chain.sharesASpanWith(it.route) }
+        val laid = legs.chains.map { chain ->
+            val like = legLike(chain)
+            Leg(chain.anchors, network.trackOf(chain), like?.mounting ?: Mounting(chain.gauge, line.mounting.rail), like?.besideFacing)
+        }
         fun isLaidTheSame(now: Leg, before: Leg) = now.route == before.route && now.track.points == before.track.points
         val isUnchanged = laid.size == line.legs.size && laid.zip(line.legs).all { (now, before) -> isLaidTheSame(now, before) }
         if (isUnchanged) return line
@@ -374,7 +429,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val line = byId[id] ?: return false
         val time = level.gameTime
         if (!line.isAtRest(time.toDouble()) || isHeld(line, level)) return false
-        val stop = nextStopAhead(line, level) ?: return false
+        val stop = nextStopAhead(line, level)?.let { restingPlaceAt(line, it, level) } ?: return false
         val departure = departing(line, level) ?: return false
         val headed = headedFor(line.copy(bound = stop), level, departure)
         if (!isUnderWay(headed, line)) return false
@@ -448,10 +503,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return sendTo(line, stop.at, level)
     }
 
-    private fun sendTo(line: RailLine, stop: Bound, level: ServerLevel): Called {
+    private fun sendTo(line: RailLine, dock: Bound, level: ServerLevel): Called {
         val time = level.gameTime.toDouble()
+        val stop = restingPlaceAt(line, dock, level)
         if (!line.isAtRest(time)) return Called.BUSY
-        val isThereAlready = stop.leg == line.onLeg && abs(line.car.distanceAt(line.track, time) - stop.at) < AT_A_DOCK
+        val isThereAlready = dock.leg == line.onLeg && abs(line.car.distanceAt(line.track, time) - dock.at) < AT_A_DOCK
         if (isThereAlready) return Called.THERE_ALREADY
         if (isHeld(line, level)) return Called.HELD
         val departure = departing(line, level) ?: return Called.CANNOT_LEAVE
@@ -462,11 +518,25 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /**
+     * Where the car on [line] comes to rest at [stop]: half a block on the way it faces where its cells would otherwise stand
+     * half off the grid there, so that it stands square at a dock squared to the world.
+     */
+    private fun restingPlaceAt(line: RailLine, stop: Bound, level: ServerLevel): Bound {
+        val leg = line.legs.getOrNull(stop.leg) ?: return stop
+        val body = bodyOf(line, level)
+        val heldAt = body.floorMiddle.subtract(line.holdingFor(leg.mounting).floor).get(leg.mounting.trackAxis)
+        val isHalfOffTheGrid = abs(heldAt - floor(heldAt) - HALF_A_BLOCK) > OFF_THE_GRID
+        if (!isHalfOffTheGrid) return stop
+        val on = if (line.car.facesOnward || leg.mounting.isBeside) HALF_A_BLOCK else -HALF_A_BLOCK
+        return stop.copy(at = (stop.at + on).coerceIn(0.0, leg.track.length))
+    }
+
+    /**
      * A car about to leave: [line] as it leaves, built of [body]; and, where it stood as blocks, what was found of it to take
      * up, which is out of its own way.
      */
     private class Departure(val line: RailLine, val body: CarBody, val found: CarsAsBlocks.Found?) {
-        val onTrack: CarOnTrack get() = CarOnTrack(body, body.holdingFor(line.mounting) ?: Holding.of(line.mounting))
+        val onTrack: CarOnTrack get() = CarOnTrack(body, body.holdingFor(line.mounting) ?: Holding.of(line.mounting), line.leg.besideFacing)
     }
 
     /** The car on [line] ready to leave, found again where it stands as blocks; null, and the players near told why, where it cannot be. */
@@ -477,28 +547,33 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             is CarsAsBlocks.Refused -> finding
             is CarsAsBlocks.Found -> refusalOf(line, before, finding.body) ?: return Departure(line, finding.body, finding)
         }
-        tellNear(line, level, refusal)
+        if (refusal.reason == NO_BOGEY_LEFT) {
+            tellNear(line, level, "no_longer_a_car")
+            StandingCars.of(level).forget(line.id)
+            remove(line.id)
+            return null
+        }
+        tellNear(line, level, "cannot_leave.${refusal.reason}", *refusal.about)
         return null
     }
 
     /**
-     * Why the car on [line], built of [before], may not leave built of [after]: wanting a connector for track it runs on, or
+     * Why the car on [line], built of [before], may not leave built of [after]: wanting a bogey for track it runs on, or
      * held somewhere else by the track it is on now, which would move it.
      */
     private fun refusalOf(line: RailLine, before: CarBody, after: CarBody): CarsAsBlocks.Refused? {
-        val hasEveryMounting = line.mountings.all { after.holdingFor(it) != null }
-        if (!hasEveryMounting) return CarsAsBlocks.Refused("no_connector_for_track")
+        val missing = line.mountings.firstOrNull { after.holdingFor(it) == null }
+        if (missing != null) return CarsAsBlocks.Refused("no_bogey_for", gauge = missing.gauge)
         fun heldAt(body: CarBody) = body.holdingFor(line.mounting)?.let { body.floorMiddle.subtract(it.floor) }
         val wasHeldAt = heldAt(before)
         val isHeldAt = heldAt(after)
         val hasMoved = wasHeldAt != null && isHeldAt != null && wasHeldAt.distanceToSqr(isHeldAt) > SAME_PLACE
-        return if (hasMoved) CarsAsBlocks.Refused("connectors_moved") else null
+        return if (hasMoved) CarsAsBlocks.Refused("bogeys_moved") else null
     }
 
-    private fun tellNear(line: RailLine, level: ServerLevel, refusal: CarsAsBlocks.Refused) {
+    private fun tellNear(line: RailLine, level: ServerLevel, key: String, vararg about: Any) {
         val near = line.poseAt(level.gameTime.toDouble()).placeFromFloor()
-        val key = "cannot_leave.${refusal.reason}"
-        val message = refusal.at?.let { CallButtonBlock.message(key, it.x, it.y, it.z) } ?: CallButtonBlock.message(key)
+        val message = CallButtonBlock.message(key, *about)
         for (player in level.players()) if (player.position().distanceToSqr(near) < TOLD_WITHIN * TOLD_WITHIN) player.sendOverlayMessage(message)
     }
 
@@ -579,14 +654,14 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val bound = line.bound ?: return line
         val time = level.gameTime
         if (bound.leg == line.onLeg) {
-            val moved = asFarAsItHasRoom(line, line.car.calledTo(time, line.track, line.pace, bound.at), level, departure)
+            val moved = asFarAsItHasRoom(line, line.car.calledTo(time, line.track, line.pace, bound.at, isSteady = line.mounting.isBeside), level, departure)
             return line.copy(car = moved ?: line.car, bound = null)
         }
         val isGoingOnward = bound.leg > line.onLeg
         val endOfLeg = if (isGoingOnward) line.track.length else 0.0
-        val hasReachedTheEnd = abs(line.car.distanceAt(line.track, time.toDouble()) - endOfLeg) < AT_A_DOCK
+        val hasReachedTheEnd = abs(line.car.distanceAt(line.track, time.toDouble()) - endOfLeg) < AT_THE_END
         if (hasReachedTheEnd) return line.copy(crossing = Crossing(line.onLeg + if (isGoingOnward) 1 else -1, time))
-        val moved = asFarAsItHasRoom(line, line.car.calledTo(time, line.track, line.pace, endOfLeg), level, departure)
+        val moved = asFarAsItHasRoom(line, line.car.calledTo(time, line.track, line.pace, endOfLeg, isSteady = line.mounting.isBeside), level, departure)
             ?: return line.copy(bound = null)
         return line.copy(car = moved)
     }
@@ -811,8 +886,21 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     companion object {
-        /** How near a dock a car at rest must stand to be at it, in blocks. */
-        private const val AT_A_DOCK = 0.5
+        /** How near a dock a car at rest must stand to be at it, in blocks: half a block over, and a little more. */
+        private const val AT_A_DOCK = 0.75
+
+        /** How far past either end of a span a car still stands on it, in blocks. */
+        private const val UNDER_IT_WITHIN = 0.01
+
+        /** How near the end of a leg a car must stand to cross the transfer there, in blocks. */
+        private const val AT_THE_END = 0.5
+
+        /** How far from the middle of a cell a car's held point may be and count as on it, in blocks. */
+        private const val OFF_THE_GRID = 0.02
+        private const val HALF_A_BLOCK = 0.5
+
+        /** Why a car with no bogey left cannot leave: it is no longer a car. */
+        private const val NO_BOGEY_LEFT = "no_bogey"
 
         /** How far beyond a stop a car must be to count as past it, so one sent from a stop leaves for the next. */
         private const val PAST_A_STOP = 0.5

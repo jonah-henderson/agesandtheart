@@ -1,0 +1,84 @@
+{
+  "variants": {
+    "along=x,rail=down": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "y": 90
+    },
+    "along=y,rail=down": {
+      "model": "agesandtheart_locomotion:block/standard_bogey"
+    },
+    "along=z,rail=down": {
+      "model": "agesandtheart_locomotion:block/standard_bogey"
+    },
+    "along=x,rail=up": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 180,
+      "y": 90
+    },
+    "along=y,rail=up": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 180
+    },
+    "along=z,rail=up": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 180
+    },
+    "along=x,rail=north": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 90,
+      "y": 180
+    },
+    "along=y,rail=north": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 90,
+      "y": 180
+    },
+    "along=z,rail=north": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 90,
+      "y": 180
+    },
+    "along=x,rail=south": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 90
+    },
+    "along=y,rail=south": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 90
+    },
+    "along=z,rail=south": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 90
+    },
+    "along=x,rail=west": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 90,
+      "y": 90
+    },
+    "along=y,rail=west": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 90,
+      "y": 90
+    },
+    "along=z,rail=west": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 90,
+      "y": 90
+    },
+    "along=x,rail=east": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 90,
+      "y": 270
+    },
+    "along=y,rail=east": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 90,
+      "y": 270
+    },
+    "along=z,rail=east": {
+      "model": "agesandtheart_locomotion:block/standard_bogey",
+      "x": 90,
+      "y": 270
+    }
+  }
+}

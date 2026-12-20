@@ -2,11 +2,14 @@ package co.voik.agesandtheart.locomotion.ride
 
 import co.voik.agesandtheart.locomotion.body.Holding
 import co.voik.agesandtheart.locomotion.track.Track
+import net.minecraft.core.Direction
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix3d
 import org.joml.Quaterniond
 import org.joml.Vector3d
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -34,8 +37,26 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
     /** Where [within], measured from the middle of its floor, is in the world. */
     fun placeFromFloor(within: Vec3 = Vec3.ZERO): Vec3 = place(floor.add(within))
 
+    /** Whether it is turned only in quarter turns, so that a box in its own space is a box in the world. */
+    val isSquare: Boolean
+        get() = AXES.all { axis ->
+            val turnedAxis = turned.transform(Vector3d(axis))
+            val nearZero = listOf(turnedAxis.x, turnedAxis.y, turnedAxis.z).count { abs(it) < SQUARE_WITHIN }
+            nearZero == 2
+        }
+
+    /** Where [within], a box in its own space measured from the middle of its floor, is in the world, while it [isSquare]. */
+    fun placeBoxFromFloor(within: AABB): AABB =
+        AABB(placeFromFloor(Vec3(within.minX, within.minY, within.minZ)), placeFromFloor(Vec3(within.maxX, within.maxY, within.maxZ)))
+
     /** Where [world] is in its own space, measured from the middle of its floor: [placeFromFloor] undone. */
     fun fromFloorOf(world: Vec3): Vec3 = turnedBack(world.subtract(heldAt)).subtract(floor)
+
+    /** The way [within], a direction in its own space, points in the world. */
+    fun turned(within: Vec3): Vec3 {
+        val world = turned.transform(Vector3d(within.x, within.y, within.z))
+        return Vec3(world.x, world.y, world.z)
+    }
 
     /** The way [world], a direction in the world, points in its own space. */
     fun turnedBack(world: Vec3): Vec3 {
@@ -45,6 +66,9 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
 
     companion object {
         private const val DEGREES = 180.0 / PI
+        /** How far off a quarter turn it may be turned and still be square, as a car squared at a dock may be. */
+        private const val SQUARE_WITHIN = 1.0e-3
+        private val AXES = listOf(Vector3d(1.0, 0.0, 0.0), Vector3d(0.0, 1.0, 0.0), Vector3d(0.0, 0.0, 1.0))
 
         /** The most it swings out on a bend, in radians, and the sideways pull that takes it most of the way, in blocks a tick a tick. */
         private const val SWINGS_AT_MOST = 0.42
@@ -86,19 +110,29 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
 
         /**
          * How the car in [state] on [track], held as [holding] says, rides at [time]; one [isHeldRigid] does not swing. Being held
-         * at two places, before and behind its middle, is what eases it round bends.
+         * at two places, before and behind its middle, is what eases it round bends. One held beside its track stands upright
+         * along it, facing the way [besideFacing] says, nearest.
          */
-        fun of(track: Track, holding: Holding, state: CarState, time: Double, isHeldRigid: Boolean = false): CarPose {
+        fun of(track: Track, holding: Holding, state: CarState, time: Double, isHeldRigid: Boolean = false, besideFacing: Direction? = null): CarPose {
             val along = state.distanceAt(track, time)
             val before = track.pointAt(along + holding.reach)
             val behind = track.pointAt(along - holding.reach)
             val onward = before.subtract(behind).normalize()
+            if (holding.mounting.isBeside) return besideOf(track, along, holding, before.add(behind).scale(0.5), onward, besideFacing)
             val trackRight = Track.perpendicularTo(onward, track.rightAt(along))
             val turnedBy = state.turnedRoundAt(time) * PI
             val facing = onward.scale(cos(turnedBy)).add(trackRight.scale(sin(turnedBy)))
             val right = trackRight.scale(cos(turnedBy)).subtract(onward.scale(sin(turnedBy)))
             val lean = if (holding.mounting.swings && !isHeldRigid) leanOf(track, holding, state, time, right) else rollOf(track, along, facing)
             return CarPose(before.add(behind).scale(0.5), facing, turnedTo(facing, right, lean), holding.floor)
+        }
+
+        /** A car held beside its track at [heldAt], its up along the track the way nearer upward, facing as near [besideFacing] as that lets it. */
+        private fun besideOf(track: Track, along: Double, holding: Holding, heldAt: Vec3, onward: Vec3, besideFacing: Direction?): CarPose {
+            val up = if (onward.y >= 0) onward else onward.reverse()
+            val facing = Track.perpendicularTo(up, besideFacing?.unitVec3 ?: track.rightAt(along))
+            val right = facing.cross(up)
+            return CarPose(heldAt, facing, turnedTo(facing, right, 0.0), holding.floor)
         }
 
         /** How far the track at [along] leans a car facing [facing] to its right: as the track is rolled, or the other way facing back. */

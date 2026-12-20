@@ -7,6 +7,7 @@ import net.minecraft.util.StringRepresentable
 import net.minecraft.world.phys.Vec3
 import java.util.Optional
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -66,10 +67,15 @@ data class AnchorTurn(
     /** How far its track is moved off its middle, in blocks. */
     val offset: Vec3 get() = Vec3((east ?: 0).toDouble(), (up ?: 0).toDouble(), (south ?: 0).toDouble()).scale(1.0 / SIXTEENTHS_A_BLOCK)
 
-    /** Turned [steps] on [axis] from where it stands, an axis left to the anchor starting from where [aim] puts it. */
-    fun turned(axis: Axis, steps: Int, aim: Vec3): AnchorTurn {
+    /**
+     * Turned on [axis] by [presses] strides of [stride] steps, each to the next whole stride the way it turns, so that it
+     * lands on them; an axis left to the anchor starting from where [aim] puts it.
+     */
+    fun turnedInStrides(axis: Axis, presses: Int, stride: Int, aim: Vec3): AnchorTurn {
         val from = stepsOn(axis) ?: stepsOf(axis, aim)
-        val turnedTo = (from + steps).coerceIn(-axis.mostSteps, axis.mostSteps)
+        val isOnward = presses > 0
+        fun nextStride(at: Int): Int = if (isOnward) (Math.floorDiv(at, stride) + 1) * stride else -(Math.floorDiv(-at, stride) + 1) * stride
+        val turnedTo = (1..abs(presses)).fold(from) { at, _ -> nextStride(at) }.coerceIn(-axis.mostSteps, axis.mostSteps)
         return with(axis, turnedTo)
     }
 

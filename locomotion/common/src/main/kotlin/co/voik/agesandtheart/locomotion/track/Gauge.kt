@@ -2,7 +2,9 @@ package co.voik.agesandtheart.locomotion.track
 
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
+import net.minecraft.core.Direction
 import net.minecraft.util.StringRepresentable
+import java.util.Optional
 
 /**
  * The rails a track has: one, or two at one of three gauges. Each rail is [across] to the right of the track's line, its
@@ -42,10 +44,11 @@ private fun besideAGap(gap: Double): List<Double> {
     return listOf(-middle, middle)
 }
 
-/** Which side of its track a car's connectors hold it: hung beneath, or standing on it. */
+/** Which side of its track a car's bogeys hold it: hung beneath, standing on it, or beside track that runs up its side. */
 enum class Hold(private val key: String) : StringRepresentable {
     HANGING("hanging"),
     STANDING("standing"),
+    BESIDE("beside"),
     ;
 
     override fun getSerializedName(): String = key
@@ -55,23 +58,49 @@ enum class Hold(private val key: String) : StringRepresentable {
     }
 }
 
-/** How a car is mounted on its track: the gauge it is built for, and how its connectors hold it. */
-data class Mounting(val gauge: Gauge, val hold: Hold) {
+/**
+ * How a car is mounted on its track: the gauge it is built for, and the way its track's line lies from the bogeys that hold
+ * it, a block off, in the car's own space ([Direction.NORTH] its front). Its track runs along its front and back where the
+ * line is above or below it, and up its side where the line is beside it.
+ */
+data class Mounting(val gauge: Gauge, val rail: Direction) {
 
-    /** Only a car hung from a single rail is free to swing out on a bend; two rails, or a rail beneath, hold it steady. */
+    constructor(gauge: Gauge, hold: Hold) : this(gauge, railOf(hold))
+
+    val hold: Hold get() = when (rail) {
+        Direction.UP -> Hold.HANGING
+        Direction.DOWN -> Hold.STANDING
+        Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST -> Hold.BESIDE
+    }
+
+    val isBeside: Boolean get() = hold == Hold.BESIDE
+
+    /** The axis of the car's own space its track runs along. */
+    val trackAxis: Direction.Axis get() = if (isBeside) Direction.Axis.Y else Direction.Axis.Z
+
+    /** Only a car hung from a single rail is free to swing out on a bend; two rails, or a rail beneath or beside, hold it steady. */
     val swings: Boolean get() = gauge == Gauge.ONE_RAIL && hold == Hold.HANGING
 
     /** What it is called in a command: `standard_hanging`, `one_rail_standing`. */
     val key: String get() = "${gauge.serializedName}_${hold.serializedName}"
 
     companion object {
-        val ALL: List<Mounting> = Gauge.entries.flatMap { gauge -> Hold.entries.map { hold -> Mounting(gauge, hold) } }
+        /** Every mounting a car is laid on by a command: hanging or standing, at each gauge. */
+        val ALL: List<Mounting> = Gauge.entries.flatMap { gauge -> listOf(Hold.HANGING, Hold.STANDING).map { hold -> Mounting(gauge, hold) } }
 
+        private fun railOf(hold: Hold): Direction = when (hold) {
+            Hold.HANGING -> Direction.UP
+            Hold.STANDING -> Direction.DOWN
+            Hold.BESIDE -> error("a car held beside its track says which side")
+        }
+
+        /** As saved: its gauge and the way its rail lies; or, saved before that, how it was held. */
         val CODEC: Codec<Mounting> = RecordCodecBuilder.create { instance ->
             instance.group(
                 Gauge.CODEC.fieldOf("gauge").forGetter(Mounting::gauge),
-                Hold.CODEC.fieldOf("hold").forGetter(Mounting::hold),
-            ).apply(instance, ::Mounting)
+                Direction.CODEC.optionalFieldOf("rail").forGetter { Optional.of(it.rail) },
+                Hold.CODEC.optionalFieldOf("hold").forGetter { Optional.empty() },
+            ).apply(instance) { gauge, rail, hold -> Mounting(gauge, rail.orElseGet { railOf(hold.orElse(Hold.HANGING)) }) }
         }
 
         /** As a line saved before gauges said it: `{rails, hold}`, one rail or two narrow. */

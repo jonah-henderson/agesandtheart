@@ -30,7 +30,8 @@ import java.util.UUID
 /**
  * Track with its rails at [gauge]. Used on an anchor it lays a span there from the anchor last reached; used on any other block it
  * places an anchor there, from the player's own, and lays the span to that. Either way it carries on from where it
- * reached. Sneaking, it starts afresh from that anchor instead, laying nothing; and sneaking in the air, it stops.
+ * reached. Sneaking, it stops laying from that anchor and does nothing else; with nothing being laid, it starts from the
+ * anchor used, or one placed.
  */
 class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
 
@@ -79,7 +80,7 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
         /** The car on the track through [anchor] and how it rides it, if there is one, its body as [bodyOf] has it. */
         fun carThrough(lines: List<RailLine>, anchor: BlockPos, bodyOf: (RailLine) -> CarBody): CarOnTrack? =
             lines.firstNotNullOfOrNull { line ->
-                line.legs.firstOrNull { anchor in it.route }?.let { CarOnTrack(bodyOf(line), line.holdingFor(it.mounting)) }
+                line.legs.firstOrNull { anchor in it.route }?.let { CarOnTrack(bodyOf(line), line.holdingFor(it.mounting), it.besideFacing) }
             }
 
         private const val HALF_A_BLOCK = 0.5
@@ -96,11 +97,12 @@ object TrackLaying {
         val known = laying[player.uuid]
         val from = known?.anchor?.takeIf { known.dimension == level.dimension() && known.gauge == gauge }
         val turnSet = known?.turn ?: AnchorTurn.NONE
-        val startsAfresh = player.isSecondaryUseActive || from == null
+        if (player.isSecondaryUseActive && known?.anchor != null) return stopWith(player, "stopped")
+        val startsAfresh = from == null
         val clicked = hit.blockPos
         if (TrackItem.isAnAnchor(level, clicked)) {
             when {
-                from == null || startsAfresh -> layFrom(player, clicked, gauge, level, "laying_from")
+                from == null -> layFrom(player, clicked, gauge, level, "laying_from")
                 from == clicked -> stopWith(player, "stopped")
                 else -> layTo(player, from, clicked, gauge, level, turnSet)
             }
@@ -110,13 +112,13 @@ object TrackLaying {
         if (!placement.canPlace()) return player.sendOverlayMessage(TrackItem.message("cannot_place"))
         val target = placement.clickedPos
         val turn = TrackItem.startingTurn(gauge, player, hit, target, turnSet)
-        if (from != null && !startsAfresh) {
+        if (from != null) {
             val problem = previewOf(from, target, gauge, turn, level).problem
             if (problem != null) return player.sendOverlayMessage(TrackItem.message(problem))
         }
         if (!placeAnchor(player, hand, hit, target, level)) return player.sendOverlayMessage(TrackItem.message("no_anchors"))
         Tracks.of(level).turn(target, turn, level)
-        if (from == null || startsAfresh) layFrom(player, target, gauge, level, "laying_from") else layTo(player, from, target, gauge, level, turn)
+        if (startsAfresh || from == null) layFrom(player, target, gauge, level, "laying_from") else layTo(player, from, target, gauge, level, turn)
     }
 
     private fun previewOf(from: BlockPos, to: BlockPos, gauge: Gauge, turn: AnchorTurn, level: ServerLevel): LayingPreview {

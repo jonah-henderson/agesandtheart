@@ -3,7 +3,6 @@ package co.voik.agesandtheart.locomotion.body
 import co.voik.agesandtheart.locomotion.InstrumentPanelBlock
 import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.LocomotionTags
-import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
@@ -17,12 +16,14 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.levelgen.structure.BoundingBox
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
+import net.minecraft.world.phys.shapes.Shapes
+import net.minecraft.world.phys.shapes.VoxelShape
 import java.util.Optional
 import java.util.stream.IntStream
 
 /**
  * How a car is held by one way of mounting it: its [floor], the middle of where riders stand, from the point between the
- * connectors that hold it that way, which rides its track; and how far before and behind that point it is held.
+ * bogeys that hold it that way, which rides its track; and how far before and behind that point it is held.
  */
 data class Holding(val mounting: Mounting, val floor: Vec3, val reach: Double) {
     companion object {
@@ -34,14 +35,12 @@ data class Holding(val mounting: Mounting, val floor: Vec3, val reach: Double) {
             ).apply(instance, ::Holding)
         }
 
-        private val byMounting: Map<Mounting, Holding> by lazy {
-            Mounting.ALL.associateWith { mounting ->
-                requireNotNull(CarBody.debug(listOf(mounting)).holdingFor(mounting)) { "the debug car is held by every mounting" }
-            }
-        }
+        private val byMounting = java.util.concurrent.ConcurrentHashMap<Mounting, Holding>()
 
-        /** How the debug car is held by [mounting], for a car whose body has no connector for it. */
-        fun of(mounting: Mounting): Holding = byMounting.getValue(mounting)
+        /** How the debug car is held by [mounting], for a car whose body has no bogey for it. */
+        fun of(mounting: Mounting): Holding = byMounting.computeIfAbsent(mounting) {
+            requireNotNull(CarBody.debug(listOf(mounting)).holdingFor(mounting)) { "the debug car is held by every mounting" }
+        }
     }
 }
 
@@ -82,14 +81,14 @@ class CarBody(
     fun isBuiltAs(other: CarBody): Boolean =
         blocks == other.blocks && cushions == other.cushions && blockEntities == other.blockEntities && box == other.box
 
-    /** What holds it to track, and how. */
-    val connectors: Map<BlockPos, Mounting> by lazy {
-        blocks.mapNotNull { (cell, state) -> CarConnectorBlock.mountingOf(state)?.let { cell to it } }.toMap()
+    /** The bogeys that hold it to track, and how. */
+    val bogeys: Map<BlockPos, Mounting> by lazy {
+        blocks.mapNotNull { (cell, state) -> BogeyBlock.mountingOf(state)?.let { cell to it } }.toMap()
     }
 
-    private val cabin: Collection<BlockPos> by lazy { blocks.keys.filter { it !in connectors }.ifEmpty { blocks.keys } }
+    private val cabin: Collection<BlockPos> by lazy { blocks.keys.filter { it !in bogeys }.ifEmpty { blocks.keys } }
 
-    /** The middle of where riders stand, on top of its lowest blocks that are not connectors, among its cells. */
+    /** The middle of where riders stand, on top of its lowest blocks that are not bogeys, among its cells. */
     val floorMiddle: Vec3 by lazy {
         val xs = cabin.map { it.x }
         val zs = cabin.map { it.z }
@@ -108,6 +107,17 @@ class CarBody(
         ).move(floorMiddle.reverse())
     }
 
+    /** What its blocks are to bump into and stand on, as boxes from the middle of its floor. */
+    val solidBoxes: List<AABB> by lazy {
+        blocks.flatMap { (cell, state) ->
+            val corner = fromFloor(cell)
+            state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).toAabbs().map { it.move(corner) }
+        }
+    }
+
+    /** [solidBoxes] as shapes. */
+    val solidShapes: List<VoxelShape> by lazy { solidBoxes.map(Shapes::create) }
+
     /** The eight corners of its box, from the middle of its floor: the bottom's four and then the top's, as `Boxes` lays them. */
     val corners: List<Vec3> by lazy {
         listOf(bounds.minY, bounds.maxY).flatMap { y ->
@@ -116,24 +126,16 @@ class CarBody(
     }
 
     /**
-     * How it is held by [mounting]: at the middle of its connectors that hold it that way, from a block below its track's line
-     * where it hangs and a block above where it stands, and as far before and behind as they run. Null where none do.
+     * How it is held by [mounting]: at the middle of its bogeys that hold it that way, a block off toward their track's line,
+     * and as far before and behind as they run along it. Null where none do.
      */
     fun holdingFor(mounting: Mounting): Holding? {
-        val holding = connectors.filterValues { it == mounting }.keys.ifEmpty { return null }
-        val zs = holding.map { it.z }
-        val trackAbove = if (mounting.hold == Hold.HANGING) 1.0 else -1.0
-        val heldAt = Vec3(
-            holding.map { it.x }.average() + HALF_A_BLOCK,
-            holding.map { it.y }.average() + HALF_A_BLOCK + trackAbove,
-            (zs.min() + zs.max()) / 2.0 + HALF_A_BLOCK,
-        )
-        val reach = maxOf((zs.max() - zs.min()) / 2.0, LEAST_REACH)
-        return Holding(mounting, floorMiddle.subtract(heldAt), reach)
+        val holding = bogeys.filterValues { it == mounting }.keys.ifEmpty { return null }
+        return Holding(mounting, floorMiddle.subtract(heldAt(holding, mounting)), reachOf(holding, mounting))
     }
 
     /** How it is held by every way it can be. */
-    val holdings: List<Holding> by lazy { connectors.values.distinct().mapNotNull(::holdingFor) }
+    val holdings: List<Holding> by lazy { bogeys.values.distinct().mapNotNull(::holdingFor) }
 
     /**
      * Where its riders sit, front to back: on its cushions, and on its seat blocks (`car_seats`: Create's), on top of the
@@ -183,6 +185,22 @@ class CarBody(
     }
 
     companion object {
+        /** Where bogeys in [cells] holding a car as [mounting] say it is held, in its cells: on their track's line. */
+        fun heldAt(cells: Collection<BlockPos>, mounting: Mounting): Vec3 {
+            fun middleOn(axis: Direction.Axis): Double {
+                val along = cells.map { it.get(axis) }
+                val middle = if (axis == mounting.trackAxis) (along.min() + along.max()) / 2.0 else along.average()
+                return middle + HALF_A_BLOCK + mounting.rail.unitVec3.get(axis)
+            }
+            return Vec3(middleOn(Direction.Axis.X), middleOn(Direction.Axis.Y), middleOn(Direction.Axis.Z))
+        }
+
+        /** How far before and behind where they hold it bogeys in [cells] holding a car as [mounting] run. */
+        fun reachOf(cells: Collection<BlockPos>, mounting: Mounting): Double {
+            val along = cells.map { it.get(mounting.trackAxis) }
+            return maxOf((along.max() - along.min()) / 2.0, LEAST_REACH)
+        }
+
         private const val HALF_A_BLOCK = 0.5
         private const val CUSHION_HEIGHT = 0.25
         private const val SAME_PLACE = 1.0e-4
@@ -253,8 +271,8 @@ class CarBody(
 
         /**
          * The debug car, standing in for cars players build: a cabin three blocks wide and five long, a block of floor and roof
-         * and two of copper walls with windows, two cushions on the floor and a panel before them, with connectors for each of
-         * [mountings] in its roof where it hangs and in its floor where it stands.
+         * and two of copper walls with windows, two cushions on the floor and a panel before them, with bogeys for each of
+         * [mountings] in its roof where it hangs, in its floor where it stands, and in the wall where it is held beside.
          */
         fun debug(mountings: Collection<Mounting>): CarBody = debugBodies.computeIfAbsent(mountings.distinct(), ::laidOutForDebug)
 
@@ -274,21 +292,32 @@ class CarBody(
             val seats = listOf(BlockPos(0, 1, 0), BlockPos(0, 1, 1))
             blocks[BlockPos(0, 1, -1)] = LocomotionContent.INSTRUMENT_PANEL_BLOCK.defaultBlockState()
                 .setValue(InstrumentPanelBlock.FACING, Direction.SOUTH)
-            for ((hold, mountingsHeldSo) in mountings.groupBy { it.hold }) {
-                val layer = if (hold == Hold.HANGING) ROOF else 0
-                mountingsHeldSo.zip(CONNECTOR_PLACES).forEach { (mounting, xs) ->
-                    for (x in xs) for (z in listOf(-1, 1)) blocks[BlockPos(x, layer, z)] = connector(mounting)
+            for ((rail, mountingsHeldSo) in mountings.groupBy { it.rail }) {
+                mountingsHeldSo.zip(CONNECTOR_PLACES).forEach { (mounting, across) ->
+                    for (cell in debugBogeyCells(rail, across)) blocks[cell] = bogey(mounting, rail)
                 }
             }
             val cushions = seats.map { BodyCushion(Vec3.atBottomCenterOf(it), Direction.NORTH, DyeColor.RED) }
             return CarBody(blocks, cushions)
         }
 
-        /** Where the debug car's connectors of each further mounting held one way go across it, their middle always its middle. */
+        /** Where the debug car's bogeys of each further mounting held one way go across it, their middle always its middle. */
         private val CONNECTOR_PLACES: List<List<Int>> = listOf(listOf(0), listOf(-SIDE, SIDE))
 
-        private fun connector(mounting: Mounting): BlockState = LocomotionContent.CAR_CONNECTOR_BLOCK.defaultBlockState()
-            .setValue(CarConnectorBlock.GAUGE, mounting.gauge)
-            .setValue(CarConnectorBlock.HOLD, mounting.hold)
+        /** The debug car's cells for bogeys toward [rail], [across] its track: two along its roof, floor or a wall. */
+        private fun debugBogeyCells(rail: Direction, across: List<Int>): List<BlockPos> = when (rail) {
+            Direction.UP -> across.flatMap { x -> listOf(-1, 1).map { z -> BlockPos(x, ROOF, z) } }
+            Direction.DOWN -> across.flatMap { x -> listOf(-1, 1).map { z -> BlockPos(x, 0, z) } }
+            Direction.EAST, Direction.WEST -> across.map { z -> BlockPos(rail.stepX * SIDE, 1, z) } + across.map { z -> BlockPos(rail.stepX * SIDE, 2, z) }
+            Direction.NORTH, Direction.SOUTH -> {
+                val wall = if (rail == Direction.NORTH) FRONT else BACK
+                across.map { x -> BlockPos(x, 1, wall) } + across.map { x -> BlockPos(x, 2, wall) }
+            }
+        }
+
+        private fun bogey(mounting: Mounting, rail: Direction): BlockState {
+            val along = if (mounting.isBeside) Direction.Axis.Y else Direction.Axis.Z
+            return LocomotionContent.bogeyFor(mounting.gauge).mountedState(rail, along, Direction.EAST)
+        }
     }
 }

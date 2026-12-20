@@ -14,14 +14,17 @@ import co.voik.agesandtheart.locomotion.track.Mounting
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.BlockGetter
 
-/** A span laying would shape, new or reshaped: its track as it would be, what is wrong with riding it, and where a car would first not fit. */
+/**
+ * A span laying would shape: its track as it would be, what is wrong with riding it, and where the car already on the line
+ * would first not fit, which is shown but does not stop it being laid.
+ */
 class ShapedSpan(val link: Link, val track: Track, val faults: Set<SpanFault>, val blockedAt: CarPose?, val blockedCar: CarOnTrack?) {
     val isWrong: Boolean get() = faults.isNotEmpty() || blockedAt != null
 }
 
 /**
  * What laying a span from [from] to [to] would do: the [network] it would leave, why it would be refused if it would, and
- * every span it would lay or reshape, since an anchor gaining a span aims itself anew.
+ * every span it would lay or reshape.
  */
 class LayingPreview(
     val from: BlockPos,
@@ -31,13 +34,9 @@ class LayingPreview(
     val spans: List<ShapedSpan>,
 ) {
     /** Why it cannot be laid, as a message's key; null where it can. */
-    val problem: String? get() = refusal?.key ?: spans.firstNotNullOfOrNull { span ->
-        span.faults.firstOrNull()?.key ?: span.blockedAt?.let { NO_ROOM }
-    }
+    val problem: String? get() = refusal?.key ?: spans.firstNotNullOfOrNull { it.faults.firstOrNull()?.key }
 
     companion object {
-        const val NO_ROOM = "no_room"
-
         /**
          * Laying from [from] to [to] with rails at [gauge] on [network], in [level]: to an anchor already there, or where none
          * is yet, to one placed and turned as [newAnchorTurn] says. A car's room is looked for where [car] says how one

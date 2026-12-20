@@ -45,9 +45,9 @@ data class Squared(val origin: BlockPos, val rotation: Rotation) {
     fun worldBoxOf(cells: BoundingBox): BoundingBox =
         BoundingBox.fromCorners(worldOf(BlockPos(cells.minX(), cells.minY(), cells.minZ())), worldOf(BlockPos(cells.maxX(), cells.maxY(), cells.maxZ())))
 
-    /** Whether any of [body]'s connectors stands in [level] where it would put it, as it would: whether it stands there as blocks. */
+    /** Whether any of [body]'s bogeys stands in [level] where it would put it, as it would: whether it stands there as blocks. */
     fun isStandingIn(level: BlockGetter, body: CarBody): Boolean =
-        body.connectors.keys.any { cell -> level.getBlockState(worldOf(cell)) == inTheWorld(body.blocks.getValue(cell)) }
+        body.bogeys.keys.any { cell -> level.getBlockState(worldOf(cell)) == inTheWorld(body.blocks.getValue(cell)) }
 
     companion object {
         val CODEC: Codec<Squared> = RecordCodecBuilder.create { instance ->
@@ -77,6 +77,9 @@ data class Squared(val origin: BlockPos, val rotation: Rotation) {
             Direction.SOUTH to Rotation.CLOCKWISE_180,
             Direction.WEST to Rotation.COUNTERCLOCKWISE_90,
         )
+
+        /** Which way a car facing [facing], along the ground, is turned from facing north. */
+        fun rotationFacing(facing: Direction): Rotation = ROTATION_FACING.getValue(facing)
 
         private fun turnedVec(point: Vec3, rotation: Rotation): Vec3 = when (rotation) {
             Rotation.NONE -> point

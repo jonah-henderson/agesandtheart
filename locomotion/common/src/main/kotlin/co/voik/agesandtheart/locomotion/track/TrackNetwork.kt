@@ -115,9 +115,10 @@ data class Chain(val anchors: List<BlockPos>, val gauge: Gauge) {
 }
 
 /**
- * The track in a level: its anchors, the spans laid between their sides, and how players have turned the anchors. Each anchor
- * aims itself along its spans, so the line runs smoothly through it, from the spans behind it toward the spans ahead, on
- * every axis a player has not turned.
+ * The track in a level: its anchors, the spans laid between their sides, how players have turned the anchors, and the aims
+ * held by anchors that had track when more was laid from them, so that laying never reshapes track already laid. Any other
+ * anchor aims itself along its spans on every axis a player has not turned: from the spans behind it toward the spans ahead,
+ * or, at the end of a span from an anchor holding its aim, on round the arc that span begins.
  */
 class TrackNetwork(
     val anchors: Set<BlockPos>,
@@ -125,7 +126,16 @@ class TrackNetwork(
     val turns: Map<BlockPos, AnchorTurn> = emptyMap(),
     val transfers: List<Transfer> = emptyList(),
     val stops: Map<BlockPos, StopSettings> = emptyMap(),
+    val heldAims: Map<BlockPos, Vec3> = emptyMap(),
 ) {
+    private fun with(
+        anchors: Set<BlockPos> = this.anchors,
+        links: List<Link> = this.links,
+        turns: Map<BlockPos, AnchorTurn> = this.turns,
+        transfers: List<Transfer> = this.transfers,
+        stops: Map<BlockPos, StopSettings> = this.stops,
+        heldAims: Map<BlockPos, Vec3> = this.heldAims,
+    ) = TrackNetwork(anchors, links, turns, transfers, stops, heldAims)
 
     private val linksByEnd: Map<End, List<Link>> by lazy {
         links.flatMap { link -> listOf(link.from to link, link.to to link) }.groupBy({ it.first }, { it.second })
@@ -138,14 +148,15 @@ class TrackNetwork(
     /** The spans [anchor] draws: those laid from it. */
     fun linksFrom(anchor: BlockPos): List<Link> = linksAt(anchor).filter { it.from.anchor == anchor }
 
-    fun withAnchor(anchor: BlockPos): TrackNetwork = TrackNetwork(anchors + anchor, links, turns, transfers, stops)
+    fun withAnchor(anchor: BlockPos): TrackNetwork = with(anchors = anchors + anchor)
 
-    fun withoutAnchor(anchor: BlockPos): TrackNetwork = TrackNetwork(
-        anchors - anchor,
-        links.filterNot { it.touches(anchor) },
-        turns - anchor,
-        transfers.filterNot { it.touches(anchor) },
-        stops - anchor,
+    fun withoutAnchor(anchor: BlockPos): TrackNetwork = with(
+        anchors = anchors - anchor,
+        links = links.filterNot { it.touches(anchor) },
+        turns = turns - anchor,
+        transfers = transfers.filterNot { it.touches(anchor) },
+        stops = stops - anchor,
+        heldAims = heldAims - anchor,
     )
 
     /** What the dock at [anchor] says of itself as a stop, kept here so it is read without loading the dock. */
@@ -155,17 +166,27 @@ class TrackNetwork(
     fun nameOf(anchor: BlockPos): String? = stops[anchor]?.name
 
     fun withStop(anchor: BlockPos, stop: StopSettings): TrackNetwork =
-        TrackNetwork(anchors, links, turns, transfers, if (stop.isPlain) stops - anchor else stops + (anchor to stop))
+        with(stops = if (stop.isPlain) stops - anchor else stops + (anchor to stop))
 
     fun turnOf(anchor: BlockPos): AnchorTurn = turns[anchor] ?: AnchorTurn.NONE
 
     fun withTurn(anchor: BlockPos, turn: AnchorTurn): TrackNetwork =
-        TrackNetwork(anchors, links, if (turn.isNone) turns - anchor else turns + (anchor to turn), transfers, stops)
+        with(turns = if (turn.isNone) turns - anchor else turns + (anchor to turn))
 
-    /** The network with a span from [from] to [to] laid whatever would refuse it, and that span. */
-    fun withLink(from: BlockPos, to: BlockPos, gauge: Gauge): Pair<TrackNetwork, Link> {
-        val link = Link(End(from, sideToward(from, pointOf(to))), End(to, sideToward(to, pointOf(from))), gauge)
-        return TrackNetwork(anchors, links + link, turns, transfers, stops) to link
+    /**
+     * The network with a span from [from] to [to] laid whatever would refuse it, and that span. Where [holdsLaidTrack], each
+     * end that has track already holds the aim it has, so its track keeps its shape.
+     */
+    fun withLink(from: BlockPos, to: BlockPos, gauge: Gauge, holdsLaidTrack: Boolean = true): Pair<TrackNetwork, Link> {
+        val holding = if (holdsLaidTrack) withAimsHeldAt(listOf(from, to)) else this
+        val link = Link(End(from, holding.sideToward(from, pointOf(to))), End(to, holding.sideToward(to, pointOf(from))), gauge)
+        return holding.with(links = links + link) to link
+    }
+
+    /** Each of [ends] that has track and holds no aim yet holding the one it has. */
+    private fun withAimsHeldAt(ends: List<BlockPos>): TrackNetwork {
+        val toHold = ends.filter { it !in heldAims && linksAt(it).isNotEmpty() }
+        return if (toHold.isEmpty()) this else with(heldAims = heldAims + toHold.associateWith(::automaticAimOf))
     }
 
     /** The transfer leaving [anchor], if any. */
@@ -197,14 +218,20 @@ class TrackNetwork(
         }
         if (refusal != null || fromSide == null || toSide == null) return Result.Refused(refusal ?: LinkRefusal.NOT_A_TRACK_END)
         val transfer = Transfer(End(from, fromSide), End(to, toSide))
-        return Result.Done(TrackNetwork(anchors, links, turns, transfers + transfer, stops))
+        return Result.Done(with(transfers = transfers + transfer))
     }
 
     /** [from] linked to [to] by a span with rails at [gauge], no longer than [longest], or why it cannot be. */
-    fun linked(from: BlockPos, to: BlockPos, gauge: Gauge, longest: Double = MAX_SPAN): Result<TrackNetwork, LinkRefusal> {
+    fun linked(
+        from: BlockPos,
+        to: BlockPos,
+        gauge: Gauge,
+        longest: Double = MAX_SPAN,
+        holdsLaidTrack: Boolean = true,
+    ): Result<TrackNetwork, LinkRefusal> {
         val isTooFar = from.distSqr(to) > longest * longest
         val isLinkedAlready = linksAt(from).any { it.touches(to) }
-        val (laid, link) = withLink(from, to, gauge)
+        val (laid, link) = withLink(from, to, gauge, holdsLaidTrack)
         fun isTakenByATransfer(end: End) = transfers.any { it.from == end || it.to == end }
         val sideIsFull = linksAt(link.from).size >= SPANS_A_SIDE || linksAt(link.to).size >= SPANS_A_SIDE ||
             isTakenByATransfer(link.from) || isTakenByATransfer(link.to)
@@ -219,24 +246,41 @@ class TrackNetwork(
         return if (refusal != null) Result.Refused(refusal) else Result.Done(laid)
     }
 
-    /** The way [anchor] is aimed: as a player turned it, and on any axis they did not, as [automaticAimOf] has it. */
-    fun aimOf(anchor: BlockPos): Vec3 = turnOf(anchor).aimed(automaticAimOf(anchor))
+    /** The way [anchor] is aimed: as a player turned it, and on any axis they did not, as it holds or [automaticAimOf] has it. */
+    fun aimOf(anchor: BlockPos): Vec3 = turnOf(anchor).aimed(heldAims[anchor] ?: automaticAimOf(anchor))
 
     /**
      * The way [anchor] would aim itself: from the middle of the anchors behind it to the middle of those ahead, or straight
-     * at either where it has only one side, as a line through points is smoothest drawn.
+     * at either where it has only one side, as a line through points is smoothest drawn. At the end of its one span, from an
+     * anchor holding its aim, it aims on round the arc that span begins there.
      */
     fun automaticAimOf(anchor: BlockPos): Vec3 {
         val here = pointOf(anchor)
         val ahead = middleOfNeighbours(End(anchor, Side.FRONT))
         val behind = middleOfNeighbours(End(anchor, Side.BACK))
+        val onward = onRoundTheArcTo(anchor)
         val aim = when {
             ahead != null && behind != null -> ahead.subtract(behind)
-            ahead != null -> ahead.subtract(here)
-            behind != null -> here.subtract(behind)
+            ahead != null -> onward?.reverse() ?: ahead.subtract(here)
+            behind != null -> onward ?: here.subtract(behind)
             else -> UNAIMED
         }
         return if (aim.lengthSqr() < TOO_SHORT) UNAIMED else aim.normalize()
+    }
+
+    /**
+     * The way on at [anchor] round the arc its one span begins at the anchor across it, where that anchor holds its aim: the
+     * way the span leaves there, turned about the straight line between the two as a circle's arc turns. Null otherwise.
+     */
+    private fun onRoundTheArcTo(anchor: BlockPos): Vec3? {
+        val link = linksAt(anchor).singleOrNull() ?: return null
+        val across = link.endAcrossFrom(anchor)
+        if (across.anchor !in heldAims) return null
+        val leaving = outwardAt(across)
+        val chord = pointOf(anchor).subtract(pointOf(across.anchor))
+        if (chord.lengthSqr() < TOO_SHORT) return null
+        val straight = chord.normalize()
+        return straight.scale(2 * leaving.dot(straight)).subtract(leaving)
     }
 
     private fun middleOfNeighbours(end: End): Vec3? {
@@ -357,13 +401,22 @@ class TrackNetwork(
         const val MAX_SPAN = 32.0
 
         /** How far apart the track at two anchors joined by a transfer may be, in blocks. */
-        const val MAX_TRANSFER = 2.0
+        const val MAX_TRANSFER = 3.0
 
         private const val TOO_SHORT = 1.0e-6
         private val UNAIMED = Vec3(0.0, 0.0, 1.0)
         private val UPRIGHT = Vec3(0.0, 1.0, 0.0)
 
         val EMPTY = TrackNetwork(emptySet(), emptyList())
+
+        private data class AimHeld(val anchor: BlockPos, val aim: Vec3)
+
+        private val AIM_HELD_CODEC: Codec<AimHeld> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.fieldOf("anchor").forGetter(AimHeld::anchor),
+                Vec3.CODEC.fieldOf("aim").forGetter(AimHeld::aim),
+            ).apply(instance, ::AimHeld)
+        }
 
         fun centreOf(anchor: BlockPos): Vec3 = Vec3.atCenterOf(anchor)
 
@@ -378,8 +431,14 @@ class TrackNetwork(
                 StopAt.CODEC.listOf().optionalFieldOf("stops", emptyList()).forGetter { network ->
                     network.stops.map { (anchor, stop) -> StopAt(anchor, stop) }
                 },
-            ).apply(instance) { anchors, links, turns, transfers, stops ->
-                TrackNetwork(anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop })
+                AIM_HELD_CODEC.listOf().optionalFieldOf("held_aims", emptyList()).forGetter { network ->
+                    network.heldAims.map { (anchor, aim) -> AimHeld(anchor, aim) }
+                },
+            ).apply(instance) { anchors, links, turns, transfers, stops, held ->
+                TrackNetwork(
+                    anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
+                    held.associate { it.anchor to it.aim },
+                )
             }
         }
     }

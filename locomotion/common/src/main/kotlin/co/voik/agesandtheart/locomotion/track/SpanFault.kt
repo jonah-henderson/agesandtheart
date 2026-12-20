@@ -4,13 +4,13 @@ import kotlin.math.ceil
 
 /** Why a span of track cannot be ridden. */
 enum class SpanFault(val key: String) {
-    /** A bend tighter than a car held at front and back can take. */
+    /** A bend tighter than a block's radius. */
     TOO_TIGHT("too_tight"),
     ;
 
     companion object {
         /** The tightest bend, as the radius of the circle it follows, in blocks. */
-        const val TIGHTEST_RADIUS = 4.0
+        const val TIGHTEST_RADIUS = 1.0
 
         private const val SAMPLE_LENGTH = 0.5
 

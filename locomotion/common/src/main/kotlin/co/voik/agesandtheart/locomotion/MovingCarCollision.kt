@@ -1,0 +1,60 @@
+package co.voik.agesandtheart.locomotion
+
+import co.voik.agesandtheart.locomotion.ride.CarFrame
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.level.Level
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.shapes.Shapes
+import net.minecraft.world.phys.shapes.VoxelShape
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * The moving cars of each level, and a moving car's blocks as solid to what is outside it, while the car is square to the
+ * world: what walks into one from a platform is stopped. Whoever is in or on a car moves in its own space instead
+ * ([CarFrame]). A player is their own client's to move, as vanilla has it, so the server never bumps players into cars.
+ */
+object MovingCarCollision {
+    /** How far from a car's box a player is still taken to be aboard it, by a server whose car is a moment from theirs. */
+    private const val ABOARD_WITHIN = 2.0
+
+    private val carsIn = ConcurrentHashMap<Level, MutableSet<RailCar>>()
+
+    /** Notes [car] as a moving car of its level, as it ticks. */
+    fun keep(car: RailCar) {
+        carsIn.computeIfAbsent(car.level()) { ConcurrentHashMap.newKeySet() }.add(car)
+    }
+
+    /** The cars of [level] that may be moving. */
+    fun carsIn(level: Level): Collection<RailCar> {
+        val cars = carsIn[level] ?: return emptyList()
+        cars.removeIf { it.isRemoved }
+        if (cars.isEmpty()) carsIn.remove(level)
+        return cars
+    }
+
+    private fun isBumpedIntoBy(entity: Entity): Boolean {
+        val isLeftToItsClient = entity is ServerPlayer
+        val isInACar = CarFrame.carOf(entity) != null
+        return entity !is RailCar && !entity.isPassenger && !entity.noPhysics && !isLeftToItsClient && !isInACar
+    }
+
+    /** The moving cars' boxes about [box] that [entity] bumps into, beside those [found] already. */
+    @JvmStatic
+    fun withCarsAbout(entity: Entity, box: AABB, found: List<VoxelShape>): List<VoxelShape> {
+        val cars = carsIn(entity.level()).ifEmpty { return found }
+        if (!isBumpedIntoBy(entity)) return found
+        val bumped = cars.flatMap { car -> car.solidBoxes().orEmpty().filter(box::intersects) }
+        return if (bumped.isEmpty()) found else found + bumped.map(Shapes::create)
+    }
+
+    /** Whether [entity] is in a moving car or on it, near enough, as the server has it: to be let off floating. */
+    @JvmStatic
+    fun isAboard(entity: Entity): Boolean = carAboard(entity) != null
+
+    /** The moving car [entity] is in or on, near enough, as this side has it. */
+    fun carAboard(entity: Entity): RailCar? = carsIn(entity.level()).firstOrNull { car ->
+        val here = car.solidPose() ?: return@firstOrNull false
+        car.body().bounds.inflate(ABOARD_WITHIN).contains(here.fromFloorOf(entity.position()))
+    }
+}

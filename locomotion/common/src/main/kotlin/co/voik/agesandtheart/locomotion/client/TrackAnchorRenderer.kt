@@ -1,9 +1,14 @@
 package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.locomotion.DockBlock
+import co.voik.agesandtheart.locomotion.DockPlan
+import co.voik.agesandtheart.locomotion.DockPlans
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.TrackAnchorBlock
 import co.voik.agesandtheart.locomotion.TrackAnchorBlockEntity
+import co.voik.agesandtheart.locomotion.LocomotionContent
+import co.voik.agesandtheart.locomotion.body.BogeyBlock
+import co.voik.agesandtheart.locomotion.body.BogeyItem
 import co.voik.agesandtheart.locomotion.track.Axis
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.SpanFault
@@ -11,6 +16,7 @@ import co.voik.agesandtheart.locomotion.track.Track
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.rendertype.RenderTypes
+import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.resources.Identifier
 import net.minecraft.client.renderer.SubmitNodeCollector
@@ -20,6 +26,7 @@ import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer
 import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.util.LightCoordsUtil
+import net.minecraft.world.InteractionHand
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
@@ -39,6 +46,12 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
 
     /** The way a dock's platform lies, while it is shown. */
     var platformSide: Direction? = null
+
+    /** A dock's box for a car made there, from its block's corner, while it is shown; and whether its track there is not square. */
+    var carBox: AABB? = null
+
+    /** Where a dock's car still wants bogeys, from its block's corner, while its box is shown. */
+    var bogeyGhosts: List<GhostBlock> = emptyList()
 }
 
 /**
@@ -79,10 +92,67 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         }
         state.shownHolding = if (isShown) LinesSeen.networkIn(level).pointOf(anchor.blockPos).subtract(state.origin) else null
         state.platformSide = if (isShown) DockBlock.exitSideOf(anchor.blockState) else null
+        extractCarBox(anchor, state, isShown || isBuildingACar(), level)
         state.ghost = TrackLayingView.ghost?.takeIf { it.from == anchor.blockPos }
         val marker = TrackLayingView.turningMarker(level)
         val drawsTheMarker = marker != null && (marker.anchor == anchor.blockPos || state.ghost?.newAnchor == marker.anchor)
         state.marker = marker.takeIf { drawsTheMarker }
+    }
+
+    private fun isBuildingACar(): Boolean = Minecraft.getInstance().player?.let { player ->
+        InteractionHand.entries.any { player.getItemInHand(it).item is BogeyItem }
+    } == true
+
+    /** The bogey the player holds, where it is for [gauge], so a ghost looks like what would be put there; or else the plain one. */
+    private fun bogeyShownFor(gauge: Gauge): BogeyBlock {
+        val player = Minecraft.getInstance().player
+        val held = InteractionHand.entries.mapNotNull { hand -> ((player?.getItemInHand(hand)?.item as? BogeyItem)?.block as? BogeyBlock) }
+        return held.firstOrNull { it.gauge == gauge } ?: LocomotionContent.bogeyFor(gauge)
+    }
+
+    /** Each dock's plan for a car, as last worked out, and when. */
+    private class Planned(val plan: DockPlan?, val at: Long)
+
+    private val plans = HashMap<BlockPos, Planned>()
+
+    private fun planOf(dock: BlockPos, level: Level): DockPlan? {
+        val known = plans[dock]
+        if (known != null && level.gameTime - known.at in 0..<PLAN_KEPT_FOR) return known.plan
+        if (plans.size > PLANS_KEPT) plans.clear()
+        return DockPlans.of(dock, LinesSeen.networkIn(level), level).also { plans[dock] = Planned(it, level.gameTime) }
+    }
+
+    /**
+     * A dock's box, where it is shown, on the side of its track it lies, and the ghosts of the bogeys its car still wants.
+     * An empty box shows nothing, since which side it lies is for its first bogey to say: only that bogey's ghost, at the
+     * dock, while the player aims one at its track.
+     */
+    private fun extractCarBox(anchor: TrackAnchorBlockEntity, state: TrackAnchorRenderState, isShown: Boolean, level: Level) {
+        val isADock = anchor.blockState.block is DockBlock
+        state.carBox = null
+        state.bogeyGhosts = emptyList()
+        if (!isShown || !isADock) return
+        val plan = planOf(anchor.blockPos, level) ?: return
+        if (!plan.hasABogey) {
+            state.bogeyGhosts = firstBogeyAimedAt(anchor.blockPos, state, level)
+            return
+        }
+        val blocks = plan.worldBox
+        state.carBox = AABB.of(blocks).move(state.origin.reverse()).inflate(CAR_BOX_OUTSIDE)
+        state.bogeyGhosts = plan.ghosts.flatMap { leg ->
+            leg.ghostOf(bogeyShownFor(leg.gauge)).map { (cell, bogey) ->
+                val isWrong = !blocks.isInside(cell) || !level.getBlockState(cell).canBeReplaced()
+                GhostBlock(Vec3.atLowerCornerOf(cell).subtract(state.origin), bogey, isWrong)
+            }
+        }
+    }
+
+    /** The ghost of the bogey the player aims at the track through the empty [dock], where it would go. */
+    private fun firstBogeyAimedAt(dock: BlockPos, state: TrackAnchorRenderState, level: Level): List<GhostBlock> {
+        val placing = BogeyAimSeen.placingIn(level)?.takeIf { it.emptyDock?.dock == dock } ?: return emptyList()
+        return placing.states.map { (cell, bogey) ->
+            GhostBlock(Vec3.atLowerCornerOf(cell).subtract(state.origin), bogey, !level.getBlockState(cell).canBeReplaced())
+        }
     }
 
     private fun measuredOf(track: Track, level: Level): Measured {
@@ -98,6 +168,23 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.shownHolding?.let { submitBlock(it, state.platformSide, state.lightCoords, poseStack, collector) }
         state.ghost?.let { submitGhost(it, state.origin, poseStack, collector) }
         state.marker?.let { submitMarker(it, state.origin, poseStack, collector) }
+        state.carBox?.let { submitCarBox(it, poseStack, collector) }
+        if (state.bogeyGhosts.isNotEmpty()) GhostBlocks.submit(state.bogeyGhosts, poseStack, collector)
+    }
+
+    /** The edges of a dock's box for a car. */
+    private fun submitCarBox(box: AABB, poseStack: PoseStack, collector: SubmitNodeCollector) {
+        val look = TrackLook.of(isGhost = true, isWrong = false)
+        val light = LightCoordsUtil.FULL_BRIGHT
+        val xs = listOf(box.minX, box.maxX)
+        val ys = listOf(box.minY, box.maxY)
+        val zs = listOf(box.minZ, box.maxZ)
+        collector.submitCustomGeometry(poseStack, TrackDrawing.renderTypeFor(look)) { pose, buffer ->
+            fun edge(from: Vec3, to: Vec3, right: Vec3) = Boxes.beam(pose, buffer, from, to, right, CAR_BOX_EDGE, light, light, look.colour)
+            for (y in ys) for (z in zs) edge(Vec3(box.minX, y, z), Vec3(box.maxX, y, z), SOUTH)
+            for (x in xs) for (z in zs) edge(Vec3(x, box.minY, z), Vec3(x, box.maxY, z), EAST)
+            for (x in xs) for (y in ys) edge(Vec3(x, y, box.minZ), Vec3(x, y, box.maxZ), EAST)
+        }
     }
 
     /** The anchor's block, a tongue toward a dock's platform, and a rod from it to where it holds its track. */
@@ -179,5 +266,12 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
 
         private val UPRIGHT = Vec3(0.0, 1.0, 0.0)
         private val NORTH = Vec3(0.0, 0.0, -1.0)
+        private val SOUTH = Vec3(0.0, 0.0, 1.0)
+        private val EAST = Vec3(1.0, 0.0, 0.0)
+
+        private const val CAR_BOX_OUTSIDE = 0.02
+        private const val CAR_BOX_EDGE = 0.05
+        private const val PLAN_KEPT_FOR = 5L
+        private const val PLANS_KEPT = 64
     }
 }

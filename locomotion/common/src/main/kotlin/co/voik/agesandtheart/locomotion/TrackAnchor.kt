@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion
 
 import net.minecraft.core.BlockPos
+import net.minecraft.sounds.SoundSource
 import net.minecraft.core.Direction
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.block.Block
@@ -16,6 +17,7 @@ import net.minecraft.world.level.block.BaseEntityBlock
 import net.minecraft.world.level.block.RenderShape
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
+import co.voik.agesandtheart.locomotion.body.GroundAtDocks
 import co.voik.agesandtheart.locomotion.track.StopSettings
 import co.voik.agesandtheart.platform.Services
 import net.minecraft.core.component.DataComponentGetter
@@ -64,8 +66,32 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
         if (!isStillAnAnchor) Tracks.of(level).removeAnchor(pos, level)
     }
 
+    /** A dock used on a plain anchor makes it a dock, its track kept, its platform toward whoever used it. */
+    override fun useItemOn(
+        stack: ItemStack,
+        state: BlockState,
+        level: Level,
+        pos: BlockPos,
+        player: Player,
+        hand: InteractionHand,
+        hit: BlockHitResult,
+    ): InteractionResult {
+        val isMadeADock = stack.`is`(LocomotionContent.DOCK) && state.block !is DockBlock
+        if (!isMadeADock) return super.useItemOn(stack, state, level, pos, player, hand, hit)
+        if (level is ServerLevel) {
+            val dock = LocomotionContent.DOCK_BLOCK.defaultBlockState().setValue(DockBlock.FACING, player.direction.opposite)
+            level.setBlock(pos, dock, UPDATE_ALL)
+            LocomotionContent.DOCK_BLOCK.setPlacedBy(level, pos, dock, player, stack)
+            val sound = dock.soundType
+            level.playSound(null, pos, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch * PLACED_PITCH)
+            stack.consume(1, player)
+        }
+        return InteractionResult.SUCCESS
+    }
+
     companion object {
         private val SHAPE: VoxelShape = box(5.0, 5.0, 5.0, 11.0, 11.0, 11.0)
+        private const val PLACED_PITCH = 0.8f
 
         /** Whether [state] holds track: an anchor, or a dock. */
         fun holdsTrack(state: BlockState): Boolean = state.block is TrackAnchorBlock
@@ -106,6 +132,19 @@ class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
     override fun rotate(state: BlockState, rotation: Rotation): BlockState = state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
 
     override fun mirror(state: BlockState, mirror: Mirror): BlockState = state.rotate(mirror.getRotation(state.getValue(FACING)))
+
+    /** Remembers the ground about it as it is placed, however that happens, which is never part of a car made here. */
+    override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
+        super.onPlace(state, level, pos, oldState, movedByPiston)
+        val wasADockAlready = oldState.block is DockBlock
+        if (level is ServerLevel && !wasADockAlready) GroundAtDocks.of(level).remember(pos, level)
+    }
+
+    override fun affectNeighborsAfterRemoval(state: BlockState, level: ServerLevel, pos: BlockPos, movedByPiston: Boolean) {
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston)
+        val isStillADock = level.getBlockState(pos).block is DockBlock
+        if (!isStillADock) GroundAtDocks.of(level).forget(pos)
+    }
 
     override fun setPlacedBy(level: Level, pos: BlockPos, state: BlockState, placer: LivingEntity?, stack: ItemStack) {
         super.setPlacedBy(level, pos, state, placer, stack)
@@ -184,7 +223,7 @@ class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loc
     override fun applyImplicitComponents(components: DataComponentGetter) {
         super.applyImplicitComponents(components)
         val name = components.get(DataComponents.CUSTOM_NAME)?.string
-        stop = StopSettings(name, components.get(LocomotionContent.STOP_DOORS) ?: StopSettings.ALL_DOORS)
+        stop = StopSettings(name, components.get(LocomotionContent.STOP_DOORS) ?: StopSettings.ALL_DOORS, stop.box)
     }
 
     override fun collectImplicitComponents(components: DataComponentMap.Builder) {
@@ -208,7 +247,7 @@ object Docks {
     /** Sets what the dock at [pos] says of itself, its name tidied and cut short, a blank one taken away. */
     fun setStop(level: ServerLevel, pos: BlockPos, stop: StopSettings) {
         val name = stop.name?.trim()?.take(StopSettings.LONGEST_NAME)?.takeIf(String::isNotEmpty)
-        val tidied = stop.copy(name = name)
+        val tidied = stop.copy(name = name, box = stop.box.tidied())
         (level.getBlockEntity(pos) as? TrackAnchorBlockEntity)?.keep(tidied)
         Tracks.of(level).setStop(pos, tidied, level)
     }

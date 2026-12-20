@@ -173,7 +173,20 @@ object TrackLayingView {
         return true
     }
 
-    private fun turn(level: Level, steps: Int) = turnTo(level) { turn -> turn.turned(axis, steps, aimOfTarget(level)) }
+    private fun turn(level: Level, presses: Int) =
+        turnTo(level) { turn -> turn.turnedInStrides(axis, presses, strideOn(axis), aimOfTarget(level)) }
+
+    /** How many of [axis]'s steps a press turns it: 45 degrees, 30 with shift, 15 with shift and control; a sixteenth where it moves the track. */
+    private fun strideOn(axis: Axis): Int {
+        if (axis.isOffset) return 1
+        val minecraft = Minecraft.getInstance()
+        val degrees = when {
+            minecraft.hasShiftDown() && minecraft.hasControlDown() -> FINE_TURN
+            minecraft.hasShiftDown() -> MIDDLE_TURN
+            else -> COARSE_TURN
+        }
+        return (degrees / axis.stepDegrees).roundToInt().coerceAtLeast(1)
+    }
 
     private fun turnTo(level: Level, change: (AnchorTurn) -> AnchorTurn) {
         when (val target = turning ?: return) {
@@ -257,6 +270,10 @@ object TrackLayingView {
     private val SOUTH = Vec3(0.0, 0.0, 1.0)
 
     /** How often the ghost looks again at the blocks about it, and the line above the hotbar is said again, in ticks. */
+    private const val COARSE_TURN = 45.0
+    private const val MIDDLE_TURN = 30.0
+    private const val FINE_TURN = 15.0
+
     private const val LOOKED_AGAIN_EVERY = 10L
     private const val SAID_AGAIN_EVERY = 30L
 }

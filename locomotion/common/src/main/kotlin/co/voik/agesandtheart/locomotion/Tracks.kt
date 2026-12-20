@@ -41,14 +41,18 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         if (isAChange) change(network.withStop(anchor, stop), level)
     }
 
-    /** Lays a span from [from] to [to] with rails at [gauge], or says why it cannot be laid. */
+    /**
+     * Lays a span from [from] to [to] with rails at [gauge], or says why it cannot be laid; the track already at either
+     * keeping its shape where [holdsLaidTrack].
+     */
     fun link(
         from: BlockPos,
         to: BlockPos,
         gauge: Gauge,
         level: ServerLevel,
         longest: Double = TrackNetwork.MAX_SPAN,
-    ): LinkRefusal? = when (val linked = network.linked(from, to, gauge, longest)) {
+        holdsLaidTrack: Boolean = true,
+    ): LinkRefusal? = when (val linked = network.linked(from, to, gauge, longest, holdsLaidTrack)) {
         is TrackNetwork.Result.Done -> {
             change(linked.value, level)
             null

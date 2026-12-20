@@ -9,10 +9,10 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "agesandtheart_locomotion:car_connector"
+          "name": "agesandtheart_locomotion:narrow_bogey"
         }
       ]
     }
   ],
-  "random_sequence": "agesandtheart_locomotion:blocks/car_connector"
+  "random_sequence": "agesandtheart_locomotion:blocks/narrow_bogey"
 }

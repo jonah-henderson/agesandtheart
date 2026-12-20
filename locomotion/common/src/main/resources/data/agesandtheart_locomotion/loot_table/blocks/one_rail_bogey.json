@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "agesandtheart_locomotion:one_rail_bogey"
+        }
+      ]
+    }
+  ],
+  "random_sequence": "agesandtheart_locomotion:blocks/one_rail_bogey"
+}

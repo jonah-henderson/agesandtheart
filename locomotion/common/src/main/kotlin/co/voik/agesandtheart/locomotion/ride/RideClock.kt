@@ -9,13 +9,19 @@ import kotlin.math.abs
 class RideClock {
     var time: Double = 0.0
         private set
+
+    /** What [time] was a tick ago. */
+    var before: Double = 0.0
+        private set
     private var isSet = false
 
     /** A client tick on, the level's game time now [gameTime]. */
     fun tick(gameTime: Long) {
+        before = time
         val behindBy = gameTime - (time + 1)
         if (!isSet || abs(behindBy) > TOO_FAR_OUT) {
             time = gameTime.toDouble()
+            before = time
             isSet = true
             return
         }

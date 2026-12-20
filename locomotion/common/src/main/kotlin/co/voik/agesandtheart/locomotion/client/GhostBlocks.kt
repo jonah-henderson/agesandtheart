@@ -1,0 +1,67 @@
+package co.voik.agesandtheart.locomotion.client
+
+import com.mojang.blaze3d.vertex.PoseStack
+import net.minecraft.client.Minecraft
+import net.minecraft.client.model.geom.builders.UVPair
+import net.minecraft.client.renderer.SubmitNodeCollector
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart
+import net.minecraft.client.renderer.rendertype.RenderTypes
+import net.minecraft.client.renderer.texture.OverlayTexture
+import net.minecraft.client.resources.model.geometry.BakedQuad
+import net.minecraft.core.Direction
+import net.minecraft.util.LightCoordsUtil
+import net.minecraft.util.RandomSource
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.phys.Vec3
+import org.joml.Vector3f
+
+/** A block drawn as a ghost of itself: its corner from where the pose stack stands, and whether it is drawn red. */
+class GhostBlock(val corner: Vec3, val state: BlockState, val isWrong: Boolean)
+
+/** Blocks drawn as they look, see-through, for showing where one should go. */
+object GhostBlocks {
+    private const val SEEN_THROUGH = 0x99FFFFFF.toInt()
+    private const val SEEN_THROUGH_WRONG = 0x99FF5050.toInt()
+    private const val ANY_SEED = 0L
+    private const val QUADS_KEPT = 256
+
+    private val quadsOf = HashMap<BlockState, List<BakedQuad>>()
+
+    fun submit(ghosts: List<GhostBlock>, poseStack: PoseStack, collector: SubmitNodeCollector) {
+        for ((texture, onIt) in ghosts.groupBy { textureOf(it.state) }) {
+            collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentCull(texture)) { pose, buffer ->
+                for (ghost in onIt) {
+                    val colour = if (ghost.isWrong) SEEN_THROUGH_WRONG else SEEN_THROUGH
+                    for (quad in quads(ghost.state)) {
+                        val normal = quad.direction().unitVec3
+                        for (index in 0..<CORNERS) {
+                            val at = quad.position(index)
+                            val placed = pose.pose().transformPosition(
+                                Vector3f((ghost.corner.x + at.x()).toFloat(), (ghost.corner.y + at.y()).toFloat(), (ghost.corner.z + at.z()).toFloat()),
+                            )
+                            val uv = quad.packedUV(index)
+                            buffer.addVertex(
+                                placed.x, placed.y, placed.z, colour, UVPair.unpackU(uv), UVPair.unpackV(uv), OverlayTexture.NO_OVERLAY,
+                                LightCoordsUtil.FULL_BRIGHT, normal.x.toFloat(), normal.y.toFloat(), normal.z.toFloat(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private const val CORNERS = 4
+
+    private fun textureOf(state: BlockState) =
+        Minecraft.getInstance().modelManager.blockStateModelSet.getParticleMaterial(state).sprite().atlasLocation()
+
+    // NeoForge's own deprecation, steering to a form told the level and place, which common code cannot name.
+    @Suppress("DEPRECATION")
+    private fun quads(state: BlockState): List<BakedQuad> = quadsOf.getOrPut(state) {
+        if (quadsOf.size > QUADS_KEPT) quadsOf.clear()
+        val parts = mutableListOf<BlockStateModelPart>()
+        Minecraft.getInstance().modelManager.blockStateModelSet.get(state).collectParts(RandomSource.create(ANY_SEED), parts)
+        parts.flatMap { part -> (Direction.entries + null).flatMap(part::getQuads) }
+    }
+}

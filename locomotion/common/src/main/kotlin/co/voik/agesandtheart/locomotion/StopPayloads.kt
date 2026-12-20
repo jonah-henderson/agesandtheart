@@ -46,3 +46,26 @@ data class SetStopPayload(val dock: BlockPos, val stop: StopSettings) : CustomPa
         }
     }
 }
+
+/** A player making what is built in the box of the dock at [dock] a car, from its screen. */
+data class MakeCarPayload(val dock: BlockPos) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<MakeCarPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<MakeCarPayload> = CustomPacketPayload.Type(Locomotion.id("make_car"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, MakeCarPayload> = BlockPos.STREAM_CODEC.map(::MakeCarPayload, MakeCarPayload::dock)
+
+        private const val REACH_TO_SPARE = 2.0
+
+        /** Only at a dock within the player's reach, where they may work blocks; they are told how it went. */
+        fun handle(player: ServerPlayer, payload: MakeCarPayload) {
+            val level = player.level()
+            val isADock = DockBlock.exitSideOf(level.getBlockState(payload.dock)) != null
+            val mayWorkIt = player.isWithinBlockInteractionRange(payload.dock, REACH_TO_SPARE) && level.mayInteract(player, payload.dock)
+            if (!isADock || !mayWorkIt) return
+            val refusal = MakingACar.at(payload.dock, level)
+            val message = refusal?.let { CallButtonBlock.message("cannot_make.${it.reason}", *it.about) } ?: CallButtonBlock.message("car_made")
+            player.sendOverlayMessage(message)
+        }
+    }
+}

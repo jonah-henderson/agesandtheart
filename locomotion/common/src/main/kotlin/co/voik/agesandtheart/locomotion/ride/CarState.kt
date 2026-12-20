@@ -8,10 +8,17 @@ import kotlin.math.abs
 
 /**
  * A car's run from [from] to [to], distances along its track, that set off at [departed], a level's game time. How it runs
- * follows from these and the track's climbs and falls between them; or where it set off already moving at [brakingFrom], it
- * is braking to a stop at [to].
+ * follows from these and the track's climbs and falls between them, unless it [isSteady], as a lift is, and gravity is not
+ * felt; or where it set off already moving at [brakingFrom], it is braking to a stop at [to].
  */
-data class Journey(val from: Double, val to: Double, val departed: Long, val pace: Pace, val brakingFrom: Double? = null) {
+data class Journey(
+    val from: Double,
+    val to: Double,
+    val departed: Long,
+    val pace: Pace,
+    val brakingFrom: Double? = null,
+    val isSteady: Boolean = false,
+) {
 
     /** The run as last worked out, and the track it was worked out on. */
     private var measured: Pair<Track, Motion>? = null
@@ -19,7 +26,7 @@ data class Journey(val from: Double, val to: Double, val departed: Long, val pac
     private fun runOn(track: Track): Motion {
         measured?.let { (measuredOn, run) -> if (measuredOn === track) return run }
         val length = abs(to - from)
-        val run = if (brakingFrom != null) Braking(length, brakingFrom) else Run(length, pace, climbOn(track))
+        val run = if (brakingFrom != null) Braking(length, brakingFrom) else Run(length, pace, if (isSteady) Climb.LEVEL else climbOn(track))
         return run.also { measured = track to it }
     }
 
@@ -46,7 +53,10 @@ data class Journey(val from: Double, val to: Double, val departed: Long, val pac
                 Codec.LONG.fieldOf("departed").forGetter(Journey::departed),
                 Pace.CODEC.fieldOf("pace").forGetter(Journey::pace),
                 Codec.DOUBLE.optionalFieldOf("braking_from").forGetter { Optional.ofNullable(it.brakingFrom) },
-            ).apply(instance) { from, to, departed, pace, brakingFrom -> Journey(from, to, departed, pace, brakingFrom.orElse(null)) }
+                Codec.BOOL.optionalFieldOf("steady", false).forGetter(Journey::isSteady),
+            ).apply(instance) { from, to, departed, pace, brakingFrom, isSteady ->
+                Journey(from, to, departed, pace, brakingFrom.orElse(null), isSteady)
+            }
         }
     }
 }
@@ -98,12 +108,12 @@ data class CarState(
         return stoppedShort(time, track, pace, stopAt)
     }
 
-    /** Sent to [to] along [track] whichever way it faces, or null where it is busy or there already. */
-    fun calledTo(time: Long, track: Track, pace: Pace, to: Double): CarState? {
+    /** Sent to [to] along [track] whichever way it faces, steadily where [isSteady], or null where it is busy or there already. */
+    fun calledTo(time: Long, track: Track, pace: Pace, to: Double, isSteady: Boolean = false): CarState? {
         val from = distanceAt(track, time.toDouble())
         val isThereAlready = abs(to - from) < NEAR_ENOUGH
         if (!isAtRest(track, time.toDouble()) || isThereAlready) return null
-        return copy(journey = Journey(from, to, time, pace))
+        return copy(journey = Journey(from, to, time, pace, isSteady = isSteady))
     }
 
     /** Braking from where it is at [time] to a stop at [stopAt], or halted there at once where that is too near to brake for. */

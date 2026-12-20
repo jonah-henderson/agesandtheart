@@ -109,7 +109,7 @@ object TrackDrawing {
                         tieDrop = gauge.thickness + TIE_THICKNESS / 2,
                         tieHalfLength = railsHalfApart + SLEEPER_OVERHANG,
                     )
-                    Hold.HANGING, null -> RailsDrawn(drop = 0.0, tieDrop = 0.0, tieHalfLength = railsHalfApart)
+                    Hold.HANGING, Hold.BESIDE, null -> RailsDrawn(drop = 0.0, tieDrop = 0.0, tieHalfLength = railsHalfApart)
                 }
             }
         }

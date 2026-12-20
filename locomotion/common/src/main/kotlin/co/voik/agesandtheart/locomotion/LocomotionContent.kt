@@ -1,7 +1,9 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.content.AgeCreativeTab
-import co.voik.agesandtheart.locomotion.body.CarConnectorBlock
+import co.voik.agesandtheart.locomotion.body.BogeyBlock
+import co.voik.agesandtheart.locomotion.body.BogeyItem
+import co.voik.agesandtheart.locomotion.body.WideBogeyBlock
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.Gauge
@@ -35,7 +37,6 @@ object LocomotionContent {
     private val STOP_DOORS_ID: Identifier = Locomotion.id("stop_doors")
     private val INSTRUMENT_PANEL_ID: Identifier = Locomotion.id("instrument_panel")
     private val PANEL_LAYOUT_ID: Identifier = Locomotion.id("panel_layout")
-    private val CAR_CONNECTOR_ID: Identifier = Locomotion.id("car_connector")
 
     private const val CAR_WIDTH = 2.4f
     private const val CAR_HEIGHT = 2.6f
@@ -122,15 +123,25 @@ object LocomotionContent {
         .networkSynchronized(ByteBufCodecs.fromCodec(PanelLayout.CODEC))
         .build()
 
-    val CAR_CONNECTOR_BLOCK: Block = CarConnectorBlock(
-        BlockBehaviour.Properties.of()
-            .setId(ResourceKey.create(Registries.BLOCK, CAR_CONNECTOR_ID))
-            .mapColor(MapColor.METAL)
-            .strength(PANEL_STRENGTH)
-            .sound(SoundType.METAL),
-    )
+    private fun bogeyProperties(id: Identifier): BlockBehaviour.Properties = BlockBehaviour.Properties.of()
+        .setId(ResourceKey.create(Registries.BLOCK, id))
+        .mapColor(MapColor.METAL)
+        .strength(PANEL_STRENGTH)
+        .sound(SoundType.METAL)
+        .noOcclusion()
+        .pushReaction(PushReaction.IMMOVEABLE)
 
-    val CAR_CONNECTOR: Item = BlockItem(CAR_CONNECTOR_BLOCK, properties(CAR_CONNECTOR_ID).useBlockDescriptionPrefix())
+    private fun bogeyId(gauge: Gauge): Identifier = Locomotion.id("${gauge.serializedName}_bogey")
+
+    /** A bogey for each gauge, named for it: `narrow_bogey` and so on; wide's two blocks side by side. */
+    val BOGEY_BLOCKS: Map<Gauge, BogeyBlock> = Gauge.entries.associateWith { gauge ->
+        if (gauge == Gauge.WIDE) WideBogeyBlock(bogeyProperties(bogeyId(gauge))) else BogeyBlock(gauge, bogeyProperties(bogeyId(gauge)))
+    }
+
+    val BOGEYS: Map<Gauge, BogeyItem> = BOGEY_BLOCKS.mapValues { (gauge, block) -> BogeyItem(block, properties(bogeyId(gauge)).useBlockDescriptionPrefix()) }
+
+    /** The plain bogey for [gauge]. */
+    fun bogeyFor(gauge: Gauge): BogeyBlock = BOGEY_BLOCKS.getValue(gauge)
 
     /** Track of each gauge, named for it: `standard_track` and so on. */
     val TRACKS: Map<Gauge, TrackItem> = Gauge.entries.associateWith { gauge -> TrackItem(gauge, properties(trackId(gauge))) }
@@ -147,8 +158,7 @@ object LocomotionContent {
             DOCK_ID to DOCK_BLOCK,
             CALL_BUTTON_ID to CALL_BUTTON_BLOCK,
             INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_BLOCK,
-            CAR_CONNECTOR_ID to CAR_CONNECTOR_BLOCK,
-        )
+        ) + BOGEY_BLOCKS.map { (gauge, block) -> bogeyId(gauge) to block }
 
     val blockEntities: List<Pair<Identifier, BlockEntityType<*>>> =
         listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_ENTITY, CALL_BUTTON_ID to CALL_BUTTON_ENTITY, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_ENTITY)
@@ -156,13 +166,13 @@ object LocomotionContent {
     val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT)
 
     val items: List<Pair<Identifier, Item>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, CAR_CONNECTOR_ID to CAR_CONNECTOR) +
-            TRACKS.map { (gauge, item) -> trackId(gauge) to item }
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL) +
+            TRACKS.map { (gauge, item) -> trackId(gauge) to item } + BOGEYS.map { (gauge, item) -> bogeyId(gauge) to item }
 
     /** Ages and the Art's creative tab, where the companion's items are shown. */
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)
 
-    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, CALL_BUTTON) + TRACKS.values + TRANSFER + INSTRUMENT_PANEL + CAR_CONNECTOR
+    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, CALL_BUTTON) + TRACKS.values + TRANSFER + INSTRUMENT_PANEL + BOGEYS.values
 
     private fun properties(id: Identifier): Item.Properties = Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))
 }
