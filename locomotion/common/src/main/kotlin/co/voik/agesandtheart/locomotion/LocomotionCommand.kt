@@ -196,8 +196,7 @@ object LocomotionCommand {
     }
 
     /**
-     * `to <stop>`: the nearest car sent to the stop on its line with that name, or that number, counted from one along the
-     * way the line runs.
+     * `to <stop>`: the nearest car sent to the stop on its track with that name, or that number, as its stops are numbered.
      */
     private fun sendToStop(context: CommandContext<CommandSourceStack>): Int {
         val source = context.source

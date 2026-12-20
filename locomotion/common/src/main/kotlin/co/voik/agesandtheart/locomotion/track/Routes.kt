@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec
 import java.util.PriorityQueue
 import kotlin.math.abs
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.util.StringRepresentable
 
 /** Which way a car takes at a switch when nothing routes it: left, straight on, or right, as it travels. */
@@ -20,46 +21,85 @@ enum class Steering(private val key: String) : StringRepresentable {
     }
 }
 
+/** How a car is held on track: by its bogeys mounted as [mounting], facing as [besideFacing] says where they hold it beside it. */
+data class Held(val mounting: Mounting, val besideFacing: Direction? = null)
+
 /**
- * Where a car sets off from along the track: going into anchor [entered]'s anchor through its side, [distance] from it, on
- * track at [gauge], from [behind], the anchor it leaves behind on the span it stands on.
+ * How a car held as it is across a transfer is held beyond it, or null where it has no bogeys to be: from [from], which
+ * ends at the transfer, held as [held] and facing the way it goes where [facesTheWayItGoes], onto [reached], which begins
+ * there, at [gauge].
  */
-data class Setting(val behind: BlockPos, val entered: End, val gauge: Gauge, val distance: Double)
+fun interface Crossings {
+    fun heldAcross(from: Track, held: Held, facesTheWayItGoes: Boolean, reached: Track, gauge: Gauge): Held?
+}
+
+/**
+ * Where a car sets off from along the track: going into [entered]'s anchor through its side, [distance] from it, held as
+ * [held] and facing the way it goes where [facesTheWayItGoes], from [behind], the anchor it leaves behind on the span it
+ * stands on.
+ */
+data class Setting(val behind: BlockPos, val entered: End, val held: Held, val facesTheWayItGoes: Boolean, val distance: Double)
+
+/** A run of anchors along a way, joined by spans, and how the car is held along it. */
+data class RouteRun(val chain: Chain, val held: Held)
 
 /**
  * Ways through the track for a car, which goes on out of an anchor only by the side across from the one it came in by, at a
- * switch along any of the spans there, and across a transfer at the end of its track onto any it can ride. Each way is runs
- * of anchors, every run joined to the next by a transfer.
+ * switch along any of the spans there, and across a transfer at the end of its track where its bogeys can hold it beyond.
+ * Each way is runs of anchors, every run joined to the next by a transfer.
  */
 object Routes {
     /** How far along a way leaving a switch is looked to see which way it bends. */
     private const val LOOKED_ALONG = 2.0
 
-    private data class Step(val entered: End, val gauge: Gauge, val isAcrossATransfer: Boolean)
+    private data class Step(val from: BlockPos, val entered: End, val held: Held, val facesTheWayItGoes: Boolean, val isAcrossATransfer: Boolean)
+
+    private fun firstStepOf(setting: Setting) = Step(setting.behind, setting.entered, setting.held, setting.facesTheWayItGoes, isAcrossATransfer = false)
 
     /**
-     * The shortest way from any of [settings] to an anchor that [isGoal], on track at gauges [canRide] allows; null where none
-     * reaches one.
+     * The shortest way from any of [settings] to an anchor that [isGoal], crossing transfers as [crossings] allows; null where
+     * none reaches one.
      */
-    fun shortest(network: TrackNetwork, settings: List<Setting>, canRide: (Gauge) -> Boolean, isGoal: (BlockPos) -> Boolean): List<Chain>? {
+    fun shortest(network: TrackNetwork, settings: List<Setting>, crossings: Crossings, isGoal: (BlockPos) -> Boolean): List<RouteRun>? {
+        var reachedGoal: Step? = null
+        val cameFrom = search(network, settings, crossings) { step ->
+            val isReached = isGoal(step.entered.anchor)
+            if (isReached) reachedGoal = step
+            isReached
+        }
+        return reachedGoal?.let { runsOf(it, cameFrom) }
+    }
+
+    /** Every anchor some way from [settings] reaches, crossing transfers as [crossings] allows. */
+    fun reachable(network: TrackNetwork, settings: List<Setting>, crossings: Crossings): Set<BlockPos> {
+        val reached = settings.map { it.behind }.toMutableSet()
+        search(network, settings, crossings) { step ->
+            reached += step.entered.anchor
+            false
+        }
+        return reached
+    }
+
+    /**
+     * The steps of the shortest ways out from [settings], each found in turn until [isDone] says so, every one mapped to the
+     * step before it.
+     */
+    private fun search(network: TrackNetwork, settings: List<Setting>, crossings: Crossings, isDone: (Step) -> Boolean): Map<Step, Step?> {
         val costs = HashMap<Step, Double>()
-        val cameFrom = HashMap<Step, Step>()
-        val startedFrom = HashMap<Step, Setting>()
+        val cameFrom = HashMap<Step, Step?>()
         val waiting = PriorityQueue<Pair<Step, Double>>(compareBy { it.second })
-        for (setting in settings.filter { canRide(it.gauge) }) {
-            val first = Step(setting.entered, setting.gauge, isAcrossATransfer = false)
-            val cost = setting.distance
-            if (cost < (costs[first] ?: Double.MAX_VALUE)) {
-                costs[first] = cost
-                startedFrom[first] = setting
-                waiting += first to cost
-            }
+        for (setting in settings) {
+            val first = firstStepOf(setting)
+            if (setting.distance >= (costs[first] ?: Double.MAX_VALUE)) continue
+            costs[first] = setting.distance
+            cameFrom[first] = null
+            waiting += first to setting.distance
         }
         while (waiting.isNotEmpty()) {
             val (step, cost) = waiting.poll()
             if (cost > (costs[step] ?: Double.MAX_VALUE)) continue
-            if (isGoal(step.entered.anchor)) return runsOf(step, cameFrom, startedFrom)
-            for ((next, length) in stepsOn(network, step, canRide)) {
+            if (isDone(step)) break
+            for ((next, length) in stepsOn(network, step, crossings)) {
                 val reached = cost + length
                 if (reached >= (costs[next] ?: Double.MAX_VALUE)) continue
                 costs[next] = reached
@@ -67,41 +107,47 @@ object Routes {
                 waiting += next to reached
             }
         }
-        return null
+        return cameFrom
     }
 
     /**
      * The way a car goes from [setting] with nowhere to go: on through each switch the way [steering] says, across transfers
-     * onto track at gauges [canRide] allows, until it reaches an anchor that [isStop], or the end of its track.
+     * as [crossings] allows, until it reaches an anchor that [isStop], or the end of its track.
      */
-    fun onward(network: TrackNetwork, setting: Setting, steering: Steering, canRide: (Gauge) -> Boolean, isStop: (BlockPos) -> Boolean): List<Chain> {
-        val first = Step(setting.entered, setting.gauge, isAcrossATransfer = false)
-        val cameFrom = HashMap<Step, Step>()
+    fun onward(network: TrackNetwork, setting: Setting, steering: Steering, crossings: Crossings, isStop: (BlockPos) -> Boolean): List<RouteRun> {
+        val first = firstStepOf(setting)
+        val cameFrom = HashMap<Step, Step?>()
+        cameFrom[first] = null
         val visited = mutableSetOf(first.entered)
         var step = first
         while (!isStop(step.entered.anchor)) {
-            val ways = stepsOn(network, step, canRide)
+            val ways = stepsOn(network, step, crossings)
             val next = steered(network, step, ways.map { it.first }, steering)?.takeIf { it.entered !in visited } ?: break
             cameFrom[next] = step
             visited += next.entered
             step = next
         }
-        return runsOf(step, cameFrom, mapOf(first to setting))
+        return runsOf(step, cameFrom)
     }
 
     /** The steps a car can take on from [step], each with how long it is. */
-    private fun stepsOn(network: TrackNetwork, step: Step, canRide: (Gauge) -> Boolean): List<Pair<Step, Double>> {
-        val leaving = End(step.entered.anchor, step.entered.side.opposite)
-        val spans = network.linksAt(leaving).filter { it.gauge == step.gauge }.map { link ->
-            Step(link.endAcrossFrom(leaving.anchor), link.gauge, isAcrossATransfer = false) to Track(network.pointsOf(link)).length
+    private fun stepsOn(network: TrackNetwork, step: Step, crossings: Crossings): List<Pair<Step, Double>> {
+        val here = step.entered.anchor
+        val gauge = step.held.mounting.gauge
+        val leaving = End(here, step.entered.side.opposite)
+        val spans = network.linksAt(leaving).filter { it.gauge == gauge }.map { link ->
+            step.copy(from = here, entered = link.endAcrossFrom(here), isAcrossATransfer = false) to Track(network.pointsOf(link)).length
         }
         if (spans.isNotEmpty()) return spans
         val transfer = network.transfers.firstOrNull { it.from == leaving || it.to == leaving } ?: return emptyList()
         val arriving = if (transfer.from == leaving) transfer.to else transfer.from
-        val gauge = network.linksAt(End(arriving.anchor, arriving.side.opposite)).firstOrNull()?.gauge ?: return emptyList()
-        if (!canRide(gauge)) return emptyList()
-        val across = network.pointOf(leaving.anchor).distanceTo(network.pointOf(arriving.anchor))
-        return listOf(Step(arriving, gauge, isAcrossATransfer = true) to across)
+        val onward = network.linksAt(End(arriving.anchor, arriving.side.opposite)).firstOrNull() ?: return emptyList()
+        val cameAlong = network.linksAt(here).firstOrNull { it.touches(step.from) && it.gauge == gauge } ?: return emptyList()
+        val from = network.trackOf(Chain(listOf(cameAlong.endAcrossFrom(here).anchor, here), gauge))
+        val reached = network.trackOf(Chain(listOf(arriving.anchor, onward.endAcrossFrom(arriving.anchor).anchor), onward.gauge))
+        val held = crossings.heldAcross(from, step.held, step.facesTheWayItGoes, reached, onward.gauge) ?: return emptyList()
+        val across = network.pointOf(here).distanceTo(network.pointOf(arriving.anchor))
+        return listOf(Step(here, arriving, held, step.facesTheWayItGoes, isAcrossATransfer = true) to across)
     }
 
     /** Of [ways] on from [step], the one [steering] takes: the furthest left or right as the car travels, or the straightest. */
@@ -109,7 +155,7 @@ object Routes {
         if (ways.size <= 1) return ways.firstOrNull()
         val from = step.entered.anchor
         fun bendOf(way: Step): Double {
-            val track = network.trackOf(Chain(listOf(from, way.entered.anchor), way.gauge))
+            val track = network.trackOf(Chain(listOf(from, way.entered.anchor), way.held.mounting.gauge))
             val ahead = track.pointAt(minOf(track.length, LOOKED_ALONG)).subtract(track.pointAt(0.0))
             return ahead.dot(track.rightAt(0.0))
         }
@@ -121,21 +167,20 @@ object Routes {
     }
 
     /** The way that ends at [last], as runs of anchors split at its transfers, begun from the anchor it set off past. */
-    private fun runsOf(last: Step, cameFrom: Map<Step, Step>, startedFrom: Map<Step, Setting>): List<Chain> {
+    private fun runsOf(last: Step, cameFrom: Map<Step, Step?>): List<RouteRun> {
         val steps = generateSequence(last) { cameFrom[it] }.toList().reversed()
-        val setting = startedFrom[steps.first()]
-        val runs = mutableListOf<Chain>()
-        var anchors = listOfNotNull(setting?.behind).toMutableList()
-        var gauge = steps.first().gauge
+        val runs = mutableListOf<RouteRun>()
+        var anchors = mutableListOf(steps.first().from)
+        var held = steps.first().held
         for (step in steps) {
             if (step.isAcrossATransfer) {
-                runs += Chain(anchors, gauge)
+                runs += RouteRun(Chain(anchors, held.mounting.gauge), held)
                 anchors = mutableListOf()
-                gauge = step.gauge
+                held = step.held
             }
             anchors += step.entered.anchor
         }
-        runs += Chain(anchors, gauge)
+        runs += RouteRun(Chain(anchors, held.mounting.gauge), held)
         return runs
     }
 
@@ -158,12 +203,12 @@ object Routes {
     }
 
     /**
-     * The anchors reached from [from] along spans and across transfers, at gauges [canRide] allows, in a lasting order: from
+     * The anchors reached from [from] along spans and across transfers, in a lasting order: from
      * the lowest end of that track, depth first, so that an unbranched line is in order from that end to the other.
      */
-    fun reachedInOrder(network: TrackNetwork, from: BlockPos, canRide: (Gauge) -> Boolean): List<BlockPos> {
+    fun reachedInOrder(network: TrackNetwork, from: BlockPos): List<BlockPos> {
         fun neighboursOf(anchor: BlockPos): List<BlockPos> {
-            val alongSpans = network.linksAt(anchor).filter { canRide(it.gauge) }.map { it.endAcrossFrom(anchor).anchor }
+            val alongSpans = network.linksAt(anchor).map { it.endAcrossFrom(anchor).anchor }
             val acrossTransfers = network.transfers.filter { it.touches(anchor) }.map { it.anchorAcrossFrom(anchor) }
             return (alongSpans + acrossTransfers).distinct()
         }

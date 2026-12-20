@@ -72,7 +72,7 @@ object CarHints {
 
     /** The cars on track that reaches [anchor], which it can show. */
     fun carsThrough(level: Level, anchor: BlockPos): List<RailLine> {
-        val reached = Routes.reachedInOrder(LinesSeen.networkIn(level), anchor) { true }.toSet()
+        val reached = Routes.reachedInOrder(LinesSeen.networkIn(level), anchor).toSet()
         return LinesSeen.linesIn(level).filter { line -> line.legs.any { leg -> leg.route.any { it in reached } } }.sortedBy { it.id }
     }
 

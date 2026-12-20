@@ -32,6 +32,7 @@
   "call.agesandtheart_locomotion.car_blocked": "[AI] Something is in the car's way",
   "call.agesandtheart_locomotion.car_busy": "[AI] The car is busy",
   "call.agesandtheart_locomotion.car_cannot_leave": "[AI] The car cannot leave its dock",
+  "call.agesandtheart_locomotion.car_cannot_reach": "[AI] The car has no bogeys for the track there",
   "call.agesandtheart_locomotion.car_coming": "[AI] The car is on its way",
   "call.agesandtheart_locomotion.car_held": "[AI] The car is held at its dock",
   "call.agesandtheart_locomotion.car_here": "[AI] The car is here",

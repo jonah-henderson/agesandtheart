@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.BogeyBlock
+import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarsAsBlocks
 import co.voik.agesandtheart.locomotion.body.GroundAtDocks
 import co.voik.agesandtheart.locomotion.body.Squared
@@ -10,6 +11,7 @@ import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.track.BuildableArea
+import co.voik.agesandtheart.locomotion.track.Legs
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 
@@ -47,18 +49,16 @@ object MakingACar {
         val squared = plan.squared
         val ownCells = replacing?.let { line -> lines.bodyOf(line, level).blocks.keys.map(squared::worldOf).toSet() }.orEmpty()
         val detected = CarsAsBlocks.detect(squared, plan.worldBox, scenery.heldWithin(plan.worldBox), ownCells, level)
+        val dockLeg = plan.dockLeg
         val planProblems = buildList {
-            if (plan.legs.any { !it.isPossible }) add(CarsAsBlocks.Refused("track_across_the_car"))
-            plan.legs.firstOrNull { it.isPossible && !it.isPlaced }?.let { add(CarsAsBlocks.Refused("no_bogey_for", gauge = it.gauge)) }
+            if (!dockLeg.isPossible) add(CarsAsBlocks.Refused("track_across_the_car"))
+            if (dockLeg.isPossible && !dockLeg.isPlaced) add(CarsAsBlocks.Refused("no_bogey_for", gauge = dockLeg.gauge))
         }
         val found = detected.found ?: return Detection(detected.blocks, detected.problems + planProblems)
         if (planProblems.isNotEmpty()) return Detection(detected.blocks, planProblems)
         val body = found.body
         val plates = body.stopPlates
         if (plates.size > 1) return Detection(detected.blocks, plates.map { CarsAsBlocks.Refused("two_stop_plates", squared.worldOf(it)) })
-        val missing = plan.legs.firstOrNull { body.holdingFor(it.mounting) == null }
-        if (missing != null) return Detection(detected.blocks, listOf(CarsAsBlocks.Refused("no_bogey_for", gauge = missing.gauge)))
-        val dockLeg = plan.dockLeg
         val holding = body.holdingFor(dockLeg.mounting) ?: return Detection(detected.blocks, listOf(CarsAsBlocks.Refused("no_bogey_for", gauge = dockLeg.gauge)))
         val chain = legs.chains[legs.startedFrom]
         val track = network.trackOf(chain)
@@ -72,6 +72,18 @@ object MakingACar {
         val pose = CarPose.of(track, holding, CarState(standingAt = dockAt + along), level.gameTime.toDouble(), besideFacing = dockLeg.besideFacing)
         if (Squared.of(pose, body) != squared) return Detection(detected.blocks, listOf(CarsAsBlocks.Refused("not_square")))
         return Detection(detected.blocks, emptyList(), Ready(plan, found, along, replacing))
+    }
+
+    /**
+     * Which of [plan]'s legs a car built of [body] starts on: the dock's own, and those joined to it across transfers it has
+     * bogeys for, as far as it has them.
+     */
+    private fun mountedLegs(plan: DockPlan, body: CarBody): IntRange {
+        fun isMounted(index: Int) = plan.legs[index].isPossible && body.holdingFor(plan.legs[index].mounting) != null
+        val dockLeg = plan.legsThrough.startedFrom
+        val first = (dockLeg downTo 0).takeWhile(::isMounted).lastOrNull() ?: dockLeg
+        val last = (dockLeg..plan.legs.lastIndex).takeWhile(::isMounted).lastOrNull() ?: dockLeg
+        return first..last
     }
 
     /**
@@ -90,10 +102,11 @@ object MakingACar {
         }
         val plan = ready.plan
         val network = Tracks.of(level).network
-        val legs = plan.legsThrough
+        val mounted = mountedLegs(plan, ready.found.body)
+        val legs = Legs(mounted.map { plan.legsThrough.chains[it] }, plan.legsThrough.startedFrom - mounted.first)
         val pace = replacing?.pace ?: Pace.ROUGH
-        val besideFacings = plan.legs.map(LegPlan::besideFacing)
-        val mountings = plan.legs.map(LegPlan::mounting)
+        val besideFacings = mounted.map { plan.legs[it].besideFacing }
+        val mountings = mounted.map { plan.legs[it].mounting }
         val line = lines.place(legs, network, mountings, dock, pace, ready.found.body, level, ready.along, ready.found.panels, besideFacings)
             ?: return refused("no_track")
         if (replacing?.body?.opensDoorsAtDocks == false) lines.toggleDoorsAtDocks(line.id)

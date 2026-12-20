@@ -131,7 +131,8 @@ object DockPlans {
      * Where bogeys of [gauge] go in a car held on [fromTrack] as [fromHolding] says, from [fromHeldAt] in its cells, facing
      * [fromBesideFacing] where it is held beside it, to hold it on [reached] across the transfer at the end of [fromTrack], its
      * far end where [isAfter]: beside that line where it runs past the car standing at the transfer, within [cellBox], on the
-     * side of the line [boxMiddle] is. Null where the line would run across the car.
+     * side of the line [boxMiddle] is, the car facing onward along [fromTrack] where [facesOnward]. Null where the line would
+     * run across the car.
      */
     fun bogeysBeyond(
         fromTrack: Track,
@@ -143,9 +144,10 @@ object DockPlans {
         gauge: Gauge,
         cellBox: BoundingBox,
         boxMiddle: Vec3,
+        facesOnward: Boolean = true,
     ): Beyond? {
         val transferAt = if (isAfter) fromTrack.length else 0.0
-        val pose = CarPose.of(fromTrack, fromHolding, CarState(standingAt = transferAt), 0.0, besideFacing = fromBesideFacing)
+        val pose = CarPose.of(fromTrack, fromHolding, CarState(standingAt = transferAt, facesOnward = facesOnward), 0.0, besideFacing = fromBesideFacing)
         val meetsAt = if (isAfter) 0.0 else reached.length
         fun inTheCar(world: Vec3) = pose.turnedBack(world.subtract(pose.heldAt)).add(fromHeldAt)
         val lineInTheCar = inTheCar(reached.pointAt(meetsAt))

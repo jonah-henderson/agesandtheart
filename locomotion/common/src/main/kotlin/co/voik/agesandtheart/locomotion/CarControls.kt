@@ -119,7 +119,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
             tell("no_stops")
             return false
         }
-        Services.NETWORK.sendToPlayer(rider, ChooseStopPayload(line.id, stops.map { it.name.orEmpty() }))
+        Services.NETWORK.sendToPlayer(rider, ChooseStopPayload(line.id, stops.map { it.name.orEmpty() }, stops.map(Stop::isReachable)))
         return true
     }
 
@@ -155,7 +155,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
 }
 
 /** The stops on line [lineId] for a rider to choose among, each by name, or blank to be shown by its number. */
-data class ChooseStopPayload(val lineId: Int, val stopNames: List<String>) : CustomPacketPayload {
+data class ChooseStopPayload(val lineId: Int, val stopNames: List<String>, val reachable: List<Boolean>) : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<ChooseStopPayload> = TYPE
 
     companion object {
@@ -163,6 +163,7 @@ data class ChooseStopPayload(val lineId: Int, val stopNames: List<String>) : Cus
         val STREAM_CODEC: StreamCodec<ByteBuf, ChooseStopPayload> = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, ChooseStopPayload::lineId,
             ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), ChooseStopPayload::stopNames,
+            ByteBufCodecs.BOOL.apply(ByteBufCodecs.list()), ChooseStopPayload::reachable,
             ::ChooseStopPayload,
         )
     }

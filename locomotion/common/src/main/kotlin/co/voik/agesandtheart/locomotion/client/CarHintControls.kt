@@ -112,7 +112,7 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos, pr
     /** What a car is called here: the named stops it can reach, or its number. */
     private fun nameOf(line: RailLine): Component {
         val network = LinesSeen.networkIn(level)
-        val reached = line.route.firstOrNull()?.let { from -> Routes.reachedInOrder(network, from) { true } }.orEmpty()
+        val reached = line.route.firstOrNull()?.let { from -> Routes.reachedInOrder(network, from) }.orEmpty()
         val stopNames = reached.mapNotNull { network.stops[it]?.name }.distinct()
         return if (stopNames.isEmpty()) text("car_number", line.id) else Component.literal(stopNames.joinToString(STOP_NAMES_BETWEEN))
     }

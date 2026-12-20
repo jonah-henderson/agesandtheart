@@ -99,8 +99,8 @@ data class Bound(val leg: Int, val at: Double) {
     }
 }
 
-/** A stop a car can reach: the dock at [dock], called [name] where it was given one. */
-data class Stop(val dock: BlockPos, val name: String?) {
+/** A stop on the track a car is on: the dock at [dock], called [name] where it was given one, and whether the car can reach it. */
+data class Stop(val dock: BlockPos, val name: String?, val isReachable: Boolean = true) {
 
     /** What it is called: its name, or stop [number], counted from one. */
     fun called(number: Int): Component = name?.let(Component::literal) ?: CallButtonBlock.message("stop_number", number)
@@ -475,7 +475,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     /**
      * [line] as [network] now lays it: itself where every leg is laid as it was and the transfers between them are there;
-     * otherwise its car stood at the anchor it was nearest, on the track through it now, as far off it as it was.
+     * otherwise its car stood at the anchor it was nearest, on the track through it now with no transfer, as far off it as it
+     * was, its next journey to find its way on from there.
      */
     private fun followed(line: RailLine, network: TrackNetwork, time: Double): RailLine? {
         if (isLaidAsItWas(line, network)) return line
@@ -484,18 +485,16 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val nearest = line.route[nearestIndex]
         val offTheAnchor = here - line.track.distanceToPoint(nearestIndex)
         val legs = network.legsThrough(nearest, line.mounting.gauge, line.route) ?: return null
-        val laid = legs.chains.map { chain ->
-            val known = line.mountingKnownFor(chain)
-            Leg(chain.anchors, network.trackOf(chain), known?.mounting ?: Mounting(chain.gauge, line.mounting.rail), known?.besideFacing)
-        }
-        val startedOn = laid[legs.startedFrom]
+        val chain = legs.chains[legs.startedFrom]
+        val known = line.mountingKnownFor(chain)
+        val startedOn = Leg(chain.anchors, network.trackOf(chain), known?.mounting ?: line.mounting, known?.besideFacing ?: line.leg.besideFacing)
         val anchorAt = startedOn.track.distanceToPoint(startedOn.route.indexOf(nearest))
         val runsTheSameWay = startedOn.track.towardAt(anchorAt).dot(line.track.towardAt(here)) >= 0
         val standingAt = (anchorAt + if (runsTheSameWay) offTheAnchor else -offTheAnchor).coerceIn(0.0, startedOn.track.length)
         val facing = line.track.towardAt(here).scale(if (line.car.facesOnward) 1.0 else -1.0)
         val facesOnward = startedOn.track.towardAt(standingAt).dot(facing) >= 0
-        return line.laidAlong(laid).copy(
-            onLeg = legs.startedFrom,
+        return line.laidAlong(listOf(startedOn)).copy(
+            onLeg = 0,
             bound = null,
             crossing = null,
             car = CarState(facesOnward = facesOnward, standingAt = standingAt),
@@ -540,14 +539,18 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return true
     }
 
-    /** Every dock on [line], in the order the line runs: its stops, numbered from one. */
-    /** The docks the car on [line] can reach, in the lasting order [Routes.reachedInOrder] gives, numbered from one. */
+    /**
+     * Every dock on the track the car on [line] is on, in the lasting order [Routes.reachedInOrder] gives: its stops, numbered
+     * from one, each saying whether the car can reach it, having the bogeys to be held all the way there.
+     */
     fun stopsOn(line: RailLine, level: ServerLevel): List<Stop> {
         val network = Tracks.of(level).network
         val from = line.route.firstOrNull() ?: return emptyList()
-        return Routes.reachedInOrder(network, from, LineRoutes.canRide(line, bodyOf(line, level)))
+        val here = line.car.distanceAt(line.track, level.gameTime.toDouble())
+        val reachable = LineRoutes.reachable(line, network, bodyOf(line, level), here)
+        return Routes.reachedInOrder(network, from)
             .filter { it in network.stops }
-            .map { Stop(it, network.nameOf(it)) }
+            .map { Stop(it, network.nameOf(it), isReachable = it in reachable) }
     }
 
     /**
@@ -564,10 +567,10 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val standingAt = line.route.indices.filter { abs(line.track.distanceToPoint(it) - here) < PAST_A_STOP }.map(line.route::get).toSet() +
             listOfNotNull(dockStoodAt(line, level))
         fun isStop(anchor: BlockPos) = anchor in network.stops && anchor !in standingAt
-        val runs = Routes.onward(network, setting, line.steering, LineRoutes.canRide(line, body), ::isStop)
-        val routed = LineRoutes.goingBy(line, runs, network, body, here) ?: return null
+        val runs = Routes.onward(network, setting, line.steering, LineRoutes.crossingsOf(body), ::isStop)
+        val routed = LineRoutes.goingBy(line, runs, network, here) ?: return null
         val lastLeg = routed.legs.lastIndex
-        val reached = runs.last().anchors.last()
+        val reached = runs.last().chain.anchors.last()
         val end = LineRoutes.boundAt(routed, reached)?.takeIf { isStop(reached) } ?: Bound(lastLeg, routed.legs[lastLeg].track.length)
         val stop = RestingPlaces.at(routed, body, end, isOnward = true)
         val isThereAlready = stop.leg == routed.onLeg && abs(routed.car.distanceAt(routed.track, time) - stop.at) < AT_A_DOCK
@@ -582,15 +585,20 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         BLOCKED("car_blocked"),
         HELD("car_held"),
         CANNOT_LEAVE("car_cannot_leave"),
+        CANNOT_REACH("car_cannot_reach"),
         NO_CAR("no_car"),
     }
 
-    /** Sends the car that can reach [dock] there, by the shortest way, across any transfer on the way and as far as it has room. */
+    /**
+     * Sends the car that can reach [dock] there, by the shortest way, across any transfer on the way and as far as it has
+     * room. A car on track that reaches the dock but without the bogeys to be held all the way there cannot come.
+     */
     fun callTo(dock: BlockPos, level: ServerLevel): Called {
         val network = Tracks.of(level).network
         val time = level.gameTime.toDouble()
         val routes = all.mapNotNull { line -> routedTo(line, dock, network, level, time) }
-        val routed = routes.minByOrNull { route -> route.legs.sumOf { it.track.length } } ?: return Called.NO_CAR
+        val routed = routes.minByOrNull { route -> route.legs.sumOf { it.track.length } }
+            ?: return if (lineReaching(dock, level) != null) Called.CANNOT_REACH else Called.NO_CAR
         return sendTo(routed, dock, level)
     }
 
@@ -598,7 +606,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     fun sendToStop(id: Int, number: Int, level: ServerLevel): Called? {
         val line = byId[id] ?: return Called.NO_CAR
         val stop = stopsOn(line, level).getOrNull(number - 1) ?: return null
-        val routed = routedTo(line, stop.dock, Tracks.of(level).network, level, level.gameTime.toDouble()) ?: return Called.BLOCKED
+        val routed = routedTo(line, stop.dock, Tracks.of(level).network, level, level.gameTime.toDouble()) ?: return Called.CANNOT_REACH
         return sendTo(routed, stop.dock, level)
     }
 
@@ -626,7 +634,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     /** The line whose car is on track that reaches [anchor], across spans and transfers, if any. */
     fun lineReaching(anchor: BlockPos, level: ServerLevel): RailLine? {
-        val reached = Routes.reachedInOrder(Tracks.of(level).network, anchor) { true }.toSet()
+        val reached = Routes.reachedInOrder(Tracks.of(level).network, anchor).toSet()
         return all.firstOrNull { line -> line.route.any { it in reached } }
     }
 

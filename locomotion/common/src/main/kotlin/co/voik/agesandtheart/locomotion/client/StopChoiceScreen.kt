@@ -15,14 +15,16 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 
 /**
- * The station selector's screen: the line's stops, narrowed by what is typed into its search, each a button sending the car
- * there. Only as many as fit are shown; typing narrows the rest into view.
+ * The station selector's screen: the stops on the car's track, narrowed by what is typed into its search, each a button
+ * sending the car there, greyed out where it has no bogeys to reach it. Only as many as fit are shown; typing narrows the
+ * rest into view.
  */
-class StopChoiceScreen(private val lineId: Int, stopNames: List<String>) : Screen(text("title")) {
-    private data class Choice(val number: Int, val shown: Component)
+class StopChoiceScreen(private val lineId: Int, stopNames: List<String>, reachable: List<Boolean>) : Screen(text("title")) {
+    private data class Choice(val number: Int, val shown: Component, val isReachable: Boolean)
 
     private val choices = stopNames.mapIndexed { index, name ->
-        Choice(index + 1, if (name.isEmpty()) CallButtonBlock.message("stop_number", index + 1) else Component.literal(name))
+        val shown = if (name.isEmpty()) CallButtonBlock.message("stop_number", index + 1) else Component.literal(name)
+        Choice(index + 1, shown, reachable.getOrElse(index) { true })
     }
     private val search = EditBox(Minecraft.getInstance().font, CHOICE_WIDTH, Button.DEFAULT_HEIGHT, text("search"))
     private val buttons = mutableListOf<Button>()
@@ -56,6 +58,7 @@ class StopChoiceScreen(private val lineId: Int, stopNames: List<String>) : Scree
         buttons.forEachIndexed { index, button ->
             val choice = matching.getOrNull(index)
             button.visible = choice != null
+            button.active = choice?.isReachable == true
             if (choice != null) button.message = text("choice", choice.number, choice.shown)
         }
     }
@@ -79,7 +82,7 @@ class StopChoiceScreen(private val lineId: Int, stopNames: List<String>) : Scree
             Component.translatable("stop_choice.${Locomotion.MOD_ID}.$what", *about)
 
         fun received(payload: ChooseStopPayload) {
-            Minecraft.getInstance().setScreenAndShow(StopChoiceScreen(payload.lineId, payload.stopNames))
+            Minecraft.getInstance().setScreenAndShow(StopChoiceScreen(payload.lineId, payload.stopNames, payload.reachable))
         }
     }
 }
