@@ -52,7 +52,8 @@ object CarRoom {
     /** Where a car is first blocked, [distance] along its track and standing as [pose]; and the last place before it that it fits, if any. */
     class Blocked(val distance: Double, val lastClear: Double?, val pose: CarPose)
 
-    private fun isInsideABlock(point: Vec3, level: BlockGetter, isLoaded: (BlockPos) -> Boolean): Boolean {
+    /** Whether [point] is inside what a block in [level] collides with; never where [isLoaded] says no. */
+    fun isInsideABlock(point: Vec3, level: BlockGetter, isLoaded: (BlockPos) -> Boolean): Boolean {
         val position = BlockPos.containing(point)
         if (!isLoaded(position)) return false
         val shape = level.getBlockState(position).getCollisionShape(level, position)

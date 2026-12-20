@@ -69,3 +69,13 @@ data class MakeCarPayload(val dock: BlockPos) : CustomPacketPayload {
         }
     }
 }
+
+/** Opens the screen of the anchor at [anchor], which shows a car on a line through it standing there. */
+data class ShowCarPayload(val anchor: BlockPos) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<ShowCarPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<ShowCarPayload> = CustomPacketPayload.Type(Locomotion.id("show_car"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, ShowCarPayload> = BlockPos.STREAM_CODEC.map(::ShowCarPayload, ShowCarPayload::anchor)
+    }
+}

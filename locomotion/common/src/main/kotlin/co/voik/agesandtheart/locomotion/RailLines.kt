@@ -546,59 +546,12 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return Called.COMING
     }
 
-    /**
-     * Where the car on [line] comes to rest at [stop], arriving onward along the line where [isOnward]: with its stop plate's
-     * cell there; where it has none, its leading end's, the end toward the way it goes, or for a car held beside its track
-     * the cell over its floor, as though a plate lay there. So it stands square at a dock squared to the world. Never so near
-     * an end of the line that a bogey would leave the track.
-     */
-    private fun restingPlaceAt(line: RailLine, stop: Bound, level: ServerLevel, isOnward: Boolean = isHeadedOnward(line, stop, level)): Bound {
-        val leg = line.legs.getOrNull(stop.leg) ?: return stop
-        val body = bodyOf(line, level)
-        val holding = line.holdingFor(leg.mounting)
-        val ahead = aheadAlongTheTrack(leg, stop.at, line.car.facesOnward)
-        val linedUp = body.stopPlateAhead(holding) ?: body.floorAhead(holding).takeIf { leg.mounting.isBeside }
-        val heldAt = if (linedUp != null) stop.at - ahead * linedUp else stop.at - leadingEnd(alongTheTrack(body.endsAhead(holding), ahead), isOnward)
-        return stop.copy(at = withItsBogeysOnTheTrack(line, stop.leg, heldAt, alongTheTrack(body.bogeysAhead(holding), ahead)))
-    }
+    /** Where the car on [line] comes to rest at [stop], as [RestingPlaces.at] has it, arriving onward along the line where [isOnward]. */
+    private fun restingPlaceAt(line: RailLine, stop: Bound, level: ServerLevel, isOnward: Boolean = isHeadedOnward(line, stop, level)): Bound =
+        RestingPlaces.at(line, bodyOf(line, level), stop, isOnward)
 
-    /** Whether the car on [line] would go onward along it to reach [stop]: the way it faces, where it is there already. */
-    private fun isHeadedOnward(line: RailLine, stop: Bound, level: ServerLevel): Boolean {
-        val here = line.car.distanceAt(line.track, level.gameTime.toDouble())
-        return when {
-            stop.leg != line.onLeg -> stop.leg > line.onLeg
-            abs(stop.at - here) < SAME_PLACE -> line.car.facesOnward
-            else -> stop.at > here
-        }
-    }
-
-    /**
-     * Which way along the track at [at] on [leg] a car's body counts ahead ([CarBody.endsAhead]): onward, 1, or back, -1. Its
-     * front as it faces; for one held beside its track, down it, its up being the way the track runs upward.
-     */
-    private fun aheadAlongTheTrack(leg: Leg, at: Double, facesOnward: Boolean): Double = when {
-        leg.mounting.isBeside -> if (leg.track.towardAt(at).y >= 0) -1.0 else 1.0
-        facesOnward -> 1.0
-        else -> -1.0
-    }
-
-    /** [ahead], counted as [CarBody.endsAhead] counts, as distances along the track from where a car is held, [onward] saying which way is ahead. */
-    private fun alongTheTrack(ahead: ClosedFloatingPointRange<Double>, onward: Double): ClosedFloatingPointRange<Double> =
-        if (onward > 0) ahead else -ahead.endInclusive..-ahead.start
-
-    /** Of [ends], distances along the track from where a car is held, its leading end's, as it goes onward where [isOnward]. */
-    private fun leadingEnd(ends: ClosedFloatingPointRange<Double>, isOnward: Boolean): Double = if (isOnward) ends.endInclusive else ends.start
-
-    /**
-     * [heldAt] on leg [legIndex] of [line], kept on its track, and from its ends where they are the line's by as far as
-     * [bogeys], distances along the track from where it is held, reach past it.
-     */
-    private fun withItsBogeysOnTheTrack(line: RailLine, legIndex: Int, heldAt: Double, bogeys: ClosedFloatingPointRange<Double>): Double {
-        val length = line.legs[legIndex].track.length
-        val least = if (legIndex == 0) maxOf(-bogeys.start, 0.0) else 0.0
-        val most = if (legIndex == line.legs.lastIndex) minOf(length - bogeys.endInclusive, length) else length
-        return if (least <= most) heldAt.coerceIn(least, most) else (least + most) / 2
-    }
+    private fun isHeadedOnward(line: RailLine, stop: Bound, level: ServerLevel): Boolean =
+        RestingPlaces.isHeadedOnward(line, stop, line.car.distanceAt(line.track, level.gameTime.toDouble()))
 
     /**
      * A car about to leave: [line] as it leaves, built of [body]; and, where it stood as blocks, what was found of it to take
@@ -838,7 +791,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val time = level.gameTime.toDouble()
         if (!line.isAtRest(time)) return null
         val here = line.car.distanceAt(line.track, time)
-        val ends = alongTheTrack(bodyOf(line, level).endsAhead(line.holdingFor(line.mounting)), aheadAlongTheTrack(line.leg, here, line.car.facesOnward))
+        val ends = RestingPlaces.endsAlongTheTrack(line, bodyOf(line, level), line.onLeg, here)
         fun isUnderTheCar(index: Int): Boolean {
             val fromWhereItIsHeld = line.track.distanceToPoint(index) - here
             return fromWhereItIsHeld in (ends.start - HALF_A_BLOCK)..(ends.endInclusive + HALF_A_BLOCK)

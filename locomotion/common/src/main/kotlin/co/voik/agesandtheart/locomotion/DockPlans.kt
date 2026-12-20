@@ -103,34 +103,61 @@ object DockPlans {
 
         fun across(index: Int, neighbour: Int) {
             val from = plans[neighbour] ?: return
-            val isAfter = index > neighbour
-            val fromTrack = from.track
             val reached = network.trackOf(legs.chains[index])
-            val transferAt = if (isAfter) fromTrack.length else 0.0
-            val pose = CarPose.of(fromTrack, from.holding, CarState(standingAt = transferAt), 0.0, besideFacing = from.plan.besideFacing)
-            val meetsAt = if (isAfter) 0.0 else reached.length
-            fun inTheCar(world: Vec3) = pose.turnedBack(world.subtract(pose.heldAt)).add(from.heldAt)
-            val lineInTheCar = inTheCar(reached.pointAt(meetsAt))
-            val runsInTheCar = Direction.getApproximateNearest(pose.turnedBack(reached.towardAt(meetsAt))).axis
             val gauge = legs.chains[index].gauge
-            if (runsInTheCar == Direction.Axis.X) {
+            val beyond = bogeysBeyond(from.track, from.holding, from.heldAt, from.plan.besideFacing, index > neighbour, reached, gauge, cellBox, boxMiddle)
+            if (beyond == null) {
                 plans[index] = impossible(gauge, reached)
                 return
             }
-            val sides = if (runsInTheCar.isVertical) Direction.Plane.HORIZONTAL.toList() else listOf(Direction.UP, Direction.DOWN)
-            val withinTheBox = lineInTheCar.get(runsInTheCar).coerceIn(lowestOf(cellBox, runsInTheCar) + HALF_A_BLOCK, highestOf(cellBox, runsInTheCar) + HALF_A_BLOCK)
-            val nearestTheBox = lineInTheCar.with(runsInTheCar, withinTheBox)
-            val rail = sides.maxBy { it.unitVec3.dot(nearestTheBox.subtract(boxMiddle)) }
-            val cells = cellsAround(nearestTheBox.subtract(rail.unitVec3), thirdAxis(runsInTheCar, rail.axis), gauge)
-            val facing = Direction.getApproximateNearest(pose.facing.x, 0.0, pose.facing.z).takeIf { runsInTheCar.isVertical }
-            val worldCells = cells.entries.associate { (cell, partner) -> squared.worldOf(cell) to partner?.let(squared::inTheWorld) }
-            plans[index] = planned(gauge, squared.inTheWorld(rail), squared.inTheWorld(along(runsInTheCar)).axis, worldCells, facing, placed, squared, reached)
+            val worldCells = beyond.cells.entries.associate { (cell, partner) -> squared.worldOf(cell) to partner?.let(squared::inTheWorld) }
+            plans[index] = planned(gauge, squared.inTheWorld(beyond.rail), squared.inTheWorld(along(beyond.runs)).axis, worldCells, beyond.facing, placed, squared, reached)
         }
         for (index in legs.startedFrom + 1..legs.chains.lastIndex) across(index, index - 1)
         for (index in legs.startedFrom - 1 downTo 0) across(index, index + 1)
 
         val legPlans = plans.map { requireNotNull(it) { "every leg is planned from the one beside it" }.plan }
         return DockPlan(dock, squared, worldBox, side, runs.axis, legs, legPlans, placed.isNotEmpty())
+    }
+
+    /**
+     * Where bogeys for a leg beyond a transfer go in a car, in its cells: [cells], each with the side its partner is on; the
+     * way the leg's line lies from them ([rail]); the axis it runs along in the car ([runs]); and the way the car faces where
+     * they hold it beside the track, where they do.
+     */
+    class Beyond(val cells: Map<BlockPos, Direction?>, val rail: Direction, val runs: Direction.Axis, val facing: Direction?)
+
+    /**
+     * Where bogeys of [gauge] go in a car held on [fromTrack] as [fromHolding] says, from [fromHeldAt] in its cells, facing
+     * [fromBesideFacing] where it is held beside it, to hold it on [reached] across the transfer at the end of [fromTrack], its
+     * far end where [isAfter]: beside that line where it runs past the car standing at the transfer, within [cellBox], on the
+     * side of the line [boxMiddle] is. Null where the line would run across the car.
+     */
+    fun bogeysBeyond(
+        fromTrack: Track,
+        fromHolding: Holding,
+        fromHeldAt: Vec3,
+        fromBesideFacing: Direction?,
+        isAfter: Boolean,
+        reached: Track,
+        gauge: Gauge,
+        cellBox: BoundingBox,
+        boxMiddle: Vec3,
+    ): Beyond? {
+        val transferAt = if (isAfter) fromTrack.length else 0.0
+        val pose = CarPose.of(fromTrack, fromHolding, CarState(standingAt = transferAt), 0.0, besideFacing = fromBesideFacing)
+        val meetsAt = if (isAfter) 0.0 else reached.length
+        fun inTheCar(world: Vec3) = pose.turnedBack(world.subtract(pose.heldAt)).add(fromHeldAt)
+        val lineInTheCar = inTheCar(reached.pointAt(meetsAt))
+        val runsInTheCar = Direction.getApproximateNearest(pose.turnedBack(reached.towardAt(meetsAt))).axis
+        if (runsInTheCar == Direction.Axis.X) return null
+        val sides = if (runsInTheCar.isVertical) Direction.Plane.HORIZONTAL.toList() else listOf(Direction.UP, Direction.DOWN)
+        val withinTheBox = lineInTheCar.get(runsInTheCar).coerceIn(lowestOf(cellBox, runsInTheCar) + HALF_A_BLOCK, highestOf(cellBox, runsInTheCar) + HALF_A_BLOCK)
+        val nearestTheBox = lineInTheCar.with(runsInTheCar, withinTheBox)
+        val rail = sides.maxBy { it.unitVec3.dot(nearestTheBox.subtract(boxMiddle)) }
+        val cells = cellsAround(nearestTheBox.subtract(rail.unitVec3), thirdAxis(runsInTheCar, rail.axis), gauge)
+        val facing = Direction.getApproximateNearest(pose.facing.x, 0.0, pose.facing.z).takeIf { runsInTheCar.isVertical }
+        return Beyond(cells, rail, runsInTheCar, facing)
     }
 
     /** A leg planned, with how the car would be held on it, and where, in its cells. */
@@ -195,5 +222,5 @@ object DockPlans {
     fun thirdAxis(first: Direction.Axis, second: Direction.Axis): Direction.Axis =
         Direction.Axis.entries.first { it != first && it != second }
 
-    private fun along(axis: Direction.Axis): Direction = Direction.get(Direction.AxisDirection.NEGATIVE, axis)
+    fun along(axis: Direction.Axis): Direction = Direction.get(Direction.AxisDirection.NEGATIVE, axis)
 }

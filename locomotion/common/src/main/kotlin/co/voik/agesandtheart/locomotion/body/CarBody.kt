@@ -226,6 +226,9 @@ class CarBody(
      * The points in its room that are tried for blocks in its way, from the middle of its floor: the middle of every cell on
      * its outside and each corner of it less an allowance, so that a block cutting only a little into a cell does not count.
      */
+    /** The points of [cell] that must be clear for it to have room, from the middle of its floor: its middle, and near its corners. */
+    fun roomPointsIn(cell: BlockPos): List<Vec3> = fromFloor(cell).let { corner -> CORNERS_WITHIN_A_CELL.map(corner::add) }
+
     val roomPoints: List<Vec3> by lazy {
         val outside = blocks.keys.filter { cell -> Direction.entries.any { blocks[cell.relative(it)] == null } }
         outside.flatMap { cell ->

@@ -1,7 +1,9 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarBodyPiecePayload
+import co.voik.agesandtheart.locomotion.client.AnchorScreen
 import co.voik.agesandtheart.locomotion.client.BodiesSeen
+import co.voik.agesandtheart.locomotion.client.CarHints
 import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
@@ -34,6 +36,7 @@ fun initClient() {
     ClientPlayNetworking.registerGlobalReceiver(LinesHerePayload.TYPE) { payload, _ -> LinesSeen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(LayingPayload.TYPE) { payload, _ -> TrackLayingView.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(EditStopPayload.TYPE) { payload, _ -> DockScreen.received(payload) }
+    ClientPlayNetworking.registerGlobalReceiver(ShowCarPayload.TYPE) { payload, _ -> AnchorScreen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(EditPanelPayload.TYPE) { payload, _ -> PanelScreen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(EditCarPanelPayload.TYPE) { payload, _ -> PanelScreen.receivedForACar(payload) }
     ClientPlayNetworking.registerGlobalReceiver(ChooseStopPayload.TYPE) { payload, _ -> StopChoiceScreen.received(payload) }
@@ -43,6 +46,7 @@ fun initClient() {
         BodiesSeen.forget()
         StandingSeen.forget()
         TrackLayingView.forget()
+        CarHints.forget()
     }
     // Vanilla's own registration, which Fabric sorts its categories from; NeoForge registers the same category by event.
     KeyMapping.Category.register(TrackKeys.CATEGORY.id())

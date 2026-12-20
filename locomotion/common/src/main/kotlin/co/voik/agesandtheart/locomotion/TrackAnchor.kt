@@ -42,7 +42,8 @@ import net.minecraft.world.phys.shapes.VoxelShape
 /**
  * Where track is held. Placed anywhere a block may be; its spans are kept in [Tracks], which hears of it being placed and
  * taken away however that happens. It is drawn by its renderer, as a clamp on its track, and only a player holding track or
- * an anchor sees its block or can pick it out to work it.
+ * an anchor sees its block or can pick it out to work it. Used with an anchor in hand, it opens its screen, which shows a car
+ * standing there; a dock's own screen does the same.
  */
 open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties) {
 
@@ -76,6 +77,13 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
         hand: InteractionHand,
         hit: BlockHitResult,
     ): InteractionResult {
+        if (stack.`is`(LocomotionContent.TRACK_ANCHOR)) {
+            if (level is ServerLevel && player is ServerPlayer) {
+                val shown = if (state.block is DockBlock) EditStopPayload(pos, Tracks.of(level).network.stopAt(pos)) else ShowCarPayload(pos)
+                Services.NETWORK.sendToPlayer(player, shown)
+            }
+            return InteractionResult.SUCCESS
+        }
         val isMadeADock = stack.`is`(LocomotionContent.DOCK) && state.block !is DockBlock
         if (!isMadeADock) return super.useItemOn(stack, state, level, pos, player, hand, hit)
         if (level is ServerLevel) {

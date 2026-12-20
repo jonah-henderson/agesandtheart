@@ -10,7 +10,6 @@ import net.minecraft.world.phys.Vec3
  * over the level, from the camera at [submit]'s untranslated pose.
  */
 object LooseAnchorGhost {
-    @JvmStatic
     fun submit(poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {
         val level = Minecraft.getInstance().level ?: return
         val ghost = TrackLayingView.ghost ?: return

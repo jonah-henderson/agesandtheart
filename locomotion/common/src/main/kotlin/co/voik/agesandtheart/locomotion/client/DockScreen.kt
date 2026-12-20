@@ -24,9 +24,11 @@ import net.minecraft.network.chat.Component
 
 /**
  * A dock's own screen: its name, freely changed or cleared, which of a car's doors open there, and the box a car made there
- * may fill, with the button that makes one. What it shows is sent to the dock as the screen is closed.
+ * may fill, with the button that makes one; and which car on its track is shown standing there. What it says of the dock is
+ * sent to it as the screen is closed.
  */
 class DockScreen(private val dock: BlockPos, stop: StopSettings) : Screen(text("title")) {
+    private val hints: CarHintControls? = Minecraft.getInstance().level?.let { CarHintControls(it, dock, isADock = true) }
     private var doors: Set<DoorSide> = stop.doors
     private var box: DockBox = stop.box
     private val boxLabels = mutableListOf<() -> Unit>()
@@ -52,6 +54,7 @@ class DockScreen(private val dock: BlockPos, stop: StopSettings) : Screen(text("
         val columns = LinearLayout.horizontal().spacing(COLUMN_GAP)
         columns.addChild(stopColumn())
         columns.addChild(boxColumn())
+        hints?.let { columns.addChild(it.layout(font)) }
         layout.addChild(columns)
         layout.addChild(Button.builder(text("done")) { onClose() }.width(QUICK_BUTTON * 2 + SPACING).build())
         layout.arrangeElements()
