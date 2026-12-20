@@ -42,9 +42,10 @@ object MakingACar {
         val scenery = GroundAtDocks.of(level)[dock] ?: return refused("dock_remembers_nothing")
         val legs = network.legsThrough(dock) ?: return refused("no_track")
         val lines = RailLines.of(level)
-        val onTheTrack = lines.lineReaching(dock, level)
-        val replacing = onTheTrack?.takeIf { isStandingAt(it, dock, level) }
-        if (onTheTrack != null && replacing == null) return refused("has_a_car")
+        val replacing = lines.all.firstOrNull { isStandingAt(it, dock, level) }
+        val time = level.gameTime.toDouble()
+        fun isGoingThrough(line: RailLine) = !line.isAtRest(time) && line.runsThrough(dock)
+        if (lines.all.any(::isGoingThrough)) return refused("car_going_through")
         val plan = DockPlans.of(dock, network, level) ?: return refused("track_not_square")
         val squared = plan.squared
         val ownCells = replacing?.let { line -> lines.bodyOf(line, level).blocks.keys.map(squared::worldOf).toSet() }.orEmpty()
@@ -120,8 +121,7 @@ object MakingACar {
      */
     fun markScenery(dock: BlockPos, level: ServerLevel): CarsAsBlocks.Refused? {
         val lines = RailLines.of(level)
-        val legs = Tracks.of(level).network.legsThrough(dock)
-        val standing = legs?.chains?.flatMap { it.anchors }?.firstNotNullOfOrNull(lines::lineThrough)?.takeIf { isStandingAt(it, dock, level) }
+        val standing = lines.all.firstOrNull { isStandingAt(it, dock, level) }
         val carCells = standing?.let { line ->
             val squared = StandingCars.of(level)[line.id]?.squared ?: return@let emptySet()
             lines.bodyOf(line, level).blocks.keys.map(squared::worldOf).toSet()
