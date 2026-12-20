@@ -1,0 +1,9 @@
+{
+  "_comment": "[AI] What stands upright on a belt, as potions do.",
+  "replace": false,
+  "values": [
+    "agesandtheart:ink_bottle",
+    "agesandtheart:fine_ink_bottle",
+    "agesandtheart:masterwork_ink_bottle"
+  ]
+}
