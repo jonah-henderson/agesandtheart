@@ -6,6 +6,7 @@ import co.voik.agesandtheart.locomotion.body.StandingCars
 import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.ride.CarFrame
 import co.voik.agesandtheart.locomotion.ride.CarPose
+import net.minecraft.core.BlockPos
 import net.minecraft.network.syncher.EntityDataAccessor
 import net.minecraft.network.syncher.EntityDataSerializers
 import net.minecraft.network.syncher.SynchedEntityData
@@ -19,6 +20,7 @@ import net.minecraft.world.entity.InterpolationHandler
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.PositionPath
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
@@ -81,11 +83,21 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     /** The body it is built of, as this side knows it. */
     fun body(): CarBody = line()?.let { CarBodyOf.line(level(), it) } ?: CarBody.debug(emptyList())
 
-    /** A player gets in at rest, or moves to another seat, by clicking a free seat; the line notes the seat. */
+    /**
+     * A player gets in at rest, or moves to another seat, by clicking a free seat, and the line notes the seat; or opens or
+     * shuts a door on board by clicking it, whichever is nearer.
+     */
     override fun interact(player: Player, hand: InteractionHand, location: Vec3): InteractionResult {
-        if (player.isSecondaryUseActive || !canAddPassenger(player)) return InteractionResult.PASS
-        val seat = seatClicked(player) ?: return InteractionResult.PASS
+        if (player.isSecondaryUseActive) return InteractionResult.PASS
+        val seatClicked = if (canAddPassenger(player)) seatClicked(player) else null
+        val doorClicked = doorClicked(player)?.takeIf { door -> seatClicked == null || door.second < seatClicked.second }
+        if (seatClicked == null && doorClicked == null) return InteractionResult.PASS
         val level = level() as? ServerLevel ?: return InteractionResult.SUCCESS
+        if (doorClicked != null) {
+            val isWorked = RailLines.of(level).workDoorAt(lineId, doorClicked.first, level)
+            return if (isWorked) InteractionResult.SUCCESS else InteractionResult.PASS
+        }
+        val seat = seatClicked?.first ?: return InteractionResult.PASS
         if (!isAtRest) return InteractionResult.PASS
         RailLines.of(level).seat(lineId, player.uuid, seat)
         val isMovingSeat = player.vehicle === this
@@ -93,8 +105,8 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         return InteractionResult.SUCCESS
     }
 
-    /** The free seat [player] clicks, the nearest where their look passes through more than one. */
-    private fun seatClicked(player: Player): Int? {
+    /** The free seat [player] clicks, the nearest where their look passes through more than one, and how far, squared. */
+    private fun seatClicked(player: Player): Pair<Int, Double>? {
         val here = pose ?: return null
         val seats = body().seats
         val taken = passengers.mapNotNull(::seatIndexOf).toSet()
@@ -104,7 +116,21 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
             .filter { it !in taken }
             .mapNotNull { index -> seats[index].box.clip(eye, reached).orElse(null)?.let { index to it.distanceToSqr(eye) } }
             .minByOrNull { it.second }
-            ?.first
+    }
+
+    /** The door [player] clicks, where it is the nearest of the car's blocks their look meets, and how far, squared. */
+    private fun doorClicked(player: Player): Pair<BlockPos, Double>? {
+        val here = pose ?: return null
+        val body = body()
+        val eye = here.fromFloorOf(player.eyePosition)
+        val reached = eye.add(here.turnedBack(player.lookAngle).scale(player.entityInteractionRange()))
+        fun metAt(cell: BlockPos): Double? {
+            val corner = body.fromFloor(cell)
+            val boxes = body.blocks.getValue(cell).getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).toAabbs()
+            return boxes.mapNotNull { it.move(corner).clip(eye, reached).orElse(null)?.distanceToSqr(eye) }.minOrNull()
+        }
+        val nearest = body.blocks.keys.mapNotNull { cell -> metAt(cell)?.let { cell to it } }.minByOrNull { it.second } ?: return null
+        return nearest.takeIf { it.first in body.doors }
     }
 
     /** The seat [passenger] sits in: the one the line noted, or else the first not taken. */
@@ -238,6 +264,7 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
 
     private var solidBoxesFor: CarPose? = null
     private var solidBoxesThen: List<AABB>? = null
+    private var solidBoxesOf: CarBody? = null
 
     /**
      * Its blocks as boxes in the world as it stands this tick, or null where they are nothing to bump into: standing as blocks,
@@ -245,9 +272,11 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
      */
     fun solidBoxes(): List<AABB>? {
         val here = solidPose() ?: return null
-        if (here == solidBoxesFor) return solidBoxesThen
-        val boxes = if (isSolidAt(here)) body().solidBoxes.map(here::placeBoxFromFloor) else null
+        val body = body()
+        if (here == solidBoxesFor && body === solidBoxesOf) return solidBoxesThen
+        val boxes = if (isSolidAt(here)) body.solidBoxes.map(here::placeBoxFromFloor) else null
         solidBoxesFor = here
+        solidBoxesOf = body
         solidBoxesThen = boxes
         return boxes
     }

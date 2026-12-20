@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.panel.DoorButtons
 import co.voik.agesandtheart.locomotion.panel.PanelAbilities
 import co.voik.agesandtheart.locomotion.panel.PanelControl
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
@@ -71,6 +72,8 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         PanelControl.LOCK_ORIENTATION -> lines.toggleLock(line.id, level)
         PanelControl.SWING_LOCK -> toggleHeldRigid()
         PanelControl.COMPENSATION -> changePace()
+        PanelControl.DOORS_AT_DOCKS -> toggleDoorsAtDocks()
+        PanelControl.DOOR_BUTTONS -> workDoors(button)
         PanelControl.NEXT_STOP, PanelControl.SPEED_GAUGE -> null
         PanelControl.RED_LAMP, PanelControl.AMBER_LAMP, PanelControl.GREEN_LAMP, PanelControl.BLUE_LAMP, PanelControl.WHITE_LAMP -> null
     }
@@ -86,6 +89,20 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
     private fun stop(): Boolean = lines.stop(line.id, level)
 
     private fun turnRound(): Boolean = lines.turnRound(line.id, level)
+
+    private fun toggleDoorsAtDocks(): Boolean {
+        val isToggled = lines.toggleDoorsAtDocks(line.id)
+        val opensThem = lines[line.id]?.body?.opensDoorsAtDocks == true
+        if (isToggled) tell(if (opensThem) "doors_at_docks_on" else "doors_at_docks_off")
+        return isToggled
+    }
+
+    private fun workDoors(button: Int): Boolean? {
+        val sides = DoorButtons.sidesOf(button).ifEmpty { return null }
+        val isWorked = lines.workDoors(line.id, sides, level)
+        if (!isWorked) tell("no_doors_there")
+        return isWorked
+    }
 
     private fun offerStops(): Boolean {
         val stops = lines.stopsOn(line, level)

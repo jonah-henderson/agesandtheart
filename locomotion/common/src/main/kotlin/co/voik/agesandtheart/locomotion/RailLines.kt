@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.body.BodyCushion
 import co.voik.agesandtheart.locomotion.body.CarBodies
 import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.body.CarDoors
 import co.voik.agesandtheart.locomotion.body.CarsAsBlocks
 import co.voik.agesandtheart.locomotion.body.Holding
 import co.voik.agesandtheart.locomotion.body.Squared
@@ -18,6 +19,7 @@ import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.ride.Lock
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.track.Chain
+import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.Legs
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
@@ -88,14 +90,39 @@ data class Stop(val dock: BlockPos, val at: Bound, val name: String?) {
  * The body numbered [id] a line's car is built of; how it is held by each way it is mounted, there being bogeys for it;
  * and what each of its panels carries.
  */
-data class LineBody(val id: Int, val holdings: List<Holding>, val panels: List<LinePanel>) {
+data class LineBody(
+    val id: Int,
+    val holdings: List<Holding>,
+    val panels: List<LinePanel>,
+    val changed: Map<BlockPos, BlockState> = emptyMap(),
+    val opensDoorsAtDocks: Boolean = true,
+) {
     companion object {
+        private val CHANGED_CODEC: Codec<Map<BlockPos, BlockState>> = ChangedBlock.CODEC.listOf().xmap(
+            { changed -> changed.associate { it.cell to it.state } },
+            { changed -> changed.map { (cell, state) -> ChangedBlock(cell, state) } },
+        )
+
         val CODEC: Codec<LineBody> = RecordCodecBuilder.create { instance ->
             instance.group(
                 Codec.INT.fieldOf("id").forGetter(LineBody::id),
                 Holding.CODEC.listOf().fieldOf("holdings").forGetter(LineBody::holdings),
                 LinePanel.CODEC.listOf().optionalFieldOf("panels", emptyList()).forGetter(LineBody::panels),
+                CHANGED_CODEC.optionalFieldOf("changed", emptyMap()).forGetter(LineBody::changed),
+                Codec.BOOL.optionalFieldOf("opens_doors_at_docks", true).forGetter(LineBody::opensDoorsAtDocks),
             ).apply(instance, ::LineBody)
+        }
+    }
+}
+
+/** A block of a car's body changed on board in transit, as a door opened by hand: its [cell] and the [state] it is now. */
+data class ChangedBlock(val cell: BlockPos, val state: BlockState) {
+    companion object {
+        val CODEC: Codec<ChangedBlock> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.fieldOf("cell").forGetter(ChangedBlock::cell),
+                BlockState.CODEC.fieldOf("state").forGetter(ChangedBlock::state),
+            ).apply(instance, ::ChangedBlock)
         }
     }
 }
@@ -308,9 +335,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return LineBody(CarBodies.of(level).add(body), body.holdings, panels)
     }
 
-    /** The body the car on [line] is built of: the debug car's until it is given one. */
+    /** The body the car on [line] is built of, as changed on board: the debug car's until it is given one. */
     fun bodyOf(line: RailLine, level: ServerLevel): CarBody =
-        line.body?.let { CarBodies.of(level)[it.id] } ?: CarBody.debug(line.mountings)
+        line.body?.let { kept -> CarBodies.of(level)[kept.id]?.withChanged(kept.changed) } ?: CarBody.debug(line.mountings)
 
     /** The car on [line] as it rides the leg it is on, for its room. */
     private fun onTrack(line: RailLine, level: ServerLevel) = CarOnTrack(bodyOf(line, level), line.holdingFor(line.mounting), line.leg.besideFacing)
@@ -545,7 +572,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val standing = StandingCars.of(level)[line.id] ?: return Departure(line, before, null)
         val refusal = when (val finding = CarsAsBlocks.find(standing, before, level)) {
             is CarsAsBlocks.Refused -> finding
-            is CarsAsBlocks.Found -> refusalOf(line, before, finding.body) ?: return Departure(line, finding.body, finding)
+            is CarsAsBlocks.Found -> refusalOf(line, before, finding.body) ?: return shutOnLeaving(line, finding, level).let { Departure(line, it.body, it) }
         }
         if (refusal.reason == NO_BOGEY_LEFT) {
             tellNear(line, level, "no_longer_a_car")
@@ -596,7 +623,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val isUnchanged = before != null && CarBodies.of(level)[before.id]?.isBuiltAs(found.body) == true
         val id = if (before != null && isUnchanged) before.id else CarBodies.of(level).add(found.body)
         val panels = found.body.panels.map { LinePanel(it.cell, (found.panels[it.cell] ?: line.panelAt(it.cell)).tidied(line.panelAbilities)) }
-        return LineBody(id, found.body.holdings, panels)
+        return LineBody(id, found.body.holdings, panels, opensDoorsAtDocks = before?.opensDoorsAtDocks ?: true)
     }
 
     /** Seats in line [id]'s car whoever sat on each of its cushions as it stood as blocks, each on that cushion. */
@@ -622,6 +649,78 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         if (!level.hasChunksAt(box.minX(), box.minZ(), box.maxX(), box.maxZ())) return
         val platform = DockBlock.exitSideOf(level.getBlockState(dock))
         standingCars.keep(CarsAsBlocks.setDown(line.id, body, squared, line::panelAt, platform, level))
+        if (line.body?.opensDoorsAtDocks == false) return
+        val opened = doorsOpenedAt(dock, body, level)
+        for (cell in opened) CarDoors.setInTheWorld(level, squared.worldOf(cell), open = true)
+    }
+
+    /** The doors of [body] that [dock] opens: those on the sides of the car it says, as the car faces. */
+    private fun doorsOpenedAt(dock: BlockPos, body: CarBody, level: ServerLevel): Set<BlockPos> {
+        val sides = Tracks.of(level).network.stopAt(dock).doors
+        return body.doors.filterValues { it in sides }.keys
+    }
+
+    /** [found], the car on [line] leaving, with the doors its dock opened shut again, heard shutting. */
+    private fun shutOnLeaving(line: RailLine, found: CarsAsBlocks.Found, level: ServerLevel): CarsAsBlocks.Found {
+        if (line.body?.opensDoorsAtDocks == false) return found
+        val dock = dockStoodAt(line, level) ?: return found
+        val body = found.body
+        val toShut = doorsOpenedAt(dock, body, level).filter { CarDoors.isOpen(body.blocks.getValue(it)) }
+        if (toShut.isEmpty()) return found
+        val standing = StandingCars.of(level)[line.id]
+        val first = toShut.first()
+        if (standing != null) CarDoors.heard(level, Vec3.atCenterOf(standing.squared.worldOf(first)), body.blocks.getValue(first), open = false)
+        val shut = toShut.associateWith { CarDoors.turned(body.blocks.getValue(it), open = false) }
+        val leaving = CarBody(body.blocks + shut, body.cushions, body.blockEntities, body.box)
+        return CarsAsBlocks.Found(leaving, found.blocks, found.cushions, found.panels)
+    }
+
+    /**
+     * Opens every door on [sides] of line [id]'s car, or shuts them where all are open already: in the world where it stands
+     * as blocks, and on board otherwise. False where it has no door there.
+     */
+    fun workDoors(id: Int, sides: Set<DoorSide>, level: ServerLevel): Boolean {
+        val line = byId[id] ?: return false
+        val body = bodyOf(line, level)
+        val doors = body.doors.filterValues { it in sides }.keys
+        if (doors.isEmpty()) return false
+        val opens = doors.any { !CarDoors.isOpen(body.blocks.getValue(it)) }
+        setDoors(line, doors, opens, level)
+        return true
+    }
+
+    /** Opens or shuts the door in [cell] of line [id]'s car, as a hand on board does; false where there is no door there. */
+    fun workDoorAt(id: Int, cell: BlockPos, level: ServerLevel): Boolean {
+        val line = byId[id] ?: return false
+        val body = bodyOf(line, level)
+        if (cell !in body.doors) return false
+        setDoors(line, CarDoors.wholeDoorAt(cell, body.blocks).toSet(), !CarDoors.isOpen(body.blocks.getValue(cell)), level)
+        return true
+    }
+
+    private fun setDoors(line: RailLine, doors: Set<BlockPos>, open: Boolean, level: ServerLevel) {
+        val standing = StandingCars.of(level)[line.id]
+        if (standing != null) {
+            for (cell in doors) CarDoors.setInTheWorld(level, standing.squared.worldOf(cell), open)
+            return
+        }
+        val kept = line.body ?: return
+        val body = bodyOf(line, level)
+        val made = CarBodies.of(level)[kept.id] ?: return
+        val turned = doors.associateWith { CarDoors.turned(body.blocks.getValue(it), open) }
+        val changed = (kept.changed + turned).filter { (cell, state) -> made.blocks[cell] != state }
+        keep(line.copy(body = kept.copy(changed = changed)))
+        val first = doors.first()
+        val at = line.poseAt(level.gameTime.toDouble()).placeFromFloor(body.fromFloor(first).add(HALF_A_BLOCK, HALF_A_BLOCK, HALF_A_BLOCK))
+        CarDoors.heard(level, at, body.blocks.getValue(first), open)
+    }
+
+    /** Whether line [id]'s car opens its doors by itself at docks, turned the other way; false where it has no body. */
+    fun toggleDoorsAtDocks(id: Int): Boolean {
+        val line = byId[id] ?: return false
+        val kept = line.body ?: return false
+        keep(line.copy(body = kept.copy(opensDoorsAtDocks = !kept.opensDoorsAtDocks)))
+        return true
     }
 
     /** The line whose car stands as blocks about [position], if one does. */

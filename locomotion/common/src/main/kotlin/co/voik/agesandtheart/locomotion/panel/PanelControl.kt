@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion.panel
 
 import com.mojang.serialization.Codec
+import co.voik.agesandtheart.locomotion.track.DoorSide
 import net.minecraft.util.StringRepresentable
 
 /** The kinds the editor's catalogue sorts controls into, in the order it shows them. */
@@ -54,6 +55,8 @@ enum class PanelControl(
     LOCK_ORIENTATION("lock_orientation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.BLUE, guarded = false)),
     SWING_LOCK("swing_lock", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.AMBER, guarded = true)),
     COMPENSATION("compensation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.dial()),
+    DOORS_AT_DOCKS("doors_at_docks", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.WHITE, guarded = false)),
+    DOOR_BUTTONS("door_buttons", PanelCategory.MISCELLANEOUS, 2, 2, ControlLooks.doorButtons()),
     NEXT_STOP("next_stop", PanelCategory.DISPLAYS, 2, 1, ControlLooks.nextStop()),
     SPEED_GAUGE("speed_gauge", PanelCategory.DISPLAYS, 1, 1, ControlLooks.speedGauge()),
     RED_LAMP("red_lamp", PanelCategory.DISPLAYS, 1, 1, ControlLooks.lamp(ControlLooks.RED)),
@@ -72,7 +75,7 @@ enum class PanelControl(
     fun appliesTo(abilities: PanelAbilities): Boolean = when (this) {
         SWING_LOCK -> abilities.canSwing
         SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE, STATION_SELECTOR, LIFT_BUTTONS, LIFT_KEYPAD, GO, STOP, TURN_ROUND,
-        LOCK_ORIENTATION, COMPENSATION, NEXT_STOP, SPEED_GAUGE, RED_LAMP, AMBER_LAMP, GREEN_LAMP, BLUE_LAMP, WHITE_LAMP,
+        LOCK_ORIENTATION, COMPENSATION, DOORS_AT_DOCKS, DOOR_BUTTONS, NEXT_STOP, SPEED_GAUGE, RED_LAMP, AMBER_LAMP, GREEN_LAMP, BLUE_LAMP, WHITE_LAMP,
         -> true
     }
 
@@ -87,6 +90,22 @@ enum class PanelControl(
         const val PULLED_BACK = 1
 
         val CODEC: Codec<PanelControl> = StringRepresentable.fromEnum(PanelControl::values)
+    }
+}
+
+/**
+ * How the door buttons are numbered: a side's is one more than its place among [DoorSide]'s, so that a press missing every
+ * button works none, and every door's comes after.
+ */
+object DoorButtons {
+    fun of(side: DoorSide): Int = side.ordinal + 1
+
+    val ALL_DOORS: Int = DoorSide.entries.size + 1
+
+    /** The sides the button numbered [button] works. */
+    fun sidesOf(button: Int): Set<DoorSide> = when (button) {
+        ALL_DOORS -> DoorSide.entries.toSet()
+        else -> setOfNotNull(DoorSide.entries.getOrNull(button - 1))
     }
 }
 
@@ -164,6 +183,25 @@ internal object ControlLooks {
                 )
             }
         }
+    }
+
+    /**
+     * A button for each side's doors laid out as the car is seen from above, its front at the far edge: the top and bottom
+     * doors at the left corners, and every door's in the middle.
+     */
+    fun doorButtons(): List<ControlPart> {
+        val step = (2 - 2 * INSET) / 3
+        val laidOut = listOf(
+            Triple(0, 0, DoorSide.TOP), Triple(1, 0, DoorSide.FRONT), Triple(0, 1, DoorSide.LEFT),
+            Triple(2, 1, DoorSide.RIGHT), Triple(1, 2, DoorSide.BACK), Triple(0, 2, DoorSide.BOTTOM),
+        )
+        fun middleOf(place: Int) = INSET + step * (place + 0.5)
+        val sides = laidOut.map { (column, row, side) ->
+            val colour = if (side == DoorSide.TOP || side == DoorSide.BOTTOM) AMBER else SILVER
+            square(middleOf(column), middleOf(row), 0.2, PLATE_HIGH, 0.9, colour, button = DoorButtons.of(side))
+        }
+        val every = square(middleOf(1), middleOf(1), 0.22, PLATE_HIGH, 1.1, RED, button = DoorButtons.ALL_DOORS)
+        return listOf(plate(2, 2)) + sides + every
     }
 
     fun pushButton(colour: Int) = listOf(plate(1, 1), square(0.5, 0.5, 0.34, PLATE_HIGH, 0.7, SILVER), square(0.5, 0.5, 0.26, 0.7, 1.8, colour))

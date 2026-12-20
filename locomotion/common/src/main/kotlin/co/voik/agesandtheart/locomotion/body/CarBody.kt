@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion.body
 import co.voik.agesandtheart.locomotion.InstrumentPanelBlock
 import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.LocomotionTags
+import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
@@ -80,6 +81,22 @@ class CarBody(
     /** Whether it is built just as [other] is. */
     fun isBuiltAs(other: CarBody): Boolean =
         blocks == other.blocks && cushions == other.cushions && blockEntities == other.blockEntities && box == other.box
+
+    /** Its doors, trapdoors and fence gates, each on the side of the car it is in. */
+    val doors: Map<BlockPos, DoorSide> by lazy { CarDoors.sidesOf(this) }
+
+    @Volatile
+    private var lastChanged: Pair<Map<BlockPos, BlockState>, CarBody>? = null
+
+    /** It with [changed]'s block states in place of its own in the same cells, as a door opened on board leaves it. */
+    fun withChanged(changed: Map<BlockPos, BlockState>): CarBody {
+        if (changed.isEmpty()) return this
+        lastChanged?.takeIf { it.first == changed }?.let { return it.second }
+        val inItsCells = changed.filterKeys { it in blocks }
+        val body = CarBody(blocks + inItsCells, cushions, blockEntities, box)
+        lastChanged = changed to body
+        return body
+    }
 
     /** The bogeys that hold it to track, and how. */
     val bogeys: Map<BlockPos, Mounting> by lazy {
