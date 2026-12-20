@@ -5,7 +5,7 @@ import net.neoforged.neoforge.common.ModConfigSpec
 /** The companion's client settings. */
 object LocomotionClientLook {
 
-    /** Whether a rider's view turns with the car. */
+    /** Whether a rider's view turns and leans with the car. */
     val turnsView: ModConfigSpec.BooleanValue
 
     val SPEC: ModConfigSpec
@@ -13,7 +13,7 @@ object LocomotionClientLook {
     init {
         val builder = ModConfigSpec.Builder()
         turnsView = builder
-            .comment("[AI] Whether your view turns as the rail car you are in does. Turn it off if riding makes you feel ill.")
+            .comment("[AI] Whether your view turns and leans as the rail car you are in does. Turn it off if riding makes you feel ill.")
             .translation("config.${Locomotion.MOD_ID}.turns_view")
             .define("turnsView", true)
         SPEC = builder.build()

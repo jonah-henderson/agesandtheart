@@ -55,7 +55,7 @@
   "commands.agesandtheart_locomotion.unknown_hold": "[AI] A car is held hanging or standing",
   "commands.agesandtheart_locomotion.unlocked": "[AI] The car turns with its track again",
   "commands.agesandtheart_locomotion.where": "[AI] %s of %s blocks along, its floor at %s",
-  "config.agesandtheart_locomotion.turns_view": "[AI] Turn my view with the rail car",
+  "config.agesandtheart_locomotion.turns_view": "[AI] Turn and lean my view with the rail car",
   "connector.agesandtheart_locomotion.gauge.narrow": "[AI] Holds a car to narrow gauge track",
   "connector.agesandtheart_locomotion.gauge.one_rail": "[AI] Holds a car to one rail",
   "connector.agesandtheart_locomotion.gauge.standard": "[AI] Holds a car to standard gauge track",
