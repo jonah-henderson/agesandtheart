@@ -94,6 +94,8 @@ class ReadoutCheck : FunSpec({
             "age rainbow" to "An Age. Its phenomena include rainbows.",
             "age aurora" to "An Age. Its phenomena include auroras.",
             "age rainbow sky" to "An Age. Its sky is rainbow.",
+            "age planetary_rings high gravity" to "An Age. Planetary rings arch over it. Its gravity is high.",
+            "age red planetary_rings" to "An Age. Its planetary rings are red.",
         )
     }
 }

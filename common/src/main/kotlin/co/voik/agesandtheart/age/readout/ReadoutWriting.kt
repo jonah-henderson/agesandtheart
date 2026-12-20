@@ -71,6 +71,7 @@ object ReadoutWriting {
         private fun sentencesAbout(about: Aspect, clause: ReadoutClause): List<String> {
             val where = whereOf(clause)
             clause.shape?.let { return listOf(sentence(about, "has", shaped(it), where, ordinal = null)) }
+            if (saysNothingElse(clause)) return listOfNotNull(said(key("${about.key}.itself"))?.let { format(it, "", where) })
             val ordinal = clause.body?.takeIf { (bodies[about] ?: 0) > 1 }?.let { ordinal(it + 1) }
             val (emptying, terms) = clause.terms.partition { isTheWhole(it, about) && it.polarity == Polarity.EXCEPT }
             if (emptying.isNotEmpty()) return listOf(sentence(about, "none", "", where, ordinal))
@@ -83,6 +84,13 @@ object ReadoutWriting {
                 if (named.isNotEmpty()) add(sentence(about, "has", list(things(named)), where, ordinal, isOnlyThese))
             }
         }
+
+        /**
+         * Whether [clause] holds only its part's own page, said with nothing about it: `planetary_rings`. It reads as the
+         * part's `itself` frame, for a part whose page brings it into being, and as nothing for one with no such frame.
+         */
+        private fun saysNothingElse(clause: ReadoutClause): Boolean =
+            clause.terms.isEmpty() && clause.subject == null && clause.collective == null
 
         /** Whether [term] is the page of [about] itself — `features` — rather than anything in it. */
         private fun isTheWhole(term: ReadoutTerm, about: Aspect): Boolean =
