@@ -138,8 +138,9 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
 
     private fun goToStop(number: Int): Boolean {
         val called = lines.sendToStop(line.id, number, level) ?: return false.also { tell("no_stop_numbered", number) }
-        if (called != RailLines.Called.COMING) tell(called.key)
-        return called == RailLines.Called.COMING
+        val isTaken = called == RailLines.Called.COMING || called == RailLines.Called.WAITING
+        if (!isTaken) tell(called.key)
+        return isTaken
     }
 
     private fun toggleHeldRigid(): Boolean {
