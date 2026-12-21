@@ -1,6 +1,8 @@
 package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.client.sendToServer
+import co.voik.agesandtheart.locomotion.InstrumentPanelBlock
+import co.voik.agesandtheart.locomotion.InstrumentPanelBlockEntity
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.Locomotion
 import co.voik.agesandtheart.locomotion.LocomotionContent
@@ -14,12 +16,21 @@ import co.voik.agesandtheart.locomotion.panel.AimedPress
 import co.voik.agesandtheart.locomotion.panel.CarPanels
 import co.voik.agesandtheart.locomotion.panel.DoorButtons
 import co.voik.agesandtheart.locomotion.panel.PanelControl
+import co.voik.agesandtheart.locomotion.panel.PanelFace
+import co.voik.agesandtheart.locomotion.panel.PanelLayout
+import co.voik.agesandtheart.locomotion.panel.PanelPress
+import co.voik.agesandtheart.locomotion.panel.PlacedControl
 import co.voik.agesandtheart.locomotion.ride.CarFrame
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import net.minecraft.client.Minecraft
+import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.world.InteractionHand
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.Item
+import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.HitResult
+import net.minecraft.world.phys.Vec3
 
 /**
  * Which control on their car's panels a rider, seated or standing in it, points at, named on their screen as they come to
@@ -28,6 +39,13 @@ import net.minecraft.world.item.Item
  */
 object CarControlsView {
     var pointedAt: AimedPress? = null
+        private set
+
+    /** A press on a panel standing in the world at [panel], on the control [placed]. */
+    data class PressInTheWorld(val panel: BlockPos, val press: PanelPress, val placed: PlacedControl)
+
+    /** What the player points at on a panel of a car standing as blocks. */
+    var pointedAtInTheWorld: PressInTheWorld? = null
         private set
 
     private var lastNamed: AimedPress? = null
@@ -52,8 +70,9 @@ object CarControlsView {
             null
         }
         val aimed = pointedAt
-        if (aimed != null && aimed != lastNamed && line != null) nameOf(aimed, line)?.let { player?.sendOverlayMessage(it) }
+        if (aimed != null && aimed != lastNamed && line != null) nameOf(line.panelAt(aimed.cell), aimed.press)?.let { player?.sendOverlayMessage(it) }
         lastNamed = aimed
+        lookAtPanelsInTheWorld(minecraft, isRiding = car != null)
         if (aimed == null) return
         var isClicked = false
         while (minecraft.options.keyUse.consumeClick()) isClicked = true
@@ -72,11 +91,46 @@ object CarControlsView {
         )
     }
 
-    /** What [aimed] on [line]'s car works: its control's name, and a door button's side. */
-    private fun nameOf(aimed: AimedPress, line: RailLine): Component? {
-        val control = line.panelAt(aimed.cell).at(aimed.press.column, aimed.press.row)?.control ?: return null
+    /**
+     * Which control the player points at on a panel standing in the world as part of a car standing as blocks, named on
+     * their screen as they come to it as a rider's is; sneaking opens the panel's editor instead, so points at none.
+     */
+    private fun lookAtPanelsInTheWorld(minecraft: Minecraft, isRiding: Boolean) {
+        val before = pointedAtInTheWorld
+        pointedAtInTheWorld = if (isRiding) null else pressInTheWorld(minecraft)
+        val now = pointedAtInTheWorld ?: return
+        if (now == before) return
+        val panel = minecraft.level?.getBlockEntity(now.panel) as? InstrumentPanelBlockEntity ?: return
+        nameOf(panel.layout, now.press)?.let { minecraft.player?.sendOverlayMessage(it) }
+    }
+
+    private fun pressInTheWorld(minecraft: Minecraft): PressInTheWorld? {
+        val player = minecraft.player ?: return null
+        val level = minecraft.level ?: return null
+        val hit = minecraft.hitResult as? BlockHitResult ?: return null
+        val isLookingFree = hit.type == HitResult.Type.BLOCK && minecraft.gui.screen() == null && !player.isSecondaryUseActive
+        if (!isLookingFree) return null
+        val panel = level.getBlockEntity(hit.blockPos) as? InstrumentPanelBlockEntity ?: return null
+        if (panel.layout.isBlank) return null
+        StandingSeen.lineStandingAround(level, hit.blockPos) ?: return null
+        val press = pressOn(player, hit.blockPos, panel) ?: return null
+        return panel.layout.at(press.column, press.row)?.let { PressInTheWorld(hit.blockPos, press, it) }
+    }
+
+    /** The press [player] would make on [panel] at [position], as the block works it out when used. */
+    private fun pressOn(player: Player, position: BlockPos, panel: InstrumentPanelBlockEntity): PanelPress? {
+        val facing = panel.blockState.getValue(InstrumentPanelBlock.FACING)
+        val corner = Vec3.atLowerCornerOf(position)
+        val eye = PanelFace.asFacingNorth(facing, player.eyePosition.subtract(corner))
+        val reached = PanelFace.asFacingNorth(facing, player.eyePosition.add(player.lookAngle.scale(player.blockInteractionRange())).subtract(corner))
+        return PanelFace.pressFrom(panel.layout, eye, reached)
+    }
+
+    /** What [press] on [layout] works: its control's name, and a door button's side. */
+    private fun nameOf(layout: PanelLayout, press: PanelPress): Component? {
+        val control = layout.at(press.column, press.row)?.control ?: return null
         if (control != PanelControl.DOOR_BUTTONS) return PanelEditing.nameOf(control)
-        val sides = DoorButtons.sidesOf(aimed.press.button)
+        val sides = DoorButtons.sidesOf(press.button)
         return when {
             sides.isEmpty() -> PanelEditing.nameOf(control)
             sides.size > 1 -> Component.translatable("panel.${Locomotion.MOD_ID}.every_door")

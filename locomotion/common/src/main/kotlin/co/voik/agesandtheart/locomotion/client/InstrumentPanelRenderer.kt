@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion.client
 import co.voik.agesandtheart.locomotion.InstrumentPanelBlock
 import co.voik.agesandtheart.locomotion.InstrumentPanelBlockEntity
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
+import co.voik.agesandtheart.locomotion.panel.PlacedControl
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.math.Axis
 import net.minecraft.client.renderer.SubmitNodeCollector
@@ -17,6 +18,7 @@ import net.minecraft.world.phys.Vec3
 class InstrumentPanelRenderState : BlockEntityRenderState() {
     var layout: PanelLayout = PanelLayout.BLANK
     var facing: Direction = Direction.NORTH
+    var pointedAt: PlacedControl? = null
 }
 
 /** The controls on a panel's face, standing off it; the panel itself is its block's model. */
@@ -35,6 +37,7 @@ class InstrumentPanelRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntity
         super.extractRenderState(panel, state, partialTicks, cameraPosition, breakProgress)
         state.layout = panel.layout
         state.facing = panel.blockState.getValue(InstrumentPanelBlock.FACING)
+        state.pointedAt = CarControlsView.pointedAtInTheWorld?.takeIf { it.panel == panel.blockPos }?.placed
     }
 
     override fun submit(state: InstrumentPanelRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
@@ -43,7 +46,7 @@ class InstrumentPanelRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntity
         poseStack.translate(HALF, 0.0, HALF)
         poseStack.rotateDegrees(Axis.YP, -turnFromNorth(state.facing))
         poseStack.translate(-HALF, 0.0, -HALF)
-        PanelDrawing.submit(state.layout, state.lightCoords, poseStack, collector, drawsThePlate = false)
+        PanelDrawing.submit(state.layout, state.lightCoords, poseStack, collector, drawsThePlate = false, pointedAt = state.pointedAt)
         poseStack.popPose()
     }
 

@@ -4,6 +4,8 @@ import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailLine
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.Squared
+import co.voik.agesandtheart.locomotion.body.CarBodyOf
+import net.minecraft.core.BlockPos
 import net.minecraft.resources.ResourceKey
 import net.minecraft.world.level.Level
 
@@ -35,6 +37,17 @@ object StandingSeen {
         }
         val since = standingSince.getOrPut(key) { level.gameTime }
         return level.gameTime - since >= HANDED_OVER_AFTER
+    }
+
+    /** The line whose car this client sees standing as blocks about [position] in [level], if one does. */
+    fun lineStandingAround(level: Level, position: BlockPos): RailLine? {
+        val time = LinesSeen.clock.time
+        return LinesSeen.linesIn(level).firstOrNull { line ->
+            val body = CarBodyOf.line(level, line)
+            val squared = Squared.of(line.poseAt(time), body)
+            val isAbout = squared != null && squared.worldBoxOf(body.box).isInside(position)
+            isAbout && isStanding(level, line, body)
+        }
     }
 
     fun forget() = standingSince.clear()
