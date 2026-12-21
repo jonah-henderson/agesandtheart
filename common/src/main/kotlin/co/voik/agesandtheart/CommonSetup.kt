@@ -106,6 +106,8 @@ object CommonSetup {
         for ((block, ignites, burns) in PalmWood.flammable) fire.`agesandtheart$setFlammable`(block, ignites, burns)
         // A dead yema sapling burns as the dead bush it otherwise is.
         fire.`agesandtheart$setFlammable`(AgeContent.DEAD_PAPER_TREE_SAPLING_BLOCK, CATCHES_AS_A_DEAD_BUSH_DOES, BURNS_AS_A_DEAD_BUSH_DOES)
+        // Yema planks burn as vanilla's planks do.
+        fire.`agesandtheart$setFlammable`(AgeContent.PAPER_TREE_PLANKS_BLOCK, CATCHES_AS_PLANKS_DO, BURNS_AS_PLANKS_DO)
         // A spent fuel's empty unit, which the item builder could not name before the unit was registered.
         Plasma.leaveTheUnitBehind()
         // A dispenser throws a flash bomb as it does a snowball; vanilla lists only its own projectiles.
@@ -289,4 +291,6 @@ object CommonSetup {
     /** Vanilla's own odds for a dead bush. */
     private const val CATCHES_AS_A_DEAD_BUSH_DOES = 60
     private const val BURNS_AS_A_DEAD_BUSH_DOES = 100
+    private const val CATCHES_AS_PLANKS_DO = 5
+    private const val BURNS_AS_PLANKS_DO = 20
 }

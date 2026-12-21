@@ -234,6 +234,7 @@ object AgeTints {
         registrar(listOf(ByMoisture), AgeContent.PAPER_TREE_ROOT_BLOCK)
         registrar(listOf(ByMoisture), AgeContent.PAPER_TREE_SAPLING_BLOCK)
         registrar(listOf(ByHowItDied), AgeContent.DEAD_PAPER_TREE_SAPLING_BLOCK)
+        registrar(listOf(BlockTintSources.constant(opaque(AgeContent.YEMA_PLANKS_TINT))), AgeContent.PAPER_TREE_PLANKS_BLOCK)
     }
 
     /** A book finder frame's indicator, in a rime crystal's colours, by [BookFinderFrameBlock.INDICATOR]. */

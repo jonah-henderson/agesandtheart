@@ -1,0 +1,11 @@
+{
+  "_comment": "[AI] Three pieces of coal, since soot is ground one to one from coal and cannot be compacted as coal can. Shortened in a blast furnace or smoker as vanilla's own fuels are.",
+  "type": "minecraft:div",
+  "left": 4800,
+  "right": {
+    "type": "minecraft:conditional",
+    "condition": "minecraft:block/fast_cooking",
+    "on_false": "minecraft:cooking/normal_burn_time_reduction_factor",
+    "on_true": "minecraft:cooking/fast_burn_time_reduction_factor"
+  }
+}

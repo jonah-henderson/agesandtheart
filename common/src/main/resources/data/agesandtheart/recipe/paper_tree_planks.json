@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "group": "planks",
+  "ingredients": [
+    "#agesandtheart:paper_tree_logs"
+  ],
+  "result": {
+    "count": 4,
+    "id": "agesandtheart:paper_tree_planks"
+  }
+}

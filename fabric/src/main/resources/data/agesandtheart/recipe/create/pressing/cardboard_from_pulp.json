@@ -1,0 +1,18 @@
+{
+  "_comment": "[AI] Our pulp pressed as Create's own is, one to one.",
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:pressing",
+  "ingredient": "agesandtheart:pulp",
+  "results": [
+    {
+      "id": "create:cardboard"
+    }
+  ]
+}

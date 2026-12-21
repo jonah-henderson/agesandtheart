@@ -140,6 +140,7 @@ import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.level.block.AmethystClusterBlock
 import net.minecraft.world.level.block.AirBlock
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
 import net.minecraft.sounds.SoundEvent
 import net.minecraft.world.level.block.SoundType
 import net.minecraft.world.level.block.entity.BlockEntityType
@@ -1267,7 +1268,11 @@ object AgeContent {
     val PITCHSTONE_DUST: Item = Item(Item.Properties().setId(ResourceKey.create(Registries.ITEM, PITCHSTONE_DUST_ID)))
 
     /** What the grinder makes of coal and charcoal, and black dye is crafted from. */
-    val SOOT: Item = Item(Item.Properties().setId(ResourceKey.create(Registries.ITEM, SOOT_ID)))
+    val SOOT: Item = Item(
+        Item.Properties()
+            .setId(ResourceKey.create(Registries.ITEM, SOOT_ID))
+            .cookingFuel(ResourceKey.create(Registries.CONTEXT_INT_PROVIDER, "cooking/time_soot".location())),
+    )
 
     /** What the grinder makes of temperstone: a photographic plate's flash, and a flash bomb's. */
     val FLASHPOWDER: Item = Item(Item.Properties().setId(ResourceKey.create(Registries.ITEM, FLASHPOWDER_ID)))
@@ -1386,6 +1391,7 @@ object AgeContent {
     private val PAPER_TREE_LOG_ID: Identifier = "paper_tree_log".location()
     private val STRIPPED_PAPER_TREE_LOG_ID: Identifier = "stripped_paper_tree_log".location()
     private val DEAD_PAPER_TREE_LOG_ID: Identifier = "dead_paper_tree_log".location()
+    private val PAPER_TREE_PLANKS_ID: Identifier = "paper_tree_planks".location()
     private val PAPER_TREE_LEAVES_ID: Identifier = "paper_tree_leaves".location()
     private val PAPER_TREE_ROOTS_ID: Identifier = "paper_tree_roots".location()
     private val PAPER_TREE_ROOT_ID: Identifier = "paper_tree_root".location()
@@ -1416,6 +1422,16 @@ object AgeContent {
     /** Dead yema: building wood and nothing else. It will not pulp into masterwork paper (design §7.1.2). */
     val DEAD_PAPER_TREE_LOG_BLOCK: RotatedPillarBlock =
         RotatedPillarBlock(woodProperties(DEAD_PAPER_TREE_LOG_ID, MapColor.COLOR_GRAY))
+
+    /** Sawn from any yema log, and drawn as pale oak's under [YEMA_PLANKS_TINT] until the asset pass. */
+    val PAPER_TREE_PLANKS_BLOCK: Block = Block(
+        BlockBehaviour.Properties.ofFullCopy(Blocks.PALE_OAK_PLANKS)
+            .setId(ResourceKey.create(Registries.BLOCK, PAPER_TREE_PLANKS_ID))
+            .mapColor(MapColor.TERRACOTTA_LIGHT_BLUE),
+    )
+
+    /** A pale lilac nearer the leaves' than cherry's pink or crimson's magenta. */
+    const val YEMA_PLANKS_TINT = 0xB8A8E0
 
     /** See [PaperTreeLeavesBlock] — vanilla's leaves, that turn as the tree fails. */
     val PAPER_TREE_LEAVES_BLOCK: PaperTreeLeavesBlock = PaperTreeLeavesBlock(
@@ -1501,6 +1517,13 @@ object AgeContent {
     val PAPER_TREE_LOG: Item = blockItem(PAPER_TREE_LOG_BLOCK, PAPER_TREE_LOG_ID)
     val STRIPPED_PAPER_TREE_LOG: Item = blockItem(STRIPPED_PAPER_TREE_LOG_BLOCK, STRIPPED_PAPER_TREE_LOG_ID)
     val DEAD_PAPER_TREE_LOG: Item = blockItem(DEAD_PAPER_TREE_LOG_BLOCK, DEAD_PAPER_TREE_LOG_ID)
+    val PAPER_TREE_PLANKS: Item = BlockItem(
+        PAPER_TREE_PLANKS_BLOCK,
+        Item.Properties()
+            .setId(ResourceKey.create(Registries.ITEM, PAPER_TREE_PLANKS_ID))
+            .useBlockDescriptionPrefix()
+            .cookingFuel(ContextIntProviders.COOKING_TIME_WOOD_BLOCKS),
+    )
     val PAPER_TREE_LEAVES: Item = blockItem(PAPER_TREE_LEAVES_BLOCK, PAPER_TREE_LEAVES_ID)
     val PAPER_TREE_ROOTS: Item = blockItem(PAPER_TREE_ROOTS_BLOCK, PAPER_TREE_ROOTS_ID)
     val PAPER_TREE_SAPLING: Item = blockItem(PAPER_TREE_SAPLING_BLOCK, PAPER_TREE_SAPLING_ID)
@@ -2267,6 +2290,7 @@ object AgeContent {
         PAPER_TREE_LOG_ID to PAPER_TREE_LOG_BLOCK,
         STRIPPED_PAPER_TREE_LOG_ID to STRIPPED_PAPER_TREE_LOG_BLOCK,
         DEAD_PAPER_TREE_LOG_ID to DEAD_PAPER_TREE_LOG_BLOCK,
+        PAPER_TREE_PLANKS_ID to PAPER_TREE_PLANKS_BLOCK,
         PAPER_TREE_LEAVES_ID to PAPER_TREE_LEAVES_BLOCK,
         PAPER_TREE_ROOTS_ID to PAPER_TREE_ROOTS_BLOCK,
         PAPER_TREE_ROOT_ID to PAPER_TREE_ROOT_BLOCK,
@@ -2491,6 +2515,7 @@ object AgeContent {
         PAPER_TREE_LOG_ID to PAPER_TREE_LOG,
         STRIPPED_PAPER_TREE_LOG_ID to STRIPPED_PAPER_TREE_LOG,
         DEAD_PAPER_TREE_LOG_ID to DEAD_PAPER_TREE_LOG,
+        PAPER_TREE_PLANKS_ID to PAPER_TREE_PLANKS,
         PAPER_TREE_LEAVES_ID to PAPER_TREE_LEAVES,
         PAPER_TREE_ROOTS_ID to PAPER_TREE_ROOTS,
         PAPER_TREE_SAPLING_ID to PAPER_TREE_SAPLING,
