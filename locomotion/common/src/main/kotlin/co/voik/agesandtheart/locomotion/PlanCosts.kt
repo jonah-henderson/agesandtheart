@@ -7,6 +7,7 @@ package co.voik.agesandtheart.locomotion
  */
 class PlanCosts {
     var isEfficient = true
+    var mayRouteRoundBookings = true
     var ticks = 0L
     var tickNanos = 0L
     var longestTickNanos = 0L
@@ -18,6 +19,7 @@ class PlanCosts {
     var plansMade = 0L
     var plansKept = 0L
     var contactNanos = 0L
+    var departures = 0L
 
     fun reset() {
         ticks = 0
@@ -31,6 +33,7 @@ class PlanCosts {
         plansMade = 0
         plansKept = 0
         contactNanos = 0
+        departures = 0
     }
 
     fun tookATick(nanos: Long) {

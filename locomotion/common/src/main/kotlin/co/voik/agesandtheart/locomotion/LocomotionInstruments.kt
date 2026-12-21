@@ -24,7 +24,7 @@ object LocomotionInstruments {
         root.then(plansSubcommand()).then(stressSubcommand())
     }
 
-    /** `plans`, what planning has cost since the last `plans reset`; `plans efficient <on>` turns windows and kept plans on or off. */
+    /** `plans`, what planning has cost since the last `plans reset`; `plans efficient <on>` turns windows and kept plans on or off, `plans reroute <on>` routing round booked track. */
     private fun plansSubcommand(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("plans")
         .executes { context -> report(context.source) }
         .then(Commands.literal("reset").executes { context -> RailLines.of(context.source.level).planCosts.reset(); say(context.source, "Plan costs reset") })
@@ -35,6 +35,15 @@ object LocomotionInstruments {
                     costs.isEfficient = BoolArgumentType.getBool(context, ON)
                     costs.reset()
                     say(context.source, "Efficient planning ${if (costs.isEfficient) "on" else "off"}; costs reset")
+                },
+            ),
+        )
+        .then(
+            Commands.literal("reroute").then(
+                Commands.argument(ON, BoolArgumentType.bool()).executes { context ->
+                    val costs = RailLines.of(context.source.level).planCosts
+                    costs.mayRouteRoundBookings = BoolArgumentType.getBool(context, ON)
+                    say(context.source, "Routing round booked track ${if (costs.mayRouteRoundBookings) "on" else "off"}")
                 },
             ),
         )
@@ -56,7 +65,7 @@ object LocomotionInstruments {
                 "check_ms_per_tick=${milliseconds(costs.checkNanos / ticks)} comparisons=${costs.comparisons} " +
                 "contact_ms_per_tick=${milliseconds(costs.contactNanos / ticks)} " +
                 "windows_swept=${costs.windowsSwept} windows_kept_pct=${costs.windowsKept * PERCENT / windowsAskedFor} " +
-                "plans_made=${costs.plansMade} plans_kept_pct=${costs.plansKept * PERCENT / plansAskedFor}",
+                "plans_made=${costs.plansMade} plans_kept_pct=${costs.plansKept * PERCENT / plansAskedFor} departures=${costs.departures}",
         )
     }
 

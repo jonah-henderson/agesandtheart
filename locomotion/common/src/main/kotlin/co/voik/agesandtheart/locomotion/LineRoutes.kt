@@ -88,8 +88,8 @@ object LineRoutes {
         toNearest(line, network, body, here, standing) { it == anchor }?.first
 
     /**
-     * [line] laid to go to the nearest anchor that [isGoal], round the cars [standing] where it can and through them where it
-     * cannot; with the anchor it reaches. Null where none is reached.
+     * [line] laid to go to the nearest anchor that [isGoal], round the cars [standing] and the spans [avoiding] where it can,
+     * and through them where it cannot and [mayGoThrough]; with the anchor it reaches. Null where none is reached.
      */
     fun toNearest(
         line: RailLine,
@@ -97,19 +97,23 @@ object LineRoutes {
         body: CarBody,
         here: Double,
         standing: List<BookedStretch>,
+        avoiding: Set<SpanBetween> = emptySet(),
+        mayGoThrough: Boolean = true,
         isGoal: (BlockPos) -> Boolean,
     ): Pair<RailLine, BlockPos>? {
         val rider = riderOf(body)
         val settings = settingsOf(line, network, here)
-        val roundThem = if (standing.isEmpty()) null else roundCarsStanding(settings, network, rider, standing, isGoal)
-        val runs = roundThem ?: Routes.shortest(network, settings, rider, isGoal = isGoal) ?: return null
+        val isAvoidingAny = standing.isNotEmpty() || avoiding.isNotEmpty()
+        val roundThem = if (isAvoidingAny) roundCarsStanding(settings, network, rider, standing, avoiding, isGoal) else null
+        val throughThem = if (roundThem == null && (mayGoThrough || !isAvoidingAny)) Routes.shortest(network, settings, rider, isGoal = isGoal) else null
+        val runs = roundThem ?: throughThem ?: return null
         val reached = runs.last().chain.anchors.last()
         return goingBy(line, runs, network, here)?.let { it to reached }
     }
 
     /**
-     * The shortest way to an anchor that [isGoal] along no span a car [standing] holds; leaving the span the car is on toward
-     * none of them.
+     * The shortest way to an anchor that [isGoal] along no span a car [standing] holds nor any of [avoiding]; leaving the
+     * span the car is on toward none of those standing.
      * Null where there is no such way.
      */
     private fun roundCarsStanding(
@@ -117,10 +121,14 @@ object LineRoutes {
         network: TrackNetwork,
         rider: RouteRider,
         standing: List<BookedStretch>,
+        avoiding: Set<SpanBetween>,
         isGoal: (BlockPos) -> Boolean,
     ): List<RouteRun>? {
         val held = standing.groupBy { it.span }
-        fun isPassable(link: Link) = SpanBetween.of(link.from.anchor, link.to.anchor) !in held
+        fun isPassable(link: Link): Boolean {
+            val span = SpanBetween.of(link.from.anchor, link.to.anchor)
+            return span !in held && span !in avoiding
+        }
         fun isClearAhead(setting: Setting): Boolean {
             val span = SpanBetween.of(setting.behind, setting.entered.anchor)
             val stretches = held[span] ?: return true
