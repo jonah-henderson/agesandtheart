@@ -40,6 +40,18 @@ data object SwitchSidePayload : CustomPacketPayload {
     }
 }
 
+/** A player choosing how their clicks lay track. */
+data class LayingModePayload(val mode: LayingMode) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<LayingModePayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<LayingModePayload> = CustomPacketPayload.Type(Locomotion.id("laying_mode"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, LayingModePayload> = LayingMode.STREAM_CODEC.map(::LayingModePayload, LayingModePayload::mode)
+
+        fun handle(player: ServerPlayer, payload: LayingModePayload) = TrackLaying.setMode(player, payload.mode)
+    }
+}
+
 /** A player turning [anchor] to [turn], or with no anchor, turning the one they would place next. */
 data class TurnAnchorPayload(val anchor: Optional<BlockPos>, val turn: AnchorTurn) : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<TurnAnchorPayload> = TYPE

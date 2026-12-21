@@ -437,7 +437,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
             for (span in ghost.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, origin, poseStack, collector, span.look)
             val look = TrackLook.of(isGhost = true, isWrong = ghost.isWrong)
             collector.submitCustomGeometry(poseStack, TrackDrawing.renderTypeFor(look)) { pose, buffer ->
-                ghost.newAnchor?.let { newAnchor ->
+                for (newAnchor in listOfNotNull(ghost.newAnchor) + ghost.alsoPlaced) {
                     val box = AABB(newAnchor).move(origin.reverse()).deflate(ANCHOR_INSET)
                     Boxes.box(pose, buffer, LightCoordsUtil.FULL_BRIGHT, box, look.colour)
                 }

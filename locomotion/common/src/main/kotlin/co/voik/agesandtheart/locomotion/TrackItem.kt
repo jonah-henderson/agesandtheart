@@ -118,6 +118,13 @@ object TrackLaying {
 
     private val laying = mutableMapOf<UUID, Laying>()
 
+    /** How each player's clicks lay track, where they chose other than smoothly. */
+    private val modes = mutableMapOf<UUID, LayingMode>()
+
+    fun setMode(player: ServerPlayer, mode: LayingMode) {
+        modes[player.uuid] = mode
+    }
+
     fun used(player: ServerPlayer, hand: InteractionHand, hit: BlockHitResult, gauge: Gauge, level: ServerLevel) {
         val known = laying[player.uuid]
         val from = known?.anchor?.takeIf { known.dimension == level.dimension() && known.gauge == gauge }
@@ -125,6 +132,13 @@ object TrackLaying {
         if (player.isSecondaryUseActive && known?.anchor != null) return stopWith(player, "stopped")
         val startsAfresh = from == null
         val clicked = hit.blockPos
+        val mode = modes[player.uuid] ?: LayingMode.SMOOTH
+        if (from != null && mode.isStraight && !Tracks.of(level).network.isATurntable(clicked)) {
+            val target = if (TrackItem.isAnAnchor(level, clicked)) clicked else TrackItem.placementFor(player, hand, hit).takeIf { it.canPlace() }?.clickedPos
+            if (target == null) return player.sendOverlayMessage(TrackItem.message("cannot_place"))
+            if (target == from) return stopWith(player, "stopped")
+            return layCourse(player, hand, from, target, gauge, mode, turnSet, known.leaving, level)
+        }
         if (TrackItem.isAnAnchor(level, clicked)) {
             when {
                 Tracks.of(level).network.isATurntable(clicked) -> player.sendOverlayMessage(TrackItem.message(LinkRefusal.TURNTABLE_DECK.key))
@@ -169,6 +183,51 @@ object TrackLaying {
         val lines = RailLines.of(level)
         val car = TrackItem.carThrough(lines.all, from) { lines.bodyOf(it, level) }
         return LayingPreview.of(Tracks.of(level).network, from, to, gauge, turn, level, car, leaving)
+    }
+
+    /**
+     * Lays a straight course from [from] toward [target], placing an anchor at each of its stops not one already, from
+     * [player]'s inventory as [placeAnchor] does, and linking each to the one before; nothing at all where any of it is wrong
+     * or they carry too few anchors.
+     */
+    private fun layCourse(
+        player: ServerPlayer,
+        hand: InteractionHand,
+        from: BlockPos,
+        target: BlockPos,
+        gauge: Gauge,
+        mode: LayingMode,
+        turn: AnchorTurn,
+        leaving: Leaving,
+        level: ServerLevel,
+    ) {
+        val tracks = Tracks.of(level)
+        val lines = RailLines.of(level)
+        val car = TrackItem.carThrough(lines.all, from) { lines.bodyOf(it, level) }
+        val course = StraightCourses.of(tracks.network, from, target, gauge, mode, turn, level, car, leaving)
+        course.problem?.let { return player.sendOverlayMessage(TrackItem.message(it)) }
+        val placed = course.stops.filter { !TrackItem.isAnAnchor(level, it.at) }
+        val carried = if (player.hasInfiniteMaterials()) placed.size else anchorsCountedOn(player)
+        if (carried < placed.size) return player.sendOverlayMessage(TrackItem.message("no_anchors"))
+        course.startTurn?.let { tracks.turn(from, it, level) }
+        var start = from
+        for ((index, stop) in course.stops.withIndex()) {
+            if (stop in placed) {
+                val hit = BlockHitResult(Vec3.atCenterOf(stop.at), Direction.UP, stop.at, false)
+                if (!placeAnchor(player, hand, hit, stop.at, level)) return player.sendOverlayMessage(TrackItem.message("cannot_place"))
+                tracks.turn(stop.at, stop.turn, level)
+            }
+            val leavingHere = if (index == 0) leaving else Leaving.FREE_SIDE
+            val refusal = tracks.link(start, stop.at, gauge, level, leaving = leavingHere, lettingGoOf = course.onTheWay)
+            if (refusal != null) return player.sendOverlayMessage(TrackItem.message(refusal.key))
+            start = stop.at
+        }
+        layFrom(player, start, gauge, level, "laid")
+    }
+
+    private fun anchorsCountedOn(player: ServerPlayer): Int {
+        val inventory = player.inventory
+        return (0..<inventory.containerSize).map(inventory::getItem).filter { it.`is`(LocomotionContent.TRACK_ANCHOR) }.sumOf { it.count }
     }
 
     private fun layTo(player: ServerPlayer, from: BlockPos, to: BlockPos, gauge: Gauge, level: ServerLevel, turn: AnchorTurn, leaving: Leaving) {
@@ -231,5 +290,8 @@ object TrackLaying {
         Services.NETWORK.sendToPlayer(player, LayingPayload(Optional.ofNullable(now.anchor), now.turn, now.leaving == Leaving.OTHER_SIDE))
     }
 
-    fun forget() = laying.clear()
+    fun forget() {
+        laying.clear()
+        modes.clear()
+    }
 }

@@ -370,8 +370,9 @@ class TrackNetwork(
         gauge: Gauge,
         holdsLaidTrack: Boolean = true,
         leaving: Leaving = Leaving.TOWARD,
+        lettingGoOf: Set<BlockPos> = emptySet(),
     ): Pair<TrackNetwork, Link> {
-        val holding = if (holdsLaidTrack) withAimsHeldAt(listOf(from, to)) else this
+        val holding = if (holdsLaidTrack) withAimsHeldAt(listOf(from, to).filterNot { it in lettingGoOf }) else this
         val link = Link(End(from, holding.sideLeftBy(from, pointOf(to), leaving)), End(to, holding.sideToward(to, pointOf(from))), gauge)
         return holding.with(links = links + link) to link
     }
@@ -426,10 +427,11 @@ class TrackNetwork(
         longest: Double = MAX_SPAN,
         holdsLaidTrack: Boolean = true,
         leaving: Leaving = Leaving.TOWARD,
+        lettingGoOf: Set<BlockPos> = emptySet(),
     ): Result<TrackNetwork, LinkRefusal> {
         val isTooFar = from.distSqr(to) > longest * longest
         val isLinkedAlready = linksAt(from).any { it.touches(to) }
-        val (laid, link) = withLink(from, to, gauge, holdsLaidTrack, leaving)
+        val (laid, link) = withLink(from, to, gauge, holdsLaidTrack, leaving, lettingGoOf)
         fun isTakenByATransfer(end: End) = transfers.any { it.from == end || it.to == end }
         fun isTakenByASpoke(end: End) = linksAt(end).any(::isASpoke)
         fun isFullAt(end: End) = linksAt(end).size >= SPANS_A_SIDE || isTakenByATransfer(end) || isTakenByASpoke(end)
@@ -499,6 +501,9 @@ class TrackNetwork(
     /** The heading a spoke from the turntable at [pivot] to [toward] leaves it by: the nearest of the eight about it. */
     fun headingFromTurntable(pivot: BlockPos, toward: BlockPos): Vec3 =
         headingOf(nearestHeadingIndex(pointOf(toward).subtract(pointOf(pivot))))
+
+    /** The way a span from [anchor] to [point] would leave it, as [leaving] says. */
+    fun outwardLeaving(anchor: BlockPos, point: Vec3, leaving: Leaving): Vec3 = outwardAt(End(anchor, sideLeftBy(anchor, point, leaving)))
 
     /** The side of [anchor] a span to [point] leaves by, as [leaving] says. */
     private fun sideLeftBy(anchor: BlockPos, point: Vec3, leaving: Leaving): Side {

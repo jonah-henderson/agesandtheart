@@ -25,7 +25,8 @@ class ShapedSpan(val link: Link, val track: Track, val faults: Set<SpanFault>, v
 
 /**
  * What laying a span from [from] to [to] would do: the [network] it would leave, why it would be refused if it would, and
- * every span it would lay or reshape.
+ * every span it would lay or reshape. A straight course lays several, through the anchors [alsoPlaced] on the way, and may
+ * be refused as a whole for [courseProblem].
  */
 class LayingPreview(
     val from: BlockPos,
@@ -33,16 +34,18 @@ class LayingPreview(
     val network: TrackNetwork,
     val refusal: LinkRefusal?,
     val spans: List<ShapedSpan>,
+    val alsoPlaced: List<BlockPos> = emptyList(),
+    val courseProblem: String? = null,
 ) {
     /** Why it cannot be laid, as a message's key; null where it can. */
-    val problem: String? get() = refusal?.key ?: spans.firstNotNullOfOrNull { it.faults.firstOrNull()?.key }
+    val problem: String? get() = courseProblem ?: refusal?.key ?: spans.firstNotNullOfOrNull { it.faults.firstOrNull()?.key }
 
     companion object {
         /**
          * Laying from [from] to [to] with rails at [gauge] on [network], in [level]: to an anchor already there, or where none
          * is yet, to one placed and turned as [newAnchorTurn] says. A car's room is looked for where [car] says how one
          * rides this track, there being one on it already; otherwise there is no car yet to know the room of. The span leaves
-         * [from] as [leaving] says.
+         * [from] as [leaving] says. The aims of [lettingGoOf] are left to their neighbours rather than held as laid.
          */
         fun of(
             network: TrackNetwork,
@@ -53,12 +56,13 @@ class LayingPreview(
             level: BlockGetter,
             car: CarOnTrack?,
             leaving: Leaving,
+            lettingGoOf: Set<BlockPos> = emptySet(),
         ): LayingPreview {
             if (from == to) return LayingPreview(from, to, network, LinkRefusal.SAME_ANCHOR, emptyList())
             val isNewAnchor = to !in network.anchors
             val before = if (isNewAnchor) network.withAnchor(to).withTurn(to, newAnchorTurn) else network
-            val refusal = (before.linked(from, to, gauge, leaving = leaving) as? TrackNetwork.Result.Refused)?.why
-            val (after, laid) = before.withLink(from, to, gauge, leaving = leaving)
+            val refusal = (before.linked(from, to, gauge, leaving = leaving, lettingGoOf = lettingGoOf) as? TrackNetwork.Result.Refused)?.why
+            val (after, laid) = before.withLink(from, to, gauge, leaving = leaving, lettingGoOf = lettingGoOf)
             fun isReshaped(link: Link): Boolean = link == laid || before.pointsOf(link) != after.pointsOf(link)
             val spans = after.links
                 .filter { it.touches(from) || it.touches(to) }

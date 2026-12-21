@@ -3,9 +3,12 @@ package co.voik.agesandtheart.locomotion.client
 import co.voik.agesandtheart.client.sendToServer
 import co.voik.agesandtheart.locomotion.DeckEnd
 import co.voik.agesandtheart.locomotion.DeckEnds
+import co.voik.agesandtheart.locomotion.LayingMode
+import co.voik.agesandtheart.locomotion.LayingModePayload
 import co.voik.agesandtheart.locomotion.LayingPayload
 import co.voik.agesandtheart.locomotion.LayingPreview
 import co.voik.agesandtheart.locomotion.LinesSeen
+import co.voik.agesandtheart.locomotion.StraightCourses
 import co.voik.agesandtheart.locomotion.SwitchSidePayload
 import co.voik.agesandtheart.locomotion.TrackItem
 import co.voik.agesandtheart.locomotion.TurnAnchorPayload
@@ -37,7 +40,14 @@ import kotlin.math.roundToInt
 class GhostSpan(val gauge: Gauge, val hold: Hold?, val pieces: List<TrackPiece>, val look: TrackLook)
 
 /** What laying where the player looks would do, as drawn: the spans, the anchor it would place, and the car's room where it is blocked. */
-class Ghost(val from: BlockPos, val newAnchor: BlockPos?, val spans: List<GhostSpan>, val blockedCars: List<List<Vec3>>, val isWrong: Boolean)
+class Ghost(
+    val from: BlockPos,
+    val newAnchor: BlockPos?,
+    val spans: List<GhostSpan>,
+    val blockedCars: List<List<Vec3>>,
+    val isWrong: Boolean,
+    val alsoPlaced: List<BlockPos> = emptyList(),
+)
 
 /**
  * The anchor being turned as it is drawn: where it holds its track, where it is aimed, how far it is rolled, which axis the
@@ -76,6 +86,10 @@ object TrackLayingView {
     var axis = Axis.YAW
         private set
 
+    /** How this client's clicks lay track, told to the server as it changes. */
+    var mode = LayingMode.SMOOTH
+        private set
+
     /** Which of [TURN_STEPS] a press turns by, and which of [MOVE_STEPS] moves by. */
     private var turnStep = 0
     private var moveStep = 0
@@ -106,6 +120,7 @@ object TrackLayingView {
         val gauge: Gauge,
         val turn: AnchorTurn,
         val leaving: Leaving,
+        val mode: LayingMode,
     )
 
     fun received(payload: LayingPayload) {
@@ -123,6 +138,7 @@ object TrackLayingView {
         previewed = null
         nextAnchorNetwork = null
         aimedDeckEnd = null
+        mode = LayingMode.SMOOTH
     }
 
     fun tick(minecraft: Minecraft) {
@@ -144,7 +160,8 @@ object TrackLayingView {
         turning = when {
             target == null || deckEnd != null -> null
             TrackItem.isAnAnchor(level, target) -> TurnTarget.Placed(target)
-            preview != null || stub != null -> TurnTarget.Next(target)
+            preview != null -> TurnTarget.Next(preview.to)
+            stub != null -> TurnTarget.Next(target)
             else -> null
         }
         ghost = preview?.let { ghostOf(it, level) } ?: stub?.ghost
@@ -206,12 +223,16 @@ object TrackLayingView {
         level: Level,
         network: TrackNetwork = LinesSeen.networkIn(level),
     ): LayingPreview {
-        val key = PreviewKey(network, from, to, gauge, turn, leaving)
+        val key = PreviewKey(network, from, to, gauge, turn, leaving, mode)
         val known = previewed
         val isFresh = known != null && known.first == key && level.gameTime - previewedAt in 0..<LOOKED_AGAIN_EVERY
         if (known != null && isFresh) return known.second
         val car = TrackItem.carThrough(LinesSeen.linesIn(level), from) { bodyOf(it, level) }
-        val preview = LayingPreview.of(key.network, from, to, gauge, turn, level, car, leaving)
+        val preview = if (mode.isStraight) {
+            StraightCourses.of(key.network, from, to, gauge, mode, nextTurn, level, car, leaving).asPreview(from, to, key.network)
+        } else {
+            LayingPreview.of(key.network, from, to, gauge, turn, level, car, leaving)
+        }
         previewed = key to preview
         previewedAt = level.gameTime
         return preview
@@ -231,7 +252,8 @@ object TrackLayingView {
             val pose = span.blockedAt ?: return@mapNotNull null
             span.blockedCar?.body?.corners?.map(pose::placeFromFloor)
         }
-        return Ghost(preview.from, preview.to.takeIf { isNewAnchor }, spans, blockedCars, preview.problem != null)
+        val alsoPlaced = preview.alsoPlaced.filterNot { TrackItem.isAnAnchor(level, it) }
+        return Ghost(preview.from, preview.to.takeIf { isNewAnchor }, spans, blockedCars, preview.problem != null, alsoPlaced)
     }
 
     private fun pressKeys(player: LocalPlayer, level: Level) {
@@ -244,6 +266,11 @@ object TrackLayingView {
         while (TrackKeys.RESET_AXIS.consumeClick()) turnTo(level) { it.reset(axis) }
         while (TrackKeys.RESET_ALL.consumeClick()) turnTo(level) { AnchorTurn.NONE }
         while (TrackKeys.SWITCH_SIDE.consumeClick()) if (layingFrom != null) sendToServer(SwitchSidePayload)
+        while (TrackKeys.LAYING_MODE.consumeClick()) {
+            mode = mode.next
+            sendToServer(LayingModePayload(mode))
+            player.sendOverlayMessage(TrackItem.message("laying_mode.${mode.serializedName}"))
+        }
     }
 
     /** The wheel, turned while the wheel's key is held with track in hand and an anchor to turn; true where it turned it, and so is spent. */
