@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarsAsBlocks
 import co.voik.agesandtheart.locomotion.track.Gauge
+import co.voik.agesandtheart.locomotion.track.Side
 import co.voik.agesandtheart.locomotion.track.StopSettings
 import co.voik.agesandtheart.platform.Services
 import io.netty.buffer.ByteBuf
@@ -154,6 +155,31 @@ data class MarkSceneryPayload(val dock: BlockPos) : CustomPacketPayload {
             val refusal = MakingACar.markScenery(payload.dock, player.level())
             val message = refusal?.let { CallButtonBlock.message("cannot_mark_scenery.${it.reason}", *it.about) } ?: CallButtonBlock.message("scenery_marked")
             player.sendOverlayMessage(message)
+        }
+    }
+}
+
+/**
+ * A player setting, from its screen, the side of the anchor at [anchor] on which cars lock their orientation, unlocking it
+ * on the other; or neither where [locksOn] is empty.
+ */
+data class SetOrientationBoundaryPayload(val anchor: BlockPos, val locksOn: Optional<Side>) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<SetOrientationBoundaryPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<SetOrientationBoundaryPayload> = CustomPacketPayload.Type(Locomotion.id("set_orientation_boundary"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, SetOrientationBoundaryPayload> = StreamCodec.composite(
+            BlockPos.STREAM_CODEC, SetOrientationBoundaryPayload::anchor,
+            ByteBufCodecs.optional(ByteBufCodecs.fromCodec(Side.CODEC)), SetOrientationBoundaryPayload::locksOn,
+            ::SetOrientationBoundaryPayload,
+        )
+
+        fun handle(player: ServerPlayer, payload: SetOrientationBoundaryPayload) {
+            val level = player.level()
+            val block = level.getBlockState(payload.anchor).block
+            val isAnAnchor = block is TrackAnchorBlock && block !is TurntableBlock
+            val mayWorkIt = player.isWithinBlockInteractionRange(payload.anchor, DOCK_REACH_TO_SPARE) && level.mayInteract(player, payload.anchor)
+            if (isAnAnchor && mayWorkIt) Tracks.of(level).setOrientationBoundary(payload.anchor, payload.locksOn.orElse(null), level)
         }
     }
 }

@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.panel.PanelAbilities
 import co.voik.agesandtheart.locomotion.panel.PanelControl
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.panel.PanelPress
+import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.track.Steering
 import co.voik.agesandtheart.platform.Services
@@ -73,7 +74,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         PanelControl.TURN_ROUND -> turnRound()
         PanelControl.STEERING -> steer(button)
         PanelControl.PRIORITY -> offerPriority()
-        PanelControl.LOCK_ORIENTATION -> lines.toggleLock(line.id, level)
+        PanelControl.LOCK_ORIENTATION -> setOrientation(button)
         PanelControl.SWING_LOCK -> toggleHeldRigid()
         PanelControl.COMPENSATION -> changePace()
         PanelControl.DOORS_AT_DOCKS -> toggleDoorsAtDocks()
@@ -112,6 +113,13 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         lines.steer(line.id, steering)
         tell("steering_${steering.serializedName}")
         return true
+    }
+
+    private fun setOrientation(button: Int): Boolean? {
+        val mode = OrientationMode.entries.getOrNull(button) ?: return null
+        val isSet = lines.setOrientationMode(line.id, mode, level)
+        tell(if (isSet) "orientation_${mode.serializedName}" else "car_busy")
+        return isSet
     }
 
     private fun toggleDoorsAtDocks(): Boolean {

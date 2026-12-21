@@ -25,7 +25,7 @@ object CarRoom {
 
     /**
      * Where [car] going along [track] from [from] to [to] first meets a block in its room, and the last place before it that it
-     * fits; null where it meets none, its orientation kept as [lock] says, if locked. Blocks where [isLoaded] says no are
+     * fits; null where it meets none, its orientation locked where [lockAlong] says. Blocks where [isLoaded] says no are
      * taken as open.
      */
     fun firstBlocked(
@@ -35,7 +35,7 @@ object CarRoom {
         from: Double = 0.0,
         to: Double = track.length,
         isLoaded: (BlockPos) -> Boolean = { true },
-        lock: Lock? = null,
+        lockAlong: LockAlong? = null,
         probe: BlockProbe = BlockProbe(level, isLoaded),
     ): Blocked? {
         val samples = ceil(abs(to - from) / SAMPLE_LENGTH).toInt().coerceAtLeast(1)
@@ -43,6 +43,7 @@ object CarRoom {
         for (sample in 0..samples) {
             val along = from + (to - from) * sample / samples
             probe.along = along
+            val lock = lockAlong?.lockAt(along)
             val standing = CarState(standingAt = along, facesOnward = lock?.facesOnward ?: true)
             val onTrack = CarPose.of(track, car.holding, standing, 0.0, besideFacing = car.besideFacing)
             val pose = lock?.applyTo(onTrack, standing, 0.0) ?: onTrack

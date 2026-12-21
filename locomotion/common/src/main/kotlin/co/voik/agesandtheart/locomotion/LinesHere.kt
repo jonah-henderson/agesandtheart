@@ -52,6 +52,7 @@ object LocomotionPayloads {
         Payloads.Clientbound(EditStopPayload.TYPE, EditStopPayload.STREAM_CODEC),
         Payloads.Clientbound(ShowCarPayload.TYPE, ShowCarPayload.STREAM_CODEC),
         Payloads.Serverbound(SetStopPayload.TYPE, SetStopPayload.STREAM_CODEC, SetStopPayload::handle),
+        Payloads.Serverbound(SetOrientationBoundaryPayload.TYPE, SetOrientationBoundaryPayload.STREAM_CODEC, SetOrientationBoundaryPayload::handle),
         Payloads.Serverbound(DetectCarPayload.TYPE, DetectCarPayload.STREAM_CODEC, DetectCarPayload::handle),
         Payloads.Clientbound(CarDetectedPayload.TYPE, CarDetectedPayload.STREAM_CODEC),
         Payloads.Serverbound(MakeCarPayload.TYPE, MakeCarPayload.STREAM_CODEC, MakeCarPayload::handle),

@@ -3,44 +3,61 @@ package co.voik.agesandtheart.locomotion.ride
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.world.phys.Vec3
+import org.joml.Quaterniond
 import org.joml.Vector3d
+import java.util.Optional
 import kotlin.math.PI
 import kotlin.math.atan2
 
 /**
- * A car's orientation locked: kept upright and facing [yaw], in degrees as an entity's are, whatever its track does. It was
- * locked facing onward along its track or not, as [facesOnward] says, so a car turned round since faces the other way.
+ * A car's orientation locked: kept turned as [turned] says, whatever its track does. It was locked facing onward along its
+ * track or not, as [facesOnward] says, so a car turned round since faces the other way.
  */
-data class Lock(val yaw: Double, val facesOnward: Boolean) {
+data class Lock(val turned: Quaterniond, val facesOnward: Boolean) {
 
-    /** [pose], of the car in [state] at [time], kept upright and facing as locked, and turned round as the car has been. */
+    /** [pose], of the car in [state] at [time], kept turned as locked, and turned round as the car has been since. */
     fun applyTo(pose: CarPose, state: CarState, time: Double): CarPose {
         val turnedRoundWhenLocked = if (facesOnward) 0.0 else 1.0
-        return CarPose.upright(pose, yaw + HALF_TURN_DEGREES * (state.turnedRoundAt(time) - turnedRoundWhenLocked))
+        val turnedRoundSince = PI * (state.turnedRoundAt(time) - turnedRoundWhenLocked)
+        return CarPose.turnedAs(pose, Quaterniond().rotateY(-turnedRoundSince).mul(turned))
     }
 
     companion object {
-        private const val HALF_TURN_DEGREES = 180.0
         private const val TOO_STEEP_TO_FACE_BY = 0.1
 
         /**
-         * Locked facing as [pose] does, level: or, where it faces nearly straight up or down, the way its own floor faces
-         * forward.
+         * Locked upright, facing as [pose] does, level: or, where it faces nearly straight up or down, the way its own floor
+         * faces forward.
          */
-        fun of(pose: CarPose, facesOnward: Boolean): Lock {
+        fun upright(pose: CarPose, facesOnward: Boolean): Lock {
             val level = Vec3(pose.facing.x, 0.0, pose.facing.z)
             val forward = if (level.length() >= TOO_STEEP_TO_FACE_BY) level else {
                 val right = pose.turned.transform(Vector3d(1.0, 0.0, 0.0))
                 Vec3(0.0, 1.0, 0.0).cross(Vec3(right.x, 0.0, right.z))
             }
-            return Lock(atan2(-forward.x, forward.z) * 180 / PI, facesOnward)
+            return Lock(CarPose.uprightFacing(atan2(-forward.x, forward.z) * 180 / PI), facesOnward)
         }
 
+        /** Locked turned just as [pose] is, leaning or not. */
+        fun asItIs(pose: CarPose, facesOnward: Boolean): Lock = Lock(Quaterniond(pose.turned), facesOnward)
+
+        private const val X = 0
+        private const val Y = 1
+        private const val Z = 2
+        private const val W = 3
+
+        private val TURNED_CODEC: Codec<Quaterniond> = Codec.DOUBLE.listOf().xmap(
+            { parts -> Quaterniond(parts.getOrElse(X) { 0.0 }, parts.getOrElse(Y) { 0.0 }, parts.getOrElse(Z) { 0.0 }, parts.getOrElse(W) { 1.0 }) },
+            { turned -> listOf(turned.x, turned.y, turned.z, turned.w) },
+        )
+
+        /** Saved turned as it is; a lock saved as only a heading, upright, is read as one. */
         val CODEC: Codec<Lock> = RecordCodecBuilder.create { instance ->
             instance.group(
-                Codec.DOUBLE.fieldOf("yaw").forGetter(Lock::yaw),
+                TURNED_CODEC.optionalFieldOf("turned").forGetter { Optional.of(it.turned) },
+                Codec.DOUBLE.optionalFieldOf("yaw").forGetter { Optional.empty() },
                 Codec.BOOL.fieldOf("faces_onward").forGetter(Lock::facesOnward),
-            ).apply(instance, ::Lock)
+            ).apply(instance) { turned, yaw, facesOnward -> Lock(turned.orElseGet { CarPose.uprightFacing(yaw.orElse(0.0)) }, facesOnward) }
         }
     }
 }

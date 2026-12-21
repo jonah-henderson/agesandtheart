@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.panel
 
+import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.Steering
 import com.mojang.serialization.Codec
@@ -55,7 +56,7 @@ enum class PanelControl(
     TURN_ROUND("turn_round", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.rotaryKnob(ControlLooks.COPPER)),
     STEERING("steering", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.steering()),
     PRIORITY("priority", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.prioritySetter()),
-    LOCK_ORIENTATION("lock_orientation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.BLUE, guarded = false)),
+    LOCK_ORIENTATION("lock_orientation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.orientationSelector()),
     SWING_LOCK("swing_lock", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.AMBER, guarded = true)),
     COMPENSATION("compensation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.dial()),
     DOORS_AT_DOCKS("doors_at_docks", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.WHITE, guarded = false)),
@@ -211,6 +212,15 @@ internal object ControlLooks {
     fun steering(): List<ControlPart> {
         val across = listOf(0.24 to SILVER, 0.5 to AMBER, 0.76 to SILVER)
         val buttons = across.mapIndexed { index, (middle, colour) -> square(middle, 0.5, 0.1, PLATE_HIGH, 1.0, colour, button = Steering.entries[index].ordinal) }
+        return listOf(plate(1, 1)) + buttons
+    }
+
+    /** Three buttons, one for each way a car's orientation is set: by the anchors, locked and unlocked. */
+    fun orientationSelector(): List<ControlPart> {
+        val across = listOf(0.24 to WHITE, 0.5 to BLUE, 0.76 to SILVER)
+        val buttons = across.mapIndexed { index, (middle, colour) ->
+            square(middle, 0.5, 0.1, PLATE_HIGH, 1.0, colour, button = OrientationMode.entries[index].ordinal)
+        }
         return listOf(plate(1, 1)) + buttons
     }
 

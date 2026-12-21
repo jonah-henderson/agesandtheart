@@ -184,6 +184,7 @@ class TrackNetwork(
     val heldAims: Map<BlockPos, Vec3> = emptyMap(),
     val turntables: Map<BlockPos, Turntable> = emptyMap(),
     val holdingDocks: Set<BlockPos> = emptySet(),
+    val orientationBoundaries: Map<BlockPos, Side> = emptyMap(),
 ) {
     private fun with(
         anchors: Set<BlockPos> = this.anchors,
@@ -194,7 +195,8 @@ class TrackNetwork(
         heldAims: Map<BlockPos, Vec3> = this.heldAims,
         turntables: Map<BlockPos, Turntable> = this.turntables,
         holdingDocks: Set<BlockPos> = this.holdingDocks,
-    ) = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks)
+        orientationBoundaries: Map<BlockPos, Side> = this.orientationBoundaries,
+    ) = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries)
 
     /** Its track divided into sections between places to wait, found as they are asked for. */
     val sections: TrackSections by lazy { TrackSections(this) }
@@ -224,7 +226,19 @@ class TrackNetwork(
         heldAims = heldAims - anchor,
         turntables = turntables - anchor,
         holdingDocks = holdingDocks - anchor,
+        orientationBoundaries = orientationBoundaries - anchor,
     )
+
+    /** The side of the anchor at [anchor] on which a car's orientation is locked, where it bounds one; and unlocked on the other. */
+    fun orientationBoundaryAt(anchor: BlockPos): Side? = orientationBoundaries[anchor]
+
+    /** The network with the anchor at [anchor] locking a car's orientation on [locksOn], and bounding none where that is null. */
+    fun withOrientationBoundary(anchor: BlockPos, locksOn: Side?): TrackNetwork =
+        with(orientationBoundaries = if (locksOn == null) orientationBoundaries - anchor else orientationBoundaries + (anchor to locksOn))
+
+    /** The side of the anchor at [anchor] its span at [gauge] to [toward] leaves by, if they are joined. */
+    fun sideLeadingTo(anchor: BlockPos, toward: BlockPos, gauge: Gauge): Side? =
+        linksAt(anchor).firstOrNull { it.touches(toward) && it.gauge == gauge }?.endAt(anchor)?.side
 
     fun isAHoldingDock(anchor: BlockPos): Boolean = anchor in holdingDocks
 
@@ -697,10 +711,14 @@ class TrackNetwork(
                     network.turntables.map { (pivot, turntable) -> TurntableAt(pivot, turntable) }
                 },
                 BlockPos.CODEC.listOf().optionalFieldOf("holding_docks", emptyList()).forGetter { it.holdingDocks.toList() },
-            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks ->
+                OrientationBoundaryAt.CODEC.listOf().optionalFieldOf("orientation_boundaries", emptyList()).forGetter { network ->
+                    network.orientationBoundaries.map { (anchor, locksOn) -> OrientationBoundaryAt(anchor, locksOn) }
+                },
+            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries ->
                 TrackNetwork(
                     anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
                     held.associate { it.anchor to it.aim }, turntables.associate { it.pivot to it.turntable }, holdingDocks.toSet(),
+                    boundaries.associate { it.anchor to it.locksOn },
                 )
             }
         }
@@ -718,6 +736,18 @@ private data class StopAt(val anchor: BlockPos, val stop: StopSettings) {
                 BlockPos.CODEC.fieldOf("anchor").forGetter(StopAt::anchor),
                 StopSettings.CODEC.fieldOf("stop").forGetter(StopAt::stop),
             ).apply(instance, ::StopAt)
+        }
+    }
+}
+
+/** The anchor at [anchor] bounding a car's orientation, locked on [locksOn], as it is saved. */
+private data class OrientationBoundaryAt(val anchor: BlockPos, val locksOn: Side) {
+    companion object {
+        val CODEC: Codec<OrientationBoundaryAt> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.fieldOf("anchor").forGetter(OrientationBoundaryAt::anchor),
+                Side.CODEC.fieldOf("locks_on").forGetter(OrientationBoundaryAt::locksOn),
+            ).apply(instance, ::OrientationBoundaryAt)
         }
     }
 }

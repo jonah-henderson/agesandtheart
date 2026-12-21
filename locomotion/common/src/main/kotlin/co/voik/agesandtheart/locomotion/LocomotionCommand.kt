@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.platform.Services
 import co.voik.agesandtheart.locomotion.body.CarBody
@@ -64,7 +65,7 @@ object LocomotionCommand {
             .then(worksTheNearest("go", "sent") { lines, line, source -> lines.send(line.id, source.level) })
             .then(worksTheNearest("stop", "stopping") { lines, line, source -> lines.stop(line.id, source.level) })
             .then(worksTheNearest("turn", "turning") { lines, line, source -> lines.turnRound(line.id, source.level) })
-            .then(Commands.literal("lock").executes(::toggleLock))
+            .then(orientationSubcommand())
             .then(Commands.literal("to").then(Commands.argument(STOP, StringArgumentType.greedyString()).suggests(::suggestStops).executes(::sendToStop)))
             .then(worksTheNearest("remove", "removed") { lines, line, _ -> lines.remove(line.id) })
             .then(Commands.literal("where").executes(::sayWhere))
@@ -246,12 +247,15 @@ object LocomotionCommand {
         return SharedSuggestionProvider.suggest(stops.mapIndexed { index, stop -> stop.name ?: "${index + 1}" }, builder)
     }
 
-    private fun toggleLock(context: CommandContext<CommandSourceStack>): Int {
-        val source = context.source
-        val line = nearest(source) ?: return source.refuse("no_lines")
-        val lines = RailLines.of(source.level)
-        if (!lines.toggleLock(line.id, source.level)) return source.refuse("busy")
-        return source.say(if (lines[line.id]?.lock != null) "locked" else "unlocked")
+    /** `orientation <mode>`: how the nearest car's orientation is set, by the anchors it crosses, or locked or unlocked. */
+    private fun orientationSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
+        val orientation = Commands.literal("orientation")
+        for (mode in OrientationMode.entries) {
+            orientation.then(worksTheNearest(mode.serializedName, "orientation_${mode.serializedName}") { lines, line, source ->
+                lines.setOrientationMode(line.id, mode, source.level)
+            })
+        }
+        return orientation
     }
 
     /** `panel`: the panel nearest the player who asked, in the nearest car, opened in its editor for them. */

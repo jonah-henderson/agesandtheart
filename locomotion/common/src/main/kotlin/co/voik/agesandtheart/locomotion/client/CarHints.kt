@@ -131,7 +131,7 @@ object CarHints {
         }
         val state = CarState(standingAt = heldAt, facesOnward = line.car.facesOnward)
         val onTrack = CarPose.of(leg.track, line.holdingFor(leg.mounting), state, time, isHeldRigid = true, besideFacing = leg.besideFacing)
-        val pose = line.lock?.applyTo(onTrack, state, time) ?: onTrack
+        val pose = line.lockNow(time)?.applyTo(onTrack, state, time) ?: onTrack
         val (cells, world) = if (hint.showsWhatIsInTheWay) inTheWay(line, body, pose, level) else emptySet<BlockPos>() to emptySet()
         val missing = if (isADock && hint.showsMissingBogeys) missingBogeys(dockLegs(anchor, line, body, level), body) else emptyList()
         return Shown(body, pose, cells, world, missing)

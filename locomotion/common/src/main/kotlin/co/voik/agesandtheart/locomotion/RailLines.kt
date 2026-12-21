@@ -19,6 +19,8 @@ import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.ride.ClearAhead
 import co.voik.agesandtheart.locomotion.ride.Lock
+import co.voik.agesandtheart.locomotion.ride.LockAlong
+import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.track.Chain
 import co.voik.agesandtheart.locomotion.track.DoorSide
@@ -209,7 +211,7 @@ data class RailLine(
     val onLeg: Int = 0,
     val bound: Bound? = null,
     val crossing: Crossing? = null,
-    val lock: Lock? = null,
+    val lockAlong: LockAlong = LockAlong.NONE,
     val seated: List<UUID> = emptyList(),
     val isHeldRigid: Boolean = false,
     val body: LineBody? = null,
@@ -219,6 +221,7 @@ data class RailLine(
     val waiting: Waiting? = null,
     val departedFrom: BlockPos? = null,
     val priority: Priority = Priority.USUAL,
+    val orientationMode: OrientationMode = OrientationMode.AUTO,
 ) {
     val leg: Leg get() = legs[onLeg]
     val route: List<BlockPos> get() = leg.route
@@ -280,11 +283,14 @@ data class RailLine(
         return if (isOnward) leg.route.last() == reached.route.first() else leg.route.first() == reached.route.last()
     }
 
-    /** Where the car is on the leg it is on, kept upright and facing as it was where its orientation is locked. */
+    /** Where the car is on the leg it is on, kept turned as it was locked where its orientation is locked there. */
     private fun poseOnTrackAt(time: Double): CarPose {
         val onTrack = CarPose.of(track, holdingFor(mounting), car, time, isHeldRigid, leg.besideFacing)
-        return lock?.applyTo(onTrack, car, time) ?: onTrack
+        return lockNow(time)?.applyTo(onTrack, car, time) ?: onTrack
     }
+
+    /** The car's orientation lock where it is at [time], if it is locked. */
+    fun lockNow(time: Double): Lock? = lockAlong.lockAt(car.distanceAt(track, time))
 
     /** How long crossing [crossing] takes, in ticks, a stop at each end included. */
     fun ticksToCross(crossing: Crossing, time: Double): Double {
@@ -297,7 +303,11 @@ data class RailLine(
     fun arrivedAcross(crossing: Crossing): RailLine {
         val reached = legs[crossing.toLeg]
         val standingAt = if (crossing.toLeg > onLeg) 0.0 else reached.track.length
-        return copy(onLeg = crossing.toLeg, crossing = null, car = CarState(facesOnward = car.facesOnward, standingAt = standingAt))
+        val lockAtTheEnd = lockAlong.lockAt(car.journey?.to ?: car.standingAt)
+        return copy(
+            onLeg = crossing.toLeg, crossing = null, car = CarState(facesOnward = car.facesOnward, standingAt = standingAt),
+            lockAlong = LockAlong(lockAtTheEnd),
+        )
     }
 
     private fun movingTicksAcross(from: CarPose, to: CarPose): Double =
@@ -330,39 +340,43 @@ data class RailLine(
                 Codec.INT.fieldOf("id").forGetter(RailLine::id),
                 Leg.CODEC.listOf().optionalFieldOf("legs", emptyList()).forGetter(RailLine::legs),
                 LEG_BEFORE_TRANSFERS.forGetter { Optional.empty() },
-                HowItRuns.MAP_CODEC.forGetter { HowItRuns(it.steering, it.priority) },
+                HowItRuns.MAP_CODEC.forGetter { HowItRuns(it.steering, it.priority, it.orientationMode) },
                 KnownMounting.CODEC.listOf().optionalFieldOf("known_mountings", emptyList()).forGetter(RailLine::knownMountings),
                 Pace.CODEC.fieldOf("pace").forGetter(RailLine::pace),
                 CarState.CODEC.fieldOf("car").forGetter(RailLine::car),
                 Codec.INT.optionalFieldOf("on_leg", 0).forGetter(RailLine::onLeg),
                 Bound.CODEC.optionalFieldOf("bound").forGetter { Optional.ofNullable(it.bound) },
                 Crossing.CODEC.optionalFieldOf("crossing").forGetter { Optional.ofNullable(it.crossing) },
-                Lock.CODEC.optionalFieldOf("lock").forGetter { Optional.ofNullable(it.lock) },
+                LockAlong.MAP_CODEC.forGetter(RailLine::lockAlong),
                 UUIDUtil.CODEC.listOf().optionalFieldOf("seated", emptyList()).forGetter(RailLine::seated),
                 Codec.BOOL.optionalFieldOf("held_rigid", false).forGetter(RailLine::isHeldRigid),
                 LineBody.CODEC.optionalFieldOf("body").forGetter { Optional.ofNullable(it.body) },
                 TakenSeat.CODEC.listOf().optionalFieldOf("taken_seats", emptyList()).forGetter(RailLine::takenSeats),
                 WhereItGoes.MAP_CODEC.forGetter { WhereItGoes(it.waiting, it.departedFrom) },
-            ).apply(instance) { id, legs, legBeforeTransfers, runs, known, pace, car, onLeg, bound, crossing, lock, seated, isHeldRigid, body, takenSeats, goes ->
+            ).apply(instance) { id, legs, legBeforeTransfers, runs, known, pace, car, onLeg, bound, crossing, lockAlong, seated, isHeldRigid, body, takenSeats, goes ->
                 val allLegs = legs.ifEmpty { legBeforeTransfers.map { listOf(it) }.orElse(emptyList()) }
                 RailLine(
                     id, allLegs, pace, car, onLeg.coerceIn(0, maxOf(allLegs.lastIndex, 0)),
-                    bound.orElse(null), crossing.orElse(null), lock.orElse(null), seated, isHeldRigid,
+                    bound.orElse(null), crossing.orElse(null), lockAlong, seated, isHeldRigid,
                     body.orElse(null), takenSeats, runs.steering, known.ifEmpty { allLegs.map(KnownMounting::of) }, goes.waiting, goes.departedFrom,
-                    runs.priority,
+                    runs.priority, runs.orientationMode,
                 )
             }
         }
     }
 }
 
-/** How a line's car runs where nothing routes it: which way it steers, and what it gives way to. Saved as [WhereItGoes] is. */
-private data class HowItRuns(val steering: Steering, val priority: Priority) {
+/**
+ * How a line's car runs where nothing routes it: which way it steers, what it gives way to, and how its orientation is
+ * set. Saved as [WhereItGoes] is.
+ */
+private data class HowItRuns(val steering: Steering, val priority: Priority, val orientationMode: OrientationMode) {
     companion object {
         val MAP_CODEC: MapCodec<HowItRuns> = RecordCodecBuilder.mapCodec { instance ->
             instance.group(
                 Steering.CODEC.optionalFieldOf("steering", Steering.STRAIGHT).forGetter(HowItRuns::steering),
                 Priority.MAP_CODEC.forGetter(HowItRuns::priority),
+                OrientationMode.CODEC.optionalFieldOf("orientation", OrientationMode.AUTO).forGetter(HowItRuns::orientationMode),
             ).apply(instance, ::HowItRuns)
         }
     }
@@ -399,6 +413,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** The order cars began to wait in, by line, for equals to go in turn; and the next to be handed out. */
     private val waitedSince = HashMap<Int, Long>()
     private var nextToWait = 0L
+
+    /** The level these lines are in, once it has asked for them. */
+    private var levelServed: ServerLevel? = null
 
     /** Whether waiting cars are being tried, so a send among them does not try them again first. */
     private var isTryingTheWaiting = false
@@ -1564,7 +1581,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val journey = moved?.journey ?: return null
         val car = departure?.onTrack ?: onTrack(line, level)
         val world = departure?.found?.let { WithoutBlocks(level, it.blocks) } ?: level
-        val blocked = CarRoom.firstBlocked(line.track, car, world, journey.from, journey.to, level::isLoaded, line.lock)
+        val lockAlong = withLockPlanned(line.copy(car = moved)).lockAlong
+        val blocked = CarRoom.firstBlocked(line.track, car, world, journey.from, journey.to, level::isLoaded, lockAlong)
             ?: return moved
         val stopAt = blocked.lastClear?.takeIf { abs(it - journey.from) > NOT_WORTH_SETTING_OFF } ?: return null
         return moved.copy(journey = journey.copy(to = stopAt))
@@ -1714,15 +1732,15 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         fun isAhead(along: Double, of: Double) = if (onward) along > of else along < of
         val lookedTo = if (onward) minOf(here + lookingAhead, journey.to) else maxOf(here - lookingAhead, journey.to)
         val car = onTrack(line, level)
-        val kept = clearAhead[line.id]?.takeIf { it.isFor(journey, line.track, car, line.lock) }
+        val kept = clearAhead[line.id]?.takeIf { it.isFor(journey, line.track, car, line.lockAlong) }
         val stillClearTo = kept?.clearTo(level) ?: here
         val scanFrom = if (isAhead(stillClearTo, here)) stillClearTo else here
         if (!isAhead(lookedTo, scanFrom)) return null
         val probe = CarRoom.BlockProbe(level, level::isLoaded)
-        val blocked = CarRoom.firstBlocked(line.track, car, level, scanFrom, lookedTo, level::isLoaded, line.lock, probe)
+        val blocked = CarRoom.firstBlocked(line.track, car, level, scanFrom, lookedTo, level::isLoaded, line.lockAlong, probe)
         if (blocked != null || probe.metUnloaded) clearAhead.remove(line.id)
         if (blocked == null) {
-            if (!probe.metUnloaded) clearAhead[line.id] = ClearAhead.of(journey, line.track, car, line.lock, kept, here, scanFrom, lookedTo, probe, time)
+            if (!probe.metUnloaded) clearAhead[line.id] = ClearAhead.of(journey, line.track, car, line.lockAlong, kept, here, scanFrom, lookedTo, probe, time)
             return null
         }
         val stopAt = blocked.lastClear ?: here
@@ -1761,16 +1779,21 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /**
-     * Locks the orientation of the car on line [id], upright and facing as it does now, or lets it turn with its track
-     * again; false where it is busy.
+     * Sets how the orientation of the car on line [id] is set, where it is at rest: by the anchors it crosses, keeping
+     * whatever lock it has until one changes it; locked, upright and facing as it does now where it was not locked already;
+     * or unlocked. False where it is busy.
      */
-
-    fun toggleLock(id: Int, level: ServerLevel): Boolean {
+    fun setOrientationMode(id: Int, mode: OrientationMode, level: ServerLevel): Boolean {
         val line = byId[id] ?: return false
         val time = level.gameTime.toDouble()
         if (!line.isAtRest(time)) return false
-        val lock = if (line.lock == null) Lock.of(line.poseAt(time), line.car.facesOnward) else null
-        keep(line.copy(lock = lock))
+        val now = line.lockNow(time)
+        val lock = when (mode) {
+            OrientationMode.AUTO -> now
+            OrientationMode.LOCKED -> now ?: Lock.upright(line.poseAt(time), line.car.facesOnward)
+            OrientationMode.UNLOCKED -> null
+        }
+        keep(line.copy(orientationMode = mode, lockAlong = LockAlong(lock)))
         return true
     }
 
@@ -1810,14 +1833,38 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     private fun keep(line: RailLine) {
-        byId[line.id] = line
+        byId[line.id] = withLockPlanned(line)
         if (line.waiting == null) waitedSince.remove(line.id) else waitedSince.computeIfAbsent(line.id) { nextToWait++ }
         changed()
+    }
+
+    /**
+     * [line] with its lock along the way it now goes worked out, where it is not already. It sets off with the lock it was
+     * given where it has yet to be worked out, and otherwise with the lock its car has now, as it last stood or went.
+     */
+    private fun withLockPlanned(line: RailLine): RailLine {
+        val isPlanned = line.lockAlong.plannedFor == OrientationBoundaries.plannedFor(line)
+        val level = levelServed
+        if (isPlanned || level == null) return line
+        val isFreshlyGiven = line.lockAlong.plannedFor == null
+        val base = if (isFreshlyGiven) line.lockAlong.base else (byId[line.id] ?: line).lockNow(level.gameTime.toDouble())
+        return OrientationBoundaries.planned(line, base, Tracks.of(level).network)
     }
 
     private fun changed() {
         revision++
         setDirty()
+    }
+
+    /** Works out the lock along the way of every line kept before its level was known, or read from a save without one. */
+    private fun planLocksNotYetPlanned() {
+        for (line in all) {
+            val planned = withLockPlanned(line)
+            if (planned !== line) {
+                byId[line.id] = planned
+                changed()
+            }
+        }
     }
 
     /** Moves each car's body to where its line says it is, standing one wherever that has just been loaded. */
@@ -1829,6 +1876,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     private fun tickLines(level: ServerLevel) {
+        planLocksNotYetPlanned()
         if (revision != bodiesKeptAt) {
             keepBodies(level)
             bodiesKeptAt = revision
@@ -1977,6 +2025,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         private val TYPE: SavedDataType<RailLines> =
             SavedDataType(Locomotion.id("lines"), { RailLines(emptyList()) }, CODEC, DataFixTypes.LEVEL)
 
-        fun of(level: ServerLevel): RailLines = level.dataStorage.computeIfAbsent(TYPE)
+        /** The lines of [level], which they keep, to work out locks against its track. */
+        fun of(level: ServerLevel): RailLines = level.dataStorage.computeIfAbsent(TYPE).also { it.levelServed = level }
     }
 }

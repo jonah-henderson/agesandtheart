@@ -109,11 +109,19 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
         }
 
         /** [pose] stood upright about where it is held, facing [yaw], in degrees as an entity's are. */
-        fun upright(pose: CarPose, yaw: Double): CarPose {
+        fun upright(pose: CarPose, yaw: Double): CarPose = turnedAs(pose, uprightFacing(yaw))
+
+        /** How a car upright and facing [yaw], in degrees as an entity's are, is turned. */
+        fun uprightFacing(yaw: Double): Quaterniond {
             val radians = yaw / DEGREES
             val facing = Vec3(-sin(radians), 0.0, cos(radians))
-            val right = facing.cross(Vec3(0.0, 1.0, 0.0))
-            return CarPose(pose.heldAt, facing, turnedTo(facing, right, 0.0), pose.floor)
+            return turnedTo(facing, facing.cross(Vec3(0.0, 1.0, 0.0)), 0.0)
+        }
+
+        /** [pose] turned as [turned] says about where it is held. */
+        fun turnedAs(pose: CarPose, turned: Quaterniond): CarPose {
+            val front = turned.transform(Vector3d(0.0, 0.0, -1.0))
+            return CarPose(pose.heldAt, Vec3(front.x, front.y, front.z), Quaterniond(turned), pose.floor)
         }
 
         /**

@@ -12,15 +12,15 @@ class ClearAhead private constructor(
     private val journey: Journey,
     private val track: Track,
     private val car: CarOnTrack,
-    private val lock: Lock?,
+    private val lockAlong: LockAlong?,
     private val to: Double,
     private val sectionsMet: Map<Long, CarRoom.SectionMet>,
     private val foundAt: Long,
 ) {
     private val isOnward = journey.isOnward
 
-    fun isFor(journey: Journey, track: Track, car: CarOnTrack, lock: Lock?): Boolean =
-        journey == this.journey && track === this.track && car == this.car && lock == this.lock
+    fun isFor(journey: Journey, track: Track, car: CarOnTrack, lockAlong: LockAlong?): Boolean =
+        journey == this.journey && track === this.track && car == this.car && lockAlong == this.lockAlong
 
     /** How far the way is still clear: [to], or short of it, where the first section a block has changed in was first looked in. */
     fun clearTo(level: ServerLevel): Double {
@@ -44,7 +44,7 @@ class ClearAhead private constructor(
             journey: Journey,
             track: Track,
             car: CarOnTrack,
-            lock: Lock?,
+            lockAlong: LockAlong?,
             kept: ClearAhead?,
             here: Double,
             scannedFrom: Double,
@@ -63,7 +63,7 @@ class ClearAhead private constructor(
                 val earlier = sections[section]
                 sections[section] = if (earlier == null) met else CarRoom.SectionMet(earlier.first, met.last)
             }
-            return ClearAhead(journey, track, car, lock, lookedTo, sections, time)
+            return ClearAhead(journey, track, car, lockAlong, lookedTo, sections, time)
         }
     }
 }

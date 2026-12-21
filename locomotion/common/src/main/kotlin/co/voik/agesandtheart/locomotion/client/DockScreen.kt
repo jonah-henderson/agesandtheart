@@ -113,6 +113,7 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
         quick.addChild(none)
         doorsRow.addChild(quick)
         layout.addChild(doorsRow)
+        Minecraft.getInstance().level?.let { layout.addChild(OrientationBoundaryButton.of(it, dock, COLUMN)) }
         return layout
     }
 

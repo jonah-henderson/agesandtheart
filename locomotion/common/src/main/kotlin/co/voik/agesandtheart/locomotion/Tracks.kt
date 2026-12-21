@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Leaving
+import co.voik.agesandtheart.locomotion.track.Side
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
 import co.voik.agesandtheart.locomotion.track.StopSettings
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
@@ -42,6 +43,12 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
     fun setStop(anchor: BlockPos, stop: StopSettings, level: ServerLevel) {
         val isAChange = anchor in network.anchors && network.stops[anchor] != stop
         if (isAChange) change(network.withStop(anchor, stop), level)
+    }
+
+    /** Has the anchor at [anchor] lock a car's orientation on [locksOn] and unlock it on the other side, or neither where that is null. */
+    fun setOrientationBoundary(anchor: BlockPos, locksOn: Side?, level: ServerLevel) {
+        val isAChange = anchor in network.anchors && !network.isATurntable(anchor) && network.orientationBoundaryAt(anchor) != locksOn
+        if (isAChange) change(network.withOrientationBoundary(anchor, locksOn), level)
     }
 
     /** Makes the anchor at [anchor] a holding dock, where it was not one. */
