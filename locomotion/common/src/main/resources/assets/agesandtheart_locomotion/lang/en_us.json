@@ -233,5 +233,19 @@
   "track.agesandtheart_locomotion.transfer_stopped": "[AI] Stopped laying a transfer",
   "track.agesandtheart_locomotion.transfer_too_far": "[AI] Too far for a transfer: its ends can be 3 blocks apart at most",
   "track.agesandtheart_locomotion.turning": "[AI] Turning %s · yaw %s, pitch %s, roll %s",
-  "track.agesandtheart_locomotion.turning_this": "[AI] [%s]"
+  "track.agesandtheart_locomotion.turning_this": "[AI] [%s]",
+  "call.agesandtheart_locomotion.priority_set": "[AI] The car now gives way to %s, at priority %s",
+  "commands.agesandtheart_locomotion.priority_set": "[AI] The nearest car now gives way to %s, at priority %s",
+  "panel_control.agesandtheart_locomotion.priority": "[AI] Priority",
+  "priority.agesandtheart_locomotion.every_car": "[AI] every car",
+  "priority.agesandtheart_locomotion.occupied_cars": "[AI] occupied cars",
+  "priority.agesandtheart_locomotion.loaded_cars": "[AI] loaded cars",
+  "priority.agesandtheart_locomotion.higher_priority": "[AI] higher priority",
+  "priority.agesandtheart_locomotion.none": "[AI] no car",
+  "priority_screen.agesandtheart_locomotion.title": "[AI] Priority",
+  "priority_screen.agesandtheart_locomotion.yields_to": "[AI] Gives way to",
+  "priority_screen.agesandtheart_locomotion.number_label": "[AI] Priority, from %s to %s",
+  "priority_screen.agesandtheart_locomotion.number": "[AI] Priority",
+  "priority_screen.agesandtheart_locomotion.done": "[AI] Done",
+  "priority_screen.agesandtheart_locomotion.cancel": "[AI] Cancel"
 }

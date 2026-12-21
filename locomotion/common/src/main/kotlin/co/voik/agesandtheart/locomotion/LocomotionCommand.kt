@@ -9,6 +9,7 @@ import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Mounting
 import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
@@ -49,6 +50,7 @@ object LocomotionCommand {
     private const val NAME = "name"
     private const val TRANSFER_FROM = "from"
     private const val TRANSFER_TO = "to"
+    private const val NUMBER = "number"
 
     fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
         val root = Commands.literal("locomotion")
@@ -58,6 +60,7 @@ object LocomotionCommand {
             .then(transferSubcommand())
             .then(nameSubcommand())
             .then(paceSubcommand())
+            .then(prioritySubcommand())
             .then(worksTheNearest("go", "sent") { lines, line, source -> lines.send(line.id, source.level) })
             .then(worksTheNearest("stop", "stopping") { lines, line, source -> lines.stop(line.id, source.level) })
             .then(worksTheNearest("turn", "turning") { lines, line, source -> lines.turnRound(line.id, source.level) })
@@ -178,6 +181,25 @@ object LocomotionCommand {
             paces.then(worksTheNearest(pace.serializedName, "paced") { lines, line, _ -> lines.setPace(line.id, pace) })
         }
         return paces
+    }
+
+    /** `priority <yields to> [<number>]`: what the nearest car gives way to, and its number where one is given. */
+    private fun prioritySubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
+        val priority = Commands.literal("priority")
+        for (yieldsTo in YieldsTo.entries) {
+            val number = Commands.argument(NUMBER, IntegerArgumentType.integer(Priority.LOWEST, Priority.HIGHEST))
+                .executes { setPriority(it.source, yieldsTo, IntegerArgumentType.getInteger(it, NUMBER)) }
+            priority.then(Commands.literal(yieldsTo.serializedName).executes { setPriority(it.source, yieldsTo, number = null) }.then(number))
+        }
+        return priority
+    }
+
+    private fun setPriority(source: CommandSourceStack, yieldsTo: YieldsTo, number: Int?): Int {
+        val line = nearest(source) ?: return source.refuse("no_lines")
+        val lines = RailLines.of(source.level)
+        lines.setPriority(line.id, Priority(yieldsTo, number ?: line.priority.number))
+        val set = lines[line.id]?.priority ?: return source.refuse("no_lines")
+        return source.say("priority_set", PriorityNames.of(set.yieldsTo), set.number)
     }
 
     /** A branch called [name] that does [work] to the line whose car is nearest, and says [said] once it has. */

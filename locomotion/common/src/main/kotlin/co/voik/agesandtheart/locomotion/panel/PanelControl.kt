@@ -54,6 +54,7 @@ enum class PanelControl(
     STOP("stop", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.mushroomButton()),
     TURN_ROUND("turn_round", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.rotaryKnob(ControlLooks.COPPER)),
     STEERING("steering", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.steering()),
+    PRIORITY("priority", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.prioritySetter()),
     LOCK_ORIENTATION("lock_orientation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.BLUE, guarded = false)),
     SWING_LOCK("swing_lock", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.AMBER, guarded = true)),
     COMPENSATION("compensation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.dial()),
@@ -77,7 +78,7 @@ enum class PanelControl(
     fun appliesTo(abilities: PanelAbilities): Boolean = when (this) {
         SWING_LOCK -> abilities.canSwing
         SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE, STATION_SELECTOR, LIFT_BUTTONS, LIFT_KEYPAD, GO, STOP, TURN_ROUND, STEERING,
-        LOCK_ORIENTATION, COMPENSATION, DOORS_AT_DOCKS, DOOR_BUTTONS, NEXT_STOP, SPEED_GAUGE, RED_LAMP, AMBER_LAMP, GREEN_LAMP, BLUE_LAMP, WHITE_LAMP,
+        PRIORITY, LOCK_ORIENTATION, COMPENSATION, DOORS_AT_DOCKS, DOOR_BUTTONS, NEXT_STOP, SPEED_GAUGE, RED_LAMP, AMBER_LAMP, GREEN_LAMP, BLUE_LAMP, WHITE_LAMP,
         -> true
     }
 
@@ -212,6 +213,14 @@ internal object ControlLooks {
         val buttons = across.mapIndexed { index, (middle, colour) -> square(middle, 0.5, 0.1, PLATE_HIGH, 1.0, colour, button = Steering.entries[index].ordinal) }
         return listOf(plate(1, 1)) + buttons
     }
+
+    /** A small amber screen showing the priority, and a knob under it. */
+    fun prioritySetter() = listOf(
+        plate(1, 1),
+        ControlPart(0.18, 0.18, 0.82, 0.46, PLATE_HIGH, 0.45, AMBER_SCREEN, glows = true),
+        ControlPart(0.28, 0.27, 0.72, 0.37, 0.45, 0.5, AMBER, glows = true),
+        square(0.5, 0.7, 0.16, PLATE_HIGH, 1.2, SILVER),
+    )
 
     fun pushButton(colour: Int) = listOf(plate(1, 1), square(0.5, 0.5, 0.34, PLATE_HIGH, 0.7, SILVER), square(0.5, 0.5, 0.26, 0.7, 1.8, colour))
 

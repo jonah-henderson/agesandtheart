@@ -11,6 +11,7 @@ import co.voik.agesandtheart.locomotion.client.DockScreen
 import co.voik.agesandtheart.locomotion.client.InstrumentPanelRenderer
 import co.voik.agesandtheart.locomotion.client.PanelScreen
 import co.voik.agesandtheart.locomotion.client.CarRescueScreen
+import co.voik.agesandtheart.locomotion.client.PriorityScreen
 import co.voik.agesandtheart.locomotion.client.StopChoiceScreen
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
@@ -52,6 +53,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             event.register(EditPanelPayload.TYPE) { payload, _ -> PanelScreen.received(payload) }
             event.register(EditCarPanelPayload.TYPE) { payload, _ -> PanelScreen.receivedForACar(payload) }
             event.register(ChooseStopPayload.TYPE) { payload, _ -> StopChoiceScreen.received(payload) }
+            event.register(ChoosePriorityPayload.TYPE) { payload, _ -> PriorityScreen.received(payload) }
             event.register(OfferRescuePayload.TYPE) { payload, _ -> CarRescueScreen.received(payload) }
             event.register(CarBodyPiecePayload.TYPE) { payload, _ -> BodiesSeen.received(payload) }
         }

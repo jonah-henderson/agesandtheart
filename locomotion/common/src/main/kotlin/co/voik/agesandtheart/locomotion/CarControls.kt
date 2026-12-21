@@ -10,6 +10,7 @@ import co.voik.agesandtheart.locomotion.track.Steering
 import co.voik.agesandtheart.platform.Services
 import io.netty.buffer.ByteBuf
 import net.minecraft.core.BlockPos
+import net.minecraft.network.chat.Component
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
@@ -71,6 +72,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         PanelControl.STOP -> stop()
         PanelControl.TURN_ROUND -> turnRound()
         PanelControl.STEERING -> steer(button)
+        PanelControl.PRIORITY -> offerPriority()
         PanelControl.LOCK_ORIENTATION -> lines.toggleLock(line.id, level)
         PanelControl.SWING_LOCK -> toggleHeldRigid()
         PanelControl.COMPENSATION -> changePace()
@@ -124,6 +126,11 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         val isWorked = lines.workDoors(line.id, sides, level)
         if (!isWorked) tell("no_doors_there")
         return isWorked
+    }
+
+    private fun offerPriority(): Boolean {
+        Services.NETWORK.sendToPlayer(rider, ChoosePriorityPayload(line.id, line.priority))
+        return true
     }
 
     private fun offerStops(): Boolean {
@@ -204,6 +211,49 @@ data class GoToStopPayload(val lineId: Int, val number: Int) : CustomPacketPaylo
             CarCommands.goToStop(player, lines, line, payload.number)
         }
     }
+}
+
+/** The priority of the car on line [lineId], for a rider to change. */
+data class ChoosePriorityPayload(val lineId: Int, val priority: Priority) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<ChoosePriorityPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<ChoosePriorityPayload> = CustomPacketPayload.Type(Locomotion.id("choose_priority"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, ChoosePriorityPayload> = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, ChoosePriorityPayload::lineId,
+            Priority.STREAM_CODEC, ChoosePriorityPayload::priority,
+            ::ChoosePriorityPayload,
+        )
+    }
+}
+
+/** A rider setting the priority of the car on line [lineId], chosen from the priority control. */
+data class SetPriorityPayload(val lineId: Int, val priority: Priority) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<SetPriorityPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<SetPriorityPayload> = CustomPacketPayload.Type(Locomotion.id("set_priority"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, SetPriorityPayload> = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, SetPriorityPayload::lineId,
+            Priority.STREAM_CODEC, SetPriorityPayload::priority,
+            ::SetPriorityPayload,
+        )
+
+        /** Only from someone in that line's car, seated or standing. */
+        fun handle(player: ServerPlayer, payload: SetPriorityPayload) {
+            val car = player.vehicle as? RailCar ?: MovingCarCollision.carAboard(player) ?: return
+            if (car.lineId != payload.lineId) return
+            val lines = RailLines.of(player.level())
+            if (!lines.setPriority(payload.lineId, payload.priority)) return
+            val set = lines[payload.lineId]?.priority ?: return
+            player.sendOverlayMessage(CallButtonBlock.message("priority_set", PriorityNames.of(set.yieldsTo), set.number))
+        }
+    }
+}
+
+/** What each category of priority is called. */
+object PriorityNames {
+    fun of(yieldsTo: YieldsTo): Component = Component.translatable("priority.${Locomotion.MOD_ID}.${yieldsTo.serializedName}")
 }
 
 /** Opens the editor of the panel in [cell] of the car on line [lineId], showing what it carries now and offering what applies to the car. */

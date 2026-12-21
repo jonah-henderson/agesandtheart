@@ -198,8 +198,8 @@ data class Crossing(val toLeg: Int, val departed: Long) {
 /**
  * A car and the legs of track its journey runs on, laid again for each journey from where it stands, joined end to end by
  * transfers and each run the way it goes; the leg it is on, where it is bound beyond it and any transfer it is crossing;
- * the pace it is run at; which way it steers at a switch when nothing routes it; and the players sitting in it, whether or
- * not they are here.
+ * the pace it is run at; which way it steers at a switch when nothing routes it; what it gives way to; and the players
+ * sitting in it, whether or not they are here.
  */
 data class RailLine(
     val id: Int,
@@ -218,6 +218,7 @@ data class RailLine(
     val knownMountings: List<KnownMounting> = legs.map(KnownMounting::of),
     val waiting: Waiting? = null,
     val departedFrom: BlockPos? = null,
+    val priority: Priority = Priority.USUAL,
 ) {
     val leg: Leg get() = legs[onLeg]
     val route: List<BlockPos> get() = leg.route
@@ -329,7 +330,7 @@ data class RailLine(
                 Codec.INT.fieldOf("id").forGetter(RailLine::id),
                 Leg.CODEC.listOf().optionalFieldOf("legs", emptyList()).forGetter(RailLine::legs),
                 LEG_BEFORE_TRANSFERS.forGetter { Optional.empty() },
-                Steering.CODEC.optionalFieldOf("steering", Steering.STRAIGHT).forGetter(RailLine::steering),
+                HowItRuns.MAP_CODEC.forGetter { HowItRuns(it.steering, it.priority) },
                 KnownMounting.CODEC.listOf().optionalFieldOf("known_mountings", emptyList()).forGetter(RailLine::knownMountings),
                 Pace.CODEC.fieldOf("pace").forGetter(RailLine::pace),
                 CarState.CODEC.fieldOf("car").forGetter(RailLine::car),
@@ -342,14 +343,27 @@ data class RailLine(
                 LineBody.CODEC.optionalFieldOf("body").forGetter { Optional.ofNullable(it.body) },
                 TakenSeat.CODEC.listOf().optionalFieldOf("taken_seats", emptyList()).forGetter(RailLine::takenSeats),
                 WhereItGoes.MAP_CODEC.forGetter { WhereItGoes(it.waiting, it.departedFrom) },
-            ).apply(instance) { id, legs, legBeforeTransfers, steering, known, pace, car, onLeg, bound, crossing, lock, seated, isHeldRigid, body, takenSeats, goes ->
+            ).apply(instance) { id, legs, legBeforeTransfers, runs, known, pace, car, onLeg, bound, crossing, lock, seated, isHeldRigid, body, takenSeats, goes ->
                 val allLegs = legs.ifEmpty { legBeforeTransfers.map { listOf(it) }.orElse(emptyList()) }
                 RailLine(
                     id, allLegs, pace, car, onLeg.coerceIn(0, maxOf(allLegs.lastIndex, 0)),
                     bound.orElse(null), crossing.orElse(null), lock.orElse(null), seated, isHeldRigid,
-                    body.orElse(null), takenSeats, steering, known.ifEmpty { allLegs.map(KnownMounting::of) }, goes.waiting, goes.departedFrom,
+                    body.orElse(null), takenSeats, runs.steering, known.ifEmpty { allLegs.map(KnownMounting::of) }, goes.waiting, goes.departedFrom,
+                    runs.priority,
                 )
             }
+        }
+    }
+}
+
+/** How a line's car runs where nothing routes it: which way it steers, and what it gives way to. Saved as [WhereItGoes] is. */
+private data class HowItRuns(val steering: Steering, val priority: Priority) {
+    companion object {
+        val MAP_CODEC: MapCodec<HowItRuns> = RecordCodecBuilder.mapCodec { instance ->
+            instance.group(
+                Steering.CODEC.optionalFieldOf("steering", Steering.STRAIGHT).forGetter(HowItRuns::steering),
+                Priority.MAP_CODEC.forGetter(HowItRuns::priority),
+            ).apply(instance, ::HowItRuns)
         }
     }
 }
@@ -376,6 +390,18 @@ private data class WhereItGoes(val waiting: Waiting?, val departedFrom: BlockPos
 class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     private val byId: MutableMap<Int, RailLine> = saved.associateByTo(LinkedHashMap(), RailLine::id)
     private val bodies = mutableMapOf<Int, RailCar>()
+    private val whatCarsCarry = WhatCarsCarry()
+
+    /** What each car carries as priority weighs it, worked out at most once a tick: by line, and the tick it was worked out. */
+    private val carriedThisTick = HashMap<Int, Carried>()
+    private var carriedAt = -1L
+
+    /** The order cars began to wait in, by line, for equals to go in turn; and the next to be handed out. */
+    private val waitedSince = HashMap<Int, Long>()
+    private var nextToWait = 0L
+
+    /** Whether waiting cars are being tried, so a send among them does not try them again first. */
+    private var isTryingTheWaiting = false
 
     /** Which lines' plans share which track, for the checks before setting off. */
     private val planIndex = PlanIndex()
@@ -593,6 +619,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     fun remove(id: Int): Boolean {
+        waitedSince.remove(id)
         val isGone = byId.remove(id) != null
         if (isGone) changed()
         return isGone
@@ -605,6 +632,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
      * to go.
      */
     fun send(id: Int, level: ServerLevel, isBackwards: Boolean = false): Boolean {
+        letTheHigherGoFirst(id, level)
         val line = byId[id] ?: return false
         val time = level.gameTime
         if (!line.isAtRest(time.toDouble()) || isHeld(line, level)) return false
@@ -702,11 +730,13 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         fun isFree(route: RailLine) = route.isAtRest(time) && route.waiting == null
         val routed = routes.filter(::isFree).minByOrNull(::lengthOf) ?: routes.minByOrNull(::lengthOf)
             ?: return if (lineReaching(dock, level) != null) Called.CANNOT_REACH else Called.NO_CAR
+        letTheHigherGoFirst(routed.id, level)
         return sendTo(routed, dock, level)
     }
 
     /** Sends the car on line [id] to [dock] by the shortest way it can ride there. */
     fun sendToDock(id: Int, dock: BlockPos, level: ServerLevel): Called {
+        letTheHigherGoFirst(id, level)
         val line = byId[id] ?: return Called.NO_CAR
         val routed = routedTo(line, dock, Tracks.of(level).network, level, level.gameTime.toDouble()) ?: return Called.CANNOT_REACH
         return sendTo(routed, dock, level)
@@ -714,6 +744,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     /** Sends the car on line [id] to its stop [number], counted from one, as [stopsOn] numbers them; null where it has no such stop. */
     fun sendToStop(id: Int, number: Int, level: ServerLevel): Called? {
+        letTheHigherGoFirst(id, level)
         val line = byId[id] ?: return Called.NO_CAR
         val stop = stopsOn(line, level).getOrNull(number - 1) ?: return null
         val routed = routedTo(line, stop.dock, Tracks.of(level).network, level, level.gameTime.toDouble()) ?: return Called.CANNOT_REACH
@@ -1035,6 +1066,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val time = level.gameTime.toDouble()
         val network = Tracks.of(level).network
         if (network.holdingDocks.isEmpty() || inTheWay.lines.any { it.isAtRest(time) }) return null
+        val going = rankOf(inTheWay.going, level)
+        if (inTheWay.lines.any { !PriorityRule.stepsAsideFor(rankOf(it, level), going) }) return null
         val taken = holdingDocksTaken(level, except = inTheWay.going.id).toHashSet()
         holdingDockUnder(inTheWay.going, inTheWay.linePlan, level)?.let(taken::add)
         return inTheWay.lines.map { other ->
@@ -1148,10 +1181,12 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return routed.copy(bound = restingPlaceAt(routed, at, level, isOnward = true)).takeUnless { isBookedByAnother(it, level) }
     }
 
-    /** The first car at rest that [inTheWay]'s way runs into sent aside to make way for it, where one can be. */
+    /** The first car at rest that [inTheWay]'s way runs into and does not outrank it sent aside to make way for it, where one can be. */
     private fun askToMakeWay(inTheWay: InTheWay, level: ServerLevel) {
         val time = level.gameTime.toDouble()
-        inTheWay.lines.filter { it.isAtRest(time) }.firstOrNull { makeWay(it, inTheWay.wanted, level) }
+        val going = rankOf(inTheWay.going, level)
+        fun stepsAside(line: RailLine) = line.isAtRest(time) && PriorityRule.stepsAsideFor(rankOf(line, level), going)
+        inTheWay.lines.filter(::stepsAside).firstOrNull { makeWay(it, inTheWay.wanted, level) }
     }
 
     /** Whether [routed]'s way clashes with another car's plan. */
@@ -1194,23 +1229,77 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return true
     }
 
-    /** Each car waiting to go tried again, setting off where its way is clear; one with nowhere to go now waits no more. */
+    /**
+     * Each car waiting to go tried again, in the turn priority gives it, setting off where its way is clear; one with nowhere to
+     * go now waits no more.
+     */
     private fun tryTheWaiting(level: ServerLevel) {
         val time = level.gameTime.toDouble()
-        for (seen in all) {
-            val line = byId[seen.id] ?: continue
-            val waiting = line.waiting ?: continue
-            if (!line.isAtRest(time)) continue
-            val dock = waiting.dock
-            val goingTo = waiting.carryingOnTo
-            val isTimeToMakeWay = Math.floorMod(level.gameTime + line.id * WAITING_TRIED_EVERY, MAKE_WAY_TRIED_EVERY) < WAITING_TRIED_EVERY
-            val isTaken = when {
-                goingTo != null -> carriedOnTo(line, goingTo, level, isTimeToMakeWay)
-                dock != null -> retriedTo(line, dock, level, isTimeToMakeWay)
-                else -> send(line.id, level, waiting.isBackwards)
+        val waiting = all.filter { it.waiting != null && it.isAtRest(time) }
+        isTryingTheWaiting = true
+        try {
+            for (seen in inTurn(waiting, level)) {
+                val line = byId[seen.id] ?: continue
+                val isTimeToMakeWay = Math.floorMod(level.gameTime + line.id * WAITING_TRIED_EVERY, MAKE_WAY_TRIED_EVERY) < WAITING_TRIED_EVERY
+                tryAgain(line, level, isTimeToMakeWay)
             }
-            if (!isTaken) byId[line.id]?.let { keep(it.copy(waiting = null)) }
+        } finally {
+            isTryingTheWaiting = false
         }
+    }
+
+    /** [line]'s car, where it still waits at rest, tried again, where [mayMakeWay] those at rest in its way asked to make way. */
+    private fun tryAgain(line: RailLine, level: ServerLevel, mayMakeWay: Boolean) {
+        val waiting = line.waiting ?: return
+        if (!line.isAtRest(level.gameTime.toDouble())) return
+        val dock = waiting.dock
+        val goingTo = waiting.carryingOnTo
+        val isTaken = when {
+            goingTo != null -> carriedOnTo(line, goingTo, level, mayMakeWay)
+            dock != null -> retriedTo(line, dock, level, mayMakeWay)
+            else -> send(line.id, level, waiting.isBackwards)
+        }
+        if (!isTaken) byId[line.id]?.let { keep(it.copy(waiting = null)) }
+    }
+
+    /**
+     * Before the car on line [id] is sent, each car waiting that it gives way to tried again, in turn, so one that can take the
+     * track now takes it first; one still held up elsewhere holds nothing.
+     */
+    private fun letTheHigherGoFirst(id: Int, level: ServerLevel) {
+        if (isTryingTheWaiting) return
+        val line = byId[id] ?: return
+        val time = level.gameTime.toDouble()
+        val sent = rankOf(line, level)
+        fun isWaitingAhead(other: RailLine) = other.id != id && other.waiting != null && other.isAtRest(time) && PriorityRule.yieldsTo(sent, rankOf(other, level))
+        val ahead = all.filter(::isWaitingAhead)
+        if (ahead.isEmpty()) return
+        isTryingTheWaiting = true
+        try {
+            for (seen in inTurn(ahead, level)) byId[seen.id]?.let { tryAgain(it, level, mayMakeWay = false) }
+        } finally {
+            isTryingTheWaiting = false
+        }
+    }
+
+    /** [waiting] in the turn they take free track: by priority, and equals in the order they began to wait. */
+    private fun inTurn(waiting: List<RailLine>, level: ServerLevel): List<RailLine> =
+        PriorityRule.inTurn(waiting.sortedBy { waitedSince[it.id] ?: Long.MIN_VALUE }) { rankOf(it, level) }
+
+    /** Whether a car carries anything living, and whether it carries a container holding items. */
+    private data class Carried(val isOccupied: Boolean, val isLoaded: Boolean)
+
+    /** [line]'s car as priority weighs it: its setting, and what it carries this tick. */
+    fun rankOf(line: RailLine, level: ServerLevel): Ranked {
+        if (carriedAt != level.gameTime) {
+            carriedThisTick.clear()
+            carriedAt = level.gameTime
+        }
+        val carried = carriedThisTick.getOrPut(line.id) {
+            val body = bodyOf(line, level)
+            Carried(whatCarsCarry.isOccupied(line, body, bodies[line.id], level), whatCarsCarry.isLoaded(line, body, level))
+        }
+        return Ranked(line.priority, carried.isOccupied, carried.isLoaded)
     }
 
     /**
@@ -1651,15 +1740,23 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return true
     }
 
-    /**
-     * Locks the orientation of the car on line [id], upright and facing as it does now, or lets it turn with its track
-     * again; false where it is busy.
-     */
     /** Sets which way the car on line [id] takes at a switch when nothing routes it. */
     fun steer(id: Int, steering: Steering) {
         val line = byId[id] ?: return
         keep(line.copy(steering = steering))
     }
+
+    /** Sets what the car on line [id] gives way to, its number held within those a priority may have; false where there is no such line. */
+    fun setPriority(id: Int, priority: Priority): Boolean {
+        val line = byId[id] ?: return false
+        keep(line.copy(priority = priority.copy(number = Priority.numberWithin(priority.number))))
+        return true
+    }
+
+    /**
+     * Locks the orientation of the car on line [id], upright and facing as it does now, or lets it turn with its track
+     * again; false where it is busy.
+     */
 
     fun toggleLock(id: Int, level: ServerLevel): Boolean {
         val line = byId[id] ?: return false
@@ -1707,6 +1804,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     private fun keep(line: RailLine) {
         byId[line.id] = line
+        if (line.waiting == null) waitedSince.remove(line.id) else waitedSince.computeIfAbsent(line.id) { nextToWait++ }
         changed()
     }
 
