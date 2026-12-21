@@ -5,6 +5,7 @@ import com.zurrtum.create.client.catnip.gui.ScreenOpener
 import com.zurrtum.create.client.ponder.foundation.ui.PonderIndexScreen
 import net.fabricmc.fabric.api.client.screen.v1.Screens
 import net.minecraft.client.gui.components.Tooltip
+import net.minecraft.client.gui.screens.PauseScreen
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.TitleScreen
 import net.minecraft.core.registries.BuiltInRegistries
@@ -17,7 +18,7 @@ import net.minecraft.world.item.ItemStack
  * a menu button on the title screen and from its entry in the Mods list, and Create Fly ported neither.
  *
  * A cogwheel button left of the title screen's Multiplayer button, where Create's own menu button stands by default,
- * and the button on Create's entry in Mod Menu ([CreateInModMenu]). The index's back arrow returns to the screen it
+ * and left of the pause screen's Back to Game; and the button on Create's entry in Mod Menu ([CreateInModMenu]). The index's back arrow returns to the screen it
  * was opened from.
  *
  * Loaded only with Create Fly installed.
@@ -31,13 +32,17 @@ object PonderIndexButtons {
     fun open() = ScreenOpener.transitionTo(PonderIndexScreen())
 
     fun screenInitialised(screen: Screen) {
-        if (screen !is TitleScreen) return
+        val besideKey = when (screen) {
+            is TitleScreen -> "menu.multiplayer"
+            is PauseScreen -> "menu.returnToGame"
+            else -> return
+        }
         val widgets = Screens.getWidgets(screen)
-        // Missing from the demo's title screen, which has no Multiplayer button and gets no index.
-        val multiplayer = widgets.firstOrNull { it.message == Component.translatable("menu.multiplayer") } ?: return
+        // Missing from the demo's title screen and a pause screen opened without its menu, which get no button.
+        val beside = widgets.firstOrNull { it.message == Component.translatable(besideKey) } ?: return
         val icon = ItemStack(BuiltInRegistries.ITEM.getValue(ICON))
         val button = ItemIconButton(SIZE, TITLE, { icon }, ::open)
-        button.setPosition(multiplayer.x - GAP - SIZE, multiplayer.y)
+        button.setPosition(beside.x - GAP - SIZE, beside.y)
         button.setTooltip(Tooltip.create(TITLE))
         widgets.add(button)
     }

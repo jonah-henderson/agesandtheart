@@ -1,0 +1,11 @@
+[feature] add Create Ponder Index to pause screen
+[feature] add planks for late game wood
+[feature] add a highly efficient fuel value to soot
+[feature] add compatibility to Create recipes that use pulp
+[feature] miscellaneous Create compatibility additions
+[bugfix] stripped palm logs now work as bases for Create casings
+[balance] made book finder frame recipe more generous
+[bugfix] removed some technical/internal words that were incorrectly added to the auto generated vocabulary
+[bugfix] charged lightning rods can no longer zap through walls
+[bugfix] fixed missing mention of planetary rings in book readouts
+[bugfix] fixed glitchy linking books in inventories
