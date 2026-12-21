@@ -68,12 +68,12 @@ class TrackSections(private val network: TrackNetwork) {
         return reached
     }
 
-    /** Whether a car arriving by [arrived] is at a place it may wait: a junction, a dock, a turntable or the end of the track. */
+    /** Whether a car arriving by [arrived] is at a place it may wait: a junction, a dock, a holding dock, a turntable or the end of the track. */
     private fun isAPlaceToWait(arrived: End): Boolean {
         val anchor = arrived.anchor
         val isAJunction = network.linksAt(arrived).size > 1
         val hasNoSingleWayOn = network.linksAt(End(anchor, arrived.side.opposite)).size != 1
-        return isAJunction || hasNoSingleWayOn || network.isADock(anchor) || network.isATurntable(anchor)
+        return isAJunction || hasNoSingleWayOn || network.isADock(anchor) || network.isAHoldingDock(anchor) || network.isATurntable(anchor)
     }
 
     private fun fromItsLesserEnd(anchors: List<BlockPos>): List<BlockPos> = if (anchors.first() <= anchors.last()) anchors else anchors.reversed()

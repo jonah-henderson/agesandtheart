@@ -44,6 +44,17 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         if (isAChange) change(network.withStop(anchor, stop), level)
     }
 
+    /** Makes the anchor at [anchor] a holding dock, where it was not one. */
+    fun addHoldingDock(anchor: BlockPos, level: ServerLevel) {
+        val isAChange = anchor in network.anchors && !network.isAHoldingDock(anchor)
+        if (isAChange) change(network.withHoldingDock(anchor), level)
+    }
+
+    /** Forgets the holding dock at [anchor], which is an anchor of another kind now. */
+    fun removeHoldingDock(anchor: BlockPos, level: ServerLevel) {
+        if (network.isAHoldingDock(anchor)) change(network.withoutHoldingDock(anchor), level)
+    }
+
     /** Forgets the dock at [anchor], which is an anchor of another kind now. */
     fun removeStop(anchor: BlockPos, level: ServerLevel) {
         if (network.isADock(anchor)) change(network.withoutStop(anchor), level)

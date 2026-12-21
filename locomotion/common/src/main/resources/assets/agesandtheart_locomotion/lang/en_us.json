@@ -1,6 +1,7 @@
 {
   "block.agesandtheart_locomotion.call_button": "[AI] Call Button",
   "block.agesandtheart_locomotion.dock": "[AI] Dock",
+  "block.agesandtheart_locomotion.holding_dock": "[AI] Holding Dock",
   "block.agesandtheart_locomotion.turntable": "[AI] Turntable",
   "item.agesandtheart_locomotion.turntable": "[AI] Turntable",
   "block.agesandtheart_locomotion.instrument_panel": "[AI] Instrument Panel",
@@ -41,6 +42,8 @@
   "call.agesandtheart_locomotion.car_deconstructed": "[AI] The car has been taken apart",
   "call.agesandtheart_locomotion.car_busy": "[AI] The car is busy",
   "call.agesandtheart_locomotion.waiting_for_track": "[AI] Waiting for another car to clear the way",
+  "call.agesandtheart_locomotion.going_to_wait": "[AI] The car is going to a holding dock to wait for its way to clear",
+  "call.agesandtheart_locomotion.holding_for_another": "[AI] The car will wait at a holding dock to let another past",
   "call.agesandtheart_locomotion.making_way": "[AI] The car is moving aside to let another past",
   "call.agesandtheart_locomotion.car_waiting": "[AI] The car will come once another car has cleared its way",
   "call.agesandtheart_locomotion.car_cannot_leave": "[AI] The car cannot leave its dock",

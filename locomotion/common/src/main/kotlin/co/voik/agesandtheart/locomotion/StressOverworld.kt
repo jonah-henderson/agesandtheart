@@ -21,7 +21,7 @@ import kotlin.math.sqrt
 
 /**
  * The layout `/locomotion stress overworld` lays over real ground: stations of two platforms either side of a through
- * track, scattered on a jittered grid, each joined to its neighbours by track that weaves and rises and falls with the land, some diagonally, with a
+ * track, whose middle is a holding dock where asked for, scattered on a jittered grid, each joined to its neighbours by track that weaves and rises and falls with the land, some diagonally, with a
  * junction wherever two of those ways would cross; and the way the cars take cut clear of the ground and the trees.
  */
 object StressOverworld {
@@ -40,14 +40,14 @@ object StressOverworld {
 
     private fun gridSizeOf(stationCount: Int) = ceil(sqrt(stationCount.toDouble())).toInt()
 
-    fun lay(level: ServerLevel, origin: BlockPos, stationCount: Int, docksEach: Int, gauge: Gauge, seed: Long): Laid {
+    fun lay(level: ServerLevel, origin: BlockPos, stationCount: Int, docksEach: Int, gauge: Gauge, seed: Long, withHoldingDocks: Boolean): Laid {
         val random = Random(seed)
         val nodes = stationsOver(origin, stationCount, random)
         val ways = joined(nodes, stationCount, random)
         splitWhereTheyCross(nodes, ways)
         aimEach(nodes, ways)
         dropWhatOverfillsASide(nodes, ways)
-        return Laying(level, nodes, ways, docksEach, gauge, random).lay()
+        return Laying(level, nodes, ways, docksEach, gauge, random, withHoldingDocks).lay()
     }
 
     private fun stationsOver(origin: BlockPos, count: Int, random: Random): MutableList<Node> {
@@ -177,6 +177,7 @@ object StressOverworld {
         private val docksEach: Int,
         private val gauge: Gauge,
         private val random: Random,
+        private val withHoldingDocks: Boolean,
     ) {
         private val tracks = Tracks.of(level)
         private val placed = HashSet<BlockPos>()
@@ -252,7 +253,8 @@ object StressOverworld {
             for (platform in PLATFORM_ORDER) {
                 val isTheThroughTrack = platform == THROUGH_TRACK
                 val platformDocks = if (isTheThroughTrack) {
-                    listOf(place(dockAt(node, platform, 0).lerp(dockAt(node, platform, docksEach - 1), HALF), node.y, isADock = false, node))
+                    val middle = dockAt(node, platform, 0).lerp(dockAt(node, platform, docksEach - 1), HALF)
+                    listOf(place(middle, node.y, isADock = false, node, isAHoldingDock = withHoldingDocks))
                 } else {
                     (0..<docksEach).map { place(dockAt(node, platform, it), node.y, isADock = true, node) }
                 }
@@ -296,13 +298,15 @@ object StressOverworld {
             return eased
         }
 
-        private fun place(at: Vec3, y: Int, isADock: Boolean, facingFrom: Node?): BlockPos {
+        private fun place(at: Vec3, y: Int, isADock: Boolean, facingFrom: Node?, isAHoldingDock: Boolean = false): BlockPos {
             var position = BlockPos(Mth.floor(at.x), y, Mth.floor(at.z))
             while (position in placed) position = position.above()
             placed += position
             val state = if (isADock && facingFrom != null) {
                 val side = across(facingFrom)
                 LocomotionContent.DOCK_BLOCK.defaultBlockState().setValue(DockBlock.FACING, Direction.getApproximateNearest(side))
+            } else if (isAHoldingDock) {
+                LocomotionContent.HOLDING_DOCK_BLOCK.defaultBlockState()
             } else {
                 LocomotionContent.TRACK_ANCHOR_BLOCK.defaultBlockState()
             }

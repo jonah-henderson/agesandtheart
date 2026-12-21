@@ -754,9 +754,10 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     private class StandingBody(val line: RailLine, val network: TrackNetwork, val stretches: List<BookedStretch>)
 
     /**
-     * Sends the car on [line], laid to go to [dock], there, to rest as [RestingPlaces] has it: by another way round the cars
-     * whose ways its own clashes with, where one is clear; otherwise it waits, where [mayMakeWay] those at rest in its way
-     * first asked to make way.
+     * Sends the car on [line], laid to go to [dock], there, to rest as [RestingPlaces] has it, where its way is clear or the
+     * cars on it can wait at holding docks on their own ways to let it past; or else by another way round the cars whose ways
+     * its own clashes with; or else, where [mayMakeWay], to wait at a holding dock nearer [dock]. Otherwise it waits where it
+     * is, where [mayMakeWay] those at rest in its way first asked to make way.
      */
     private fun sendTo(line: RailLine, dock: BlockPos, level: ServerLevel, mayMakeWay: Boolean = true): Called {
         val time = level.gameTime.toDouble()
@@ -767,16 +768,17 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         if (isThereAlready) return Called.THERE_ALREADY
         if (isHeld(line, level)) return Called.HELD
         val inTheWay = inTheWayOf(line.copy(bound = stop), level)
-        val going = if (inTheWay.lines.isEmpty()) line.copy(bound = stop) else roundCarsBooked(line, dock, inTheWay, level)
-        if (going == null) {
+        val cleared = if (inTheWay.lines.isEmpty()) Clearance(inTheWay.going) else clearanceFor(line, dock, inTheWay, level, mayMakeWay)
+        if (cleared == null) {
             if (mayMakeWay) askToMakeWay(inTheWay, level)
             waitToGo(line, Waiting(dock = dock), level)
             return Called.WAITING
         }
-        val departure = departing(going, level) ?: return Called.CANNOT_LEAVE
-        val headed = headedFor(going, level, departure)
+        val departure = departing(cleared.going, level) ?: return Called.CANNOT_LEAVE
+        val headed = headedFor(cleared.going, level, departure)
         if (!isUnderWay(headed, line)) return Called.BLOCKED
         setOff(departure, headed, level)
+        holdTheOthers(cleared, level)
         return Called.COMING
     }
 
@@ -947,13 +949,15 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /**
-     * [line]'s car set off again on to [goingTo] on the legs it has, where [mayMakeWay] those at rest in its way first asked to
-     * make way; false where it can no longer go there.
+     * [line]'s car set off again on to [goingTo] on the legs it has, where its way is clear or the cars on it can wait at
+     * holding docks on their own ways to let it past; where [mayMakeWay], those at rest in its way first asked to make way.
+     * False where it can no longer go there.
      */
     private fun carriedOnTo(line: RailLine, goingTo: Bound, level: ServerLevel, mayMakeWay: Boolean = true): Boolean {
         val routed = line.copy(bound = goingTo)
         val inTheWay = inTheWayOf(routed, level)
-        if (inTheWay.lines.isNotEmpty()) {
+        val yielding = if (inTheWay.lines.isEmpty()) emptyList() else clearedByYielding(inTheWay, level)
+        if (yielding == null) {
             if (mayMakeWay) askToMakeWay(inTheWay, level)
             return true
         }
@@ -961,6 +965,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val headed = headedFor(routed, level, departure)
         if (!isUnderWay(headed, line)) return false
         setOff(departure, headed, level)
+        holdTheOthers(Clearance(routed, yielding), level)
         return true
     }
 
@@ -987,17 +992,146 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return made
     }
 
-    /** A way wanted, as its plan, and the other cars whose plans it clashes with. */
-    private class InTheWay(val wanted: CarPlan, val lines: List<RailLine>)
+    /** A way wanted, [going], with its plan, and the other cars whose plans it clashes with. */
+    private class InTheWay(val going: RailLine, val linePlan: LinePlan, val wanted: CarPlan, val lines: List<RailLine>)
 
     /** [routed]'s plan and every other car's it clashes with. */
     private fun inTheWayOf(routed: RailLine, level: ServerLevel): InTheWay {
         val began = System.nanoTime()
-        val wanted = planOf(routed, level)
+        val linePlan = linePlanOf(routed, level)
+        val wanted = CarPlan(linePlan, level.gameTime.toDouble())
         val clashing = othersThatMayClash(routed.id, wanted, level).filter { other -> wanted.clashesWith(planOf(other, level)) }
         planCosts.checks++
         planCosts.checkNanos += System.nanoTime() - began
-        return InTheWay(wanted, clashing)
+        return InTheWay(routed, linePlan, wanted, clashing)
+    }
+
+    /** A car on its way, [before], and the same car [after] it is made to wait at a holding dock on its way to let another past. */
+    private class Yielding(val before: RailLine, val after: RailLine)
+
+    /**
+     * A way a car may set off on, [going], and the cars on theirs that must first wait at holding docks to let it past; and
+     * where it goes only to wait, the dock it [waitsToGoTo] afterwards.
+     */
+    private class Clearance(val going: RailLine, val yielding: List<Yielding> = emptyList(), val waitsToGoTo: BlockPos? = null)
+
+    /**
+     * How [line]'s car, whose way to [dock] is booked by the cars [inTheWay], may still set off: as it is, the cars on its way
+     * waiting at holding docks on their own; round them by another way; or, where [mayLookForAHoldingDock], to wait at a
+     * holding dock nearer [dock]. Null where it cannot.
+     */
+    private fun clearanceFor(line: RailLine, dock: BlockPos, inTheWay: InTheWay, level: ServerLevel, mayLookForAHoldingDock: Boolean): Clearance? {
+        clearedByYielding(inTheWay, level)?.let { return Clearance(inTheWay.going, it) }
+        roundCarsBooked(line, dock, inTheWay, level)?.let { return Clearance(it) }
+        val isTheDockTaken = dock in docksTaken(level, except = line.id)
+        return if (mayLookForAHoldingDock && isTheDockTaken) toAHoldingDockNearer(line, dock, level) else null
+    }
+
+    /**
+     * Each car [inTheWay] made to wait at a holding dock on its own way, so that the way wanted is clear; null where one is at
+     * rest or has no holding dock it can stop at that clears it.
+     */
+    private fun clearedByYielding(inTheWay: InTheWay, level: ServerLevel): List<Yielding>? {
+        val time = level.gameTime.toDouble()
+        val network = Tracks.of(level).network
+        if (network.holdingDocks.isEmpty() || inTheWay.lines.any { it.isAtRest(time) }) return null
+        val taken = holdingDocksTaken(level, except = inTheWay.going.id).toHashSet()
+        holdingDockUnder(inTheWay.going, inTheWay.linePlan, level)?.let(taken::add)
+        return inTheWay.lines.map { other ->
+            val itsOwn = holdingDockUnder(other, linePlanOf(other, level), level)
+            val yielded = yieldingTo(other, inTheWay.wanted, taken - setOfNotNull(itsOwn), level) ?: return null
+            holdingDockUnder(yielded, linePlanOf(yielded, level), level)?.let(taken::add)
+            Yielding(other, yielded)
+        }
+    }
+
+    /**
+     * [line]'s car, plainly on its way, made to come to rest at the furthest holding dock ahead on the leg it is on, not one
+     * of [taken], that it can still stop at running as it was and that clears [wanted]; waiting there to carry on to where it
+     * was going. Null where there is none.
+     */
+    private fun yieldingTo(line: RailLine, wanted: CarPlan, taken: Set<BlockPos>, level: ServerLevel): RailLine? {
+        val now = level.gameTime.toDouble()
+        val journey = line.car.journey ?: return null
+        val isPlainlyOnItsWay = line.crossing == null && line.waiting == null && journey.brakingFrom == null && !line.isAtRest(now)
+        if (!isPlainlyOnItsWay) return null
+        val network = Tracks.of(level).network
+        val goingTo = line.bound ?: Bound(line.onLeg, journey.to)
+        val here = line.car.distanceAt(line.track, now)
+        val speed = line.car.speedAt(line.track, now)
+        fun isAhead(along: Double) = if (journey.isOnward) along > here && along < journey.to else along < here && along > journey.to
+        val holdingDocksAhead = line.leg.route.withIndex()
+            .filter { (_, anchor) -> network.isAHoldingDock(anchor) && anchor !in taken }
+            .map { (index, _) -> line.track.distanceToPoint(index) }
+            .filter(::isAhead)
+            .sortedByDescending { abs(it - here) }
+        for (along in holdingDocksAhead) {
+            val stop = restingPlaceAt(line, Bound(line.onLeg, along), level, journey.isOnward)
+            if (stop.leg != line.onLeg || !isAhead(stop.at)) continue
+            val shortened = journey.copy(to = stop.at)
+            val isWhereItWas = abs(shortened.distanceAt(line.track, now) - here) < SAME_RUN
+            val isAsFastAsItWas = abs(shortened.speedAt(line.track, now) - speed) < SAME_RUN
+            if (!isWhereItWas || !isAsFastAsItWas || shortened.isOverBy(line.track, now)) continue
+            val yielded = line.copy(car = line.car.copy(journey = shortened), bound = null, waiting = Waiting(carryingOnTo = goingTo))
+            if (!wanted.clashesWith(planOf(yielded, level))) return yielded
+        }
+        return null
+    }
+
+    /**
+     * [line] laid to wait at the free holding dock nearest [dock] of those nearer it than the car is, where its way there is
+     * clear, or clear once the cars on it wait at holding docks of their own; the nearest few tried.
+     */
+    private fun toAHoldingDockNearer(line: RailLine, dock: BlockPos, level: ServerLevel): Clearance? {
+        val network = Tracks.of(level).network
+        if (network.holdingDocks.isEmpty()) return null
+        val time = level.gameTime.toDouble()
+        val target = Vec3.atCenterOf(dock)
+        fun distanceToTheDock(anchor: BlockPos) = Vec3.atCenterOf(anchor).distanceTo(target)
+        val fromHere = line.poseAt(time).placeFromFloor().distanceTo(target)
+        val taken = holdingDocksTaken(level, except = line.id)
+        val nearer = network.holdingDocks
+            .filter { it !in taken && distanceToTheDock(it) < fromHere - HOLDING_DOCK_NEARER_BY }
+            .sortedBy(::distanceToTheDock)
+            .take(HOLDING_DOCKS_TRIED)
+        for (holdingDock in nearer) {
+            val routed = routedTo(line, holdingDock, network, level, time) ?: continue
+            val at = LineRoutes.boundAt(routed, holdingDock) ?: continue
+            val inTheWay = inTheWayOf(routed.copy(bound = restingPlaceAt(routed, at, level, isOnward = true)), level)
+            val yielding = if (inTheWay.lines.isEmpty()) emptyList() else clearedByYielding(inTheWay, level) ?: continue
+            return Clearance(inTheWay.going, yielding, waitsToGoTo = dock)
+        }
+        return null
+    }
+
+    /**
+     * After a car sets off as [cleared] says: each car yielding to it made to wait at its holding dock, those near told so and
+     * the cars behind braked; and the car, where it goes only to wait, waiting to go on to its dock.
+     */
+    private fun holdTheOthers(cleared: Clearance, level: ServerLevel) {
+        for (yielding in cleared.yielding) {
+            if (byId[yielding.before.id] !== yielding.before) continue
+            keep(yielding.after)
+            planCosts.yields++
+            tellNear(yielding.after, level, "holding_for_another")
+            brakeThoseBehind(yielding.after, level)
+        }
+        val dock = cleared.waitsToGoTo ?: return
+        byId[cleared.going.id]?.let { keep(it.copy(waiting = Waiting(dock = dock))) }
+        planCosts.tripsToWait++
+        tellNear(cleared.going, level, "going_to_wait")
+    }
+
+    /** The holding docks a car other than line [except]'s stands at or will come to rest at. */
+    private fun holdingDocksTaken(level: ServerLevel, except: Int?): Set<BlockPos> {
+        if (Tracks.of(level).network.holdingDocks.isEmpty()) return emptySet()
+        return all.filter { it.id != except }.mapNotNullTo(HashSet()) { holdingDockUnder(it, linePlanOf(it, level), level) }
+    }
+
+    /** The holding dock [line]'s car, with plan [plan], stands at or will come to rest at, if any. */
+    private fun holdingDockUnder(line: RailLine, plan: LinePlan, level: ServerLevel): BlockPos? {
+        val resting = plan.restingPlace() ?: return null
+        return dockUnder(line, resting.leg, resting.from, level, Tracks.of(level).network::isAHoldingDock)
     }
 
     /**
@@ -1080,8 +1214,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /**
-     * [line]'s car at rest sent to the nearest free dock off [wanted]'s way, as long as it carries no one, is not held and can
-     * set off there now; afterwards to carry on to the dock it was waiting to go to, if any. False where it cannot.
+     * [line]'s car at rest sent to the nearest free holding dock off [wanted]'s way, or else the nearest free dock, as long as
+     * it carries no one, is not held and can set off there now; afterwards to carry on to the dock it was waiting to go to, if
+     * any. False where it cannot.
      */
     private fun makeWay(line: RailLine, wanted: CarPlan, level: ServerLevel): Boolean {
         val isCarryingSomeone = bodies[line.id]?.passengers?.isNotEmpty() == true
@@ -1099,8 +1234,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             val touchesItsWay = network.linksAt(dock).any { SpanBetween.of(it.from.anchor, it.to.anchor) in wantedKeys.spans }
             return !isHeldByIt && !touchesItsWay
         }
+        val holdingDocksTaken = holdingDocksTaken(level, except = null)
+        fun isAHoldingDockToGo(anchor: BlockPos) = network.isAHoldingDock(anchor) && anchor !in holdingDocksTaken && isOffTheWay(anchor)
         fun isAPlaceToGo(anchor: BlockPos) = network.isADock(anchor) && anchor !in taken && anchor != standingAt && isOffTheWay(anchor)
-        val (routed, dock) = routedToNearest(line, network, level, time, isGoal = ::isAPlaceToGo) ?: return false
+        val toAHoldingDock = if (network.holdingDocks.isEmpty()) null else routedToNearest(line, network, level, time, isGoal = ::isAHoldingDockToGo)
+        val (routed, dock) = toAHoldingDock ?: routedToNearest(line, network, level, time, isGoal = ::isAPlaceToGo) ?: return false
         val at = LineRoutes.boundAt(routed, dock) ?: return false
         val bound = routed.copy(bound = restingPlaceAt(routed, at, level, isOnward = true))
         if (isBookedByAnother(bound, level)) return false
@@ -1109,6 +1247,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         if (!isUnderWay(headed, line)) return false
         setOff(departure, headed, level)
         byId[line.id]?.let { moved -> keep(moved.copy(waiting = carriesOnTo?.let { Waiting(dock = it) })) }
+        planCosts.waysMade++
         tellNear(line, level, "making_way")
         return true
     }
@@ -1429,15 +1568,16 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return Rescued.DECONSTRUCTED
     }
 
-    /**
-     * The docks free for the car on [line], each with the line routed there, the dock its journey began at first and the rest
-     * nearest first: those it can reach that no other car stands at or is bound for.
-     */
     /** The docks a car other than line [except]'s stands at, waits to go to, or will come to rest at. */
     fun docksTaken(level: ServerLevel, except: Int? = null): Set<BlockPos> =
         all.filter { it.id != except }.flatMapTo(HashSet()) { other ->
             listOfNotNull(dockStoodAt(other, level), other.waiting?.dock, dockComingToRestAt(other, level))
         }
+
+    /**
+     * The docks free for the car on [line], each with the line routed there, the dock its journey began at first and the rest
+     * nearest first: those it can reach that no other car stands at or is bound for.
+     */
 
     private fun docksFreeFor(line: RailLine, level: ServerLevel): Sequence<Pair<BlockPos, RailLine>> {
         val network = Tracks.of(level).network
@@ -1702,6 +1842,15 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
         /** How often a car waiting has those at rest in its way asked to make way, in ticks: a whole number of retries. */
         private const val MAKE_WAY_TRIED_EVERY = 20L
+
+        /** How far nearer its dock a holding dock must be for a car to go there to wait, in blocks. */
+        private const val HOLDING_DOCK_NEARER_BY = 8.0
+
+        /** How many holding docks nearer its dock a car tries to reach, nearest first. */
+        private const val HOLDING_DOCKS_TRIED = 4
+
+        /** How near a car made to stop sooner must be to where and how fast it was, for it not to jump. */
+        private const val SAME_RUN = 0.01
 
         /** How loud and how low the knock of two cars meeting is. */
         private const val KNOCK_VOLUME = 0.6f

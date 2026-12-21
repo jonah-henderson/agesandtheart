@@ -65,7 +65,7 @@ object LocomotionInstruments {
                 "check_ms_per_tick=${milliseconds(costs.checkNanos / ticks)} comparisons=${costs.comparisons} " +
                 "contact_ms_per_tick=${milliseconds(costs.contactNanos / ticks)} " +
                 "windows_swept=${costs.windowsSwept} windows_kept_pct=${costs.windowsKept * PERCENT / windowsAskedFor} " +
-                "plans_made=${costs.plansMade} plans_kept_pct=${costs.plansKept * PERCENT / plansAskedFor} departures=${costs.departures}",
+                "plans_made=${costs.plansMade} plans_kept_pct=${costs.plansKept * PERCENT / plansAskedFor} departures=${costs.departures} yields=${costs.yields} trips_to_wait=${costs.tripsToWait} ways_made=${costs.waysMade}",
         )
     }
 
@@ -87,8 +87,12 @@ object LocomotionInstruments {
             Commands.literal("overworld").then(
                 Commands.argument(STATIONS, IntegerArgumentType.integer(2, MOST_STATIONS)).then(
                     Commands.argument(CARS, IntegerArgumentType.integer(1, MOST_OVERWORLD_CARS)).executes { context ->
-                        stressOverworld(context.source, IntegerArgumentType.getInteger(context, STATIONS), IntegerArgumentType.getInteger(context, CARS))
-                    },
+                        stressOverworld(context.source, IntegerArgumentType.getInteger(context, STATIONS), IntegerArgumentType.getInteger(context, CARS), false)
+                    }.then(
+                        Commands.literal("holding").executes { context ->
+                            stressOverworld(context.source, IntegerArgumentType.getInteger(context, STATIONS), IntegerArgumentType.getInteger(context, CARS), true)
+                        },
+                    ),
                 ),
             ),
         )
@@ -129,15 +133,16 @@ object LocomotionInstruments {
     }
 
     /**
-     * `stress overworld <stations> <cars>`: [StressOverworld]'s layout laid south-east of where it is run, over ground already
-     * loaded, and that many cars at its docks, each sent on to a free dock drawn at random once it has come to rest.
+     * `stress overworld <stations> <cars> [holding]`: [StressOverworld]'s layout laid south-east of where it is run, over ground
+     * already loaded, a holding dock on each station's through track where `holding` is said, and that many cars at its docks,
+     * each sent on to a free dock drawn at random once it has come to rest.
      */
-    private fun stressOverworld(source: CommandSourceStack, stationCount: Int, carCount: Int): Int {
+    private fun stressOverworld(source: CommandSourceStack, stationCount: Int, carCount: Int, withHoldingDocks: Boolean): Int {
         val level = source.level
         val lines = RailLines.of(level)
         val mounting = Mounting(Gauge.STANDARD, Hold.STANDING)
         val docksEach = ceil(carCount * DOCKS_PER_OVERWORLD_CAR / (stationCount * STATION_PLATFORMS)).toInt().coerceIn(2, MOST_DOCKS_A_PLATFORM)
-        val laid = StressOverworld.lay(level, BlockPos.containing(source.position), stationCount, docksEach, mounting.gauge, OVERWORLD_SEED)
+        val laid = StressOverworld.lay(level, BlockPos.containing(source.position), stationCount, docksEach, mounting.gauge, OVERWORLD_SEED, withHoldingDocks)
         val network = Tracks.of(level).network
         val body = CarBody.debug(listOf(mounting))
         val ids = laid.docks.shuffled(java.util.Random(OVERWORLD_SEED)).take(carCount).mapNotNull { dock ->

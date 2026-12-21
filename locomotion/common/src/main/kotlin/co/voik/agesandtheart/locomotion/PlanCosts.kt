@@ -20,6 +20,9 @@ class PlanCosts {
     var plansKept = 0L
     var contactNanos = 0L
     var departures = 0L
+    var yields = 0L
+    var tripsToWait = 0L
+    var waysMade = 0L
 
     fun reset() {
         ticks = 0
@@ -34,6 +37,9 @@ class PlanCosts {
         plansKept = 0
         contactNanos = 0
         departures = 0
+        yields = 0
+        tripsToWait = 0
+        waysMade = 0
     }
 
     fun tookATick(nanos: Long) {

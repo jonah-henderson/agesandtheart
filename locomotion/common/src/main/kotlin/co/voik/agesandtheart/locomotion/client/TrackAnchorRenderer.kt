@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion.client
 import co.voik.agesandtheart.locomotion.DockBlock
 import co.voik.agesandtheart.locomotion.DockPlan
 import co.voik.agesandtheart.locomotion.DockPlans
+import co.voik.agesandtheart.locomotion.HoldingDockBlock
 import co.voik.agesandtheart.locomotion.DeckEnds
 import co.voik.agesandtheart.locomotion.TrackItem
 import co.voik.agesandtheart.locomotion.LinesSeen
@@ -53,6 +54,9 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
 
     /** The way a dock's platform lies, while it is shown. */
     var platformSide: Direction? = null
+
+    /** Whether the anchor is a holding dock, drawn in a texture of its own while it is shown. */
+    var isAHoldingDock: Boolean = false
 
     /** A turntable's deck, as it lies now, where the anchor is a turntable's pivot. */
     var deck: DeckShown? = null
@@ -119,6 +123,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         }
         state.shownHolding = if (isShown) LinesSeen.networkIn(level).pointOf(anchor.blockPos).subtract(state.origin) else null
         state.platformSide = if (isShown) DockBlock.exitSideOf(anchor.blockState) else null
+        state.isAHoldingDock = anchor.blockState.block is HoldingDockBlock
         extractDeck(anchor.blockPos, state, level, level.gameTime + partialTicks.toDouble())
         extractCarBox(anchor, state, isShown || isBuildingACar(), level)
         state.ghost = TrackLayingView.ghost?.takeIf { it.from == anchor.blockPos }
@@ -237,7 +242,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
 
     override fun submit(state: TrackAnchorRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         for (span in state.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look)
-        state.shownHolding?.let { submitBlock(it, state.platformSide, state.lightCoords, poseStack, collector) }
+        state.shownHolding?.let { submitBlock(it, state.platformSide, state.isAHoldingDock, state.lightCoords, poseStack, collector) }
         state.deck?.let { submitDeck(it, state.origin, state.lightCoords, poseStack, collector) }
         for (end in state.deckEnds) submitDeckEnd(end, state.origin, poseStack, collector)
         state.ghost?.let { submitGhost(it, state.origin, poseStack, collector) }
@@ -261,10 +266,18 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         }
     }
 
-    /** The anchor's block, a tongue toward a dock's platform, and a rod from it to where it holds its track. */
-    private fun submitBlock(holding: Vec3, platformSide: Direction?, light: Int, poseStack: PoseStack, collector: SubmitNodeCollector) {
+    /** The anchor's block, a holding dock's in its own texture, a tongue toward a dock's platform, and a rod from it to where it holds its track. */
+    private fun submitBlock(
+        holding: Vec3,
+        platformSide: Direction?,
+        isAHoldingDock: Boolean,
+        light: Int,
+        poseStack: PoseStack,
+        collector: SubmitNodeCollector,
+    ) {
         val middle = Vec3(0.5, 0.5, 0.5)
-        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(ANCHOR_TEXTURE)) { pose, buffer ->
+        val texture = if (isAHoldingDock) HOLDING_DOCK_TEXTURE else ANCHOR_TEXTURE
+        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(texture)) { pose, buffer ->
             Boxes.box(pose, buffer, light, AABB(middle, middle).inflate(ANCHOR_HALF))
             platformSide?.let { side ->
                 val tongueEnd = middle.add(side.unitVec3.scale(TONGUE_REACH))
@@ -370,6 +383,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         private const val LIGHT_KEPT_FOR = 20L
 
         private val ANCHOR_TEXTURE: Identifier = Identifier.withDefaultNamespace("textures/block/iron_block.png")
+        private val HOLDING_DOCK_TEXTURE: Identifier = Identifier.withDefaultNamespace("textures/block/copper_block.png")
         private const val ANCHOR_HALF = 3.0 / 16
         private const val TONGUE_REACH = 0.45
         private const val TONGUE_HALF = 1.5 / 16

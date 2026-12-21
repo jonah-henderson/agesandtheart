@@ -165,7 +165,7 @@ data class Chain(val anchors: List<BlockPos>, val gauge: Gauge) {
  * or, at the end of a span from an anchor holding its aim, on round the arc that span begins. Every dock is among its
  * [stops], and every turntable among its [turntables], under the anchor it pivots about: the deck's halves are spans from
  * there to an anchor at each end it has track at, its spokes, each straight out toward its own heading
- * ([headingFromTurntable]).
+ * ([headingFromTurntable]). Its [holdingDocks] are where a car may wait for its way to clear, and are no stops.
  */
 class TrackNetwork(
     val anchors: Set<BlockPos>,
@@ -175,6 +175,7 @@ class TrackNetwork(
     val stops: Map<BlockPos, StopSettings> = emptyMap(),
     val heldAims: Map<BlockPos, Vec3> = emptyMap(),
     val turntables: Map<BlockPos, Turntable> = emptyMap(),
+    val holdingDocks: Set<BlockPos> = emptySet(),
 ) {
     private fun with(
         anchors: Set<BlockPos> = this.anchors,
@@ -184,7 +185,8 @@ class TrackNetwork(
         stops: Map<BlockPos, StopSettings> = this.stops,
         heldAims: Map<BlockPos, Vec3> = this.heldAims,
         turntables: Map<BlockPos, Turntable> = this.turntables,
-    ) = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables)
+        holdingDocks: Set<BlockPos> = this.holdingDocks,
+    ) = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks)
 
     /** Its track divided into sections between places to wait, found as they are asked for. */
     val sections: TrackSections by lazy { TrackSections(this) }
@@ -213,7 +215,14 @@ class TrackNetwork(
         stops = stops - anchor,
         heldAims = heldAims - anchor,
         turntables = turntables - anchor,
+        holdingDocks = holdingDocks - anchor,
     )
+
+    fun isAHoldingDock(anchor: BlockPos): Boolean = anchor in holdingDocks
+
+    fun withHoldingDock(anchor: BlockPos): TrackNetwork = with(holdingDocks = holdingDocks + anchor)
+
+    fun withoutHoldingDock(anchor: BlockPos): TrackNetwork = with(holdingDocks = holdingDocks - anchor)
 
     /** What the dock at [anchor] says of itself as a stop, kept here so it is read without loading the dock. */
     fun stopAt(anchor: BlockPos): StopSettings = stops[anchor] ?: StopSettings.PLAIN
@@ -679,10 +688,11 @@ class TrackNetwork(
                 TurntableAt.CODEC.listOf().optionalFieldOf("turntable_decks", emptyList()).forGetter { network ->
                     network.turntables.map { (pivot, turntable) -> TurntableAt(pivot, turntable) }
                 },
-            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables ->
+                BlockPos.CODEC.listOf().optionalFieldOf("holding_docks", emptyList()).forGetter { it.holdingDocks.toList() },
+            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks ->
                 TrackNetwork(
                     anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
-                    held.associate { it.anchor to it.aim }, turntables.associate { it.pivot to it.turntable },
+                    held.associate { it.anchor to it.aim }, turntables.associate { it.pivot to it.turntable }, holdingDocks.toSet(),
                 )
             }
         }
