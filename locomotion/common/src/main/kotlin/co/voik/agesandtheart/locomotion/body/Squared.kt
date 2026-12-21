@@ -47,7 +47,7 @@ data class Squared(val origin: BlockPos, val rotation: Rotation) {
 
     /** Whether any of [body]'s bogeys stands in [level] where it would put it, as it would: whether it stands there as blocks. */
     fun isStandingIn(level: BlockGetter, body: CarBody): Boolean =
-        body.bogeys.keys.any { cell -> level.getBlockState(worldOf(cell)) == inTheWorld(body.blocks.getValue(cell)) }
+        body.bogeys.keys.any { cell -> CarriedBlocks.stateAt(level, worldOf(cell)) == inTheWorld(body.blocks.getValue(cell)) }
 
     companion object {
         val CODEC: Codec<Squared> = RecordCodecBuilder.create { instance ->

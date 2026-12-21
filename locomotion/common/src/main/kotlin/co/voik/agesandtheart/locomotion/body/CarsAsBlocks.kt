@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion.body
 import co.voik.agesandtheart.locomotion.InstrumentPanelBlockEntity
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.Locomotion
+import co.voik.agesandtheart.locomotion.TrackAnchorBlock
 import co.voik.agesandtheart.locomotion.LocomotionTags
 import co.voik.agesandtheart.locomotion.RailCar
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
@@ -54,16 +55,22 @@ object CarsAsBlocks {
     /**
      * Sets [body] down as blocks where [squared] puts it, for the car on line [lineId]: what is in its way broken and anything
      * living there pushed out toward [platform], its block entities given what they held and its panels what [panelAt] says,
-     * and cushions put on it.
+     * and cushions put on it. A block whose cell is an anchor's is carried by the anchor, with what it held.
      */
     fun setDown(lineId: Int, body: CarBody, squared: Squared, panelAt: (BlockPos) -> PanelLayout, platform: Direction?, level: ServerLevel): StandingCar {
         val placed = body.blocks.entries.associate { (cell, state) -> squared.worldOf(cell) to squared.inTheWorld(state) }
         val worldBox = squared.worldBoxOf(body.box)
-        for (position in placed.keys) if (!level.getBlockState(position).isAir) level.destroyBlock(position, true)
+        val onAnchors = placed.keys.filter { TrackAnchorBlock.holdsTrack(level.getBlockState(it)) }.toSet()
+        for (position in placed.keys - onAnchors) if (!level.getBlockState(position).isAir) level.destroyBlock(position, true)
         pushOut(placed, worldBox, platform, level)
-        val firstToLast = placed.entries.sortedBy { (_, state) -> isBrittle(state) }
+        for (position in onAnchors) {
+            CarriedBlocks.letGo(level, position)?.let { (held, data) -> CarriedBlocks.drop(held, data, position, level, by = null) }
+            CarriedBlocks.carry(level, position, placed.getValue(position), body.blockEntities[squared.cellOf(position)])
+        }
+        val firstToLast = placed.entries.filter { it.key !in onAnchors }.sortedBy { (_, state) -> isBrittle(state) }
         for ((position, state) in firstToLast) level.setBlock(position, state, PLACING)
         for ((cell, data) in body.blockEntities) {
+            if (squared.worldOf(cell) in onAnchors) continue
             val blockEntity = level.getBlockEntity(squared.worldOf(cell)) ?: continue
             blockEntity.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), data))
             blockEntity.setChanged()
@@ -94,9 +101,9 @@ object CarsAsBlocks {
     fun find(standing: StandingCar, before: CarBody, level: ServerLevel): Finding {
         val squared = standing.squared
         loadAround(squared.worldBoxOf(before.box.inflatedBy(1)), level)
-        val cells = before.blocks.keys.map(squared::worldOf).filter { isSomething(level.getBlockState(it)) }.toSet()
+        val cells = before.blocks.keys.map(squared::worldOf).filter { isACarsBlock(it, level) }.toSet()
         val withWhatHangs = cells + whatHangsOn(cells, level)
-        if (withWhatHangs.none { BogeyBlock.mountingOf(level.getBlockState(it)) != null }) return Refused("no_bogey")
+        if (withWhatHangs.none { BogeyBlock.mountingOf(CarriedBlocks.stateAt(level, it)) != null }) return Refused("no_bogey")
         return foundOf(squared, withWhatHangs, level)
     }
 
@@ -118,12 +125,13 @@ object CarsAsBlocks {
     ): Detected {
         loadAround(area, level)
         fun isOfTheCar(position: BlockPos): Boolean {
-            val state = level.getBlockState(position)
-            val isNotScenery = position in ownCells || scenery[position] != state
+            val state = CarriedBlocks.carsStateAt(level, position) ?: return false
+            val isCarried = CarriedBlocks.isCarriedAt(level, position)
+            val isNotScenery = position in ownCells || isCarried || scenery[position] != state
             val isAnotherCars = position in otherCars
             return area.isInside(position) && isSomething(state) && isNotScenery && !isAnotherCars
         }
-        val bogeys = blocksIn(area).filter { BogeyBlock.mountingOf(level.getBlockState(it)) != null && isOfTheCar(it) }
+        val bogeys = blocksIn(area).filter { BogeyBlock.mountingOf(CarriedBlocks.stateAt(level, it)) != null && isOfTheCar(it) }
         if (bogeys.isEmpty()) return Detected(emptySet(), listOf(Refused("no_bogey")), null)
         val joined = mutableSetOf<BlockPos>()
         val problems = mutableListOf<Refused>()
@@ -134,7 +142,7 @@ object CarsAsBlocks {
             if (joined.size > MOST_BLOCKS) break
         }
         if (joined.size > MOST_BLOCKS) problems += Refused("too_many_blocks")
-        problems += joined.filter { !mayMove(level.getBlockState(it), it, level) }.map { Refused("does_not_move", it) }
+        problems += joined.filter { !mayMove(CarriedBlocks.stateAt(level, it), it, level) }.map { Refused("does_not_move", it) }
         if (problems.isNotEmpty()) return Detected(joined, problems, null)
         return when (val finding = foundOf(squared, joined, level)) {
             is Found -> Detected(joined, emptyList(), finding)
@@ -144,13 +152,11 @@ object CarsAsBlocks {
 
     /** The car that [positions] are, standing square as [squared] puts it, with what it carries; or why it cannot move. */
     private fun foundOf(squared: Squared, positions: Set<BlockPos>, level: ServerLevel): Finding {
-        val unmovable = positions.firstOrNull { !mayMove(level.getBlockState(it), it, level) }
+        val unmovable = positions.firstOrNull { !mayMove(CarriedBlocks.stateAt(level, it), it, level) }
         if (unmovable != null) return Refused("does_not_move", unmovable)
         if (positions.size > MOST_BLOCKS) return Refused("too_many_blocks")
-        val blocks = positions.associate { squared.cellOf(it) to squared.inTheCar(level.getBlockState(it)) }
-        val blockEntities = positions.mapNotNull { position ->
-            level.getBlockEntity(position)?.let { squared.cellOf(position) to it.saveWithoutMetadata(level.registryAccess()) }
-        }.toMap()
+        val blocks = positions.associate { squared.cellOf(it) to squared.inTheCar(CarriedBlocks.stateAt(level, it)) }
+        val blockEntities = positions.mapNotNull { position -> CarriedBlocks.dataAt(level, position)?.let { squared.cellOf(position) to it } }.toMap()
         val panels = positions.mapNotNull { position ->
             (level.getBlockEntity(position) as? InstrumentPanelBlockEntity)?.let { squared.cellOf(position) to it.layout }
         }.toMap()
@@ -162,6 +168,9 @@ object CarsAsBlocks {
     }
 
     private fun isSomething(state: BlockState): Boolean = !state.isAir && state.block !is LiquidBlock
+
+    /** Whether there is a block at [position] that may be a car's: one an anchor carries, or any but an anchor. */
+    private fun isACarsBlock(position: BlockPos, level: ServerLevel): Boolean = CarriedBlocks.carsStateAt(level, position)?.let(::isSomething) == true
 
     private fun mayMove(state: BlockState, position: BlockPos, level: ServerLevel): Boolean =
         state.getDestroySpeed(level, position) >= 0 && !state.`is`(LocomotionTags.DOES_NOT_MOVE)
@@ -206,7 +215,9 @@ object CarsAsBlocks {
             cushion.ejectPassengers()
             cushion.discard()
         }
-        val firstToLast = found.blocks.sortedByDescending { isBrittle(level.getBlockState(it)) }
+        val carried = found.blocks.filter { CarriedBlocks.isCarriedAt(level, it) }.toSet()
+        for (position in carried) CarriedBlocks.letGo(level, position)
+        val firstToLast = (found.blocks - carried).sortedByDescending { isBrittle(level.getBlockState(it)) }
         for (position in firstToLast) {
             level.removeBlockEntity(position)
             level.setBlock(position, Blocks.AIR.defaultBlockState(), TAKING)

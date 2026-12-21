@@ -26,9 +26,10 @@ enum class DoorSide(private val key: String) : StringRepresentable {
 }
 
 /**
- * Where a car may be built at a dock: [WIDEST] across its track, [LONGEST] along it, and [OUT] out from it on [side], below
- * the dock for a car hung from its track, above for one standing on it, and beside track running up for one held beside it.
- * It is centred on the dock, a size that does not halve going a block further the way its axis runs.
+ * Where a car may be built at a dock: [WIDEST] across its track, [LONGEST] along it, and the track's own row, where its bogeys
+ * stand, and [OUT] out from it on [side], below the dock for a car hung from its track, above for one standing on it, and
+ * beside track running up for one held beside it. It is centred on the dock, a size that does not halve going a block further
+ * the way its axis runs.
  */
 data class BuildableArea(val side: Direction = Direction.DOWN) {
 
@@ -45,7 +46,7 @@ data class BuildableArea(val side: Direction = Direction.DOWN) {
         val out = sideAbout(along, fallback)
         fun rangeOn(axis: Direction.Axis): IntRange {
             val at = dock.get(axis)
-            if (axis == out.axis) return if (out.axisDirection == Direction.AxisDirection.POSITIVE) at + 1..at + OUT else at - OUT..at - 1
+            if (axis == out.axis) return if (out.axisDirection == Direction.AxisDirection.POSITIVE) at..at + OUT else at - OUT..at
             val size = if (axis == along) LONGEST else WIDEST
             return at + from(size)..at + size / 2
         }

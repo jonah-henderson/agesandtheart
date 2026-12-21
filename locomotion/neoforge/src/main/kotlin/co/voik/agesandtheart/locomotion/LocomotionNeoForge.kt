@@ -11,6 +11,9 @@ import net.neoforged.fml.config.ModConfig
 import net.neoforged.neoforge.capabilities.Capabilities
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent
 import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent
+import net.minecraft.world.level.Level
+import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent
 import net.neoforged.neoforge.event.RegisterCommandsEvent
@@ -47,6 +50,10 @@ class LocomotionNeoForge(eventBus: IEventBus, modContainer: ModContainer) {
             LocomotionPayloads.ROUTES.forEach { registerPayload(registrar, it) }
         }
         NeoForge.EVENT_BUS.addListener { event: ServerTickEvent.Post -> Locomotion.serverTick(event.server) }
+        NeoForge.EVENT_BUS.addListener { event: BreakBlockEvent ->
+            val level = event.level as? Level ?: return@addListener
+            if (CarriedBlocks.brokeTheCarried(level, event.pos, event.player)) event.setCanceled(true)
+        }
         NeoForge.EVENT_BUS.addListener { _: ServerStoppedEvent -> Locomotion.serverStopped() }
         NeoForge.EVENT_BUS.addListener { event: RegisterCommandsEvent -> LocomotionCommand.register(event.dispatcher) }
         modContainer.registerConfig(ModConfig.Type.CLIENT, LocomotionClientLook.SPEC)

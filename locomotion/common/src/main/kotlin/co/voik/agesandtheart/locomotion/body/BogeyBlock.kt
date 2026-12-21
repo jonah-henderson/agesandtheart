@@ -22,8 +22,9 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty
 import net.minecraft.world.level.block.state.properties.EnumProperty
 
 /**
- * The wheels that hold a car to track of one [gauge], a block of the car's own. One put on track is [MOUNTED]: its track's
- * line lies a block off toward [RAIL] and runs along [ALONG]. One put anywhere else is only what it looks like.
+ * The wheels that hold a car to track of one [gauge], a block of the car's own. One put on track is [MOUNTED]: it stands in
+ * the track's own cell, its wheels toward [RAIL] on the rails, the track running along [ALONG]. One put anywhere else is only
+ * what it looks like.
  */
 open class BogeyBlock(val gauge: Gauge, properties: Properties) : Block(properties) {
 
@@ -115,16 +116,21 @@ class WideBogeyBlock(properties: Properties) : BogeyBlock(Gauge.WIDE, properties
         random: RandomSource,
     ): BlockState {
         val isTowardItsPartner = direction == state.getValue(PARTNER)
-        val isItsPartner = neighbourState.block === this && neighbourState.getValue(PARTNER) == direction.opposite
+        val partner = CarriedBlocks.stateAt(level, neighbourPos)
+        val isItsPartner = partner.block === this && partner.getValue(PARTNER) == direction.opposite
         return if (isTowardItsPartner && !isItsPartner) Blocks.AIR.defaultBlockState()
         else super.updateShape(state, level, ticks, pos, direction, neighbourPos, neighbourState, random)
     }
 
-    /** Its partner broken with it, dropping where only it drops. */
+    /** Its partner broken with it, dropping where only it drops; one an anchor carries is let go. */
     override fun playerWillDestroy(level: Level, pos: BlockPos, state: BlockState, player: Player): BlockState {
         if (!level.isClientSide) {
             val partner = pos.relative(state.getValue(PARTNER))
-            if (level.getBlockState(partner).block === this) level.destroyBlock(partner, !player.preventsBlockDrops(), player)
+            when {
+                CarriedBlocks.stateAt(level, partner).block !== this -> Unit
+                CarriedBlocks.isCarriedAt(level, partner) -> CarriedBlocks.letGo(level, partner)
+                else -> level.destroyBlock(partner, !player.preventsBlockDrops(), player)
+            }
         }
         return super.playerWillDestroy(level, pos, state, player)
     }
@@ -137,5 +143,16 @@ class WideBogeyBlock(properties: Properties) : BogeyBlock(Gauge.WIDE, properties
 
     companion object {
         val PARTNER: EnumProperty<Direction> = EnumProperty.create("partner", Direction::class.java)
+
+        /** The partner of [state] at [position], if it is a wide bogey, taken without a drop as [state] goes from an anchor. */
+        fun partnerGoesWith(state: BlockState, position: BlockPos, level: Level) {
+            if (state.block !is WideBogeyBlock) return
+            val partner = position.relative(state.getValue(PARTNER))
+            when {
+                CarriedBlocks.stateAt(level, partner).block !is WideBogeyBlock -> Unit
+                CarriedBlocks.isCarriedAt(level, partner) -> CarriedBlocks.letGo(level, partner)
+                else -> level.destroyBlock(partner, false)
+            }
+        }
     }
 }

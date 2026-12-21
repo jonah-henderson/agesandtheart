@@ -183,8 +183,8 @@ class CarBody(
     }
 
     /**
-     * How it is held by [mounting]: at the middle of its bogeys that hold it that way, a block off toward their track's line,
-     * and as far before and behind as they run along it. Null where none do.
+     * How it is held by [mounting]: at the middle of its bogeys that hold it that way, which stand on their track's line, and
+     * as far before and behind as they run along it. Null where none do.
      */
     fun holdingFor(mounting: Mounting): Holding? {
         val holding = bogeys.filterValues { it == mounting }.keys.ifEmpty { return null }
@@ -253,7 +253,7 @@ class CarBody(
             fun middleOn(axis: Direction.Axis): Double {
                 val along = cells.map { it.get(axis) }
                 val middle = if (axis == mounting.trackAxis) (along.min() + along.max()) / 2.0 else along.average()
-                return middle + HALF_A_BLOCK + mounting.rail.unitVec3.get(axis)
+                return middle + HALF_A_BLOCK
             }
             return Vec3(middleOn(Direction.Axis.X), middleOn(Direction.Axis.Y), middleOn(Direction.Axis.Z))
         }

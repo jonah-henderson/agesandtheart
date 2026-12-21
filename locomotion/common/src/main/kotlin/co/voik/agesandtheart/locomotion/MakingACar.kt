@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.BogeyBlock
 import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import co.voik.agesandtheart.locomotion.body.CarsAsBlocks
 import co.voik.agesandtheart.locomotion.body.GroundAtDocks
 import co.voik.agesandtheart.locomotion.body.Squared
@@ -124,7 +125,7 @@ object MakingACar {
         val carCells = RailLines.of(level).cellsStandingAsBlocks(level)
         val reach = BuildableArea.everywhereAbout(dock)
         val strayBogey = BlockPos.betweenClosed(reach.minX(), reach.minY(), reach.minZ(), reach.maxX(), reach.maxY(), reach.maxZ())
-            .firstOrNull { it !in carCells && level.getBlockState(it).block is BogeyBlock }
+            .firstOrNull { it !in carCells && CarriedBlocks.stateAt(level, it).block is BogeyBlock }
         if (strayBogey != null) return CarsAsBlocks.Refused("scenery_has_a_bogey", strayBogey.immutable())
         GroundAtDocks.of(level).remember(dock, level, except = carCells)
         return null

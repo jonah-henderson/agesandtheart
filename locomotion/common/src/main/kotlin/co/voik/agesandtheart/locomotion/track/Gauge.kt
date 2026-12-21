@@ -59,9 +59,10 @@ enum class Hold(private val key: String) : StringRepresentable {
 }
 
 /**
- * How a car is mounted on its track: the gauge it is built for, and the way its track's line lies from the bogeys that hold
- * it, a block off, in the car's own space ([Direction.NORTH] its front). Its track runs along its front and back where the
- * line is above or below it, and up its side where the line is beside it.
+ * How a car is mounted on its track: the gauge it is built for, and the way its wheels face its rails from the bogeys that
+ * hold it, which stand in the track's own cells, in the car's own space ([Direction.NORTH] its front): down for a car standing
+ * on them. Its track runs along its front and back where the rails are above or below it, and up its side where they are
+ * beside it.
  */
 data class Mounting(val gauge: Gauge, val rail: Direction) {
 

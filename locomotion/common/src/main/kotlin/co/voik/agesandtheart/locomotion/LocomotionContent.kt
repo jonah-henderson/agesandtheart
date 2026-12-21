@@ -70,7 +70,10 @@ object LocomotionContent {
         .noUpdateInterval()
         .build(ResourceKey.create(Registries.ENTITY_TYPE, RAIL_CAR_ID))
 
-    /** Walked through, and never pushed, since the track it holds would not follow. */
+    /**
+     * Walked through, and never pushed, since the track it holds would not follow; shaped as the car's block it carries, where
+     * it carries one.
+     */
     private fun anchorProperties(id: Identifier): BlockBehaviour.Properties = BlockBehaviour.Properties.of()
         .setId(ResourceKey.create(Registries.BLOCK, id))
         .mapColor(MapColor.METAL)
@@ -78,6 +81,7 @@ object LocomotionContent {
         .sound(SoundType.CHAIN)
         .noCollision()
         .noOcclusion()
+        .dynamicShape()
         .pushReaction(PushReaction.IMMOVEABLE)
 
     val TRACK_ANCHOR_BLOCK: Block = TrackAnchorBlock(anchorProperties(TRACK_ANCHOR_ID))

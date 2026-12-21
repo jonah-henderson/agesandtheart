@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.BogeyBlock
 import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import co.voik.agesandtheart.locomotion.body.Holding
 import co.voik.agesandtheart.locomotion.body.Squared
 import co.voik.agesandtheart.locomotion.ride.CarPose
@@ -98,7 +99,7 @@ object DockPlans {
         val plans = arrayOfNulls<Planned>(legs.chains.size)
 
         val dockRail = side.opposite
-        val dockCells = cellsAround(track.pointAt(dockAt).add(side.unitVec3), thirdAxis(runs.axis, side.axis), chain.gauge)
+        val dockCells = cellsAround(track.pointAt(dockAt), thirdAxis(runs.axis, side.axis), chain.gauge)
         plans[legs.startedFrom] = planned(chain.gauge, dockRail, runs.axis, dockCells, carFacing.takeIf { runs.axis.isVertical }, placed, squared, track)
 
         fun across(index: Int, neighbour: Int) {
@@ -157,7 +158,7 @@ object DockPlans {
         val withinTheBox = lineInTheCar.get(runsInTheCar).coerceIn(lowestOf(cellBox, runsInTheCar) + HALF_A_BLOCK, highestOf(cellBox, runsInTheCar) + HALF_A_BLOCK)
         val nearestTheBox = lineInTheCar.with(runsInTheCar, withinTheBox)
         val rail = sides.maxBy { it.unitVec3.dot(nearestTheBox.subtract(boxMiddle)) }
-        val cells = cellsAround(nearestTheBox.subtract(rail.unitVec3), thirdAxis(runsInTheCar, rail.axis), gauge)
+        val cells = cellsAround(nearestTheBox, thirdAxis(runsInTheCar, rail.axis), gauge)
         val facing = Direction.getApproximateNearest(pose.facing.x, 0.0, pose.facing.z).takeIf { runsInTheCar.isVertical }
         return Beyond(cells, rail, runsInTheCar, facing)
     }
@@ -203,7 +204,7 @@ object DockPlans {
     private fun bogeysIn(box: BoundingBox, level: BlockGetter): Map<BlockPos, BlockState> =
         BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())
             .map(BlockPos::immutable)
-            .associateWith(level::getBlockState)
+            .associateWith { CarriedBlocks.stateAt(level, it) }
             .filterValues { BogeyBlock.mountingOf(it) != null }
 
     /**

@@ -28,7 +28,9 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
 import net.minecraft.client.Minecraft
+import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.SubmitNodeCollector
+import net.minecraft.client.renderer.block.MovingBlockRenderState
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState
@@ -41,6 +43,7 @@ import net.minecraft.resources.Identifier
 import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.level.Level
+import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
@@ -71,6 +74,9 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
 
     /** Where a dock's car still wants bogeys, from its block's corner, to a player who works anchors. */
     var bogeyGhosts: List<GhostBlock> = emptyList()
+
+    /** The block of a car standing as blocks that the anchor carries in its cell, drawn as that block. */
+    var carried: MovingBlockRenderState? = null
 }
 
 /**
@@ -130,6 +136,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.shownHolding = if (isShown) LinesSeen.networkIn(level).pointOf(anchor.blockPos).subtract(state.origin) else null
         state.platformSide = if (isShown) DockBlock.exitSideOf(anchor.blockState) else null
         state.isAHoldingDock = anchor.blockState.block is HoldingDockBlock
+        state.carried = anchor.carried?.let { carriedBlock -> (level as? ClientLevel)?.let { carriedDrawn(anchor.blockPos, carriedBlock, it) } }
         extractDeck(anchor.blockPos, state, level, level.gameTime + partialTicks.toDouble())
         extractCarBox(anchor, state, isShown || isBuildingACar(), level)
         state.ghost = TrackLayingView.ghost?.takeIf { it.from == anchor.blockPos }
@@ -262,7 +269,18 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         return Measured(TrackDrawing.piecesOf(track, level), level.gameTime, isWrong).also { measured[track] = it }
     }
 
+    /** [carried] drawn in the anchor's cell at [position], lit and tinted as a block there is. */
+    private fun carriedDrawn(position: BlockPos, carried: BlockState, level: ClientLevel): MovingBlockRenderState = MovingBlockRenderState().apply {
+        blockPos = position
+        randomSeedPos = position
+        blockState = carried
+        biome = level.getBiome(position)
+        cardinalLighting = level.cardinalLighting()
+        lightEngine = level.lightEngine
+    }
+
     override fun submit(state: TrackAnchorRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
+        state.carried?.let { collector.submitMovingBlock(poseStack, it, NO_OUTLINE) }
         for (span in state.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look)
         state.shownHolding?.let { submitBlock(it, state.platformSide, state.isAHoldingDock, state.lightCoords, poseStack, collector) }
         state.deck?.let { submitDeck(it, state.origin, state.lightCoords, poseStack, collector) }
@@ -444,6 +462,9 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         private val ANCHOR_TEXTURE: Identifier = Identifier.withDefaultNamespace("textures/block/iron_block.png")
         private val HOLDING_DOCK_TEXTURE: Identifier = Identifier.withDefaultNamespace("textures/block/copper_block.png")
         private const val ANCHOR_HALF = 3.0 / 16
+
+        /** Nothing here is outlined. */
+        private const val NO_OUTLINE = 0
         private const val TONGUE_REACH = 0.45
         private const val TONGUE_HALF = 1.5 / 16
 

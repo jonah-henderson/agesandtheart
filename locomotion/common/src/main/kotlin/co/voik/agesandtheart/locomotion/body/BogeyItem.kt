@@ -55,13 +55,15 @@ class BogeyItem(private val bogey: BogeyBlock, properties: Properties) : BlockIt
             (player as? ServerPlayer)?.sendOverlayMessage(Component.translatable("bogey.${Locomotion.MOD_ID}.${placing.refusal}"))
             return InteractionResult.FAIL
         }
-        val isFree = placing.states.keys.all { level.getBlockState(it).canBeReplaced() }
-        if (!isFree) {
+        fun isFree(position: BlockPos) = level.getBlockState(position).canBeReplaced() || CarriedBlocks.mayCarryAt(level, position)
+        if (!placing.states.keys.all(::isFree)) {
             (player as? ServerPlayer)?.sendOverlayMessage(Component.translatable("bogey.${Locomotion.MOD_ID}.in_the_way"))
             return InteractionResult.FAIL
         }
         if (level !is ServerLevel) return InteractionResult.SUCCESS
-        for ((position, state) in placing.states) level.setBlock(position, state, Block.UPDATE_ALL)
+        val (onAnchors, inTheOpen) = placing.states.entries.partition { CarriedBlocks.mayCarryAt(level, it.key) }
+        for ((position, state) in onAnchors) CarriedBlocks.carry(level, position, state, data = null)
+        for ((position, state) in inTheOpen) level.setBlock(position, state, Block.UPDATE_ALL)
         val first = placing.states.entries.first()
         val sound = first.value.soundType
         level.playSound(null, first.key, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch * PITCHED)
@@ -172,7 +174,7 @@ object BogeyPlacing {
         val sides = if (runs.axis.isVertical) Direction.Plane.HORIZONTAL.toList() else listOf(Direction.UP, Direction.DOWN)
         val toTheEye = aim.eye.subtract(point)
         val carSide = sides.maxBy { it.unitVec3.dot(toTheEye) }
-        val cells = DockPlans.cellsAround(point.add(carSide.unitVec3), DockPlans.thirdAxis(runs.axis, carSide.axis), bogey.gauge)
+        val cells = DockPlans.cellsAround(point, DockPlans.thirdAxis(runs.axis, carSide.axis), bogey.gauge)
         return Placing(cells.mapValues { (_, partner) -> bogey.mountedState(carSide.opposite, runs.axis, partner) })
     }
 

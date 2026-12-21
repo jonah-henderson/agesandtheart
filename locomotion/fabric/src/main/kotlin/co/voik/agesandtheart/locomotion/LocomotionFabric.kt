@@ -1,7 +1,9 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.Payloads
+import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import fuzs.forgeconfigapiport.fabric.api.v5.ConfigRegistry
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
@@ -25,6 +27,7 @@ fun init() {
     }
     LocomotionPayloads.ROUTES.forEach { registerPayload(it) }
     ServerTickEvents.END_SERVER_TICK.register(Locomotion::serverTick)
+    PlayerBlockBreakEvents.BEFORE.register { level, player, pos, _, _ -> !CarriedBlocks.brokeTheCarried(level, pos, player) }
     ServerLifecycleEvents.SERVER_STOPPED.register { Locomotion.serverStopped() }
     CommandRegistrationCallback.EVENT.register { dispatcher, _, _ -> LocomotionCommand.register(dispatcher) }
     ConfigRegistry.INSTANCE.register(Locomotion.MOD_ID, ModConfig.Type.CLIENT, LocomotionClientLook.SPEC)

@@ -1,6 +1,13 @@
 package co.voik.agesandtheart.locomotion
 
 import net.minecraft.core.BlockPos
+import net.minecraft.core.HolderLookup
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.network.protocol.Packet
+import net.minecraft.network.protocol.game.ClientGamePacketListener
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
+import net.minecraft.util.ProblemReporter
+import net.minecraft.world.level.storage.TagValueOutput
 import net.minecraft.sounds.SoundSource
 import net.minecraft.core.Direction
 import net.minecraft.world.item.context.BlockPlaceContext
@@ -52,10 +59,19 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
 
     override fun getRenderShape(state: BlockState): RenderShape = RenderShape.INVISIBLE
 
+    /** Its own block to a player shown it; otherwise the car's block it carries, if any, and else nothing. */
     override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape {
         val player = (context as? EntityCollisionContext)?.entity as? Player
-        return if (player != null && isShownTo(player, state)) SHAPE else Shapes.empty()
+        if (player != null && isShownTo(player, state)) return SHAPE
+        return carriedAt(level, pos)?.getShape(level, pos, context) ?: Shapes.empty()
     }
+
+    override fun getCollisionShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape =
+        carriedAt(level, pos)?.getCollisionShape(level, pos, context) ?: Shapes.empty()
+
+    /** Mined as the car's block it carries, which is all mining it takes. */
+    override fun getDestroyProgress(state: BlockState, player: Player, level: BlockGetter, pos: BlockPos): Float =
+        carriedAt(level, pos)?.getDestroyProgress(player, level, pos) ?: super.getDestroyProgress(state, player, level, pos)
 
     override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
         super.onPlace(state, level, pos, oldState, movedByPiston)
@@ -139,6 +155,8 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
 
         /** Whether [state] holds track: an anchor, or a dock. */
         fun holdsTrack(state: BlockState): Boolean = state.block is TrackAnchorBlock
+
+        private fun carriedAt(level: BlockGetter, pos: BlockPos): BlockState? = (level.getBlockEntity(pos) as? TrackAnchorBlockEntity)?.carried
 
         /** Whether [player] is shown the anchor at [state]: holding what works anchors, or a name tag to name a dock. */
         fun isShownTo(player: Player, state: BlockState): Boolean {
@@ -301,12 +319,51 @@ class TurntableBlock(properties: Properties, val isSuspended: Boolean) : TrackAn
 
 /**
  * There so the spans an anchor begins are drawn with it; and a dock's holds what it says of itself as a stop, so a dock
- * broken keeps it on its item. [Tracks] keeps the same, to be read without loading the dock.
+ * broken keeps it on its item. [Tracks] keeps the same, to be read without loading the dock. It also holds the block of a car
+ * standing as blocks whose cell is the anchor's, with what that block held, worn as the anchor's look until the car takes it
+ * back ([body.CarriedBlocks]); clients are told the block alone.
  */
 class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(LocomotionContent.TRACK_ANCHOR_ENTITY, pos, state) {
 
     var stop: StopSettings = StopSettings.PLAIN
         private set
+
+    /** The car's block standing in the anchor's cell, as it stands in the world. */
+    var carried: BlockState? = null
+        private set
+
+    /** What [carried]'s block entity held, if it has one. */
+    var carriedData: CompoundTag? = null
+        private set
+
+    fun carry(state: BlockState, data: CompoundTag?) {
+        carried = state
+        carriedData = data
+        changedForClients()
+    }
+
+    /** Gives back the car's block it carried, and what it held. */
+    fun letGo(): Pair<BlockState, CompoundTag?>? {
+        val state = carried ?: return null
+        val given = state to carriedData
+        carried = null
+        carriedData = null
+        changedForClients()
+        return given
+    }
+
+    private fun changedForClients() {
+        setChanged()
+        level?.sendBlockUpdated(blockPos, blockState, blockState, Block.UPDATE_CLIENTS)
+    }
+
+    /** What it carries dropped where it is, as that block broken there would drop, should the anchor go first. */
+    override fun preRemoveSideEffects(pos: BlockPos, state: BlockState) {
+        super.preRemoveSideEffects(pos, state)
+        val level = level as? ServerLevel ?: return
+        val (held, data) = letGo() ?: return
+        co.voik.agesandtheart.locomotion.body.CarriedBlocks.drop(held, data, pos, level, by = null)
+    }
 
     fun keep(stop: StopSettings) {
         this.stop = stop
@@ -322,11 +379,24 @@ class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loc
     override fun saveAdditional(output: ValueOutput) {
         super.saveAdditional(output)
         if (!stop.isPlain) output.store(STOP, StopSettings.CODEC, stop)
+        carried?.let { output.store(CARRIED, BlockState.CODEC, it) }
+        carriedData?.let { output.store(CARRIED_DATA, CompoundTag.CODEC, it) }
     }
 
     override fun loadAdditional(input: ValueInput) {
         super.loadAdditional(input)
         stop = input.read(STOP, StopSettings.CODEC).orElse(StopSettings.PLAIN)
+        carried = input.read(CARRIED, BlockState.CODEC).orElse(null)
+        carriedData = input.read(CARRIED_DATA, CompoundTag.CODEC).orElse(null)
+    }
+
+    override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
+
+    /** The block it carries, and nothing that block held. */
+    override fun getUpdateTag(registries: HolderLookup.Provider): CompoundTag {
+        val output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registries)
+        carried?.let { output.store(CARRIED, BlockState.CODEC, it) }
+        return output.buildResult()
     }
 
     override fun applyImplicitComponents(components: DataComponentGetter) {
@@ -348,6 +418,8 @@ class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loc
 
     private companion object {
         const val STOP = "stop"
+        const val CARRIED = "carried"
+        const val CARRIED_DATA = "carried_data"
     }
 }
 
