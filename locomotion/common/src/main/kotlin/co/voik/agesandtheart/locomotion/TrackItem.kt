@@ -9,6 +9,7 @@ import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Leaving
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
 import co.voik.agesandtheart.locomotion.track.Mounting
+import co.voik.agesandtheart.locomotion.track.WideEdges
 import co.voik.agesandtheart.platform.Services
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
@@ -78,19 +79,18 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
             InteractionHand.entries.firstNotNullOfOrNull { (player.getItemInHand(it).item as? TrackItem)?.gauge }
 
         /**
-         * How an anchor placed at [target] for track at [gauge] starts out, turned as [turn] says: a wide one's track moved
+         * How an anchor placed at [target] for track at [gauge] starts out, turned as [turn] says. One placed [isLone], with
+         * nothing being laid to it, faces the way the player does unless they turned its yaw, and a wide one's track is moved
          * half a block to whichever side of the player's way [hit] fell, as its rails run along a block's edge, unless the
-         * player has already moved it. One placed [isLone], with nothing being laid to it, faces the way the player does
-         * unless they turned its yaw.
+         * player has already moved it; one laid to is put on the edge its span runs along as [LayingPreview] does.
          */
         fun startingTurn(gauge: Gauge, player: Player, hit: BlockHitResult, target: BlockPos, turn: AnchorTurn, isLone: Boolean): AnchorTurn {
             val faced = if (isLone) turn.facing(player.yRot.toDouble(), LOOK_STRIDE_DEGREES) else turn
             val isMovedAlready = turn.east != null || turn.south != null
-            if (!gauge.runsAlongAnEdge || isMovedAlready) return faced
+            if (!gauge.runsAlongAnEdge || isMovedAlready || !isLone) return faced
             val right = Direction.fromYRot(player.yRot.toDouble()).clockWise.unitVec3
             val isRightOfMiddle = hit.location.subtract(Vec3.atCenterOf(target)).dot(right) >= 0
-            val moved = right.scale(if (isRightOfMiddle) HALF_A_BLOCK else -HALF_A_BLOCK).add(0.0, turn.offset.y, 0.0)
-            return faced.movedTo(moved)
+            return WideEdges.movedAcross(faced, right, if (isRightOfMiddle) HALF_A_BLOCK else -HALF_A_BLOCK)
         }
 
         /** The car that has run on the track through [anchor] and how it rides it, if there is one, its body as [bodyOf] has it. */
@@ -144,21 +144,21 @@ object TrackLaying {
                 Tracks.of(level).network.isATurntable(clicked) -> player.sendOverlayMessage(TrackItem.message(LinkRefusal.TURNTABLE_DECK.key))
                 from == null -> layFrom(player, clicked, gauge, level, "laying_from")
                 from == clicked -> stopWith(player, "stopped")
-                else -> layTo(player, from, clicked, gauge, level, turnSet, known.leaving)
+                else -> layTo(player, from, clicked, gauge, level, turnSet, known.leaving, WideEdges.sideOf(from, clicked, hit.location))
             }
             return
         }
         val placement = TrackItem.placementFor(player, hand, hit)
         if (!placement.canPlace()) return player.sendOverlayMessage(TrackItem.message("cannot_place"))
         val target = placement.clickedPos
-        val turn = TrackItem.startingTurn(gauge, player, hit, target, turnSet, isLone = from == null)
-        if (from != null) {
-            val problem = previewOf(from, target, gauge, turn, level, known.leaving).problem
-            if (problem != null) return player.sendOverlayMessage(TrackItem.message(problem))
-        }
+        val startingTurn = TrackItem.startingTurn(gauge, player, hit, target, turnSet, isLone = from == null)
+        val side = from?.let { WideEdges.sideOf(it, target, hit.location) } ?: 1
+        val preview = from?.let { previewOf(it, target, gauge, startingTurn, level, known.leaving, side) }
+        preview?.problem?.let { return player.sendOverlayMessage(TrackItem.message(it)) }
+        val turn = preview?.edgeTurns?.get(target) ?: startingTurn
         if (!placeAnchor(player, hand, hit, target, level)) return player.sendOverlayMessage(TrackItem.message("no_anchors"))
         Tracks.of(level).turn(target, turn, level)
-        if (startsAfresh || from == null) layFrom(player, target, gauge, level, "laying_from") else layTo(player, from, target, gauge, level, turn, known.leaving)
+        if (startsAfresh || from == null) layFrom(player, target, gauge, level, "laying_from") else layTo(player, from, target, gauge, level, turn, known.leaving, side)
     }
 
     /**
@@ -179,10 +179,10 @@ object TrackLaying {
         layTo(player, from, deckEnd.anchor, gauge, level, AnchorTurn.NONE, known.leaving)
     }
 
-    private fun previewOf(from: BlockPos, to: BlockPos, gauge: Gauge, turn: AnchorTurn, level: ServerLevel, leaving: Leaving): LayingPreview {
+    private fun previewOf(from: BlockPos, to: BlockPos, gauge: Gauge, turn: AnchorTurn, level: ServerLevel, leaving: Leaving, side: Int = 1): LayingPreview {
         val lines = RailLines.of(level)
         val car = TrackItem.carThrough(lines.all, from) { lines.bodyOf(it, level) }
-        return LayingPreview.of(Tracks.of(level).network, from, to, gauge, turn, level, car, leaving)
+        return LayingPreview.of(Tracks.of(level).network, from, to, gauge, turn, level, car, leaving, side = side)
     }
 
     /**
@@ -230,10 +230,12 @@ object TrackLaying {
         return (0..<inventory.containerSize).map(inventory::getItem).filter { it.`is`(LocomotionContent.TRACK_ANCHOR) }.sumOf { it.count }
     }
 
-    private fun layTo(player: ServerPlayer, from: BlockPos, to: BlockPos, gauge: Gauge, level: ServerLevel, turn: AnchorTurn, leaving: Leaving) {
+    /** Lays a span from [from] to [to], wide track on the edge of the blocks to [side] of it where neither end says which. */
+    private fun layTo(player: ServerPlayer, from: BlockPos, to: BlockPos, gauge: Gauge, level: ServerLevel, turn: AnchorTurn, leaving: Leaving, side: Int = 1) {
         val tracks = Tracks.of(level)
-        val problem = previewOf(from, to, gauge, turn, level, leaving).problem
-        if (problem != null) return player.sendOverlayMessage(TrackItem.message(problem))
+        val preview = previewOf(from, to, gauge, turn, level, leaving, side)
+        preview.problem?.let { return player.sendOverlayMessage(TrackItem.message(it)) }
+        for ((anchor, edgeTurn) in preview.edgeTurns) tracks.turn(anchor, edgeTurn, level)
         val refusal = tracks.link(from, to, gauge, level, leaving = leaving)
         if (refusal != null) return player.sendOverlayMessage(TrackItem.message(refusal.key))
         layFrom(player, to, gauge, level, "laid")

@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Leaving
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
+import co.voik.agesandtheart.locomotion.track.WideEdges
 import com.mojang.serialization.Codec
 import io.netty.buffer.ByteBuf
 import net.minecraft.core.BlockPos
@@ -44,7 +45,9 @@ enum class LayingMode(private val key: String) : StringRepresentable {
  * Track laid straight, for building on flat ground: from the anchor laid from, along the nearest of the eight headings it
  * leaves by, on to the place looked at, turning at most once and by a quarter turn that enters and leaves straight. A wide
  * course turns as widely as the place allows; a tight one runs straight as far as it can and turns at the smallest corner
- * that rides. A place higher or lower is climbed to evenly over the course, which ends level and headed along it again.
+ * that rides. A place higher or lower is climbed to evenly over the course, which ends level and headed along it again. Wide
+ * track running square keeps to the edge of the blocks on one side of the way it goes, its right where the anchor laid from
+ * leaves it free to choose.
  */
 object StraightCourses {
 
@@ -102,11 +105,25 @@ object StraightCourses {
         val along = (offset.dot(ahead).toDouble() / squaredLength).roundToInt()
         val aside = (offset.dot(across).toDouble() / squaredLength).roundToInt()
         if (along <= 0) return Course(null, emptyList(), emptyList(), "straight_not_ahead")
-        val startTurn = if (network.linksAt(from).isEmpty()) levelAlong(network.turnOf(from), ahead.heading) else null
+        val isLone = network.linksAt(from).isEmpty()
+        val fromTurn = network.turnOf(from)
+        val levelled = if (isLone) levelAlong(fromTurn, ahead.heading) else null
+        val isSquare = ahead.x == 0 || ahead.z == 0
+        val isFreeToMoveSideways = isLone && fromTurn.east == null && fromTurn.south == null
+        val standsToTheRight = when {
+            !gauge.runsAlongAnEdge || !isSquare -> null
+            isFreeToMoveSideways -> WideEdges.HALF_A_BLOCK
+            else -> fromTurn.offset.dot(across.heading)
+        }
+        val startTurn = if (standsToTheRight != null && isFreeToMoveSideways) {
+            WideEdges.movedAcross(levelled ?: fromTurn, across.heading, standsToTheRight)
+        } else {
+            levelled
+        }
         val start = startTurn?.let { network.withTurn(from, it) } ?: network
         val climb = target.y - from.y
         fun courseTurning(radius: Int): Course {
-            val stops = stopsOf(from, Plan(ahead, across, along, aside, radius, climb), nextTurn)
+            val stops = stopsOf(from, Plan(ahead, across, along, aside, radius, climb), nextTurn, standsToTheRight)
             return laid(start, startTurn, from, stops, gauge, level, car, leaving)
         }
         if (aside == 0) return courseTurning(0)
@@ -132,9 +149,10 @@ object StraightCourses {
 
     /**
      * The stops of [plan] from [from]: a straight run where there is room before the turn, the turn's end, and a straight run
-     * where there is room after it; each raised as far up the climb as it is along the course.
+     * where there is room after it; each raised as far up the climb as it is along the course, and its track moved
+     * [standsToTheRight] blocks to the right of the way it goes, where that is given.
      */
-    private fun stopsOf(from: BlockPos, plan: Plan, nextTurn: AnchorTurn): List<Stop> {
+    private fun stopsOf(from: BlockPos, plan: Plan, nextTurn: AnchorTurn, standsToTheRight: Double?): List<Stop> {
         val reached = reachedOf(plan)
         val whole = reached.last().travelled
         return reached.mapIndexed { index, stop ->
@@ -143,7 +161,8 @@ object StraightCourses {
             val cell = height.roundToInt()
             val at = BlockPos(from.x + stop.step.x, from.y + cell, from.z + stop.step.z)
             val turn = if (isTheEnd) levelAlong(nextTurn, stop.heading) else onTheWayAlong(nextTurn, stop.heading, height - cell)
-            Stop(at, stop.heading, turn)
+            val toTheRight = Vec3(-stop.heading.z, 0.0, stop.heading.x)
+            Stop(at, stop.heading, standsToTheRight?.let { WideEdges.movedAcross(turn, toTheRight, it) } ?: turn)
         }
     }
 

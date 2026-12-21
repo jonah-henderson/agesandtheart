@@ -24,6 +24,7 @@ import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Leaving
 import co.voik.agesandtheart.locomotion.track.Side
 import co.voik.agesandtheart.locomotion.track.Track
+import co.voik.agesandtheart.locomotion.track.WideEdges
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
@@ -121,6 +122,7 @@ object TrackLayingView {
         val turn: AnchorTurn,
         val leaving: Leaving,
         val mode: LayingMode,
+        val side: Int,
     )
 
     fun received(payload: LayingPayload) {
@@ -223,7 +225,9 @@ object TrackLayingView {
         level: Level,
         network: TrackNetwork = LinesSeen.networkIn(level),
     ): LayingPreview {
-        val key = PreviewKey(network, from, to, gauge, turn, leaving, mode)
+        val lookedAt = (Minecraft.getInstance().hitResult as? BlockHitResult)?.location
+        val side = lookedAt?.let { WideEdges.sideOf(from, to, it) } ?: 1
+        val key = PreviewKey(network, from, to, gauge, turn, leaving, mode, side)
         val known = previewed
         val isFresh = known != null && known.first == key && level.gameTime - previewedAt in 0..<LOOKED_AGAIN_EVERY
         if (known != null && isFresh) return known.second
@@ -231,7 +235,7 @@ object TrackLayingView {
         val preview = if (mode.isStraight) {
             StraightCourses.of(key.network, from, to, gauge, mode, nextTurn, level, car, leaving).asPreview(from, to, key.network)
         } else {
-            LayingPreview.of(key.network, from, to, gauge, turn, level, car, leaving)
+            LayingPreview.of(key.network, from, to, gauge, turn, level, car, leaving, side = side)
         }
         previewed = key to preview
         previewedAt = level.gameTime

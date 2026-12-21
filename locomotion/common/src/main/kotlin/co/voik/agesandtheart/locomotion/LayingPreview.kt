@@ -12,6 +12,7 @@ import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Mounting
+import co.voik.agesandtheart.locomotion.track.WideEdges
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.BlockGetter
 
@@ -26,7 +27,8 @@ class ShapedSpan(val link: Link, val track: Track, val faults: Set<SpanFault>, v
 /**
  * What laying a span from [from] to [to] would do: the [network] it would leave, why it would be refused if it would, and
  * every span it would lay or reshape. A straight course lays several, through the anchors [alsoPlaced] on the way, and may
- * be refused as a whole for [courseProblem].
+ * be refused as a whole for [courseProblem]. Wide track moves the anchors at its ends onto a block's edge, turned as
+ * [edgeTurns] says.
  */
 class LayingPreview(
     val from: BlockPos,
@@ -36,6 +38,7 @@ class LayingPreview(
     val spans: List<ShapedSpan>,
     val alsoPlaced: List<BlockPos> = emptyList(),
     val courseProblem: String? = null,
+    val edgeTurns: Map<BlockPos, AnchorTurn> = emptyMap(),
 ) {
     /** Why it cannot be laid, as a message's key; null where it can. */
     val problem: String? get() = courseProblem ?: refusal?.key ?: spans.firstNotNullOfOrNull { it.faults.firstOrNull()?.key }
@@ -45,7 +48,8 @@ class LayingPreview(
          * Laying from [from] to [to] with rails at [gauge] on [network], in [level]: to an anchor already there, or where none
          * is yet, to one placed and turned as [newAnchorTurn] says. A car's room is looked for where [car] says how one
          * rides this track, there being one on it already; otherwise there is no car yet to know the room of. The span leaves
-         * [from] as [leaving] says. The aims of [lettingGoOf] are left to their neighbours rather than held as laid.
+         * [from] as [leaving] says. The aims of [lettingGoOf] are left to their neighbours rather than held as laid. Wide
+         * track goes on the edge of the blocks to [side] of the span, where neither end says which.
          */
         fun of(
             network: TrackNetwork,
@@ -57,10 +61,13 @@ class LayingPreview(
             car: CarOnTrack?,
             leaving: Leaving,
             lettingGoOf: Set<BlockPos> = emptySet(),
+            side: Int = 1,
         ): LayingPreview {
             if (from == to) return LayingPreview(from, to, network, LinkRefusal.SAME_ANCHOR, emptyList())
             val isNewAnchor = to !in network.anchors
-            val before = if (isNewAnchor) network.withAnchor(to).withTurn(to, newAnchorTurn) else network
+            val placed = if (isNewAnchor) network.withAnchor(to).withTurn(to, newAnchorTurn) else network
+            val before = if (gauge.runsAlongAnEdge) WideEdges.aligned(placed, from, to, side) else placed
+            val edgeTurns = listOf(from, to).filter { before.turnOf(it) != placed.turnOf(it) }.associateWith(before::turnOf)
             val refusal = (before.linked(from, to, gauge, leaving = leaving, lettingGoOf = lettingGoOf) as? TrackNetwork.Result.Refused)?.why
             val (after, laid) = before.withLink(from, to, gauge, leaving = leaving, lettingGoOf = lettingGoOf)
             fun isReshaped(link: Link): Boolean = link == laid || before.pointsOf(link) != after.pointsOf(link)
@@ -72,7 +79,7 @@ class LayingPreview(
                     val blocked = car?.takeIf { it.holding.mounting.gauge == link.gauge }?.let { CarRoom.firstBlocked(track, it, level) }
                     ShapedSpan(link, track, SpanFault.of(track), blocked?.pose, car?.takeIf { blocked != null })
                 }
-            return LayingPreview(from, to, after, refusal, spans)
+            return LayingPreview(from, to, after, refusal, spans, edgeTurns = edgeTurns)
         }
     }
 }

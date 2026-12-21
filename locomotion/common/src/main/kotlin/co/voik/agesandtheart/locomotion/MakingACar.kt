@@ -40,7 +40,6 @@ object MakingACar {
     /** The car built at [dock], as it would be made: its blocks, and what is wrong with it. */
     fun detect(dock: BlockPos, level: ServerLevel): Detection {
         val network = Tracks.of(level).network
-        val scenery = GroundAtDocks.of(level)[dock] ?: return refused("dock_remembers_nothing")
         val legs = network.legsThrough(dock) ?: return refused("no_track")
         val lines = RailLines.of(level)
         val replacing = lines.all.firstOrNull { isStandingAt(it, dock, level) }
@@ -51,7 +50,9 @@ object MakingACar {
         val squared = plan.squared
         val ownCells = replacing?.let { line -> lines.bodyOf(line, level).blocks.keys.map(squared::worldOf).toSet() }.orEmpty()
         val otherCars = lines.cellsStandingAsBlocks(level, except = replacing?.id)
-        val detected = CarsAsBlocks.detect(squared, plan.worldBox, scenery.heldWithin(plan.worldBox), ownCells, otherCars, level)
+        val scenery = GroundAtDocks.of(level)[dock]?.heldWithin(plan.worldBox).orEmpty()
+        fun isAnotherLines(position: BlockPos) = plan.line.isAnotherLines(position, network, level)
+        val detected = CarsAsBlocks.detect(squared, plan.worldBox, scenery, ownCells, otherCars, level, ::isAnotherLines)
         val dockLeg = plan.dockLeg
         val planProblems = buildList {
             if (!dockLeg.isPossible) add(CarsAsBlocks.Refused("track_across_the_car"))
@@ -119,13 +120,19 @@ object MakingACar {
 
     /**
      * Takes everything about [dock] as it stands now for its scenery, every car standing as blocks excepted; or says why not: a
-     * bogey there that is no such car's, round which a car is being built that would be taken for scenery too.
+     * bogey on its line that is no such car's, round which a car is being built that would be taken for scenery too. Another
+     * line's bogeys are never this dock's car's, scenery or not. Optional: with nothing marked, a car is what its bogeys join.
      */
     fun markScenery(dock: BlockPos, level: ServerLevel): CarsAsBlocks.Refused? {
         val carCells = RailLines.of(level).cellsStandingAsBlocks(level)
         val reach = BuildableArea.everywhereAbout(dock)
+        val line = DockPlans.of(dock, Tracks.of(level).network, level)?.line
+        fun isABogeyOfItsLine(position: BlockPos): Boolean {
+            val isABogey = CarriedBlocks.stateAt(level, position).block is BogeyBlock
+            return isABogey && line?.holdsABogeyIn(position) == true
+        }
         val strayBogey = BlockPos.betweenClosed(reach.minX(), reach.minY(), reach.minZ(), reach.maxX(), reach.maxY(), reach.maxZ())
-            .firstOrNull { it !in carCells && CarriedBlocks.stateAt(level, it).block is BogeyBlock }
+            .firstOrNull { it !in carCells && isABogeyOfItsLine(it) }
         if (strayBogey != null) return CarsAsBlocks.Refused("scenery_has_a_bogey", strayBogey.immutable())
         GroundAtDocks.of(level).remember(dock, level, except = carCells)
         return null
