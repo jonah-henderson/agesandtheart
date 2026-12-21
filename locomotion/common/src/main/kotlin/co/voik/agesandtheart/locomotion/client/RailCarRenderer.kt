@@ -15,6 +15,8 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.block.MovingBlockRenderState
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState
+import net.minecraft.util.LightCoordsUtil
 import net.minecraft.client.renderer.entity.EntityRenderer
 import net.minecraft.client.renderer.entity.EntityRendererProvider
 import net.minecraft.client.renderer.entity.state.CushionRenderState
@@ -36,6 +38,7 @@ class RailCarRenderState : EntityRenderState() {
     var cells: List<RailCarRenderer.Drawn> = emptyList()
     var panels: List<RailCarRenderer.DrawnPanel> = emptyList()
     var cushions: List<RailCarRenderer.DrawnCushion> = emptyList()
+    var byTheirRenderers: List<RailCarRenderer.DrawnByItsRenderer> = emptyList()
 }
 
 /**
@@ -60,19 +63,20 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         val level = entity.level() as? ClientLevel
         val line = LinesSeen.line(entity.level(), entity.lineId)
         if (turned == null || level == null || line == null) {
-            state.cells = emptyList()
-            state.panels = emptyList()
-            state.cushions = emptyList()
+            drawsNothing(state)
             return
         }
         val body = CarBodyOf.line(level, line)
         if (StandingSeen.isHandedOver(level, line, body)) {
-            state.cells = emptyList()
-            state.panels = emptyList()
-            state.cushions = emptyList()
+            drawsNothing(state)
             return
         }
         state.cells = cellsOf(body, Vec3(state.x, state.y, state.z), turned, level)
+        val world = CarInTheWorld(body, Vec3(state.x, state.y, state.z), turned, level)
+        state.byTheirRenderers = DetachedBlockEntities.of(body, level).mapNotNull { (cell, blockEntity) ->
+            val light = LightCoordsUtil.getLightCoords(level, world.worldPositionOf(cell))
+            DetachedBlockEntities.extracted(blockEntity, light, partialTicks)?.let { DrawnByItsRenderer(body.fromFloor(cell), it) }
+        }
         val isRiddenHere = Minecraft.getInstance().player?.let { it.vehicle === entity || CarFrame.carOf(it) === entity } == true
         val aimed = CarControlsView.pointedAt.takeIf { isRiddenHere }
         state.panels = body.panels.map { panel ->
@@ -88,6 +92,13 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
             drawn.lightCoords = state.lightCoords
             DrawnCushion(cushion.at.subtract(body.floorMiddle), drawn)
         }
+    }
+
+    private fun drawsNothing(state: RailCarRenderState) {
+        state.cells = emptyList()
+        state.panels = emptyList()
+        state.cushions = emptyList()
+        state.byTheirRenderers = emptyList()
     }
 
     /**
@@ -123,6 +134,12 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
             collector.submitMovingBlock(poseStack, drawn.block, NO_OUTLINE)
             poseStack.popPose()
         }
+        for (drawn in state.byTheirRenderers) {
+            poseStack.pushPose()
+            poseStack.translate(drawn.fromFloor.x, drawn.fromFloor.y, drawn.fromFloor.z)
+            DetachedBlockEntities.submit(drawn.state, poseStack, collector, camera)
+            poseStack.popPose()
+        }
         state.panels.forEach { submitPanel(it, state.lightCoords, poseStack, collector) }
         state.cushions.forEach { submitCushion(it, poseStack, collector, camera) }
         poseStack.popPose()
@@ -153,6 +170,9 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
 
     /** One cell of a body: where its corner is from the middle of the floor, and the block drawn there. */
     class Drawn(val fromFloor: Vec3, val block: MovingBlockRenderState)
+
+    /** A cell of a body whose block is drawn by its own renderer too: its corner from the middle of the floor, and what it draws. */
+    class DrawnByItsRenderer(val fromFloor: Vec3, val state: BlockEntityRenderState)
 
     /** A panel on a body: its block's corner from the middle of the floor, how its block is turned, and what it carries. */
     class DrawnPanel(val corner: Vec3, val turnFromNorth: Float, val layout: PanelLayout, val pointedAt: PlacedControl?)

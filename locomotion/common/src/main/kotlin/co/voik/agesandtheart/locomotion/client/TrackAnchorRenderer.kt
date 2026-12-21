@@ -77,6 +77,9 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
 
     /** The block of a car standing as blocks that the anchor carries in its cell, drawn as that block. */
     var carried: MovingBlockRenderState? = null
+
+    /** What the carried block's own renderer draws, for one drawn by one, as a chest is. */
+    var carriedByItsRenderer: BlockEntityRenderState? = null
 }
 
 /**
@@ -137,6 +140,8 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.platformSide = if (isShown) DockBlock.exitSideOf(anchor.blockState) else null
         state.isAHoldingDock = anchor.blockState.block is HoldingDockBlock
         state.carried = anchor.carried?.let { carriedBlock -> (level as? ClientLevel)?.let { carriedDrawn(anchor.blockPos, carriedBlock, it) } }
+        state.carriedByItsRenderer = (level as? ClientLevel)?.let { DetachedBlockEntities.carriedBy(anchor, it) }
+            ?.let { DetachedBlockEntities.extracted(it, state.lightCoords, partialTicks) }
         extractDeck(anchor.blockPos, state, level, level.gameTime + partialTicks.toDouble())
         extractCarBox(anchor, state, isShown || isBuildingACar(), level)
         state.ghost = TrackLayingView.ghost?.takeIf { it.from == anchor.blockPos }
@@ -281,6 +286,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
 
     override fun submit(state: TrackAnchorRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         state.carried?.let { collector.submitMovingBlock(poseStack, it, NO_OUTLINE) }
+        state.carriedByItsRenderer?.let { DetachedBlockEntities.submit(it, poseStack, collector, camera) }
         for (span in state.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look)
         state.shownHolding?.let { submitBlock(it, state.platformSide, state.isAHoldingDock, state.lightCoords, poseStack, collector) }
         state.deck?.let { submitDeck(it, state.origin, state.lightCoords, poseStack, collector) }

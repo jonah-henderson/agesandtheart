@@ -336,6 +336,10 @@ class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loc
     var carriedData: CompoundTag? = null
         private set
 
+    /** On a client, what [carried]'s block entity would tell it of itself, for drawing it. */
+    var carriedShown: CompoundTag? = null
+        private set
+
     fun carry(state: BlockState, data: CompoundTag?) {
         carried = state
         carriedData = data
@@ -388,14 +392,18 @@ class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loc
         stop = input.read(STOP, StopSettings.CODEC).orElse(StopSettings.PLAIN)
         carried = input.read(CARRIED, BlockState.CODEC).orElse(null)
         carriedData = input.read(CARRIED_DATA, CompoundTag.CODEC).orElse(null)
+        carriedShown = input.read(CARRIED_SHOWN, CompoundTag.CODEC).orElse(null)
     }
 
     override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
 
-    /** The block it carries, and nothing that block held. */
+    /** The block it carries, and what that block's own block entity would tell a client, rather than all it held. */
     override fun getUpdateTag(registries: HolderLookup.Provider): CompoundTag {
         val output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registries)
-        carried?.let { output.store(CARRIED, BlockState.CODEC, it) }
+        val state = carried ?: return output.buildResult()
+        output.store(CARRIED, BlockState.CODEC, state)
+        val shown = carriedData?.let { BlockEntity.loadStatic(blockPos, state, it, registries) }?.getUpdateTag(registries)
+        shown?.let { output.store(CARRIED_SHOWN, CompoundTag.CODEC, it) }
         return output.buildResult()
     }
 
@@ -420,6 +428,7 @@ class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loc
         const val STOP = "stop"
         const val CARRIED = "carried"
         const val CARRIED_DATA = "carried_data"
+        const val CARRIED_SHOWN = "carried_shown"
     }
 }
 
