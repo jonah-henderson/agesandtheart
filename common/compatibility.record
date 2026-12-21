@@ -1,6 +1,6 @@
 # What players' and servers' builds must agree on, and the compatibility line that requires it.
 # Written by CompatibilityRecordCheck; don't edit by hand.
-line=0.31
+line=0.32
 generator=31
 block agesandtheart:advanced_analysis_machine
 block agesandtheart:algae
@@ -84,6 +84,7 @@ block agesandtheart:palm_wall_sign
 block agesandtheart:palm_wood
 block agesandtheart:paper_tree_leaves
 block agesandtheart:paper_tree_log
+block agesandtheart:paper_tree_planks
 block agesandtheart:paper_tree_root
 block agesandtheart:paper_tree_roots
 block agesandtheart:paper_tree_sapling
@@ -234,6 +235,7 @@ block_states agesandtheart:palm_wall_sign 16
 block_states agesandtheart:palm_wood 3
 block_states agesandtheart:paper_tree_leaves 224
 block_states agesandtheart:paper_tree_log 6
+block_states agesandtheart:paper_tree_planks 1
 block_states agesandtheart:paper_tree_root 16
 block_states agesandtheart:paper_tree_roots 4
 block_states agesandtheart:paper_tree_sapling 128
@@ -420,6 +422,7 @@ item agesandtheart:palm_trapdoor
 item agesandtheart:palm_wood
 item agesandtheart:paper_tree_leaves
 item agesandtheart:paper_tree_log
+item agesandtheart:paper_tree_planks
 item agesandtheart:paper_tree_pulp
 item agesandtheart:paper_tree_root
 item agesandtheart:paper_tree_roots
