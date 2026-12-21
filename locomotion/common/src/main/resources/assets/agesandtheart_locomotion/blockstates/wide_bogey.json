@@ -58,419 +58,401 @@
       "model": "agesandtheart_locomotion:block/wide_bogey"
     },
     "along=x,partner=down,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=x,partner=up,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=x,partner=north,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180,
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging",
       "y": 270
     },
     "along=x,partner=south,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180,
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging",
       "y": 90
     },
     "along=x,partner=west,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=x,partner=east,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=y,partner=down,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=y,partner=up,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=y,partner=north,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=y,partner=south,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=y,partner=west,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=y,partner=east,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=z,partner=down,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=z,partner=up,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=z,partner=north,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=z,partner=south,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=z,partner=west,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180,
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging",
       "y": 180
     },
     "along=z,partner=east,rail=up": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
-      "x": 180
+      "model": "agesandtheart_locomotion:block/wide_bogey_hanging"
     },
     "along=x,partner=down,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=x,partner=up,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=x,partner=north,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=x,partner=south,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=x,partner=west,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=x,partner=east,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=y,partner=down,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=y,partner=up,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=y,partner=north,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=y,partner=south,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=y,partner=west,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=y,partner=east,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 270
     },
     "along=z,partner=down,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=z,partner=up,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=z,partner=north,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=z,partner=south,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=z,partner=west,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=z,partner=east,rail=north": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 180
     },
     "along=x,partner=down,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=x,partner=up,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=x,partner=north,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=x,partner=south,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=x,partner=west,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=x,partner=east,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=y,partner=down,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=y,partner=up,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=y,partner=north,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=y,partner=south,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=y,partner=west,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 270,
       "y": 180
     },
     "along=y,partner=east,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=z,partner=down,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=z,partner=up,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=z,partner=north,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=z,partner=south,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=z,partner=west,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=z,partner=east,rail=south": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90
     },
     "along=x,partner=down,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=x,partner=up,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=x,partner=north,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=x,partner=south,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=x,partner=west,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=x,partner=east,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=y,partner=down,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=y,partner=up,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=y,partner=north,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 270,
       "y": 270
     },
     "along=y,partner=south,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=y,partner=west,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=y,partner=east,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=z,partner=down,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=z,partner=up,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=z,partner=north,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=z,partner=south,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=z,partner=west,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=z,partner=east,rail=west": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 90
     },
     "along=x,partner=down,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=x,partner=up,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=x,partner=north,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=x,partner=south,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=x,partner=west,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=x,partner=east,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=y,partner=down,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=y,partner=up,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=y,partner=north,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=y,partner=south,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 270,
       "y": 90
     },
     "along=y,partner=west,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=y,partner=east,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=z,partner=down,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=z,partner=up,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=z,partner=north,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=z,partner=south,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=z,partner=west,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     },
     "along=z,partner=east,rail=east": {
-      "model": "agesandtheart_locomotion:block/wide_bogey",
+      "model": "agesandtheart_locomotion:block/wide_bogey_beside",
       "x": 90,
       "y": 270
     }
