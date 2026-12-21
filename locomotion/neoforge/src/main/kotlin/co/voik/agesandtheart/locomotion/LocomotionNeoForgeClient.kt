@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.client.AnchorScreen
 import co.voik.agesandtheart.locomotion.client.BodiesSeen
 import co.voik.agesandtheart.locomotion.client.CarDetections
 import co.voik.agesandtheart.locomotion.client.CarHints
+import co.voik.agesandtheart.locomotion.client.CarSounds
 import co.voik.agesandtheart.locomotion.client.DecksSeen
 import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.client.DockScreen
@@ -68,6 +69,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
         NeoForge.EVENT_BUS.addListener { _: ClientTickEvent.Pre -> CarControlsView.beforeTick(Minecraft.getInstance()) }
         NeoForge.EVENT_BUS.addListener { _: ClientTickEvent.Post ->
             ViewInCar.tick(Minecraft.getInstance())
+            CarSounds.tick(Minecraft.getInstance())
             TrackLayingView.tick(Minecraft.getInstance())
         }
         NeoForge.EVENT_BUS.addListener { _: ClientPlayerNetworkEvent.LoggingOut ->
@@ -78,6 +80,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             CarHints.forget()
             CarDetections.forget()
             DecksSeen.forget()
+            CarSounds.forget()
         }
     }
 }

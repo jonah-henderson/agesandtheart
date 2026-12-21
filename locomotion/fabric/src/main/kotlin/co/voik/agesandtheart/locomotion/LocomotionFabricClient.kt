@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.client.AnchorScreen
 import co.voik.agesandtheart.locomotion.client.BodiesSeen
 import co.voik.agesandtheart.locomotion.client.CarDetections
 import co.voik.agesandtheart.locomotion.client.CarHints
+import co.voik.agesandtheart.locomotion.client.CarSounds
 import co.voik.agesandtheart.locomotion.client.DecksSeen
 import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
@@ -41,6 +42,7 @@ fun initClient() {
     MenuScreens.register(LocomotionContent.TURNTABLE_MENU) { menu, inventory, title -> TurntableScreen(menu, inventory, title) }
     MenuScreens.register(LocomotionContent.CARGO_PORT_MENU) { menu, inventory, title -> CargoPortScreen(menu, inventory, title) }
     ClientTickEvents.END_CLIENT_TICK.register(ViewInCar::tick)
+    ClientTickEvents.END_CLIENT_TICK.register(CarSounds::tick)
     ClientTickEvents.END_CLIENT_TICK.register(TrackLayingView::tick)
     ClientTickEvents.START_CLIENT_TICK.register(CarControlsView::beforeTick)
     ClientPlayNetworking.registerGlobalReceiver(LinesHerePayload.TYPE) { payload, _ -> LinesSeen.received(payload) }
@@ -63,6 +65,7 @@ fun initClient() {
         CarHints.forget()
         CarDetections.forget()
         DecksSeen.forget()
+        CarSounds.forget()
     }
     // Vanilla's own registration, which Fabric sorts its categories from; NeoForge registers the same category by event.
     KeyMapping.Category.register(TrackKeys.CATEGORY.id())
