@@ -5,6 +5,7 @@
   "mixins": [
     "EntityCollideMixin",
     "EntityStandsInACarMixin",
+    "LevelChunkChangesMixin",
     "PlayerEdgeMixin",
     "ServerGamePacketListenerImplMixin"
   ],

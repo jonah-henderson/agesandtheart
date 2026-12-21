@@ -128,10 +128,11 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
     }
 
     private fun change(changed: TrackNetwork, level: ServerLevel) {
+        val before = network
         network = changed
         revision++
         setDirty()
-        RailLines.of(level).followTrack(network, level)
+        RailLines.of(level).followTrack(network, level, changed.anchorsChangedFrom(before))
     }
 
     companion object {

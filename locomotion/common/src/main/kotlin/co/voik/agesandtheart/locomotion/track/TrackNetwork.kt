@@ -12,6 +12,7 @@ import net.minecraft.util.StringRepresentable
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.phys.Vec3
 import java.util.Optional
+import java.util.concurrent.ConcurrentHashMap
 
 /** The two ways track leaves an anchor: along the way the anchor is aimed, and against it. */
 enum class Side(private val key: String) : StringRepresentable {
@@ -187,6 +188,9 @@ class TrackNetwork(
 
     /** Its track divided into sections between places to wait, found as they are asked for. */
     val sections: TrackSections by lazy { TrackSections(this) }
+
+    private val tracksMade = ConcurrentHashMap<Chain, Track>()
+    private val lengthsMade = ConcurrentHashMap<Link, Double>()
 
     private val linksByEnd: Map<End, List<Link>> by lazy {
         links.flatMap { link -> listOf(link.from to link, link.to to link) }.groupBy({ it.first }, { it.second })
@@ -563,7 +567,35 @@ class TrackNetwork(
     }
 
     /** The track along [chain], each anchor aimed the way the chain runs through it. */
-    fun trackOf(chain: Chain): Track {
+    /**
+     * The anchors at which this network differs from [before]: added or taken away, or with a span, a transfer, a turn, a held
+     * aim or a turntable there changed.
+     */
+    fun anchorsChangedFrom(before: TrackNetwork): Set<BlockPos> {
+        val changed = HashSet<BlockPos>()
+        changed += anchors - before.anchors
+        changed += before.anchors - anchors
+        fun <T> onlyInOne(now: List<T>, then: List<T>): List<T> {
+            val nowSet = now.toHashSet()
+            val thenSet = then.toHashSet()
+            return now.filter { it !in thenSet } + then.filter { it !in nowSet }
+        }
+        onlyInOne(links, before.links).forEach { changed += listOf(it.from.anchor, it.to.anchor) }
+        onlyInOne(transfers, before.transfers).forEach { changed += listOf(it.from.anchor, it.to.anchor) }
+        fun <T> keysChanged(now: Map<BlockPos, T>, then: Map<BlockPos, T>) = (now.keys + then.keys).filter { now[it] != then[it] }
+        changed += keysChanged(turns, before.turns)
+        changed += keysChanged(heldAims, before.heldAims)
+        changed += keysChanged(turntables, before.turntables)
+        return changed
+    }
+
+    /** The track laid along [chain], made once for this network, since a track works out its own lean as it is first asked. */
+    fun trackOf(chain: Chain): Track = tracksMade.computeIfAbsent(chain, ::trackLaidAlong)
+
+    /** How long the track of [link] is, worked out once for this network. */
+    fun lengthOf(link: Link): Double = lengthsMade.computeIfAbsent(link) { Track(pointsOf(it)).length }
+
+    private fun trackLaidAlong(chain: Chain): Track {
         val points = chain.anchors.mapIndexed { index, anchor ->
             val isLast = index == chain.anchors.lastIndex
             val neighbour = if (isLast) chain.anchors[index - 1] else chain.anchors[index + 1]

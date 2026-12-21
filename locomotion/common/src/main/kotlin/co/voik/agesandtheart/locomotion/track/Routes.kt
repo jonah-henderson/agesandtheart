@@ -155,7 +155,7 @@ object Routes {
         val gauge = step.held.mounting.gauge
         val leaving = End(here, step.entered.side.opposite)
         val spans = network.linksAt(leaving).filter { it.gauge == gauge }.map { link ->
-            step.copy(from = here, entered = link.endAcrossFrom(here), isAcrossATransfer = false, turnsOnATurntable = false) to Track(network.pointsOf(link)).length
+            step.copy(from = here, entered = link.endAcrossFrom(here), isAcrossATransfer = false, turnsOnATurntable = false) to network.lengthOf(link)
         }
         if (spans.isNotEmpty()) return spans
         val transfer = network.transfers.firstOrNull { it.from == leaving || it.to == leaving } ?: return emptyList()
@@ -181,7 +181,7 @@ object Routes {
             val isStraightOn = network.outwardOf(link, pivot).dot(cameIn) < -STRAIGHT_ON
             if (!isStraightOn && !turns) return@mapNotNull null
             val next = step.copy(from = pivot, entered = link.endAcrossFrom(pivot), isAcrossATransfer = false, turnsOnATurntable = !isStraightOn)
-            next to Track(network.pointsOf(link)).length
+            next to network.lengthOf(link)
         }
     }
 

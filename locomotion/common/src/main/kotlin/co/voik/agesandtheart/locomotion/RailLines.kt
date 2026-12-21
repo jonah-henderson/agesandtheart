@@ -17,6 +17,7 @@ import co.voik.agesandtheart.locomotion.ride.CarOnTrack
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.ride.CarState
+import co.voik.agesandtheart.locomotion.ride.ClearAhead
 import co.voik.agesandtheart.locomotion.ride.Lock
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.track.Chain
@@ -27,6 +28,7 @@ import co.voik.agesandtheart.locomotion.track.Legs
 import co.voik.agesandtheart.locomotion.track.Mounting
 import co.voik.agesandtheart.locomotion.track.Routes
 import co.voik.agesandtheart.locomotion.track.Steering
+import co.voik.agesandtheart.locomotion.track.SpanBetween
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import com.mojang.serialization.Codec
@@ -375,6 +377,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     private val byId: MutableMap<Int, RailLine> = saved.associateByTo(LinkedHashMap(), RailLine::id)
     private val bodies = mutableMapOf<Int, RailCar>()
 
+    /** The way ahead each moving car last found clear of blocks. */
+    private val clearAhead = HashMap<Int, ClearAhead>()
+
     /** Each line's plan, kept while the line and the network stand as they are. */
     private val linePlans = HashMap<Int, LinePlan>()
 
@@ -465,14 +470,15 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /**
-     * Moves every car to follow [network] as it now is. A car whose track is unchanged carries on; any other is stood at the
-     * anchor it was nearest, on the track through it now, facing as it did; and one whose track under it is gone, an anchor
+     * Moves every car to follow [network] as it now is. A car whose way runs through none of [anchorsChanged] carries on; so
+     * does one whose track is laid as it was; any other is stood at the anchor it was nearest, on the track through it now, facing as it did; and one whose track under it is gone, an anchor
      * or a span it stands on, breaks down into its blocks where it is.
      */
-    fun followTrack(network: TrackNetwork, level: ServerLevel) {
+    fun followTrack(network: TrackNetwork, level: ServerLevel, anchorsChanged: Set<BlockPos>) {
         val time = level.gameTime.toDouble()
         val toSeat = mutableListOf<Pair<Int, Map<ServerPlayer, BodyCushion>>>()
-        for (line in all) {
+        fun runsThroughAChange(line: RailLine) = line.legs.any { leg -> leg.route.any(anchorsChanged::contains) }
+        for (line in all.filter(::runsThroughAChange)) {
             val standing = StandingCars.of(level)[line.id]
             if (standing == null && hasLostTheTrackUnderIt(line, network, time)) {
                 breakDown(line, level)
@@ -816,8 +822,10 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val bodiesNext = plans.mapValues { (_, plan) -> plan.bodyAt(now + 1) }
         val touched = mutableSetOf<Int>()
         val knocked = mutableSetOf<Pair<Int, Int>>()
+        val near = CarsNear(bodiesNext)
         for (line in moving) {
-            for (other in all) {
+            for (otherId in near.of(line.id)) {
+                val other = byId[otherId] ?: continue
                 val pair = minOf(line.id, other.id) to maxOf(line.id, other.id)
                 if (other.id == line.id || pair in knocked) continue
                 val touchNext = bodiesNext.getValue(line.id).clashesWith(bodiesNext.getValue(other.id))
@@ -835,6 +843,27 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             if (line.crossing != null || line.isAtRest(now)) continue
             val here = line.car.distanceAt(line.track, now)
             brakeThoseBehind(brakedToCarryOn(line, line.car.stoppedShort(level.gameTime, line.track, line.pace, here), level), level)
+        }
+    }
+
+    /** Which cars' bodies are on a span or at an anchor in common, the only ones that can touch. */
+    private class CarsNear(private val bodies: Map<Int, Booking>) {
+        private val onSpan = HashMap<SpanBetween, MutableList<Int>>()
+        private val atAnchor = HashMap<BlockPos, MutableList<Int>>()
+
+        init {
+            for ((id, body) in bodies) {
+                body.stretches.forEach { onSpan.getOrPut(it.span, ::ArrayList) += id }
+                body.anchors.forEach { atAnchor.getOrPut(it, ::ArrayList) += id }
+            }
+        }
+
+        fun of(id: Int): Set<Int> {
+            val body = bodies[id] ?: return emptySet()
+            val near = HashSet<Int>()
+            body.stretches.forEach { onSpan[it.span]?.let(near::addAll) }
+            body.anchors.forEach { atAnchor[it]?.let(near::addAll) }
+            return near
         }
     }
 
@@ -1286,8 +1315,21 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val here = line.car.distanceAt(line.track, time.toDouble())
         val speed = line.car.speedAt(line.track, time.toDouble())
         val lookingAhead = speed * line.pace.stopTicks / 2 + LOOKED_PAST_STOPPING + speed * LOOKED_AHEAD_EVERY
-        val lookedTo = if (journey.isOnward) minOf(here + lookingAhead, journey.to) else maxOf(here - lookingAhead, journey.to)
-        val blocked = CarRoom.firstBlocked(line.track, onTrack(line, level), level, here, lookedTo, level::isLoaded, line.lock) ?: return null
+        val onward = journey.isOnward
+        fun isAhead(along: Double, of: Double) = if (onward) along > of else along < of
+        val lookedTo = if (onward) minOf(here + lookingAhead, journey.to) else maxOf(here - lookingAhead, journey.to)
+        val car = onTrack(line, level)
+        val kept = clearAhead[line.id]?.takeIf { it.isFor(journey, line.track, car, line.lock) }
+        val stillClearTo = kept?.clearTo(level) ?: here
+        val scanFrom = if (isAhead(stillClearTo, here)) stillClearTo else here
+        if (!isAhead(lookedTo, scanFrom)) return null
+        val probe = CarRoom.BlockProbe(level, level::isLoaded)
+        val blocked = CarRoom.firstBlocked(line.track, car, level, scanFrom, lookedTo, level::isLoaded, line.lock, probe)
+        if (blocked != null || probe.metUnloaded) clearAhead.remove(line.id)
+        if (blocked == null) {
+            if (!probe.metUnloaded) clearAhead[line.id] = ClearAhead.of(journey, line.track, car, line.lock, kept, here, scanFrom, lookedTo, probe, time)
+            return null
+        }
         val stopAt = blocked.lastClear ?: here
         return line.copy(car = line.car.stoppedShort(time, line.track, line.pace, stopAt))
     }
@@ -1383,6 +1425,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         bodies.values.removeIf { it.isRemoved }
         if (level.gameTime % WAITING_TRIED_EVERY == 0L) {
             linePlans.keys.retainAll(byId.keys)
+            clearAhead.keys.retainAll(byId.keys)
             tryTheWaiting(level)
         }
         val isTimeToLookAhead = level.gameTime % LOOKED_AHEAD_EVERY == 0L

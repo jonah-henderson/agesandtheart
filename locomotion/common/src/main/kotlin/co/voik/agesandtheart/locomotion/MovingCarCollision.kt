@@ -18,18 +18,28 @@ object MovingCarCollision {
     /** How far from a car's box a player is still taken to be aboard it, by a server whose car is a moment from theirs. */
     private const val ABOARD_WITHIN = 2.0
 
+    /** How far a car's blocks may stand outside its entity box, which may lag them by a tick, for it to be passed over. */
+    private const val NEAR_ITS_BOX = 2.0
+
     private val carsIn = ConcurrentHashMap<Level, MutableSet<RailCar>>()
+    private val prunedAt = ConcurrentHashMap<Level, Long>()
 
     /** Notes [car] as a moving car of its level, as it ticks. */
     fun keep(car: RailCar) {
         carsIn.computeIfAbsent(car.level()) { ConcurrentHashMap.newKeySet() }.add(car)
     }
 
-    /** The cars of [level] that may be moving. */
+    /** The cars of [level] that may be moving: those removed are let go once a tick. */
     fun carsIn(level: Level): Collection<RailCar> {
         val cars = carsIn[level] ?: return emptyList()
-        cars.removeIf { it.isRemoved }
-        if (cars.isEmpty()) carsIn.remove(level)
+        val time = level.gameTime
+        if (prunedAt.put(level, time) != time) {
+            cars.removeIf { it.isRemoved }
+            if (cars.isEmpty()) {
+                carsIn.remove(level)
+                prunedAt.remove(level)
+            }
+        }
         return cars
     }
 
@@ -42,9 +52,10 @@ object MovingCarCollision {
     /** The moving cars' boxes about [box] that [entity] bumps into, beside those [found] already. */
     @JvmStatic
     fun withCarsAbout(entity: Entity, box: AABB, found: List<VoxelShape>): List<VoxelShape> {
-        val cars = carsIn(entity.level()).ifEmpty { return found }
         if (!isBumpedIntoBy(entity)) return found
-        val bumped = cars.flatMap { car -> car.solidBoxes().orEmpty().filter(box::intersects) }
+        val cars = carsIn(entity.level()).ifEmpty { return found }
+        val nearBox = box.inflate(NEAR_ITS_BOX)
+        val bumped = cars.filter { it.boundingBox.intersects(nearBox) }.flatMap { car -> car.solidBoxes().orEmpty().filter(box::intersects) }
         return if (bumped.isEmpty()) found else found + bumped.map(Shapes::create)
     }
 

@@ -4,9 +4,11 @@ import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.Holding
 import co.voik.agesandtheart.locomotion.track.Track
 import net.minecraft.core.BlockPos
+import net.minecraft.core.SectionPos
 import net.minecraft.core.Direction
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.phys.Vec3
+import net.minecraft.world.phys.shapes.VoxelShape
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -34,15 +36,17 @@ object CarRoom {
         to: Double = track.length,
         isLoaded: (BlockPos) -> Boolean = { true },
         lock: Lock? = null,
+        probe: BlockProbe = BlockProbe(level, isLoaded),
     ): Blocked? {
         val samples = ceil(abs(to - from) / SAMPLE_LENGTH).toInt().coerceAtLeast(1)
         var lastClear: Double? = null
         for (sample in 0..samples) {
             val along = from + (to - from) * sample / samples
+            probe.along = along
             val standing = CarState(standingAt = along, facesOnward = lock?.facesOnward ?: true)
             val onTrack = CarPose.of(track, car.holding, standing, 0.0, besideFacing = car.besideFacing)
             val pose = lock?.applyTo(onTrack, standing, 0.0) ?: onTrack
-            val isBlocked = car.body.roomPoints.any { isInsideABlock(pose.placeFromFloor(it), level, isLoaded) }
+            val isBlocked = car.body.roomPoints.any { probe.isInsideABlock(pose.placeFromFloor(it)) }
             if (isBlocked) return Blocked(along, lastClear, pose)
             lastClear = along
         }
@@ -51,6 +55,45 @@ object CarRoom {
 
     /** Where a car is first blocked, [distance] along its track and standing as [pose]; and the last place before it that it fits, if any. */
     class Blocked(val distance: Double, val lastClear: Double?, val pose: CarPose)
+
+    /**
+     * Looks up blocks for one scan of a car's room, each block once however many points fall in it; and notes each chunk
+     * section it looks in, with how far along the track it last did, and whether it met ground not loaded.
+     */
+    class BlockProbe(private val level: BlockGetter, private val isLoaded: (BlockPos) -> Boolean) {
+        private class Looked(val shape: VoxelShape?, val section: SectionMet)
+
+        private val looked = HashMap<Long, Looked>()
+
+        /** How far along the track the scan is now. */
+        var along = 0.0
+
+        /** Each section looked in, by [SectionPos.asLong]. */
+        val sectionsMet = HashMap<Long, SectionMet>()
+        var metUnloaded = false
+            private set
+
+        fun isInsideABlock(point: Vec3): Boolean {
+            val position = BlockPos.containing(point)
+            val seen = looked.getOrPut(position.asLong()) { lookAt(position) }
+            seen.section.last = along
+            val shape = seen.shape ?: return false
+            val within = point.subtract(Vec3.atLowerCornerOf(position))
+            return shape.toAabbs().any { it.contains(within) }
+        }
+
+        private fun lookAt(position: BlockPos): Looked {
+            val section = sectionsMet.getOrPut(SectionPos.asLong(position)) { SectionMet(along, along) }
+            if (!isLoaded(position)) {
+                metUnloaded = true
+                return Looked(null, section)
+            }
+            return Looked(level.getBlockState(position).getCollisionShape(level, position).takeUnless { it.isEmpty }, section)
+        }
+    }
+
+    /** How far along the track a scan first and last looked in a section. */
+    class SectionMet(val first: Double, var last: Double)
 
     /** Whether [point] is inside what a block in [level] collides with; never where [isLoaded] says no. */
     fun isInsideABlock(point: Vec3, level: BlockGetter, isLoaded: (BlockPos) -> Boolean): Boolean {
