@@ -15,9 +15,13 @@ import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.components.ScrollableLayout
+import net.minecraft.client.gui.components.SpriteIconButton
+import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.components.StringWidget
 import net.minecraft.client.gui.layouts.FrameLayout
 import net.minecraft.client.gui.layouts.GridLayout
+import net.minecraft.client.gui.layouts.Layout
 import net.minecraft.client.gui.layouts.LinearLayout
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.core.BlockPos
@@ -32,7 +36,6 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
     private var doors: Set<DoorSide> = stop.doors
     private val area: BuildableArea = stop.area
     private val name = EditBox(Minecraft.getInstance().font, NAME_WIDTH, Button.DEFAULT_HEIGHT, text("name"))
-    private val doorButtons = mutableMapOf<DoorSide, Button>()
     private val hints: CarHintControls? = Minecraft.getInstance().level?.let { CarHintControls(it, dock, isADock = true) }
 
     init {
@@ -40,46 +43,87 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
         name.setValue(stop.name.orEmpty())
     }
 
+    /**
+     * Its three columns side by side where they fit across the window, and otherwise the car shown here under the stop's
+     * own column; either way scrolled where they are taller than the window, so nothing is ever laid beyond its edges.
+     */
     override fun init() {
         val layout = LinearLayout.vertical().spacing(SPACING)
         layout.addChild(StringWidget(title, font))
-        val columns = LinearLayout.horizontal().spacing(COLUMN_GAP)
-        columns.addChild(stopColumn())
-        columns.addChild(makingColumn())
-        hints?.let { columns.addChild(it.layout(font)) }
-        layout.addChild(columns)
-        layout.addChild(Button.builder(text("done")) { onClose() }.width(QUICK_BUTTON * 2 + SPACING).build())
+        val sideBySide = columns(isNarrow = false)
+        sideBySide.arrangeElements()
+        val fitsAcross = sideBySide.width <= width - MARGIN * 2
+        val chosen = if (fitsAcross) sideBySide else columns(isNarrow = true)
+        val room = height - MARGIN * 2 - font.lineHeight - Button.DEFAULT_HEIGHT - SPACING * 2
+        layout.addChild(ScrollableLayout(minecraft, chosen, room))
+        layout.addChild(Button.builder(text("done")) { onClose() }.width(COLUMN).build())
         layout.arrangeElements()
         FrameLayout.centerInRectangle(layout, rectangle)
         layout.visitWidgets(::addRenderableWidget)
         setInitialFocus(name)
     }
 
+    private fun columns(isNarrow: Boolean): Layout {
+        val columns = LinearLayout.horizontal().spacing(COLUMN_GAP)
+        val stop = stopColumn()
+        val shown = hints?.layout(font)
+        if (isNarrow && shown != null) {
+            val stacked = LinearLayout.vertical().spacing(COLUMN_GAP)
+            stacked.addChild(stop)
+            stacked.addChild(shown)
+            columns.addChild(stacked)
+            columns.addChild(makingColumn())
+        } else {
+            columns.addChild(stop)
+            columns.addChild(makingColumn())
+            shown?.let(columns::addChild)
+        }
+        return columns
+    }
+
     /** Shown again, as what was detected here has changed. */
     fun refresh() = rebuildWidgets()
 
-    /** Its name and the doors that open there. */
+    /**
+     * Its name and the doors that open there: a square for each side of the car, in pairs across from each other, left over
+     * right, front over back and top over bottom, beside all of them and none.
+     */
     private fun stopColumn(): LinearLayout {
         val layout = LinearLayout.vertical().spacing(SPACING)
         val naming = LinearLayout.horizontal().spacing(SPACING)
         naming.addChild(name)
-        naming.addChild(Button.builder(text("clear")) { name.setValue("") }.width(SMALL_BUTTON).build())
+        val clear = Button.builder(Component.literal(CLEAR_MARK)) { name.setValue("") }.width(Button.DEFAULT_HEIGHT).build()
+        clear.setTooltip(Tooltip.create(text("clear")))
+        naming.addChild(clear)
         layout.addChild(StringWidget(text("name"), font))
         layout.addChild(naming)
-        layout.addChild(StringWidget(text("doors"), font))
-        val grid = GridLayout().spacing(SPACING)
-        val rows = grid.createRowHelper(DOOR_COLUMNS)
-        for (side in DoorSide.entries) {
-            val button = Button.builder(doorLabel(side)) { toggle(side) }.width(DOOR_BUTTON).build()
-            doorButtons[side] = button
-            rows.addChild(button)
+        val doorsLabel = StringWidget(text("doors"), font)
+        layout.addChild(doorsLabel)
+        val doorsRow = LinearLayout.horizontal().spacing(SPACING)
+        val grid = GridLayout().spacing(DOOR_GAP)
+        for ((column, pair) in DOOR_PAIRS.withIndex()) {
+            pair.forEachIndexed { row, side -> grid.addChild(doorButton(side), row, column) }
         }
-        layout.addChild(grid)
-        val quick = LinearLayout.horizontal().spacing(SPACING)
-        quick.addChild(Button.builder(text("all_doors")) { setDoors(StopSettings.ALL_DOORS) }.width(QUICK_BUTTON).build())
-        quick.addChild(Button.builder(text("no_doors")) { setDoors(emptySet()) }.width(QUICK_BUTTON).build())
-        layout.addChild(quick)
+        doorsRow.addChild(grid)
+        val quick = LinearLayout.vertical().spacing(DOOR_GAP)
+        val quickWidth = COLUMN - DOOR_PAIRS.size * Button.DEFAULT_HEIGHT - (DOOR_PAIRS.size - 1) * DOOR_GAP - SPACING
+        quick.addChild(Button.builder(text("all_doors")) { setDoors(StopSettings.ALL_DOORS) }.width(quickWidth).build())
+        val none = Button.builder(text("no_doors")) { setDoors(emptySet()) }.width(quickWidth).build()
+        none.setTooltip(Tooltip.create(text("no_doors_explained")))
+        quick.addChild(none)
+        doorsRow.addChild(quick)
+        layout.addChild(doorsRow)
         return layout
+    }
+
+    private fun doorButton(side: DoorSide): SpriteIconButton {
+        val state = if (side in doors) "open" else "shut"
+        val sprite = Locomotion.id("dock/door_${side.serializedName}_$state")
+        return SpriteIconButton.builder(doorLabel(side), { toggle(side) }, true)
+            .size(Button.DEFAULT_HEIGHT, Button.DEFAULT_HEIGHT)
+            .sprite(sprite, DOOR_ICON, DOOR_ICON)
+            .withTootip()
+            .build()
     }
 
     /** Making a car here: detecting it, making what was detected, marking the scenery, and showing where it may be built. */
@@ -145,7 +189,7 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
 
     private fun setDoors(now: Set<DoorSide>) {
         doors = now
-        doorButtons.forEach { (side, button) -> button.message = doorLabel(side) }
+        rebuildWidgets()
     }
 
     private fun doorLabel(side: DoorSide): Component =
@@ -161,13 +205,19 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
     companion object {
         private const val SPACING = 6
         private const val LINE_GAP = 2
-        private const val NAME_WIDTH = 180
-        private const val SMALL_BUTTON = 50
-        private const val DOOR_COLUMNS = 3
-        private const val DOOR_BUTTON = 76
-        private const val QUICK_BUTTON = 117
-        private const val COLUMN_GAP = 12
-        private const val WHOLE_ROW = 150
+        private const val MARGIN = 8
+        private const val COLUMN = 140
+        private const val NAME_WIDTH = COLUMN - Button.DEFAULT_HEIGHT - SPACING
+        private const val CLEAR_MARK = "\u00d7"
+        private const val DOOR_GAP = 2
+        private const val DOOR_ICON = 16
+        private val DOOR_PAIRS = listOf(
+            listOf(DoorSide.LEFT, DoorSide.RIGHT),
+            listOf(DoorSide.FRONT, DoorSide.BACK),
+            listOf(DoorSide.TOP, DoorSide.BOTTOM),
+        )
+        private const val COLUMN_GAP = 8
+        private const val WHOLE_ROW = COLUMN
         private const val PROBLEMS_SHOWN = 4
 
         private fun text(what: String, vararg about: Any): Component =

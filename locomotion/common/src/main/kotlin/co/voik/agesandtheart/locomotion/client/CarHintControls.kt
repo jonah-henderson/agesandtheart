@@ -119,7 +119,7 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos, pr
 
     companion object {
         private const val SPACING = 6
-        private const val WHOLE_ROW = 150
+        private const val WHOLE_ROW = 140
         private const val OFFSET_SHOWN = WHOLE_ROW - 2 * (Button.DEFAULT_HEIGHT + SPACING)
         private const val OFFSET_STEP = 0.25
         private const val PERCENT = 100
