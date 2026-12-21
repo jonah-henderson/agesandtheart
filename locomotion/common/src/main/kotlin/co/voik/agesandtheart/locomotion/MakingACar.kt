@@ -11,14 +11,14 @@ import co.voik.agesandtheart.locomotion.body.StandingCars
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.ride.Pace
-import co.voik.agesandtheart.locomotion.track.BuildableArea
+import co.voik.agesandtheart.locomotion.track.BuildingSide
 import co.voik.agesandtheart.locomotion.track.Legs
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 
 /**
- * A car made at a dock squared to the world, from its screen, in two steps: detected, everything joined to the bogeys on track
- * in the dock's buildable area that is not its scenery; then made, exactly what was detected becoming a car on the line through
+ * A car made at a dock squared to the world, from its screen, in two steps: detected, everything joined to the bogeys on the
+ * dock's line that is not its scenery nor another line's; then made, exactly what was detected becoming a car on the line through
  * the dock, standing there as blocks. It needs a bogey for every leg of the line, where [DockPlans] says. Made again where
  * the car stands, it replaces the car's body.
  */
@@ -50,9 +50,9 @@ object MakingACar {
         val squared = plan.squared
         val ownCells = replacing?.let { line -> lines.bodyOf(line, level).blocks.keys.map(squared::worldOf).toSet() }.orEmpty()
         val otherCars = lines.cellsStandingAsBlocks(level, except = replacing?.id)
-        val scenery = GroundAtDocks.of(level)[dock]?.heldWithin(plan.worldBox).orEmpty()
+        val scenery = GroundAtDocks.of(level)[dock]?.heldWithin(plan.reach).orEmpty()
         fun isAnotherLines(position: BlockPos) = plan.line.isAnotherLines(position, network, level)
-        val detected = CarsAsBlocks.detect(squared, plan.worldBox, scenery, ownCells, otherCars, level, ::isAnotherLines)
+        val detected = CarsAsBlocks.detect(squared, plan.reach, scenery, ownCells, otherCars, level, ::isAnotherLines)
         val dockLeg = plan.dockLeg
         val planProblems = buildList {
             if (!dockLeg.isPossible) add(CarsAsBlocks.Refused("track_across_the_car"))
@@ -125,7 +125,7 @@ object MakingACar {
      */
     fun markScenery(dock: BlockPos, level: ServerLevel): CarsAsBlocks.Refused? {
         val carCells = RailLines.of(level).cellsStandingAsBlocks(level)
-        val reach = BuildableArea.everywhereAbout(dock)
+        val reach = BuildingSide.reachAbout(dock)
         val line = DockPlans.of(dock, Tracks.of(level).network, level)?.line
         fun isABogeyOfItsLine(position: BlockPos): Boolean {
             val isABogey = CarriedBlocks.stateAt(level, position).block is BogeyBlock

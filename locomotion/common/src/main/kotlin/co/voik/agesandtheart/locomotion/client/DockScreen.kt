@@ -8,7 +8,7 @@ import co.voik.agesandtheart.locomotion.Locomotion
 import co.voik.agesandtheart.locomotion.MakeCarPayload
 import co.voik.agesandtheart.locomotion.MarkSceneryPayload
 import co.voik.agesandtheart.locomotion.SetStopPayload
-import co.voik.agesandtheart.locomotion.track.BuildableArea
+import co.voik.agesandtheart.locomotion.track.BuildingSide
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.StopSettings
 import net.minecraft.ChatFormatting
@@ -29,12 +29,12 @@ import net.minecraft.network.chat.Component
 
 /**
  * A dock's own screen: its name, freely changed or cleared, and which of a car's doors open there; making a car there,
- * detected and then made, its scenery marked and its buildable area shown; and which car on its track is shown standing
+ * detected and then made, and its scenery marked; and which car on its track is shown standing
  * there. What it says of the dock is sent to it as the screen is closed.
  */
 class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title")) {
     private var doors: Set<DoorSide> = stop.doors
-    private val area: BuildableArea = stop.area
+    private val building: BuildingSide = stop.building
     private val name = EditBox(Minecraft.getInstance().font, NAME_WIDTH, Button.DEFAULT_HEIGHT, text("name"))
     private val hints: CarHintControls? = Minecraft.getInstance().level?.let { CarHintControls(it, dock, isADock = true) }
 
@@ -127,7 +127,7 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
             .build()
     }
 
-    /** Making a car here: detecting it, making what was detected, marking the scenery, and showing where it may be built. */
+    /** Making a car here: detecting it, making what was detected, and marking the scenery. */
     private fun makingColumn(): LinearLayout {
         val layout = LinearLayout.vertical().spacing(SPACING)
         layout.addChild(StringWidget(text("making"), font))
@@ -138,13 +138,6 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
         make.active = detected?.mayBeMade == true
         layout.addChild(make)
         layout.addChild(Button.builder(text("mark_scenery")) { sendToServer(MarkSceneryPayload(dock)) }.width(WHOLE_ROW).build())
-        val isAreaShown = level != null && CarDetections.showsAreaAt(level, dock)
-        layout.addChild(
-            Button.builder(text(if (isAreaShown) "area_shown" else "area_hidden")) {
-                level?.let { CarDetections.showArea(it, dock, !isAreaShown) }
-                rebuildWidgets()
-            }.width(WHOLE_ROW).build(),
-        )
         detected?.let { layout.addChild(outcome(it)) }
         return layout
     }
@@ -176,7 +169,7 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
         return Component.translatable("call.${Locomotion.MOD_ID}.cannot_make.${problem.reason}", *about)
     }
 
-    private val settings: StopSettings get() = StopSettings(name.value, doors, area)
+    private val settings: StopSettings get() = StopSettings(name.value, doors, building)
 
     /** What was detected made a car, its settings as set here first. */
     private fun makeACar() {

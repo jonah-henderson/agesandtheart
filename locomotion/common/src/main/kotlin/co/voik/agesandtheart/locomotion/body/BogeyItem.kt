@@ -5,10 +5,11 @@ import co.voik.agesandtheart.locomotion.DockPlan
 import co.voik.agesandtheart.locomotion.DockPlans
 import co.voik.agesandtheart.locomotion.Docks
 import co.voik.agesandtheart.locomotion.LinesSeen
+import co.voik.agesandtheart.locomotion.RailLines
 import co.voik.agesandtheart.locomotion.Locomotion
 import co.voik.agesandtheart.locomotion.Tracks
 import co.voik.agesandtheart.locomotion.track.Gauge
-import co.voik.agesandtheart.locomotion.track.BuildableArea
+import co.voik.agesandtheart.locomotion.track.BuildingSide
 import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
@@ -30,11 +31,10 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 /**
- * A bogey, put where it holds a car: aimed at the track through a dock with no bogey in its buildable area yet, at the dock,
- * on the side of the track the player looks from; aimed into a dock's area that wants a bogey of its gauge, where the dock's
- * ghost shows;
- * aimed at other track of its gauge running square to the world, beside it on the side the player looks from. Put anywhere
- * else, it is only what it looks like.
+ * A bogey, put where it holds a car: aimed at the track through a dock with no bogey on its line yet, at the dock, on the
+ * side of the track the player looks from, the dock remembering its scenery as it stands then; aimed at a ghost of a bogey
+ * of its gauge a dock's car wants, where the ghost shows; aimed at other track of its gauge running square to the world,
+ * beside it on the side the player looks from. Put anywhere else, it is only what it looks like.
  */
 class BogeyItem(private val bogey: BogeyBlock, properties: Properties) : BlockItem(bogey, properties) {
 
@@ -61,6 +61,7 @@ class BogeyItem(private val bogey: BogeyBlock, properties: Properties) : BlockIt
             return InteractionResult.FAIL
         }
         if (level !is ServerLevel) return InteractionResult.SUCCESS
+        placing.emptyDock?.let { GroundAtDocks.of(level).remember(it.dock, level, except = RailLines.of(level).cellsStandingAsBlocks(level)) }
         val (onAnchors, inTheOpen) = placing.states.entries.partition { CarriedBlocks.mayCarryAt(level, it.key) }
         for ((position, state) in onAnchors) CarriedBlocks.carry(level, position, state, data = null)
         for ((position, state) in inTheOpen) level.setBlock(position, state, Block.UPDATE_ALL)
@@ -68,14 +69,14 @@ class BogeyItem(private val bogey: BogeyBlock, properties: Properties) : BlockIt
         val sound = first.value.soundType
         level.playSound(null, first.key, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch * PITCHED)
         player.getItemInHand(hand).consume(1, player)
-        placing.emptyDock?.let { turnTheAreaOf(it, level) }
+        placing.emptyDock?.let { buildOnItsSide(it, level) }
         return InteractionResult.SUCCESS
     }
 
-    /** The empty buildable area of [plan]'s dock turned to the side its first bogey went on, as [plan] has it. */
-    private fun turnTheAreaOf(plan: DockPlan, level: ServerLevel) {
+    /** [plan]'s dock set to build its car on the side its first bogey went on, as [plan] has it. */
+    private fun buildOnItsSide(plan: DockPlan, level: ServerLevel) {
         val stop = Tracks.of(level).network.stopAt(plan.dock)
-        if (stop.area.side != plan.side) Docks.setStop(level, plan.dock, stop.copy(area = BuildableArea(plan.side)))
+        if (stop.building.side != plan.side) Docks.setStop(level, plan.dock, stop.copy(building = BuildingSide(plan.side)))
     }
 
     companion object {
@@ -110,7 +111,7 @@ object BogeyPlacing {
     /** Where a bogey of [bogey]'s kind aimed as [aim] goes to hold a car, with a block aimed at [reachedABlockAt] away if any. */
     fun aimed(aim: Aim, bogey: BogeyBlock, network: TrackNetwork, level: Level, reachedABlockAt: Double?): Placing? {
         val docks = docksNear(aim.eye, network, level)
-        intoTheArea(aim, bogey, docks)?.let { return it }
+        atAGhost(aim, bogey, docks)?.let { return it }
         val aimedAt = trackAimedAt(aim, bogey, network, reachedABlockAt) ?: return null
         return atAnEmptyDock(aimedAt, aim, bogey, docks, network, level) ?: onTrack(aimedAt, aim, bogey)
     }
@@ -120,7 +121,7 @@ object BogeyPlacing {
         .mapNotNull { DockPlans.of(it, network, level) }
 
     /**
-     * Where a bogey aimed at the track through a dock among [docks] with no bogey in its buildable area goes: at the dock, on the side of
+     * Where a bogey aimed at the track through a dock among [docks] with no bogey on its line goes: at the dock, on the side of
      * its track the player looks from, where it holds a car made there.
      */
     private fun atAnEmptyDock(aimedAt: TrackAimedAt, aim: Aim, bogey: BogeyBlock, docks: List<DockPlan>, network: TrackNetwork, level: Level): Placing? {
@@ -129,7 +130,7 @@ object BogeyPlacing {
         fun isEmptyForIt(plan: DockPlan) = !plan.hasABogey && plan.dockLeg.gauge == bogey.gauge
         val dock = docks.firstOrNull { isEmptyForIt(it) && isThroughIt(it) } ?: return null
         val toTheEye = aim.eye.subtract(aimedAt.point)
-        val side = Direction.entries.filter { BuildableArea.mayLie(it, dock.trackAxis) }.maxBy { it.unitVec3.dot(toTheEye) }
+        val side = Direction.entries.filter { BuildingSide.mayLie(it, dock.trackAxis) }.maxBy { it.unitVec3.dot(toTheEye) }
         val sided = DockPlans.of(dock.dock, network, level, onSide = side) ?: return null
         return Placing(sided.dockLeg.ghostOf(bogey), emptyDock = sided)
     }
@@ -137,19 +138,11 @@ object BogeyPlacing {
     /** A point on the track a player aims at, which way the track runs there, and the link it is on. */
     class TrackAimedAt(val link: Link, val point: Vec3, val toward: Vec3)
 
-    /**
-     * Where the ghost of a bogey of [bogey]'s gauge stands: the ghost aimed at, or else the one in the first of [docks]'
-     * buildable areas the aim passes through.
-     */
-    fun intoTheArea(aim: Aim, bogey: BogeyBlock, docks: List<DockPlan>): Placing? {
+    /** Where the ghost of a bogey of [bogey]'s gauge that one of [docks]' cars wants stands, where the aim passes through it. */
+    private fun atAGhost(aim: Aim, bogey: BogeyBlock, docks: List<DockPlan>): Placing? {
         fun isAimedAt(cell: BlockPos) = AABB(cell).clip(aim.eye, aim.end).isPresent
-        fun ghostsIn(plan: DockPlan) = plan.ghosts.filter { it.gauge == bogey.gauge }.map { plan to it }
-        val ghosts = docks.flatMap(::ghostsIn)
-        val aimedAt = ghosts.firstOrNull { (_, ghost) -> ghost.bogeys.keys.any(::isAimedAt) }
-        val aimedInto = ghosts.firstOrNull { (plan, _) -> AABB.of(plan.worldBox).clip(aim.eye, aim.end).isPresent }
-        val (plan, ghost) = aimedAt ?: aimedInto ?: return null
-        val isWithinTheArea = ghost.bogeys.keys.all(plan.worldBox::isInside)
-        return if (isWithinTheArea) Placing(ghost.ghostOf(bogey)) else Placing(emptyMap(), refusal = "ghost_outside_the_area")
+        val ghost = docks.flatMap { it.ghosts }.firstOrNull { it.gauge == bogey.gauge && it.bogeys.keys.any(::isAimedAt) } ?: return null
+        return Placing(ghost.ghostOf(bogey))
     }
 
     /** The track of [bogey]'s gauge nearest the aim, where the aim passes near enough to it. */

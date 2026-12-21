@@ -15,7 +15,7 @@ import net.minecraft.world.phys.Vec3
 
 /**
  * What a dock's screen asked about making a car there, a client's own: the car detected, drawn green with what is wrong drawn
- * red, until it is made or detected again; and the docks whose buildable area is shown.
+ * red, until it is made or detected again.
  */
 object CarDetections {
     private data class Key(val dimension: ResourceKey<Level>, val dock: BlockPos)
@@ -26,16 +26,8 @@ object CarDetections {
     }
 
     private val detected = mutableMapOf<Key, Detected>()
-    private val areasShown = mutableSetOf<Key>()
 
     fun at(level: Level, dock: BlockPos): Detected? = detected[Key(level.dimension(), dock)]
-
-    fun showsAreaAt(level: Level, dock: BlockPos): Boolean = Key(level.dimension(), dock) in areasShown
-
-    fun showArea(level: Level, dock: BlockPos, isShown: Boolean) {
-        val key = Key(level.dimension(), dock)
-        if (isShown) areasShown += key else areasShown -= key
-    }
 
     /** What the server said of the car at a dock; where it was made, the detection let go and its screen closed. */
     fun received(payload: CarDetectedPayload) {
@@ -54,7 +46,6 @@ object CarDetections {
 
     fun forget() {
         detected.clear()
-        areasShown.clear()
     }
 
     fun submit(poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {

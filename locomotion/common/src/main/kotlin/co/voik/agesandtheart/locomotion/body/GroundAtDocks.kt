@@ -1,7 +1,7 @@
 package co.voik.agesandtheart.locomotion.body
 
 import co.voik.agesandtheart.locomotion.Locomotion
-import co.voik.agesandtheart.locomotion.track.BuildableArea
+import co.voik.agesandtheart.locomotion.track.BuildingSide
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
@@ -77,7 +77,7 @@ class GroundAtDocks private constructor(saved: Map<BlockPos, Ground>) : SavedDat
 
     /** Remembers what stands about [dock] now as its scenery, [except] those blocks, which are taken for air. */
     fun remember(dock: BlockPos, level: ServerLevel, except: Set<BlockPos> = emptySet()) {
-        byDock[dock] = Ground.of(BuildableArea.everywhereAbout(dock), level, except)
+        byDock[dock] = Ground.of(BuildingSide.reachAbout(dock), level, except)
         setDirty()
     }
 

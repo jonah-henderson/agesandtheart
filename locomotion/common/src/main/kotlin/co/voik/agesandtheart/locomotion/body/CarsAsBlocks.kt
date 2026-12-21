@@ -111,35 +111,37 @@ object CarsAsBlocks {
     class Detected(val blocks: Set<BlockPos>, val problems: List<Refused>, val found: Found?)
 
     /**
-     * The car standing square as [squared] puts it, within [area]: everything joined face to face to every bogey on track
-     * there that is not [scenery] standing unchanged, and every block in [ownCells], the cells of a car made there already;
-     * never a block of [otherCars], the cells of other cars standing as blocks, nor one that [isAnotherLines].
+     * The car standing square as [squared] puts it: everything joined face to face to every bogey on track within [reach]
+     * that is not [scenery] standing unchanged, and every block in [ownCells], the cells of a car made there already; never a
+     * block of [otherCars], the cells of other cars standing as blocks, nor one that [isAnotherLines]. A bogey joins nothing
+     * the way its track lies, the ground under a car standing on its track and the roof over one hung from it, though a
+     * block there may join the car another way.
      */
     fun detect(
         squared: Squared,
-        area: BoundingBox,
+        reach: BoundingBox,
         scenery: Map<BlockPos, BlockState>,
         ownCells: Set<BlockPos>,
         otherCars: Set<BlockPos>,
         level: ServerLevel,
         isAnotherLines: (BlockPos) -> Boolean = { false },
     ): Detected {
-        loadAround(area, level)
+        loadAround(reach, level)
         fun isOfTheCar(position: BlockPos): Boolean {
             val state = CarriedBlocks.carsStateAt(level, position) ?: return false
             val isCarried = CarriedBlocks.isCarriedAt(level, position)
             val isNotScenery = position in ownCells || isCarried || scenery[position] != state
             val isAnotherCars = position in otherCars || isAnotherLines(position)
-            return area.isInside(position) && isSomething(state) && isNotScenery && !isAnotherCars
+            return isSomething(state) && isNotScenery && !isAnotherCars
         }
-        val bogeys = blocksIn(area).filter { BogeyBlock.mountingOf(CarriedBlocks.stateAt(level, it)) != null && isOfTheCar(it) }
+        val bogeys = blocksIn(reach).filter { BogeyBlock.mountingOf(CarriedBlocks.stateAt(level, it)) != null && isOfTheCar(it) }
         if (bogeys.isEmpty()) return Detected(emptySet(), listOf(Refused("no_bogey")), null)
         val joined = mutableSetOf<BlockPos>()
         val problems = mutableListOf<Refused>()
         for (bogey in bogeys) {
             if (bogey in joined) continue
             if (joined.isNotEmpty()) problems += Refused("separate_pieces", bogey)
-            joinTo(bogey, joined, ::isOfTheCar)
+            joinTo(bogey, joined, ::isOfTheCar) { from, side -> isTowardItsTrack(from, side, level) }
             if (joined.size > MOST_BLOCKS) break
         }
         if (joined.size > MOST_BLOCKS) problems += Refused("too_many_blocks")
@@ -231,19 +233,30 @@ object CarsAsBlocks {
     }
 
     /** Everything joined face to face to [start] that [isOfTheCar], added to [joined], until it holds more than a car may be. */
-    private fun joinTo(start: BlockPos, joined: MutableSet<BlockPos>, isOfTheCar: (BlockPos) -> Boolean) {
+    private fun joinTo(
+        start: BlockPos,
+        joined: MutableSet<BlockPos>,
+        isOfTheCar: (BlockPos) -> Boolean,
+        isNotJoinedThatWay: (BlockPos, Direction) -> Boolean,
+    ) {
         joined += start
         val waiting = ArrayDeque(listOf(start))
         while (waiting.isNotEmpty()) {
             val here = waiting.removeFirst()
             for (side in Direction.entries) {
                 val next = here.relative(side)
-                if (next in joined || !isOfTheCar(next)) continue
+                if (next in joined || isNotJoinedThatWay(here, side) || !isOfTheCar(next)) continue
                 joined += next
                 if (joined.size > MOST_BLOCKS) return
                 waiting += next
             }
         }
+    }
+
+    /** Whether [side] of [position] is the way the track lies from a bogey there. */
+    private fun isTowardItsTrack(position: BlockPos, side: Direction, level: ServerLevel): Boolean {
+        val state = CarriedBlocks.stateAt(level, position)
+        return state.block is BogeyBlock && state.getValue(BogeyBlock.RAIL) == side
     }
 
     /** What hangs on or stands on something else, and so goes down after and comes up before what holds it. */
