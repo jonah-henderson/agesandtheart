@@ -19,6 +19,8 @@ import co.voik.agesandtheart.locomotion.client.CarControlsView
 import co.voik.agesandtheart.locomotion.client.TrackKeys
 import co.voik.agesandtheart.locomotion.client.TrackLayingView
 import co.voik.agesandtheart.locomotion.client.TurntableScreen
+import co.voik.agesandtheart.locomotion.client.CargoPortScreen
+import co.voik.agesandtheart.locomotion.cargo.CargoStationsPayload
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent
 import co.voik.agesandtheart.locomotion.client.ViewInCar
 import net.minecraft.client.Minecraft
@@ -43,6 +45,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
         }
         eventBus.addListener { event: RegisterMenuScreensEvent ->
             event.register(LocomotionContent.TURNTABLE_MENU) { menu, inventory, title -> TurntableScreen(menu, inventory, title) }
+            event.register(LocomotionContent.CARGO_PORT_MENU) { menu, inventory, title -> CargoPortScreen(menu, inventory, title) }
         }
         eventBus.addListener { event: RegisterClientPayloadHandlersEvent ->
             event.register(LinesHerePayload.TYPE) { payload, _ -> LinesSeen.received(payload) }
@@ -53,6 +56,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             event.register(EditPanelPayload.TYPE) { payload, _ -> PanelScreen.received(payload) }
             event.register(EditCarPanelPayload.TYPE) { payload, _ -> PanelScreen.receivedForACar(payload) }
             event.register(ChooseStopPayload.TYPE) { payload, _ -> StopChoiceScreen.received(payload) }
+            event.register(CargoStationsPayload.TYPE) { payload, _ -> CargoPortScreen.received(payload) }
             event.register(ChoosePriorityPayload.TYPE) { payload, _ -> PriorityScreen.received(payload) }
             event.register(OfferRescuePayload.TYPE) { payload, _ -> CarRescueScreen.received(payload) }
             event.register(CarBodyPiecePayload.TYPE) { payload, _ -> BodiesSeen.received(payload) }

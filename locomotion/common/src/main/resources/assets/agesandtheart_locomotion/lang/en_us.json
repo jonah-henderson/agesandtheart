@@ -268,5 +268,16 @@
   "priority_screen.agesandtheart_locomotion.number_label": "[AI] Priority, from %s to %s",
   "priority_screen.agesandtheart_locomotion.number": "[AI] Priority",
   "priority_screen.agesandtheart_locomotion.done": "[AI] Done",
-  "priority_screen.agesandtheart_locomotion.cancel": "[AI] Cancel"
+  "priority_screen.agesandtheart_locomotion.cancel": "[AI] Cancel",
+  "block.agesandtheart_locomotion.cargo_port": "[AI] Cargo Transfer Port",
+  "container.agesandtheart_locomotion.cargo_port": "[AI] Cargo Transfer Port",
+  "container.agesandtheart_locomotion.cargo_port.puts_in": "[AI] Puts into a car",
+  "container.agesandtheart_locomotion.cargo_port.takes_out": "[AI] Takes out of a car",
+  "container.agesandtheart_locomotion.cargo_port.mode": "[AI] Mode: %s",
+  "container.agesandtheart_locomotion.cargo_port.mode.load": "[AI] Load",
+  "container.agesandtheart_locomotion.cargo_port.mode.unload": "[AI] Unload",
+  "container.agesandtheart_locomotion.cargo_port.mode.both": "[AI] Load and unload",
+  "container.agesandtheart_locomotion.cargo_port.mode_explained": "[AI] A port beside a dock works on any car standing there whose own port touches it, moving items between itself and every storage on the car. Loading puts in what the first filter allows, unloading takes out what the second allows, and an empty filter allows everything. Doing both, nothing unloading would take is loaded. The dock's port decides; where it does both or leaves a filter empty, the car's port fills in its own.",
+  "container.agesandtheart_locomotion.cargo_port.stations": "[AI] Works at",
+  "container.agesandtheart_locomotion.cargo_port.stations_explained": "[AI] The stations on this car's track where this port lets cargo move. At an unchecked one it does nothing."
 }

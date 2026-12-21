@@ -1,0 +1,7 @@
+{
+  "_comment": "Vanilla's dropper mouth on every face stands in until the model pass: a port meets another on any side.",
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "minecraft:block/dropper_front_vertical"
+  }
+}

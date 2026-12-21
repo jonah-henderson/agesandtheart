@@ -8,7 +8,10 @@ import net.neoforged.bus.api.IEventBus
 import net.neoforged.fml.ModContainer
 import net.neoforged.fml.common.Mod
 import net.neoforged.fml.config.ModConfig
+import net.neoforged.neoforge.capabilities.Capabilities
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent
 import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent
 import net.neoforged.neoforge.event.RegisterCommandsEvent
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
@@ -31,6 +34,10 @@ class LocomotionNeoForge(eventBus: IEventBus, modContainer: ModContainer) {
             }
             event.register(Registries.ENTITY_TYPE) { helper -> LocomotionContent.entities.forEach { (id, type) -> helper.register(id, type) } }
             event.register(Registries.MENU) { helper -> LocomotionContent.menus.forEach { (id, type) -> helper.register(id, type) } }
+        }
+        // NeoForge wraps only vanilla's own containers for pipes and hoppers of other mods; Fabric wraps any container itself.
+        eventBus.addListener { event: RegisterCapabilitiesEvent ->
+            event.registerBlockEntity(Capabilities.Item.BLOCK, LocomotionContent.CARGO_PORT_ENTITY) { port, _ -> VanillaContainerWrapper.of(port) }
         }
         eventBus.addListener { event: BuildCreativeModeTabContentsEvent ->
             if (event.tabKey == LocomotionContent.TAB) LocomotionContent.shownInTheTab.forEach(event::accept)

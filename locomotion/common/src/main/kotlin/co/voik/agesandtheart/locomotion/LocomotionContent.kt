@@ -5,6 +5,9 @@ import co.voik.agesandtheart.locomotion.body.BogeyBlock
 import co.voik.agesandtheart.locomotion.body.BogeyItem
 import co.voik.agesandtheart.locomotion.body.StopPlateBlock
 import co.voik.agesandtheart.locomotion.body.WideBogeyBlock
+import co.voik.agesandtheart.locomotion.cargo.CargoPortBlock
+import co.voik.agesandtheart.locomotion.cargo.CargoPortBlockEntity
+import co.voik.agesandtheart.locomotion.cargo.CargoPortMenu
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.Gauge
@@ -44,6 +47,7 @@ object LocomotionContent {
     private val INSTRUMENT_PANEL_ID: Identifier = Locomotion.id("instrument_panel")
     private val PANEL_LAYOUT_ID: Identifier = Locomotion.id("panel_layout")
     private val STOP_PLATE_ID: Identifier = Locomotion.id("stop_plate")
+    private val CARGO_PORT_ID: Identifier = Locomotion.id("cargo_port")
 
     private const val CAR_WIDTH = 2.4f
     private const val CAR_HEIGHT = 2.6f
@@ -54,6 +58,7 @@ object LocomotionContent {
     private const val ANCHOR_STRENGTH = 1.5f
     private const val BUTTON_STRENGTH = 0.5f
     private const val PANEL_STRENGTH = 2.0f
+    private const val PORT_STRENGTH = 3.5f
 
     val RAIL_CAR: EntityType<RailCar> = EntityType.Builder
         .of({ type, level -> RailCar(type, level) }, MobCategory.MISC)
@@ -149,6 +154,22 @@ object LocomotionContent {
 
     val STOP_PLATE: Item = BlockItem(STOP_PLATE_BLOCK, properties(STOP_PLATE_ID).useBlockDescriptionPrefix())
 
+    /** As vanilla's dropper is: a block of stone and iron, carried on a car as any other. */
+    val CARGO_PORT_BLOCK: Block = CargoPortBlock(
+        BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK, CARGO_PORT_ID))
+            .mapColor(MapColor.STONE)
+            .requiresCorrectToolForDrops()
+            .strength(PORT_STRENGTH),
+    )
+
+    val CARGO_PORT: Item = BlockItem(CARGO_PORT_BLOCK, properties(CARGO_PORT_ID).useBlockDescriptionPrefix())
+
+    val CARGO_PORT_ENTITY: BlockEntityType<CargoPortBlockEntity> =
+        BlockEntityType({ pos, state -> CargoPortBlockEntity(pos, state) }, setOf(CARGO_PORT_BLOCK))
+
+    val CARGO_PORT_MENU: MenuType<CargoPortMenu> = MenuType({ containerId, inventory -> CargoPortMenu(containerId, inventory) }, FeatureFlags.VANILLA_SET)
+
     /** The controls a broken panel carried, on its item and so on the panel placed from it. */
     val PANEL_LAYOUT: DataComponentType<PanelLayout> = DataComponentType.builder<PanelLayout>()
         .persistent(PanelLayout.CODEC)
@@ -194,23 +215,24 @@ object LocomotionContent {
             CALL_BUTTON_ID to CALL_BUTTON_BLOCK,
             INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_BLOCK,
             STOP_PLATE_ID to STOP_PLATE_BLOCK,
+            CARGO_PORT_ID to CARGO_PORT_BLOCK,
         ) + BOGEY_BLOCKS.map { (gauge, block) -> bogeyId(gauge) to block }
 
     val blockEntities: List<Pair<Identifier, BlockEntityType<*>>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_ENTITY, CALL_BUTTON_ID to CALL_BUTTON_ENTITY, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_ENTITY)
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_ENTITY, CALL_BUTTON_ID to CALL_BUTTON_ENTITY, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_ENTITY, CARGO_PORT_ID to CARGO_PORT_ENTITY)
 
-    val menus: List<Pair<Identifier, MenuType<*>>> = listOf(TURNTABLE_ID to TURNTABLE_MENU)
+    val menus: List<Pair<Identifier, MenuType<*>>> = listOf(TURNTABLE_ID to TURNTABLE_MENU, CARGO_PORT_ID to CARGO_PORT_MENU)
 
     val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT)
 
     val items: List<Pair<Identifier, Item>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, HOLDING_DOCK_ID to HOLDING_DOCK, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE) +
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, HOLDING_DOCK_ID to HOLDING_DOCK, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT) +
             TRACKS.map { (gauge, item) -> trackId(gauge) to item } + BOGEYS.map { (gauge, item) -> bogeyId(gauge) to item }
 
     /** Ages and the Art's creative tab, where the companion's items are shown. */
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)
 
-    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, HOLDING_DOCK, TURNTABLE, SUSPENDED_TURNTABLE, CALL_BUTTON) + TRACKS.values + TRANSFER + INSTRUMENT_PANEL + BOGEYS.values + STOP_PLATE
+    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, HOLDING_DOCK, TURNTABLE, SUSPENDED_TURNTABLE, CALL_BUTTON) + TRACKS.values + TRANSFER + INSTRUMENT_PANEL + BOGEYS.values + STOP_PLATE + CARGO_PORT
 
     private fun properties(id: Identifier): Item.Properties = Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))
 }

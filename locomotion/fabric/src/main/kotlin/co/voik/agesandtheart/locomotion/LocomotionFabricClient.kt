@@ -19,6 +19,8 @@ import co.voik.agesandtheart.locomotion.client.StopChoiceScreen
 import co.voik.agesandtheart.locomotion.client.TrackKeys
 import co.voik.agesandtheart.locomotion.client.TrackLayingView
 import co.voik.agesandtheart.locomotion.client.TurntableScreen
+import co.voik.agesandtheart.locomotion.client.CargoPortScreen
+import co.voik.agesandtheart.locomotion.cargo.CargoStationsPayload
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.minecraft.client.KeyMapping
 import co.voik.agesandtheart.locomotion.client.ViewInCar
@@ -37,6 +39,7 @@ fun initClient() {
     BlockEntityRendererRegistry.register(LocomotionContent.TRACK_ANCHOR_ENTITY) { TrackAnchorRenderer(it) }
     BlockEntityRendererRegistry.register(LocomotionContent.INSTRUMENT_PANEL_ENTITY) { InstrumentPanelRenderer(it) }
     MenuScreens.register(LocomotionContent.TURNTABLE_MENU) { menu, inventory, title -> TurntableScreen(menu, inventory, title) }
+    MenuScreens.register(LocomotionContent.CARGO_PORT_MENU) { menu, inventory, title -> CargoPortScreen(menu, inventory, title) }
     ClientTickEvents.END_CLIENT_TICK.register(ViewInCar::tick)
     ClientTickEvents.END_CLIENT_TICK.register(TrackLayingView::tick)
     ClientTickEvents.START_CLIENT_TICK.register(CarControlsView::beforeTick)
@@ -48,6 +51,7 @@ fun initClient() {
     ClientPlayNetworking.registerGlobalReceiver(EditPanelPayload.TYPE) { payload, _ -> PanelScreen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(EditCarPanelPayload.TYPE) { payload, _ -> PanelScreen.receivedForACar(payload) }
     ClientPlayNetworking.registerGlobalReceiver(ChooseStopPayload.TYPE) { payload, _ -> StopChoiceScreen.received(payload) }
+    ClientPlayNetworking.registerGlobalReceiver(CargoStationsPayload.TYPE) { payload, _ -> CargoPortScreen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(ChoosePriorityPayload.TYPE) { payload, _ -> PriorityScreen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(OfferRescuePayload.TYPE) { payload, _ -> CarRescueScreen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(CarBodyPiecePayload.TYPE) { payload, _ -> BodiesSeen.received(payload) }
