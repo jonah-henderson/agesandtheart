@@ -2,12 +2,14 @@ package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Hold
+import co.voik.agesandtheart.locomotion.track.Mounting
 import co.voik.agesandtheart.locomotion.track.Track
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.client.renderer.rendertype.RenderTypes
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.resources.Identifier
 import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.level.Level
@@ -56,6 +58,22 @@ object TrackDrawing {
             val up = levelUp.scale(cos(roll)).add(levelRight.scale(sin(roll)))
             TrackPiece(at, right, up, LightCoordsUtil.getLightCoords(level, BlockPos.containing(at)))
         }
+    }
+
+    /**
+     * [pieces] turned so their rails lie flat against a car held beside them as [mounting] holds it, facing [besideFacing]
+     * as its pose does, rather than as the track's right was carried up to them.
+     */
+    fun facingACarBeside(pieces: List<TrackPiece>, mounting: Mounting, besideFacing: Direction?): List<TrackPiece> = pieces.map { piece ->
+        val toward = piece.up.cross(piece.right)
+        val carUp = if (toward.y >= 0) toward else toward.reverse()
+        val carFacing = Track.perpendicularTo(carUp, besideFacing?.unitVec3 ?: piece.right)
+        val carRight = carFacing.cross(carUp)
+        val rail = mounting.rail
+        // The car's own x is its right, y its up and z its back.
+        val towardTheRails = carRight.scale(rail.stepX.toDouble()).add(carUp.scale(rail.stepY.toDouble())).subtract(carFacing.scale(rail.stepZ.toDouble()))
+        val across = Track.perpendicularTo(toward, toward.cross(towardTheRails))
+        TrackPiece(piece.at, across, towardTheRails.reverse(), piece.light)
     }
 
     /** [pieces] with rails at [gauge], ridden by a car held as [hold] if any is, drawn from [origin], where the pose stack stands, looking as [look] says. */

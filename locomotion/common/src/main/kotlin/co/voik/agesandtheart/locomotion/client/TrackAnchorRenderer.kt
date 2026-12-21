@@ -132,7 +132,8 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
             val drawn = measuredOf(track, level)
             fun isOn(route: List<BlockPos>) = link.from.anchor in route && link.to.anchor in route
             val ridden = lines.firstNotNullOfOrNull { line -> line.knownMountings.firstOrNull { isOn(it.route) && it.mounting.gauge == link.gauge } }
-            GhostSpan(link.gauge, ridden?.mounting?.hold, drawn.pieces, TrackLook.of(isGhost = false, isWrong = drawn.isWrong))
+            val pieces = ridden?.takeIf { it.mounting.isBeside }?.let { TrackDrawing.facingACarBeside(drawn.pieces, it.mounting, it.besideFacing) } ?: drawn.pieces
+            GhostSpan(link.gauge, ridden?.mounting?.hold, pieces, TrackLook.of(isGhost = false, isWrong = drawn.isWrong))
         } + transfers.map { across ->
             GhostSpan(Gauge.ONE_RAIL, null, TrackDrawing.piecesOf(across, level), TrackLook.of(isGhost = false, isWrong = false))
         }
