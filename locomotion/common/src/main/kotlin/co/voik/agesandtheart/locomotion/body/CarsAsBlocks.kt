@@ -105,14 +105,23 @@ object CarsAsBlocks {
 
     /**
      * The car standing square as [squared] puts it, within [area]: everything joined face to face to every bogey on track
-     * there that is not [scenery] standing unchanged, and every block in [ownCells], the cells of a car made there already.
+     * there that is not [scenery] standing unchanged, and every block in [ownCells], the cells of a car made there already;
+     * never a block of [otherCars], the cells of other cars standing as blocks.
      */
-    fun detect(squared: Squared, area: BoundingBox, scenery: Map<BlockPos, BlockState>, ownCells: Set<BlockPos>, level: ServerLevel): Detected {
+    fun detect(
+        squared: Squared,
+        area: BoundingBox,
+        scenery: Map<BlockPos, BlockState>,
+        ownCells: Set<BlockPos>,
+        otherCars: Set<BlockPos>,
+        level: ServerLevel,
+    ): Detected {
         loadAround(area, level)
         fun isOfTheCar(position: BlockPos): Boolean {
             val state = level.getBlockState(position)
             val isNotScenery = position in ownCells || scenery[position] != state
-            return area.isInside(position) && isSomething(state) && isNotScenery
+            val isAnotherCars = position in otherCars
+            return area.isInside(position) && isSomething(state) && isNotScenery && !isAnotherCars
         }
         val bogeys = blocksIn(area).filter { BogeyBlock.mountingOf(level.getBlockState(it)) != null && isOfTheCar(it) }
         if (bogeys.isEmpty()) return Detected(emptySet(), listOf(Refused("no_bogey")), null)

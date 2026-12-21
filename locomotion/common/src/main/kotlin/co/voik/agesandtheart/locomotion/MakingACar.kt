@@ -49,7 +49,8 @@ object MakingACar {
         val plan = DockPlans.of(dock, network, level) ?: return refused("track_not_square")
         val squared = plan.squared
         val ownCells = replacing?.let { line -> lines.bodyOf(line, level).blocks.keys.map(squared::worldOf).toSet() }.orEmpty()
-        val detected = CarsAsBlocks.detect(squared, plan.worldBox, scenery.heldWithin(plan.worldBox), ownCells, level)
+        val otherCars = lines.cellsStandingAsBlocks(level, except = replacing?.id)
+        val detected = CarsAsBlocks.detect(squared, plan.worldBox, scenery.heldWithin(plan.worldBox), ownCells, otherCars, level)
         val dockLeg = plan.dockLeg
         val planProblems = buildList {
             if (!dockLeg.isPossible) add(CarsAsBlocks.Refused("track_across_the_car"))
@@ -116,16 +117,11 @@ object MakingACar {
     }
 
     /**
-     * Takes everything about [dock] as it stands now for its scenery, a car standing at it excepted; or says why not: a bogey
-     * there that is not such a car's, round which a car is being built that would be taken for scenery too.
+     * Takes everything about [dock] as it stands now for its scenery, every car standing as blocks excepted; or says why not: a
+     * bogey there that is no such car's, round which a car is being built that would be taken for scenery too.
      */
     fun markScenery(dock: BlockPos, level: ServerLevel): CarsAsBlocks.Refused? {
-        val lines = RailLines.of(level)
-        val standing = lines.all.firstOrNull { isStandingAt(it, dock, level) }
-        val carCells = standing?.let { line ->
-            val squared = StandingCars.of(level)[line.id]?.squared ?: return@let emptySet()
-            lines.bodyOf(line, level).blocks.keys.map(squared::worldOf).toSet()
-        }.orEmpty()
+        val carCells = RailLines.of(level).cellsStandingAsBlocks(level)
         val reach = BuildableArea.everywhereAbout(dock)
         val strayBogey = BlockPos.betweenClosed(reach.minX(), reach.minY(), reach.minZ(), reach.maxX(), reach.maxY(), reach.maxZ())
             .firstOrNull { it !in carCells && level.getBlockState(it).block is BogeyBlock }

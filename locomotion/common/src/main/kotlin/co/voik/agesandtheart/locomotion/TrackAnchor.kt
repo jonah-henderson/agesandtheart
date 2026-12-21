@@ -182,7 +182,7 @@ class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
         super.onPlace(state, level, pos, oldState, movedByPiston)
         val wasADockAlready = oldState.block is DockBlock
         if (level !is ServerLevel || wasADockAlready) return
-        GroundAtDocks.of(level).remember(pos, level)
+        GroundAtDocks.of(level).remember(pos, level, except = RailLines.of(level).cellsStandingAsBlocks(level))
         val stop = (level.getBlockEntity(pos) as? TrackAnchorBlockEntity)?.stop ?: StopSettings.PLAIN
         Tracks.of(level).learnOfDock(pos, stop)
     }

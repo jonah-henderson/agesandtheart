@@ -1740,6 +1740,13 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return true
     }
 
+    /** The world cells of every car standing as blocks, but line [except]'s: never part of a car made, nor scenery. */
+    fun cellsStandingAsBlocks(level: ServerLevel, except: Int? = null): Set<BlockPos> =
+        StandingCars.of(level).all.filter { it.lineId != except }.flatMapTo(HashSet()) { standing ->
+            val line = byId[standing.lineId] ?: return@flatMapTo emptyList()
+            bodyOf(line, level).blocks.keys.map(standing.squared::worldOf)
+        }
+
     /** Sets which way the car on line [id] takes at a switch when nothing routes it. */
     fun steer(id: Int, steering: Steering) {
         val line = byId[id] ?: return
