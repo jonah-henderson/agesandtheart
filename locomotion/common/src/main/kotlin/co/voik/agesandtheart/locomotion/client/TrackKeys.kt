@@ -14,8 +14,12 @@ object TrackKeys {
     val RESET_AXIS = mapping("reset_axis", InputConstants.KEY_BACKSPACE)
     val RESET_ALL = mapping("reset_all", InputConstants.KEY_DELETE)
     val SWITCH_SIDE = mapping("switch_side", InputConstants.KEY_X)
+    val STEP_SIZE = mapping("step_size", InputConstants.KEY_M)
 
-    val ALL: List<KeyMapping> = listOf(NEXT_AXIS, TURN_BACK, TURN_ON, RESET_AXIS, RESET_ALL, SWITCH_SIDE)
+    /** Held, the wheel turns the anchor, and the next-axis key goes back an axis. */
+    val TURN_WITH_THE_WHEEL = mapping("turn_with_the_wheel", InputConstants.KEY_LALT)
+
+    val ALL: List<KeyMapping> = listOf(NEXT_AXIS, TURN_BACK, TURN_ON, RESET_AXIS, RESET_ALL, SWITCH_SIDE, STEP_SIZE, TURN_WITH_THE_WHEEL)
 
     private fun mapping(name: String, key: Int) = KeyMapping("key.${Locomotion.MOD_ID}.$name", key, CATEGORY)
 }

@@ -39,8 +39,20 @@ class GhostSpan(val gauge: Gauge, val hold: Hold?, val pieces: List<TrackPiece>,
 /** What laying where the player looks would do, as drawn: the spans, the anchor it would place, and the car's room where it is blocked. */
 class Ghost(val from: BlockPos, val newAnchor: BlockPos?, val spans: List<GhostSpan>, val blockedCars: List<List<Vec3>>, val isWrong: Boolean)
 
-/** The anchor being turned as it is drawn: where it holds its track, where it is aimed, how far it is rolled, and which axis the keys turn. */
-class TurningMarker(val anchor: BlockPos, val at: Vec3, val aim: Vec3, val roll: Double, val axis: Axis)
+/**
+ * The anchor being turned as it is drawn: where it holds its track, where it is aimed, how far it is rolled, which axis the
+ * keys turn, how many of that axis's steps a press takes, where it stands on it in steps, and what is said of it.
+ */
+class TurningMarker(
+    val anchor: BlockPos,
+    val at: Vec3,
+    val aim: Vec3,
+    val roll: Double,
+    val axis: Axis,
+    val stride: Int,
+    val steps: Int,
+    val lines: List<Component>,
+)
 
 /** The anchor the turning keys and the wheel would turn: one already placed, or the one the player would place next. */
 sealed interface TurnTarget {
@@ -63,6 +75,10 @@ object TrackLayingView {
 
     var axis = Axis.YAW
         private set
+
+    /** Which of [TURN_STEPS] a press turns by, and which of [MOVE_STEPS] moves by. */
+    private var turnStep = 0
+    private var moveStep = 0
 
     var ghost: Ghost? = null
         private set
@@ -219,7 +235,10 @@ object TrackLayingView {
     }
 
     private fun pressKeys(player: LocalPlayer, level: Level) {
-        while (TrackKeys.NEXT_AXIS.consumeClick()) axis = if (player.isShiftKeyDown) axis.previous else axis.next
+        while (TrackKeys.NEXT_AXIS.consumeClick()) axis = if (TrackKeys.TURN_WITH_THE_WHEEL.isDown) axis.previous else axis.next
+        while (TrackKeys.STEP_SIZE.consumeClick()) {
+            if (axis.isOffset) moveStep = (moveStep + 1) % MOVE_STEPS.size else turnStep = (turnStep + 1) % TURN_STEPS.size
+        }
         while (TrackKeys.TURN_BACK.consumeClick()) turn(level, -1)
         while (TrackKeys.TURN_ON.consumeClick()) turn(level, 1)
         while (TrackKeys.RESET_AXIS.consumeClick()) turnTo(level) { it.reset(axis) }
@@ -227,13 +246,13 @@ object TrackLayingView {
         while (TrackKeys.SWITCH_SIDE.consumeClick()) if (layingFrom != null) sendToServer(SwitchSidePayload)
     }
 
-    /** The wheel, turned while sneaking with track in hand and an anchor to turn; true where it turned it, and so is spent. */
+    /** The wheel, turned while the wheel's key is held with track in hand and an anchor to turn; true where it turned it, and so is spent. */
     @JvmStatic
     fun scrolled(amount: Double): Boolean {
         val minecraft = Minecraft.getInstance()
         val player = minecraft.player ?: return false
         val level = minecraft.level ?: return false
-        val isTurning = minecraft.gui.screen() == null && player.isShiftKeyDown && turning != null
+        val isTurning = minecraft.gui.screen() == null && TrackKeys.TURN_WITH_THE_WHEEL.isDown && turning != null
         if (!isTurning) return false
         scrollCarried += amount
         val steps = scrollCarried.toInt()
@@ -245,16 +264,10 @@ object TrackLayingView {
     private fun turn(level: Level, presses: Int) =
         turnTo(level) { turn -> turn.turnedInStrides(axis, presses, strideOn(axis), aimOfTarget(level)) }
 
-    /** How many of [axis]'s steps a press turns it: 45 degrees, 30 with shift, 15 with shift and control; a sixteenth where it moves the track. */
+    /** How many of [axis]'s steps a press takes: the step chosen for turning, or for moving the track. */
     private fun strideOn(axis: Axis): Int {
-        if (axis.isOffset) return 1
-        val minecraft = Minecraft.getInstance()
-        val degrees = when {
-            minecraft.hasShiftDown() && minecraft.hasControlDown() -> FINE_TURN
-            minecraft.hasShiftDown() -> MIDDLE_TURN
-            else -> COARSE_TURN
-        }
-        return (degrees / axis.stepDegrees).roundToInt().coerceAtLeast(1)
+        if (axis.isOffset) return MOVE_STEPS[moveStep]
+        return (TURN_STEPS[turnStep] / axis.stepDegrees).roundToInt().coerceAtLeast(1)
     }
 
     private fun turnTo(level: Level, change: (AnchorTurn) -> AnchorTurn) {
@@ -278,8 +291,30 @@ object TrackLayingView {
         null -> SOUTH
     }
 
-    fun turningMarker(level: Level): TurningMarker? =
-        turning?.let { TurningMarker(it.anchor, pointOfTarget(level), aimOfTarget(level), turnOfTarget(level).rollRadians, axis) }
+    fun turningMarker(level: Level): TurningMarker? {
+        val target = turning ?: return null
+        val turn = turnOfTarget(level)
+        val aim = aimOfTarget(level)
+        val steps = turn.standingOn(axis, aim)
+        val lines = listOf(readingOf(turn, steps), stepLine())
+        return TurningMarker(target.anchor, pointOfTarget(level), aim, turn.rollRadians, axis, strideOn(axis), steps, lines)
+    }
+
+    /** The axis worked and where it stands: its degrees, said to be the anchor's own where never turned, or how far its track is moved. */
+    private fun readingOf(turn: AnchorTurn, steps: Int): Component {
+        val value = when {
+            axis.isOffset -> TrackItem.message("sixteenths", steps)
+            turn.stepsOn(axis) == null -> TrackItem.message("degrees_automatic", (steps * axis.stepDegrees).roundToInt())
+            else -> TrackItem.message("degrees", (steps * axis.stepDegrees).roundToInt())
+        }
+        return TrackItem.message("compass.reading", TrackItem.message("axis.${axis.serializedName}"), value)
+    }
+
+    /** The step a press takes, and the key that changes it. */
+    private fun stepLine(): Component {
+        val step = if (axis.isOffset) TrackItem.message("sixteenths", MOVE_STEPS[moveStep]) else TrackItem.message("degrees", TURN_STEPS[turnStep].roundToInt())
+        return TrackItem.message("compass.step", step, TrackKeys.STEP_SIZE.translatedKeyMessage)
+    }
 
     /** Where the anchor being turned holds its track now. */
     private fun pointOfTarget(level: Level): Vec3 = when (val target = turning) {
@@ -294,14 +329,9 @@ object TrackLayingView {
         null -> AnchorTurn.NONE
     }
 
-    /** What is wrong with the span looked at, and how the anchor looked at is turned, said above the hotbar as it changes. */
+    /** What is wrong with the span looked at, said above the hotbar as it changes; how the anchor is turned is drawn on it. */
     private fun sayWhatIsSeen(minecraft: Minecraft, preview: LayingPreview?, level: Level) {
-        val problem = preview?.problem?.let { TrackItem.message(it) }
-        val turningLine = turning?.let { turningLine(level) }
-        val line = when {
-            problem != null && turningLine != null -> TrackItem.message("problem_and_turning", problem, turningLine)
-            else -> problem ?: turningLine
-        }
+        val line = preview?.problem?.let { TrackItem.message(it) }
         if (line == null) {
             said = null
             return
@@ -313,38 +343,15 @@ object TrackLayingView {
         saidAt = level.gameTime
     }
 
-    /** How the anchor is turned, or where its track is moved to, whichever the axis being worked is one of. */
-    private fun turningLine(level: Level): Component {
-        val turn = turnOfTarget(level)
-        val aim = aimOfTarget(level)
-        fun reading(each: Axis): Component {
-            val steps = turn.standingOn(each, aim)
-            val isLeftToTheAnchor = turn.stepsOn(each) == null
-            val shown = when {
-                each.isOffset -> TrackItem.message("sixteenths", steps)
-                isLeftToTheAnchor -> TrackItem.message("degrees_automatic", (steps * each.stepDegrees).roundToInt())
-                else -> TrackItem.message("degrees", (steps * each.stepDegrees).roundToInt())
-            }
-            return if (each == axis) TrackItem.message("turning_this", shown) else shown
-        }
-        return if (axis.isOffset) {
-            TrackItem.message("moving", axisName(axis), reading(Axis.EAST), reading(Axis.UP), reading(Axis.SOUTH))
-        } else {
-            TrackItem.message("turning", axisName(axis), reading(Axis.YAW), reading(Axis.PITCH), reading(Axis.ROLL))
-        }
-    }
-
-    private fun axisName(each: Axis): Component = TrackItem.message("axis.${each.serializedName}")
-
     private val SOUTH = Vec3(0.0, 0.0, 1.0)
 
     /** How far the track drawn on an anchor with no spans reaches, to show the way it points. */
     private const val STUB_LENGTH = 1.5
 
     /** How often the ghost looks again at the blocks about it, and the line above the hotbar is said again, in ticks. */
-    private const val COARSE_TURN = 45.0
-    private const val MIDDLE_TURN = 30.0
-    private const val FINE_TURN = 15.0
+    /** The steps a press may turn an anchor by, in degrees, and move its track by, in sixteenths, each in the order the step key goes through them. */
+    private val TURN_STEPS = listOf(45.0, 30.0, 15.0)
+    private val MOVE_STEPS = listOf(1, 4, 16)
 
     private const val LOOKED_AGAIN_EVERY = 10L
     private const val SAID_AGAIN_EVERY = 30L

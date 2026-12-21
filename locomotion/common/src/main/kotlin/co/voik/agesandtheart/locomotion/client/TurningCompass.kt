@@ -1,0 +1,162 @@
+package co.voik.agesandtheart.locomotion.client
+
+import co.voik.agesandtheart.locomotion.track.Axis
+import com.mojang.blaze3d.vertex.PoseStack
+import com.mojang.blaze3d.vertex.VertexConsumer
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.Font
+import net.minecraft.client.renderer.SubmitNodeCollector
+import net.minecraft.network.chat.Component
+import net.minecraft.util.LightCoordsUtil
+import net.minecraft.world.phys.Vec3
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
+
+/**
+ * The axis an anchor's keys work, drawn about it: a ring marked at every step a press takes, for its yaw (level about it), its
+ * pitch (a half ring up and down the way it aims) or its roll (across the way it aims); or a ruler a block either side of
+ * the anchor, marked at every step, for where its track is moved to. A pointer shows where it stands, and floating text
+ * beside it says the axis, its value and the step.
+ */
+object TurningCompass {
+
+    fun submit(marker: TurningMarker, origin: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
+        val centre = marker.at.subtract(origin)
+        collector.submitCustomGeometry(poseStack, TrackDrawing.renderTypeFor(TrackLook.LAID)) { pose, buffer ->
+            when (marker.axis) {
+                Axis.YAW -> yawRing(marker, centre, pose, buffer)
+                Axis.PITCH -> pitchArc(marker, centre, pose, buffer)
+                Axis.ROLL -> rollRing(marker, centre, pose, buffer)
+                Axis.EAST, Axis.UP, Axis.SOUTH -> ruler(marker, centre, pose, buffer)
+            }
+        }
+        submitText(marker.lines, centre.add(0.0, TEXT_ABOVE, 0.0), poseStack, collector)
+    }
+
+    private fun yawRing(marker: TurningMarker, centre: Vec3, pose: PoseStack.Pose, buffer: VertexConsumer) {
+        ring(centre, SOUTH, EAST, WHOLE_RING, marker, UPRIGHT, pose, buffer)
+        val level = Vec3(marker.aim.x, 0.0, marker.aim.z)
+        if (level.lengthSqr() > NONE) pointer(centre, level.normalize(), UPRIGHT, pose, buffer)
+    }
+
+    private fun pitchArc(marker: TurningMarker, centre: Vec3, pose: PoseStack.Pose, buffer: VertexConsumer) {
+        val level = Vec3(marker.aim.x, 0.0, marker.aim.z).takeIf { it.lengthSqr() > NONE }?.normalize() ?: SOUTH
+        val across = level.cross(UPRIGHT)
+        ring(centre, level, UPRIGHT, HALF_RING, marker, across, pose, buffer)
+        pointer(centre, marker.aim, across, pose, buffer)
+    }
+
+    private fun rollRing(marker: TurningMarker, centre: Vec3, pose: PoseStack.Pose, buffer: VertexConsumer) {
+        val aim = marker.aim
+        val levelRight = (if (abs(aim.y) > NEARLY_UPRIGHT) NORTH else aim.cross(UPRIGHT)).normalize()
+        val levelUp = levelRight.cross(aim)
+        ring(centre, levelUp, levelRight, WHOLE_RING, marker, aim, pose, buffer)
+        val rolledUp = levelUp.scale(cos(marker.roll)).add(levelRight.scale(sin(marker.roll)))
+        pointer(centre, rolledUp, aim, pose, buffer)
+    }
+
+    /**
+     * A ring about [centre] in the plane of [zero] and [quarter], a tick at [zero] and every step a press takes either way,
+     * as far as [reach] radians each way; [facing] is square to its plane.
+     */
+    private fun ring(centre: Vec3, zero: Vec3, quarter: Vec3, reach: Double, marker: TurningMarker, facing: Vec3, pose: PoseStack.Pose, buffer: VertexConsumer) {
+        fun towards(angle: Double): Vec3 = zero.scale(cos(angle)).add(quarter.scale(sin(angle)))
+        val sides = (RING_SIDES * reach / WHOLE_RING).toInt().coerceAtLeast(1)
+        val rim = (0..sides).map { side -> centre.add(towards(-reach + 2 * reach * side / sides).scale(RADIUS)) }
+        for ((from, to) in rim.zipWithNext()) Boxes.beam(pose, buffer, from, to, facing, RIM_THICKNESS, LIGHT, LIGHT, RIM)
+        val tickRadians = Math.toRadians(marker.stride * marker.axis.stepDegrees)
+        val ticks = floor(reach / tickRadians + NONE).toInt()
+        for (tick in -ticks..ticks) {
+            val angle = tick * tickRadians
+            val isAQuarter = abs(Math.toDegrees(angle) % QUARTER_DEGREES) < NONE
+            val outward = towards(angle)
+            val length = if (isAQuarter) LONG_TICK else TICK
+            Boxes.beam(pose, buffer, centre.add(outward.scale(RADIUS)), centre.add(outward.scale(RADIUS + length)), facing, TICK_THICKNESS, LIGHT, LIGHT, TICKS)
+        }
+    }
+
+    private fun pointer(centre: Vec3, toward: Vec3, facing: Vec3, pose: PoseStack.Pose, buffer: VertexConsumer) {
+        val tip = centre.add(toward.normalize().scale(RADIUS + LONG_TICK))
+        Boxes.beam(pose, buffer, centre, tip, facing, POINTER_THICKNESS, LIGHT, LIGHT, POINTER)
+    }
+
+    /** A rule a block either side of where the anchor holds its track unmoved, along the axis moved, a tick at every step a press takes. */
+    private fun ruler(marker: TurningMarker, centre: Vec3, pose: PoseStack.Pose, buffer: VertexConsumer) {
+        val along = when (marker.axis) {
+            Axis.EAST -> EAST
+            Axis.UP -> UPRIGHT
+            else -> SOUTH
+        }
+        val sideways = if (marker.axis == Axis.UP) EAST else UPRIGHT
+        val unmoved = centre.subtract(along.scale(marker.steps / SIXTEENTHS))
+        Boxes.beam(pose, buffer, unmoved.subtract(along), unmoved.add(along), sideways, RIM_THICKNESS, LIGHT, LIGHT, RIM)
+        val ticks = marker.axis.mostSteps / marker.stride
+        for (tick in -ticks..ticks) {
+            val sixteenths = tick * marker.stride
+            val length = when {
+                sixteenths % SIXTEENTHS.toInt() == 0 -> LONG_TICK
+                sixteenths % QUARTER_BLOCK == 0 -> TICK
+                else -> TICK / 2
+            }
+            val at = unmoved.add(along.scale(sixteenths / SIXTEENTHS))
+            Boxes.beam(pose, buffer, at, at.add(sideways.scale(length)), along.cross(sideways), TICK_THICKNESS, LIGHT, LIGHT, TICKS)
+        }
+        Boxes.beam(pose, buffer, centre.subtract(sideways.scale(LONG_TICK)), centre.add(sideways.scale(LONG_TICK)), along.cross(sideways), POINTER_THICKNESS, LIGHT, LIGHT, POINTER)
+    }
+
+    /** [lines] floating at [at], turned to face the camera, each centred, seen through what stands before them. */
+    private fun submitText(lines: List<Component>, at: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
+        val minecraft = Minecraft.getInstance()
+        val font = minecraft.font
+        poseStack.pushPose()
+        poseStack.translate(at.x, at.y, at.z)
+        poseStack.rotate(minecraft.gameRenderer.mainCamera().rotation())
+        poseStack.scale(TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE)
+        for ((index, line) in lines.withIndex()) {
+            val x = -font.width(line) / 2f
+            val y = index * LINE_HEIGHT
+            val text = line.visualOrderText
+            collector.submitText(poseStack, x, y, text, false, Font.DisplayMode.SEE_THROUGH, LightCoordsUtil.FULL_BRIGHT, SEEN_THROUGH, BACKGROUND, NO_OUTLINE)
+            collector.submitText(poseStack, x, y, text, false, Font.DisplayMode.NORMAL, LightCoordsUtil.FULL_BRIGHT, TEXT, NO_BACKGROUND, NO_OUTLINE)
+        }
+        poseStack.popPose()
+    }
+
+    private val UPRIGHT = Vec3(0.0, 1.0, 0.0)
+    private val SOUTH = Vec3(0.0, 0.0, 1.0)
+    private val NORTH = Vec3(0.0, 0.0, -1.0)
+    private val EAST = Vec3(1.0, 0.0, 0.0)
+
+    /** How far a ring reaches either way from its zero, in radians: all the way round, or a quarter turn each way. */
+    private const val WHOLE_RING = Math.PI
+    private const val HALF_RING = Math.PI / 2
+    private const val QUARTER_DEGREES = 90.0
+    private const val NONE = 1.0e-6
+    private const val NEARLY_UPRIGHT = 0.999
+    private const val SIXTEENTHS = 16.0
+    private const val QUARTER_BLOCK = 4
+
+    private const val RADIUS = 1.0
+    private const val RING_SIDES = 48
+    private const val RIM_THICKNESS = 0.025
+    private const val TICK = 0.12
+    private const val LONG_TICK = 0.24
+    private const val TICK_THICKNESS = 0.03
+    private const val POINTER_THICKNESS = 0.05
+
+    private val LIGHT = LightCoordsUtil.FULL_BRIGHT
+    private val RIM = 0xFF8A7430.toInt()
+    private val TICKS = 0xFFC9A94A.toInt()
+    private val POINTER = 0xFFFFD24A.toInt()
+
+    private const val TEXT_ABOVE = 1.6
+    private const val TEXT_SCALE = 0.025f
+    private const val LINE_HEIGHT = 10f
+    private val TEXT = 0xFFFFFFFF.toInt()
+    private val SEEN_THROUGH = 0x60FFFFFF
+    private val BACKGROUND = 0x40000000
+    private const val NO_BACKGROUND = 0
+    private const val NO_OUTLINE = 0
+}
