@@ -41,6 +41,7 @@
   "call.agesandtheart_locomotion.car_deconstructed": "[AI] The car has been taken apart",
   "call.agesandtheart_locomotion.car_busy": "[AI] The car is busy",
   "call.agesandtheart_locomotion.waiting_for_track": "[AI] Waiting for another car to clear the way",
+  "call.agesandtheart_locomotion.making_way": "[AI] The car is moving aside to let another past",
   "call.agesandtheart_locomotion.car_waiting": "[AI] The car will come once another car has cleared its way",
   "call.agesandtheart_locomotion.car_cannot_leave": "[AI] The car cannot leave its dock",
   "call.agesandtheart_locomotion.car_cannot_reach": "[AI] The car has no bogeys for the track there",

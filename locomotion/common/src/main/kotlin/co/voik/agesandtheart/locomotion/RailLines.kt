@@ -724,10 +724,14 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
      * [line] laid to go to [anchor] by the shortest way its car can ride from where it stands round every other car at rest;
      * where there is none, by the shortest way through them. Null where none reaches it.
      */
-    private fun routedTo(line: RailLine, anchor: BlockPos, network: TrackNetwork, level: ServerLevel, time: Double): RailLine? {
+    private fun routedTo(line: RailLine, anchor: BlockPos, network: TrackNetwork, level: ServerLevel, time: Double): RailLine? =
+        routedToNearest(line, network, level, time) { it == anchor }?.first
+
+    /** [line] laid as [routedTo] lays it, to the nearest anchor that [isGoal]; with that anchor. */
+    private fun routedToNearest(line: RailLine, network: TrackNetwork, level: ServerLevel, time: Double, isGoal: (BlockPos) -> Boolean): Pair<RailLine, BlockPos>? {
         val here = line.car.distanceAt(line.track, time)
         val standing = all.filter { it.id != line.id && it.isAtRest(time) }.flatMap { standingBodyOf(it, network, level, time) }
-        return LineRoutes.to(line, anchor, network, bodyOf(line, level), here, standing)
+        return LineRoutes.toNearest(line, network, bodyOf(line, level), here, standing, isGoal)
     }
 
     /** The track the car on [line], at rest, stands on: kept while the line and the network are as they were. */
@@ -1003,7 +1007,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** Each car waiting to go tried again, setting off where its way is clear; one with nowhere to go now waits no more. */
     private fun tryTheWaiting(level: ServerLevel) {
         val time = level.gameTime.toDouble()
-        for (line in all) {
+        for (seen in all) {
+            val line = byId[seen.id] ?: continue
             val waiting = line.waiting ?: continue
             if (!line.isAtRest(time)) continue
             val dock = waiting.dock
@@ -1014,7 +1019,63 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
                 else -> send(line.id, level, waiting.isBackwards)
             }
             if (!isTaken) byId[line.id]?.let { keep(it.copy(waiting = null)) }
+            val isTimeToMakeWay = Math.floorMod(level.gameTime + line.id * WAITING_TRIED_EVERY, MAKE_WAY_TRIED_EVERY) < WAITING_TRIED_EVERY
+            if (isTimeToMakeWay) byId[line.id]?.takeIf { it.waiting != null && it.isAtRest(time) }?.let { makeWayFor(it, level) }
         }
+    }
+
+    /** The plan [line]'s car, waiting, would set off on: on to where it was braked going, or to the dock it waits to go to. */
+    private fun wantedPlanOf(line: RailLine, level: ServerLevel): CarPlan? {
+        val waiting = line.waiting ?: return null
+        val goingTo = waiting.carryingOnTo
+        if (goingTo != null) return planOf(line.copy(bound = goingTo), level)
+        val dock = waiting.dock ?: return null
+        val routed = routedTo(line, dock, Tracks.of(level).network, level, level.gameTime.toDouble()) ?: return null
+        val at = LineRoutes.boundAt(routed, dock) ?: return null
+        return planOf(routed.copy(bound = restingPlaceAt(routed, at, level, isOnward = true)), level)
+    }
+
+    /** The first car at rest that the way [waiting]'s car would take runs into, sent aside to make way for it, where one can be. */
+    private fun makeWayFor(waiting: RailLine, level: ServerLevel) {
+        val wanted = wantedPlanOf(waiting, level) ?: return
+        val time = level.gameTime.toDouble()
+        fun isInTheWay(other: RailLine) = other.isAtRest(time) && wanted.bodiesMeet(planOf(other, level))
+        val inTheWay = othersThatMayClash(waiting.id, wanted, level).filter(::isInTheWay)
+        inTheWay.firstOrNull { makeWay(it, wanted, level) }
+    }
+
+    /**
+     * [line]'s car at rest sent to the nearest free dock off [wanted]'s way, as long as it carries no one, is not held and can
+     * set off there now; afterwards to carry on to the dock it was waiting to go to, if any. False where it cannot.
+     */
+    private fun makeWay(line: RailLine, wanted: CarPlan, level: ServerLevel): Boolean {
+        val isCarryingSomeone = bodies[line.id]?.passengers?.isNotEmpty() == true
+        if (isCarryingSomeone || isHeld(line, level)) return false
+        val network = Tracks.of(level).network
+        val time = level.gameTime.toDouble()
+        val carriesOnTo = line.waiting?.dock ?: line.waiting?.carryingOnTo?.let { dockUnder(line, it.leg, it.at, level, network::isADock) }
+        val isLosingWhereItWasGoing = line.waiting?.carryingOnTo != null && carriesOnTo == null
+        if (isLosingWhereItWasGoing) return false
+        val taken = docksTaken(level, except = line.id)
+        val standingAt = dockStoodAt(line, level)
+        val wantedKeys = wanted.keys()
+        fun isOffTheWay(dock: BlockPos): Boolean {
+            val isHeldByIt = dock in wantedKeys.anchors
+            val touchesItsWay = network.linksAt(dock).any { SpanBetween.of(it.from.anchor, it.to.anchor) in wantedKeys.spans }
+            return !isHeldByIt && !touchesItsWay
+        }
+        fun isAPlaceToGo(anchor: BlockPos) = network.isADock(anchor) && anchor !in taken && anchor != standingAt && isOffTheWay(anchor)
+        val (routed, dock) = routedToNearest(line, network, level, time, ::isAPlaceToGo) ?: return false
+        val at = LineRoutes.boundAt(routed, dock) ?: return false
+        val bound = routed.copy(bound = restingPlaceAt(routed, at, level, isOnward = true))
+        if (isBookedByAnother(bound, level)) return false
+        val departure = departing(bound, level) ?: return false
+        val headed = headedFor(bound, level, departure)
+        if (!isUnderWay(headed, line)) return false
+        setOff(departure, headed, level)
+        byId[line.id]?.let { moved -> keep(moved.copy(waiting = carriesOnTo?.let { Waiting(dock = it) })) }
+        tellNear(line, level, "making_way")
+        return true
     }
 
     /**
@@ -1603,6 +1664,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
         /** How often a moving car looks ahead for a block in its way, in ticks, and how far past its stopping it looks, in blocks. */
         private const val LOOKED_AHEAD_EVERY = 2L
+
+        /** How often a car waiting has those at rest in its way asked to make way, in ticks: a whole number of retries. */
+        private const val MAKE_WAY_TRIED_EVERY = 100L
 
         /** How loud and how low the knock of two cars meeting is. */
         private const val KNOCK_VOLUME = 0.6f

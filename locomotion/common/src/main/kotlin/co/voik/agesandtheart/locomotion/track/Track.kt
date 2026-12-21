@@ -34,10 +34,10 @@ class Track(val points: List<TrackPoint>) {
         require(points.size >= 2) { "track runs between two points at least, not ${points.size}" }
     }
 
-    private val spans: List<Span> by lazy { points.zipWithNext(::Span) }
+    private val spans: List<Span> by lazy(LazyThreadSafetyMode.PUBLICATION) { points.zipWithNext(::Span) }
 
     /** How far along each span starts. */
-    private val starts: DoubleArray by lazy { spans.runningFold(0.0) { along, span -> along + span.length }.toDoubleArray() }
+    private val starts: DoubleArray by lazy(LazyThreadSafetyMode.PUBLICATION) { spans.runningFold(0.0) { along, span -> along + span.length }.toDoubleArray() }
 
     val length: Double get() = starts.last()
 

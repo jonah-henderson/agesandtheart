@@ -84,16 +84,32 @@ object LineRoutes {
      * [line] going to [anchor] by the shortest way its car can ride, from standing [here], and on past it as far as the track
      * runs unswitched; null where none reaches it.
      */
-    fun to(line: RailLine, anchor: BlockPos, network: TrackNetwork, body: CarBody, here: Double, standing: List<BookedStretch> = emptyList()): RailLine? {
+    fun to(line: RailLine, anchor: BlockPos, network: TrackNetwork, body: CarBody, here: Double, standing: List<BookedStretch> = emptyList()): RailLine? =
+        toNearest(line, network, body, here, standing) { it == anchor }?.first
+
+    /**
+     * [line] laid to go to the nearest anchor that [isGoal], round the cars [standing] where it can and through them where it
+     * cannot; with the anchor it reaches. Null where none is reached.
+     */
+    fun toNearest(
+        line: RailLine,
+        network: TrackNetwork,
+        body: CarBody,
+        here: Double,
+        standing: List<BookedStretch>,
+        isGoal: (BlockPos) -> Boolean,
+    ): Pair<RailLine, BlockPos>? {
         val rider = riderOf(body)
         val settings = settingsOf(line, network, here)
-        val roundThem = if (standing.isEmpty()) null else roundCarsStanding(settings, network, rider, standing, anchor)
-        val runs = roundThem ?: Routes.shortest(network, settings, rider) { it == anchor } ?: return null
-        return goingBy(line, runs, network, here)
+        val roundThem = if (standing.isEmpty()) null else roundCarsStanding(settings, network, rider, standing, isGoal)
+        val runs = roundThem ?: Routes.shortest(network, settings, rider, isGoal = isGoal) ?: return null
+        val reached = runs.last().chain.anchors.last()
+        return goingBy(line, runs, network, here)?.let { it to reached }
     }
 
     /**
-     * The shortest way to [anchor] along no span a car [standing] holds; leaving the span the car is on toward none of them.
+     * The shortest way to an anchor that [isGoal] along no span a car [standing] holds; leaving the span the car is on toward
+     * none of them.
      * Null where there is no such way.
      */
     private fun roundCarsStanding(
@@ -101,7 +117,7 @@ object LineRoutes {
         network: TrackNetwork,
         rider: RouteRider,
         standing: List<BookedStretch>,
-        anchor: BlockPos,
+        isGoal: (BlockPos) -> Boolean,
     ): List<RouteRun>? {
         val held = standing.groupBy { it.span }
         fun isPassable(link: Link) = SpanBetween.of(link.from.anchor, link.to.anchor) !in held
@@ -119,7 +135,7 @@ object LineRoutes {
             return stretches.none(::isAhead)
         }
         val clear = settings.filter(::isClearAhead).ifEmpty { return null }
-        return Routes.shortest(network, clear, rider, ::isPassable) { it == anchor }
+        return Routes.shortest(network, clear, rider, ::isPassable, isGoal)
     }
 
     /** Where [anchor] is along [line], on the last of its legs that runs through it. */
