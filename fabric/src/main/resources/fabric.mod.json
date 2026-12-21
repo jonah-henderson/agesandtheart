@@ -30,6 +30,12 @@
     ],
     "jei_mod_plugin": [
       "co.voik.agesandtheart.client.jei.AgesJeiPlugin"
+    ],
+    "modmenu": [
+      {
+        "adapter": "kotlin",
+        "value": "co.voik.agesandtheart.create.CreateInModMenu"
+      }
     ]
   },
   "mixins": [

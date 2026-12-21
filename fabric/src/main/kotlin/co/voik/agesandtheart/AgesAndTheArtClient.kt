@@ -37,6 +37,8 @@ import co.voik.agesandtheart.client.DazzledView
 import co.voik.agesandtheart.client.settings.ClothPresence
 import co.voik.agesandtheart.client.settings.ClothSettings
 import net.neoforged.neoforge.client.gui.ConfigurationScreen
+import co.voik.agesandtheart.create.PonderIndexButtons
+import co.voik.agesandtheart.platform.Services
 
 /** Fabric client entrypoint. */
 fun initClient() {
@@ -81,6 +83,12 @@ fun initClient() {
     ClientChunkEvents.CHUNK_UNLOAD.register { level, chunk -> ClientSetup.chunkUnloaded(level, chunk.pos) }
     ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> ClientSetup.disconnected() }
     ScreenEvents.AFTER_INIT.register { _, screen, _, _ -> ClientSetup.screenInitialised(screen) }
+
+    // A way into Create's Ponder Index from the title screen, which Create Fly lacks. Named only inside the test, since
+    // its classes cannot load where Create is not installed.
+    if (Services.PLATFORM.isModLoaded("create")) {
+        ScreenEvents.AFTER_INIT.register { _, screen, _, _ -> PonderIndexButtons.screenInitialised(screen) }
+    }
 }
 
 private fun <T : Entity> registerEntityRenderer(entry: ClientRegistrations.RendererForEntity<T>) {

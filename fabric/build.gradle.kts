@@ -43,6 +43,10 @@ dependencies {
     // the port carries is ours to look at there. Never in the jar, and never a dependency a player must have.
     localRuntime(libs.modmenu)
 
+    // And its API, compiled against for the Ponder Index on Create's entry there (`create/CreateInModMenu.kt`). Mod Menu
+    // loads that entrypoint only where it is installed.
+    compileOnly(libs.modmenu) { isTransitive = false }
+
     // And Cloth Config, so the dev client opens the same settings screen the pack's players do.
     localRuntime(libs.clothConfig.fabric)
 
