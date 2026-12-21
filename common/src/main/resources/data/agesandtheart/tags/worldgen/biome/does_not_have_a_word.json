@@ -3,7 +3,10 @@
     "minecraft:the_void",
     "agesandtheart:hollow_swamp",
     "agesandtheart:hollow_forest",
-    "agesandtheart:deadwood"
+    "agesandtheart:deadwood",
+    "agesandtheart:great_hall",
+    "agesandtheart:abyss",
+    "agesandtheart:spire_barrens"
   ],
   "replace": false
 }
