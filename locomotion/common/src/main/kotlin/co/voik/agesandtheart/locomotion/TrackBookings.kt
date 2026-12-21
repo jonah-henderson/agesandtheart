@@ -258,6 +258,67 @@ class LinePlan(val line: RailLine, private val body: CarBody, val network: Track
  * turntables it will turn. Two plans clash where the cars would meet, run a section against each other, or one would turn
  * a deck the other is on or will run onto.
  */
+/**
+ * The track a plan could clash on: the spans its whole way runs along, the anchors it holds whole or turns a deck at, and the
+ * sections it runs through, by key.
+ */
+data class PlanKeys(val spans: Set<SpanBetween>, val anchors: Set<BlockPos>, val sections: Set<SpanBetween>)
+
+/**
+ * Each line's plan keys, as of when the line or the network last changed, and which lines hold each key: the only ones a plan sharing no
+ * key with can be passed over.
+ */
+class PlanIndex {
+    private class Entry(val line: RailLine, val keys: PlanKeys)
+
+    private var network: TrackNetwork? = null
+
+    private val entries = HashMap<Int, Entry>()
+    private val bySpan = HashMap<SpanBetween, MutableSet<Int>>()
+    private val byAnchor = HashMap<BlockPos, MutableSet<Int>>()
+    private val bySection = HashMap<SpanBetween, MutableSet<Int>>()
+
+    /** Brings every entry up to [lines] as they stand on [network], working out the keys of those changed by [keysOf]. */
+    fun update(lines: Collection<RailLine>, network: TrackNetwork, keysOf: (RailLine) -> PlanKeys) {
+        if (network !== this.network) {
+            entries.keys.toList().forEach(::forget)
+            this.network = network
+        }
+        val ids = lines.mapTo(HashSet()) { it.id }
+        entries.keys.filter { it !in ids }.forEach(::forget)
+        for (line in lines) {
+            if (entries[line.id]?.line === line) continue
+            forget(line.id)
+            val keys = keysOf(line)
+            entries[line.id] = Entry(line, keys)
+            keys.spans.forEach { bySpan.getOrPut(it, ::HashSet) += line.id }
+            keys.anchors.forEach { byAnchor.getOrPut(it, ::HashSet) += line.id }
+            keys.sections.forEach { bySection.getOrPut(it, ::HashSet) += line.id }
+        }
+    }
+
+    /** The lines sharing a key with [keys]. */
+    fun sharingWith(keys: PlanKeys): Set<Int> {
+        val found = HashSet<Int>()
+        keys.spans.forEach { bySpan[it]?.let(found::addAll) }
+        keys.anchors.forEach { byAnchor[it]?.let(found::addAll) }
+        keys.sections.forEach { bySection[it]?.let(found::addAll) }
+        return found
+    }
+
+    private fun forget(id: Int) {
+        val keys = entries.remove(id)?.keys ?: return
+        fun <K> MutableMap<K, MutableSet<Int>>.drop(key: K) {
+            val holding = get(key) ?: return
+            holding -= id
+            if (holding.isEmpty()) remove(key)
+        }
+        keys.spans.forEach(bySpan::drop)
+        keys.anchors.forEach(byAnchor::drop)
+        keys.sections.forEach(bySection::drop)
+    }
+}
+
 class CarPlan(private val plan: LinePlan, private val now: Double) {
     private val wholeWay by lazy { plan.wholeWayFrom(now) }
     private val sectionsAhead by lazy { plan.sectionsAheadFrom(now) }
@@ -265,6 +326,24 @@ class CarPlan(private val plan: LinePlan, private val now: Double) {
     private val bodyNow by lazy { plan.sweptOver(ceil(now).toLong(), 0, now) }
 
     fun clashesWith(other: CarPlan): Boolean = runsAgainst(other) || turnsADeckUnder(other) || other.turnsADeckUnder(this) || bodiesMeet(other)
+
+    /** Which rule [clashesWith] would hold the two to, for `/locomotion stress why`; null where they do not clash. */
+    fun clashNamedWith(other: CarPlan): String? = when {
+        runsAgainst(other) -> "runs_against"
+        turnsADeckUnder(other) || other.turnsADeckUnder(this) -> "turns_a_deck"
+        bodiesMeet(other) -> "bodies_meet"
+        else -> null
+    }
+
+    /**
+     * What it could clash with another on, as of now: two plans clash only where they share one. A plan's keys later on the
+     * same line are among these, as its way only shortens.
+     */
+    fun keys(): PlanKeys = PlanKeys(
+        spans = wholeWay.stretches.mapTo(HashSet()) { it.span },
+        anchors = wholeWay.anchors + turntablesAhead + bodyNow.anchors,
+        sections = sectionsAhead.keys,
+    )
 
     /**
      * Whether the two cars' bodies, with the room each needs to stop, would ever take up the same track: compared over

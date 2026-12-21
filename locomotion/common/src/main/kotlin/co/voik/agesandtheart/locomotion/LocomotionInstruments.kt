@@ -13,6 +13,7 @@ import net.minecraft.commands.Commands
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
+import kotlin.math.ceil
 
 /**
  * The companion's development instruments, added to `/locomotion` only in a development run: `plans`, what planning cars'
@@ -68,6 +69,21 @@ object LocomotionInstruments {
         .then(Commands.literal("stop").executes { context -> RailLines.of(context.source.level).stressTraffic = null; say(context.source, "Stress traffic stopped") })
         .then(Commands.literal("clear").executes { context -> clear(context.source) })
         .then(
+            Commands.literal("why").executes { context ->
+                val counts = RailLines.of(context.source.level).whyWaiting(context.source.level)
+                say(context.source, "Waiting: " + counts.entries.sortedByDescending { it.value }.joinToString { "${it.key}=${it.value}" })
+            },
+        )
+        .then(
+            Commands.literal("overworld").then(
+                Commands.argument(STATIONS, IntegerArgumentType.integer(2, MOST_STATIONS)).then(
+                    Commands.argument(CARS, IntegerArgumentType.integer(1, MOST_OVERWORLD_CARS)).executes { context ->
+                        stressOverworld(context.source, IntegerArgumentType.getInteger(context, STATIONS), IntegerArgumentType.getInteger(context, CARS))
+                    },
+                ),
+            ),
+        )
+        .then(
             Commands.argument(LINES, IntegerArgumentType.integer(1, MOST_LINES)).then(
                 Commands.argument(CARS, IntegerArgumentType.integer(1, MOST_CARS)).executes { context ->
                     stress(context.source, IntegerArgumentType.getInteger(context, LINES), IntegerArgumentType.getInteger(context, CARS))
@@ -98,9 +114,48 @@ object LocomotionInstruments {
                 isBackwards[line.id] = !runsEast
             }
         }
-        lines.stressTraffic = StressTraffic(isBackwards)
+        lines.stressTraffic = StressTraffic(isBackwards.keys) { running, level, id, _ -> running.send(id, level, isBackwards.getValue(id)) }
         lines.planCosts.reset()
         return say(source, "Stress: ${isBackwards.size} cars on $lineCount lines of $docks docks")
+    }
+
+    /**
+     * `stress overworld <stations> <cars>`: [StressOverworld]'s layout laid south-east of where it is run, over ground already
+     * loaded, and that many cars at its docks, each sent on to a free dock drawn at random once it has come to rest.
+     */
+    private fun stressOverworld(source: CommandSourceStack, stationCount: Int, carCount: Int): Int {
+        val level = source.level
+        val lines = RailLines.of(level)
+        val mounting = Mounting(Gauge.STANDARD, Hold.STANDING)
+        val docksEach = ceil(carCount * DOCKS_PER_OVERWORLD_CAR / (stationCount * STATION_PLATFORMS)).toInt().coerceIn(2, MOST_DOCKS_A_PLATFORM)
+        val laid = StressOverworld.lay(level, BlockPos.containing(source.position), stationCount, docksEach, mounting.gauge, OVERWORLD_SEED)
+        val network = Tracks.of(level).network
+        val body = CarBody.debug(listOf(mounting))
+        val ids = laid.docks.shuffled(java.util.Random(OVERWORLD_SEED)).take(carCount).mapNotNull { dock ->
+            val legs = network.legsThrough(dock, mounting.gauge) ?: return@mapNotNull null
+            lines.place(legs, network, legs.chains.map { mounting }, dock, Pace.ROUGH, body, level)?.id
+        }
+        val docks = laid.docks
+        var takenAt = -1L
+        var taken = mutableSetOf<BlockPos>()
+        lines.stressTraffic = StressTraffic(ids) { running, at, id, sent ->
+            if (takenAt != at.gameTime) {
+                taken = running.docksTaken(at).toMutableSet()
+                takenAt = at.gameTime
+            }
+            val first = Math.floorMod(id * DESTINATION_SPREAD + sent * DESTINATION_STEP, docks.size)
+            val free = (docks.indices).asSequence().map { docks[(first + it) % docks.size] }.firstOrNull { it !in taken }
+            if (free != null) {
+                taken += free
+                running.sendToDock(id, free, at)
+            }
+        }
+        lines.planCosts.reset()
+        return say(
+            source,
+            "Stress: ${ids.size} cars on ${laid.stations} stations of $STATION_PLATFORMS platforms of $docksEach docks, " +
+                "${laid.junctions} junctions, ${laid.anchors} anchors, ${laid.refused} spans refused",
+        )
     }
 
     /** Every line in the level removed and the traffic stopped, for the next run to start from no cars; the track stays. */
@@ -122,6 +177,15 @@ object LocomotionInstruments {
     private const val CARS = "cars"
     private const val MOST_LINES = 64
     private const val MOST_CARS = 64
+    private const val STATIONS = "stations"
+    private const val MOST_STATIONS = 256
+    private const val MOST_OVERWORLD_CARS = 4096
+    private const val STATION_PLATFORMS = 3
+    private const val DOCKS_PER_OVERWORLD_CAR = 1.6
+    private const val MOST_DOCKS_A_PLATFORM = 8
+    private const val OVERWORLD_SEED = 20261220L
+    private const val DESTINATION_SPREAD = 7919
+    private const val DESTINATION_STEP = 104729
     private const val LEAST_DOCKS = 32
     private const val DOCKS_PER_CAR = 4
     private const val DOCK_SPACING = 12

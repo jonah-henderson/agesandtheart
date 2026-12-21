@@ -377,6 +377,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     private val byId: MutableMap<Int, RailLine> = saved.associateByTo(LinkedHashMap(), RailLine::id)
     private val bodies = mutableMapOf<Int, RailCar>()
 
+    /** Which lines' plans share which track, for the checks before setting off. */
+    private val planIndex = PlanIndex()
+
     /** The way ahead each moving car last found clear of blocks. */
     private val clearAhead = HashMap<Int, ClearAhead>()
 
@@ -699,6 +702,13 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return sendTo(routed, dock, level)
     }
 
+    /** Sends the car on line [id] to [dock] by the shortest way it can ride there. */
+    fun sendToDock(id: Int, dock: BlockPos, level: ServerLevel): Called {
+        val line = byId[id] ?: return Called.NO_CAR
+        val routed = routedTo(line, dock, Tracks.of(level).network, level, level.gameTime.toDouble()) ?: return Called.CANNOT_REACH
+        return sendTo(routed, dock, level)
+    }
+
     /** Sends the car on line [id] to its stop [number], counted from one, as [stopsOn] numbers them; null where it has no such stop. */
     fun sendToStop(id: Int, number: Int, level: ServerLevel): Called? {
         val line = byId[id] ?: return Called.NO_CAR
@@ -936,10 +946,17 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     private fun isBookedByAnother(routed: RailLine, level: ServerLevel): Boolean {
         val began = System.nanoTime()
         val wanted = planOf(routed, level)
-        val isBooked = all.any { other -> other.id != routed.id && wanted.clashesWith(planOf(other, level)) }
+        val isBooked = othersThatMayClash(routed.id, wanted, level).any { other -> wanted.clashesWith(planOf(other, level)) }
         planCosts.checks++
         planCosts.checkNanos += System.nanoTime() - began
         return isBooked
+    }
+
+    /** The other lines whose plans could clash with [plan], line [id]'s: those sharing track with it, where plans are kept. */
+    private fun othersThatMayClash(id: Int, plan: CarPlan, level: ServerLevel): List<RailLine> {
+        if (!planCosts.isEfficient) return all.filter { it.id != id }
+        planIndex.update(all, Tracks.of(level).network) { planOf(it, level).keys() }
+        return planIndex.sharingWith(plan.keys()).filter { it != id }.mapNotNull(byId::get)
     }
 
     /**
@@ -949,7 +966,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     private fun brakeThoseBehind(changed: RailLine, level: ServerLevel, braked: MutableSet<Int> = mutableSetOf(changed.id)) {
         val time = level.gameTime
         val changedPlan = planOf(changed, level)
-        for (other in all) {
+        for (other in othersThatMayClash(changed.id, changedPlan, level)) {
             if (other.id in braked || other.isAtRest(time.toDouble())) continue
             if (!changedPlan.bodiesMeet(planOf(other, level))) continue
             val halted = brakedToCarryOn(other, other.car.stopped(time, other.track, other.pace) ?: other.car, level)
@@ -980,6 +997,37 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             }
             if (!isTaken) byId[line.id]?.let { keep(it.copy(waiting = null)) }
         }
+    }
+
+    /**
+     * Why each car waiting for a dock waits, for `/locomotion stress why`: the rule it is first held to and by what kind of
+     * car, counted; or that it can no longer be routed there.
+     */
+    fun whyWaiting(level: ServerLevel): Map<String, Int> {
+        val time = level.gameTime.toDouble()
+        val network = Tracks.of(level).network
+        val reasons = mutableListOf<String>()
+        for (line in all) {
+            val dock = line.waiting?.dock ?: continue
+            if (!line.isAtRest(time)) continue
+            val routed = routedTo(line, dock, network, level, time)
+            val at = routed?.let { LineRoutes.boundAt(it, dock) }
+            if (routed == null || at == null) {
+                reasons += "unroutable"
+                continue
+            }
+            val wanted = planOf(routed.copy(bound = restingPlaceAt(routed, at, level, isOnward = true)), level)
+            fun kindOf(other: RailLine) = when {
+                !other.isAtRest(time) -> "moving"
+                other.waiting != null -> "waiting"
+                else -> "resting"
+            }
+            val held = all.asSequence().filter { it.id != line.id }.firstNotNullOfOrNull { other ->
+                wanted.clashNamedWith(planOf(other, level))?.let { "$it by ${kindOf(other)}" }
+            }
+            reasons += held ?: "free now"
+        }
+        return reasons.groupingBy { it }.eachCount()
     }
 
     /** [line]'s car sent again to [dock]; false where it can no longer go there. */
@@ -1270,13 +1318,16 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
      * The docks free for the car on [line], each with the line routed there, the dock its journey began at first and the rest
      * nearest first: those it can reach that no other car stands at or is bound for.
      */
+    /** The docks a car other than line [except]'s stands at, waits to go to, or will come to rest at. */
+    fun docksTaken(level: ServerLevel, except: Int? = null): Set<BlockPos> =
+        all.filter { it.id != except }.flatMapTo(HashSet()) { other ->
+            listOfNotNull(dockStoodAt(other, level), other.waiting?.dock, dockComingToRestAt(other, level))
+        }
+
     private fun docksFreeFor(line: RailLine, level: ServerLevel): Sequence<Pair<BlockPos, RailLine>> {
         val network = Tracks.of(level).network
         val time = level.gameTime.toDouble()
-        val others = all.filter { it.id != line.id }
-        val taken = others.flatMapTo(mutableSetOf()) { other ->
-            listOfNotNull(dockStoodAt(other, level), other.waiting?.dock, dockComingToRestAt(other, level))
-        }
+        val taken = docksTaken(level, except = line.id)
         fun lengthOf(routed: RailLine) = routed.legs.sumOf { it.track.length }
         val departedFrom = line.departedFrom
         val freeDocks = network.stops.keys.filter { it !in taken }

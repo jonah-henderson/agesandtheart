@@ -3,21 +3,23 @@ package co.voik.agesandtheart.locomotion
 import net.minecraft.server.level.ServerLevel
 
 /**
- * Cars kept running for `/locomotion stress`: each, once it is at rest and waits for nothing, pauses a little and is sent
- * on the way [isBackwards] says for it, to the next dock, as long as the run lasts.
+ * Cars kept running for `/locomotion stress`: each of [ids], once it is at rest and waits for nothing, pauses a little and
+ * is sent on by [sendOn], given how many times it has been sent before, as long as the run lasts.
  */
-class StressTraffic(private val isBackwards: Map<Int, Boolean>) {
+class StressTraffic(private val ids: Collection<Int>, private val sendOn: (RailLines, ServerLevel, Int, Int) -> Unit) {
     private val sendsAt = HashMap<Int, Long>()
+    private val timesSent = HashMap<Int, Int>()
 
     fun tick(lines: RailLines, level: ServerLevel) {
         val now = level.gameTime
-        for ((id, backwards) in isBackwards) {
+        for (id in ids) {
             val line = lines[id] ?: continue
             if (!line.isAtRest(now.toDouble()) || line.waiting != null) continue
             val sendAt = sendsAt.getOrPut(id) { now + pauseFor(id, now) }
             if (now < sendAt) continue
             sendsAt.remove(id)
-            lines.send(id, level, backwards)
+            val sent = timesSent.merge(id, 1, Int::plus) ?: 1
+            sendOn(lines, level, id, sent)
         }
     }
 
