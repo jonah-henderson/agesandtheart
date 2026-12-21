@@ -82,6 +82,19 @@ data class Leg(val route: List<BlockPos>, val track: Track, val mounting: Mounti
  * How a car was mounted on the track through [route], facing as [besideFacing] says where held beside it: kept from each
  * leg it has run on, for a later journey onto that track across a transfer to be mounted the same way.
  */
+/** Where a car turned round as it stood at [dock]: [at] blocks along leg [leg]. */
+data class TurnedAtDock(val dock: BlockPos, val leg: Int, val at: Double) {
+    companion object {
+        val CODEC: Codec<TurnedAtDock> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.fieldOf("dock").forGetter(TurnedAtDock::dock),
+                Codec.INT.fieldOf("leg").forGetter(TurnedAtDock::leg),
+                Codec.DOUBLE.fieldOf("at").forGetter(TurnedAtDock::at),
+            ).apply(instance, ::TurnedAtDock)
+        }
+    }
+}
+
 data class KnownMounting(val route: List<BlockPos>, val mounting: Mounting, val besideFacing: Direction? = null) {
     companion object {
         fun of(leg: Leg) = KnownMounting(leg.route, leg.mounting, leg.besideFacing)
@@ -222,6 +235,7 @@ data class RailLine(
     val departedFrom: BlockPos? = null,
     val priority: Priority = Priority.USUAL,
     val orientationMode: OrientationMode = OrientationMode.AUTO,
+    val turnedAtDock: TurnedAtDock? = null,
 ) {
     val leg: Leg get() = legs[onLeg]
     val route: List<BlockPos> get() = leg.route
@@ -352,14 +366,14 @@ data class RailLine(
                 Codec.BOOL.optionalFieldOf("held_rigid", false).forGetter(RailLine::isHeldRigid),
                 LineBody.CODEC.optionalFieldOf("body").forGetter { Optional.ofNullable(it.body) },
                 TakenSeat.CODEC.listOf().optionalFieldOf("taken_seats", emptyList()).forGetter(RailLine::takenSeats),
-                WhereItGoes.MAP_CODEC.forGetter { WhereItGoes(it.waiting, it.departedFrom) },
+                WhereItGoes.MAP_CODEC.forGetter { WhereItGoes(it.waiting, it.departedFrom, it.turnedAtDock) },
             ).apply(instance) { id, legs, legBeforeTransfers, runs, known, pace, car, onLeg, bound, crossing, lockAlong, seated, isHeldRigid, body, takenSeats, goes ->
                 val allLegs = legs.ifEmpty { legBeforeTransfers.map { listOf(it) }.orElse(emptyList()) }
                 RailLine(
                     id, allLegs, pace, car, onLeg.coerceIn(0, maxOf(allLegs.lastIndex, 0)),
                     bound.orElse(null), crossing.orElse(null), lockAlong, seated, isHeldRigid,
                     body.orElse(null), takenSeats, runs.steering, known.ifEmpty { allLegs.map(KnownMounting::of) }, goes.waiting, goes.departedFrom,
-                    runs.priority, runs.orientationMode,
+                    runs.priority, runs.orientationMode, goes.turnedAtDock,
                 )
             }
         }
@@ -383,16 +397,17 @@ private data class HowItRuns(val steering: Steering, val priority: Priority, val
 }
 
 /**
- * What a line keeps of where its car goes: what it waits to do, and the dock it last left. Two fields saved as one, as a
- * record holds at most sixteen, each under its own name beside the line's others.
+ * What a line keeps of where its car goes: what it waits to do, the dock it last left, and where it turned round at a dock.
+ * Saved as one, as a record holds at most sixteen fields, each under its own name beside the line's others.
  */
-private data class WhereItGoes(val waiting: Waiting?, val departedFrom: BlockPos?) {
+private data class WhereItGoes(val waiting: Waiting?, val departedFrom: BlockPos?, val turnedAtDock: TurnedAtDock?) {
     companion object {
         val MAP_CODEC: MapCodec<WhereItGoes> = RecordCodecBuilder.mapCodec { instance ->
             instance.group(
                 Waiting.CODEC.optionalFieldOf("waiting").forGetter { Optional.ofNullable(it.waiting) },
                 BlockPos.CODEC.optionalFieldOf("departed_from").forGetter { Optional.ofNullable(it.departedFrom) },
-            ).apply(instance) { waiting, departedFrom -> WhereItGoes(waiting.orElse(null), departedFrom.orElse(null)) }
+                TurnedAtDock.CODEC.optionalFieldOf("turned_at_dock").forGetter { Optional.ofNullable(it.turnedAtDock) },
+            ).apply(instance) { waiting, departedFrom, turned -> WhereItGoes(waiting.orElse(null), departedFrom.orElse(null), turned.orElse(null)) }
         }
     }
 }
@@ -1593,7 +1608,15 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val time = level.gameTime.toDouble()
         if (!line.isAtRest(time)) return null
         fun isADock(at: BlockPos) = level.isLoaded(at) && DockBlock.exitSideOf(level.getBlockState(at)) != null
-        return dockUnder(line, line.onLeg, line.car.distanceAt(line.track, time), level, ::isADock)
+        val here = line.car.distanceAt(line.track, time)
+        return dockUnder(line, line.onLeg, here, level, ::isADock) ?: dockTurnedAt(line, here)?.takeIf(::isADock)
+    }
+
+    /** The dock the car on [line] turned round at, where it still stands [here] just where it turned, however its body now lies over it. */
+    private fun dockTurnedAt(line: RailLine, here: Double): BlockPos? {
+        val turned = line.turnedAtDock ?: return null
+        val isWhereItTurned = turned.leg == line.onLeg && abs(turned.at - here) < STILL_WHERE_IT_TURNED
+        return turned.dock.takeIf { isWhereItTurned }
     }
 
     /** The dock the car on [line] will come to rest at where it is bound, if any: the first its body will span. */
@@ -1754,7 +1777,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         if (!bodyOf(line, level).isOnASingleBogey(line.mounting)) return false
         val departure = departing(line, level) ?: return false
         val turned = line.car.turnedRound(level.gameTime, line.track) ?: return false
-        setOff(departure, line.copy(car = turned), level)
+        val here = line.car.distanceAt(line.track, level.gameTime.toDouble())
+        val turnedAtDock = dockStoodAt(line, level)?.let { TurnedAtDock(it, line.onLeg, here) }
+        setOff(departure, line.copy(car = turned, turnedAtDock = turnedAtDock), level)
         return true
     }
 
@@ -1888,6 +1913,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             standingBodies.keys.retainAll(byId.keys)
             tryTheWaiting(level)
         }
+        forgetCarsWithNoBogeyLeft(level)
         val isTimeToLookAhead = level.gameTime % LOOKED_AHEAD_EVERY == 0L
         for (seen in all) {
             val carried = carriedOn(seen, level)
@@ -1910,6 +1936,23 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         bodies.filterKeys { it !in byId }.values.forEach(RailCar::discard)
         StandingCars.of(level).all.filter { it.lineId !in byId }.forEach { StandingCars.of(level).forget(it.lineId) }
         tellDocksStoodAt(level)
+    }
+
+    /** Each car standing as blocks whose every bogey has been broken: no car any more, its blocks left as they are and its line gone. */
+    private fun forgetCarsWithNoBogeyLeft(level: ServerLevel) {
+        val standingCars = StandingCars.of(level)
+        for (standing in standingCars.all.toList()) {
+            val line = byId[standing.lineId] ?: continue
+            val body = bodyOf(line, level)
+            val isLoaded = body.bogeys.keys.all { level.isLoaded(standing.squared.worldOf(it)) }
+            if (!isLoaded || standing.squared.isStandingIn(level, body)) continue
+            val finding = CarsAsBlocks.find(standing, body, level)
+            val hasNoBogeyLeft = finding is CarsAsBlocks.Refused && finding.reason == NO_BOGEY_LEFT
+            if (!hasNoBogeyLeft) continue
+            tellNear(line, level, "no_longer_a_car")
+            standingCars.forget(line.id)
+            remove(line.id)
+        }
     }
 
     private fun standBody(line: RailLine, pose: CarPose, level: ServerLevel): RailCar? {
@@ -2016,6 +2059,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
         /** How near a car that cannot leave a player must be to be told why, in blocks. */
         private const val TOLD_WITHIN = 24.0
+
+        /** How near where it turned round at a dock a car must still stand to be standing at that dock, in blocks. */
+        private const val STILL_WHERE_IT_TURNED = 1.0e-3
 
         private const val SAME_PLACE = 1.0e-4
 
