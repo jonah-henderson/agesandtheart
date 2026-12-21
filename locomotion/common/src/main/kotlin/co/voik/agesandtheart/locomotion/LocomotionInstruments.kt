@@ -180,7 +180,7 @@ object LocomotionInstruments {
     private const val STATIONS = "stations"
     private const val MOST_STATIONS = 256
     private const val MOST_OVERWORLD_CARS = 4096
-    private const val STATION_PLATFORMS = 3
+    private const val STATION_PLATFORMS = 2
     private const val DOCKS_PER_OVERWORLD_CAR = 1.6
     private const val MOST_DOCKS_A_PLATFORM = 8
     private const val OVERWORLD_SEED = 20261220L

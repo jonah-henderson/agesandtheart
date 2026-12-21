@@ -75,12 +75,18 @@ object Routes {
     private fun firstStepOf(setting: Setting) = Step(setting.behind, setting.entered, setting.held, setting.facesTheWayItGoes, isAcrossATransfer = false)
 
     /**
-     * The shortest way from any of [settings] to an anchor that [isGoal], as [rider] can go; null where
-     * none reaches one.
+     * The shortest way from any of [settings] to an anchor that [isGoal], as [rider] can go along spans [isPassable] allows;
+     * null where none reaches one.
      */
-    fun shortest(network: TrackNetwork, settings: List<Setting>, rider: RouteRider, isGoal: (BlockPos) -> Boolean): List<RouteRun>? {
+    fun shortest(
+        network: TrackNetwork,
+        settings: List<Setting>,
+        rider: RouteRider,
+        isPassable: (Link) -> Boolean = { true },
+        isGoal: (BlockPos) -> Boolean,
+    ): List<RouteRun>? {
         var reachedGoal: Step? = null
-        val cameFrom = search(network, settings, rider) { step ->
+        val cameFrom = search(network, settings, rider, isPassable) { step ->
             val isReached = isGoal(step.entered.anchor)
             if (isReached) reachedGoal = step
             isReached
@@ -102,7 +108,13 @@ object Routes {
      * The steps of the shortest ways out from [settings], each found in turn until [isDone] says so, every one mapped to the
      * step before it.
      */
-    private fun search(network: TrackNetwork, settings: List<Setting>, rider: RouteRider, isDone: (Step) -> Boolean): Map<Step, Step?> {
+    private fun search(
+        network: TrackNetwork,
+        settings: List<Setting>,
+        rider: RouteRider,
+        isPassable: (Link) -> Boolean = { true },
+        isDone: (Step) -> Boolean,
+    ): Map<Step, Step?> {
         val costs = HashMap<Step, Double>()
         val cameFrom = HashMap<Step, Step?>()
         val waiting = PriorityQueue<Pair<Step, Double>>(compareBy { it.second })
@@ -117,7 +129,7 @@ object Routes {
             val (step, cost) = waiting.poll()
             if (cost > (costs[step] ?: Double.MAX_VALUE)) continue
             if (isDone(step)) break
-            for ((next, length) in stepsOn(network, step, rider)) {
+            for ((next, length) in stepsOn(network, step, rider, isPassable)) {
                 val reached = cost + length
                 if (reached >= (costs[next] ?: Double.MAX_VALUE)) continue
                 costs[next] = reached
@@ -149,12 +161,14 @@ object Routes {
     }
 
     /** The steps a car can take on from [step], each with how long it is. */
-    private fun stepsOn(network: TrackNetwork, step: Step, rider: RouteRider): List<Pair<Step, Double>> {
+    private fun stepsOn(network: TrackNetwork, step: Step, rider: RouteRider, isPassable: (Link) -> Boolean = { true }): List<Pair<Step, Double>> {
         val here = step.entered.anchor
-        if (network.isATurntable(here)) return stepsAcrossATurntable(network, step, rider)
+        if (network.isATurntable(here)) return stepsAcrossATurntable(network, step, rider, isPassable)
         val gauge = step.held.mounting.gauge
         val leaving = End(here, step.entered.side.opposite)
-        val spans = network.linksAt(leaving).filter { it.gauge == gauge }.map { link ->
+        val laid = network.linksAt(leaving).filter { it.gauge == gauge }
+        if (laid.isNotEmpty() && laid.none(isPassable)) return emptyList()
+        val spans = laid.filter(isPassable).map { link ->
             step.copy(from = here, entered = link.endAcrossFrom(here), isAcrossATransfer = false, turnsOnATurntable = false) to network.lengthOf(link)
         }
         if (spans.isNotEmpty()) return spans
@@ -170,14 +184,14 @@ object Routes {
     }
 
     /** The steps on from [step] at the turntable it entered: straight on, or by any other spoke where the car fits on the deck. */
-    private fun stepsAcrossATurntable(network: TrackNetwork, step: Step, rider: RouteRider): List<Pair<Step, Double>> {
+    private fun stepsAcrossATurntable(network: TrackNetwork, step: Step, rider: RouteRider, isPassable: (Link) -> Boolean): List<Pair<Step, Double>> {
         val pivot = step.entered.anchor
         val turntable = network.turntableAt(pivot) ?: return emptyList()
         val gauge = step.held.mounting.gauge
         val cameAlong = network.linksAt(pivot).firstOrNull { it.touches(step.from) && it.gauge == gauge } ?: return emptyList()
         val cameIn = network.outwardOf(cameAlong, pivot)
         val turns = rider.fitsOnADeck(step.held, turntable.reach)
-        return network.linksAt(pivot).filter { it != cameAlong && it.gauge == gauge }.mapNotNull { link ->
+        return network.linksAt(pivot).filter { it != cameAlong && it.gauge == gauge && isPassable(it) }.mapNotNull { link ->
             val isStraightOn = network.outwardOf(link, pivot).dot(cameIn) < -STRAIGHT_ON
             if (!isStraightOn && !turns) return@mapNotNull null
             val next = step.copy(from = pivot, entered = link.endAcrossFrom(pivot), isAcrossATransfer = false, turnsOnATurntable = !isStraightOn)

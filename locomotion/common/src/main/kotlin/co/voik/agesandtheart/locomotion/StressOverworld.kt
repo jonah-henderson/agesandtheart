@@ -20,8 +20,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * The layout `/locomotion stress overworld` lays over real ground: stations of parallel platforms scattered on a jittered
- * grid, each joined to its neighbours by track that weaves and rises and falls with the land, some diagonally, with a
+ * The layout `/locomotion stress overworld` lays over real ground: stations of two platforms either side of a through
+ * track, scattered on a jittered grid, each joined to its neighbours by track that weaves and rises and falls with the land, some diagonally, with a
  * junction wherever two of those ways would cross; and the way the cars take cut clear of the ground and the trees.
  */
 object StressOverworld {
@@ -250,8 +250,13 @@ object StressOverworld {
             val back = place(anchorOn(index, -1), node.y, isADock = false, node)
             val front = place(anchorOn(index, 1), node.y, isADock = false, node)
             for (platform in PLATFORM_ORDER) {
-                val platformDocks = (0..<docksEach).map { place(dockAt(node, platform, it), node.y, isADock = true, node) }
-                docks += platformDocks
+                val isTheThroughTrack = platform == THROUGH_TRACK
+                val platformDocks = if (isTheThroughTrack) {
+                    listOf(place(dockAt(node, platform, 0).lerp(dockAt(node, platform, docksEach - 1), HALF), node.y, isADock = false, node))
+                } else {
+                    (0..<docksEach).map { place(dockAt(node, platform, it), node.y, isADock = true, node) }
+                }
+                if (!isTheThroughTrack) docks += platformDocks
                 (listOf(back) + platformDocks + front).zipWithNext().forEach { (from, to) -> link(from, to) }
             }
             return mapOf(1 to front, -1 to back)
@@ -282,8 +287,12 @@ object StressOverworld {
                 else heights.subList((index - 2).coerceAtLeast(0), (index + 3).coerceAtMost(heights.size)).average()
             }.toMutableList()
             val steepest = step * STEEPEST_GRADE
-            for (index in 1..<eased.size) eased[index] = eased[index].coerceIn(eased[index - 1] - steepest, eased[index - 1] + steepest)
-            for (index in eased.size - 2 downTo 0) eased[index] = eased[index].coerceIn(eased[index + 1] - steepest, eased[index + 1] + steepest)
+            val isClimbable = abs(eased.last() - eased.first()) <= steepest * eased.lastIndex
+            if (!isClimbable) return eased.indices.map { eased.first() + (eased.last() - eased.first()) * it / eased.lastIndex }
+            repeat(GRADING_PASSES) {
+                for (index in 1..<eased.lastIndex) eased[index] = eased[index].coerceIn(eased[index - 1] - steepest, eased[index - 1] + steepest)
+                for (index in eased.lastIndex - 1 downTo 1) eased[index] = eased[index].coerceIn(eased[index + 1] - steepest, eased[index + 1] + steepest)
+            }
             return eased
         }
 
@@ -318,7 +327,7 @@ object StressOverworld {
                     val point = track.pointAt(distance)
                     val toward = track.towardAt(distance)
                     val right = Vec3(-toward.z, 0.0, toward.x).normalize()
-                    for (sideways in -CLEARED_EACH_SIDE..CLEARED_EACH_SIDE) for (up in 0..CLEARED_HEIGHT) {
+                    for (sideways in -CLEARED_EACH_SIDE..CLEARED_EACH_SIDE) for (up in -CLEARED_BELOW..CLEARED_HEIGHT) {
                         val cell = BlockPos.containing(point.add(right.scale(sideways.toDouble())).add(0.0, up.toDouble(), 0.0))
                         if (cell in anchors || level.getBlockState(cell).isAir) continue
                         level.setBlock(cell, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS)
@@ -339,6 +348,9 @@ object StressOverworld {
     private const val SPANS_A_SIDE = 3
     private const val PLATFORMS = 3
     private val PLATFORM_ORDER = listOf(1, 0, 2)
+
+    /** The middle of the three, run straight through a station past the platforms either side. */
+    private const val THROUGH_TRACK = 1
     private const val PLATFORM_GAP = 5.0
     private const val DOCK_SPACING = 12.0
     private const val THROAT_LEAD = 20.0
@@ -349,5 +361,7 @@ object StressOverworld {
     private const val STEEPEST_GRADE = 0.25
     private const val CLEARED_EACH_SIDE = 3
     private const val CLEARED_HEIGHT = 5
+    private const val CLEARED_BELOW = 1
+    private const val GRADING_PASSES = 8
     private const val CLEARED_EVERY = 0.5
 }

@@ -380,6 +380,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** Which lines' plans share which track, for the checks before setting off. */
     private val planIndex = PlanIndex()
 
+    /** The track each car at rest stands on, for routes round it. */
+    private val standingBodies = HashMap<Int, StandingBody>()
+
     /** The way ahead each moving car last found clear of blocks. */
     private val clearAhead = HashMap<Int, ClearAhead>()
 
@@ -717,11 +720,26 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return sendTo(routed, stop.dock, level)
     }
 
-    /** [line] laid to go to [anchor] by the shortest way its car can ride from where it stands; null where none reaches it. */
+    /**
+     * [line] laid to go to [anchor] by the shortest way its car can ride from where it stands round every other car at rest;
+     * where there is none, by the shortest way through them. Null where none reaches it.
+     */
     private fun routedTo(line: RailLine, anchor: BlockPos, network: TrackNetwork, level: ServerLevel, time: Double): RailLine? {
         val here = line.car.distanceAt(line.track, time)
-        return LineRoutes.to(line, anchor, network, bodyOf(line, level), here)
+        val standing = all.filter { it.id != line.id && it.isAtRest(time) }.flatMap { standingBodyOf(it, network, level, time) }
+        return LineRoutes.to(line, anchor, network, bodyOf(line, level), here, standing)
     }
+
+    /** The track the car on [line], at rest, stands on: kept while the line and the network are as they were. */
+    private fun standingBodyOf(line: RailLine, network: TrackNetwork, level: ServerLevel, time: Double): List<BookedStretch> {
+        val kept = standingBodies[line.id]?.takeIf { it.line === line && it.network === network }
+        if (kept != null) return kept.stretches
+        val stretches = linePlanOf(line, level, mayBeKept = true).bodyAt(time).stretches
+        standingBodies[line.id] = StandingBody(line, network, stretches)
+        return stretches
+    }
+
+    private class StandingBody(val line: RailLine, val network: TrackNetwork, val stretches: List<BookedStretch>)
 
     /** Sends the car on [line], laid to go to [dock], there, to rest as [RestingPlaces] has it. */
     private fun sendTo(line: RailLine, dock: BlockPos, level: ServerLevel): Called {
@@ -1027,7 +1045,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             }
             reasons += held ?: "free now"
         }
-        return reasons.groupingBy { it }.eachCount()
+        val strandedCount = all.count { it.isAtRest(time) && dockStoodAt(it, level) == null }
+        return reasons.groupingBy { it }.eachCount() + ("at rest off a dock" to strandedCount)
     }
 
     /** [line]'s car sent again to [dock]; false where it can no longer go there. */
@@ -1477,6 +1496,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         if (level.gameTime % WAITING_TRIED_EVERY == 0L) {
             linePlans.keys.retainAll(byId.keys)
             clearAhead.keys.retainAll(byId.keys)
+            standingBodies.keys.retainAll(byId.keys)
             tryTheWaiting(level)
         }
         val isTimeToLookAhead = level.gameTime % LOOKED_AHEAD_EVERY == 0L

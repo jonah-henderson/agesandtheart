@@ -6,11 +6,13 @@ import co.voik.agesandtheart.locomotion.track.Chain
 import co.voik.agesandtheart.locomotion.track.End
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Held
+import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Mounting
 import co.voik.agesandtheart.locomotion.track.RouteRider
 import co.voik.agesandtheart.locomotion.track.RouteRun
 import co.voik.agesandtheart.locomotion.track.Routes
 import co.voik.agesandtheart.locomotion.track.Setting
+import co.voik.agesandtheart.locomotion.track.SpanBetween
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import kotlin.math.abs
@@ -82,9 +84,42 @@ object LineRoutes {
      * [line] going to [anchor] by the shortest way its car can ride, from standing [here], and on past it as far as the track
      * runs unswitched; null where none reaches it.
      */
-    fun to(line: RailLine, anchor: BlockPos, network: TrackNetwork, body: CarBody, here: Double): RailLine? {
-        val runs = Routes.shortest(network, settingsOf(line, network, here), riderOf(body)) { it == anchor } ?: return null
+    fun to(line: RailLine, anchor: BlockPos, network: TrackNetwork, body: CarBody, here: Double, standing: List<BookedStretch> = emptyList()): RailLine? {
+        val rider = riderOf(body)
+        val settings = settingsOf(line, network, here)
+        val roundThem = if (standing.isEmpty()) null else roundCarsStanding(settings, network, rider, standing, anchor)
+        val runs = roundThem ?: Routes.shortest(network, settings, rider) { it == anchor } ?: return null
         return goingBy(line, runs, network, here)
+    }
+
+    /**
+     * The shortest way to [anchor] along no span a car [standing] holds; leaving the span the car is on toward none of them.
+     * Null where there is no such way.
+     */
+    private fun roundCarsStanding(
+        settings: List<Setting>,
+        network: TrackNetwork,
+        rider: RouteRider,
+        standing: List<BookedStretch>,
+        anchor: BlockPos,
+    ): List<RouteRun>? {
+        val held = standing.groupBy { it.span }
+        fun isPassable(link: Link) = SpanBetween.of(link.from.anchor, link.to.anchor) !in held
+        fun isClearAhead(setting: Setting): Boolean {
+            val span = SpanBetween.of(setting.behind, setting.entered.anchor)
+            val stretches = held[span] ?: return true
+            val link = network.linksAt(setting.entered.anchor).firstOrNull { it.touches(setting.behind) } ?: return true
+            val length = network.lengthOf(link)
+            val isHeadedForItsFirst = setting.entered.anchor == span.first
+            val here = if (isHeadedForItsFirst) setting.distance else length - setting.distance
+            fun isAhead(stretch: BookedStretch): Boolean {
+                val middle = (stretch.from + stretch.to) / 2
+                return if (isHeadedForItsFirst) middle < here else middle > here
+            }
+            return stretches.none(::isAhead)
+        }
+        val clear = settings.filter(::isClearAhead).ifEmpty { return null }
+        return Routes.shortest(network, clear, rider, ::isPassable) { it == anchor }
     }
 
     /** Where [anchor] is along [line], on the last of its legs that runs through it. */
