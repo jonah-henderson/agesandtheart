@@ -76,9 +76,9 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
     fun turntableRefusal(pivot: BlockPos): TurntableRefusal? =
         (network.withTurntablePlaced(pivot) as? TrackNetwork.Result.Refused)?.why
 
-    /** Places a turntable over the anchor at [pivot], where one can be; false where it cannot. */
-    fun placeTurntable(pivot: BlockPos, level: ServerLevel): Boolean {
-        val placed = network.withTurntablePlaced(pivot) as? TrackNetwork.Result.Done ?: return false
+    /** Places a turntable over the anchor at [pivot], carried from above where [isSuspended], where one can be; false where it cannot. */
+    fun placeTurntable(pivot: BlockPos, isSuspended: Boolean, level: ServerLevel): Boolean {
+        val placed = network.withTurntablePlaced(pivot, isSuspended) as? TrackNetwork.Result.Done ?: return false
         change(placed.value, level)
         return true
     }

@@ -97,7 +97,8 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
                 LocomotionContent.DOCK_BLOCK.defaultBlockState().setValue(DockBlock.FACING, player.direction.opposite)
             stack.`is`(LocomotionContent.HOLDING_DOCK) && state.block === LocomotionContent.TRACK_ANCHOR_BLOCK ->
                 LocomotionContent.HOLDING_DOCK_BLOCK.defaultBlockState()
-            stack.`is`(LocomotionContent.TURNTABLE) -> return placedATurntable(stack, level, pos, player)
+            stack.`is`(LocomotionContent.TURNTABLE) -> return placedATurntable(stack, level, pos, player, isSuspended = false)
+            stack.`is`(LocomotionContent.SUSPENDED_TURNTABLE) -> return placedATurntable(stack, level, pos, player, isSuspended = true)
             else -> return super.useItemOn(stack, state, level, pos, player, hand, hit)
         }
         if (level is ServerLevel) {
@@ -110,8 +111,11 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
         return InteractionResult.SUCCESS
     }
 
-    /** A turntable placed over the anchor at [pos] from [stack], where it ends a straight span; the player told why not otherwise. */
-    private fun placedATurntable(stack: ItemStack, level: Level, pos: BlockPos, player: Player): InteractionResult {
+    /**
+     * A turntable placed over the anchor at [pos] from [stack], carried from above where [isSuspended], where it ends a straight
+     * span; the player told why not otherwise.
+     */
+    private fun placedATurntable(stack: ItemStack, level: Level, pos: BlockPos, player: Player, isSuspended: Boolean): InteractionResult {
         if (level !is ServerLevel) return InteractionResult.SUCCESS
         val tracks = Tracks.of(level)
         val refusal = tracks.turntableRefusal(pos)
@@ -119,9 +123,9 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
             (player as? ServerPlayer)?.sendOverlayMessage(TrackItem.message(refusal.key))
             return InteractionResult.FAIL
         }
-        val made = LocomotionContent.TURNTABLE_BLOCK.defaultBlockState()
+        val made = (if (isSuspended) LocomotionContent.SUSPENDED_TURNTABLE_BLOCK else LocomotionContent.TURNTABLE_BLOCK).defaultBlockState()
         level.setBlock(pos, made, UPDATE_ALL)
-        tracks.placeTurntable(pos, level)
+        tracks.placeTurntable(pos, isSuspended, level)
         val sound = made.soundType
         level.playSound(null, pos, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch * TURNTABLE_PITCH)
         stack.consume(1, player)
@@ -146,7 +150,7 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
         fun isLookingForAnchors(player: Player): Boolean = InteractionHand.entries.any { hand ->
             val item = player.getItemInHand(hand).item
             item is TrackItem || item is TransferItem || item == LocomotionContent.TRACK_ANCHOR || item == LocomotionContent.DOCK ||
-                item == LocomotionContent.HOLDING_DOCK || item == LocomotionContent.TURNTABLE
+                item == LocomotionContent.HOLDING_DOCK || item == LocomotionContent.TURNTABLE || item == LocomotionContent.SUSPENDED_TURNTABLE
         }
     }
 }
@@ -265,11 +269,11 @@ class HoldingDockBlock(properties: Properties) : TrackAnchorBlock(properties) {
 }
 
 /**
- * The anchor a turntable pivots about, made from one by using a turntable on it ([Tracks.placeTurntable]). Its block can
- * always be picked out, though nothing collides with it, and used opens the turntable's screen, whose one slot holds the
- * block its platform is drawn in.
+ * The anchor a turntable pivots about, made from one by using a turntable on it ([Tracks.placeTurntable]), and from one
+ * carried from above where [isSuspended]. Its block can always be picked out, though nothing collides with it, and used opens
+ * the turntable's screen, whose one slot holds the block its platform is drawn in.
  */
-class TurntableBlock(properties: Properties) : TrackAnchorBlock(properties) {
+class TurntableBlock(properties: Properties, val isSuspended: Boolean) : TrackAnchorBlock(properties) {
 
     override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape = PIVOT_SHAPE
 
@@ -277,7 +281,7 @@ class TurntableBlock(properties: Properties) : TrackAnchorBlock(properties) {
 
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
         if (level is ServerLevel) {
-            player.openMenu(SimpleMenuProvider({ id, inventory, _ -> TurntableMenu(id, inventory, TurntablePlatform(level, pos)) }, TITLE))
+            player.openMenu(SimpleMenuProvider({ id, inventory, _ -> TurntableMenu(id, inventory, TurntablePlatform(level, pos)) }, name))
         }
         return InteractionResult.SUCCESS
     }
@@ -292,7 +296,6 @@ class TurntableBlock(properties: Properties) : TrackAnchorBlock(properties) {
 
     private companion object {
         val PIVOT_SHAPE: VoxelShape = box(4.0, 4.0, 4.0, 12.0, 12.0, 12.0)
-        val TITLE: Component = Component.translatable("block.${Locomotion.MOD_ID}.turntable")
     }
 }
 

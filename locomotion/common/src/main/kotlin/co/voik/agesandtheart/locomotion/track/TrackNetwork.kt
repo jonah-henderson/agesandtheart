@@ -118,9 +118,16 @@ enum class TurntableRefusal(val key: String) {
 /**
  * A turntable over the anchor it pivots about: its deck runs [reach] each way from there, with rails at [gauge], and lies
  * along [heading], one of the eight level headings ([TrackNetwork.headingOf]) or the one opposite, as it last turned; its
- * platform is drawn in [platform]'s texture, planks where none was given.
+ * platform is drawn in [platform]'s texture, planks where none was given. One [isSuspended] is carried from above.
  */
-data class Turntable(val reach: Double, val gauge: Gauge, val heading: Int, val platform: Block? = null) {
+data class Turntable(val reach: Double, val gauge: Gauge, val heading: Int, val platform: Block? = null, val isSuspended: Boolean = false) {
+    /** Whether it carries a car held as [hold]: standing cars from below, hanging ones from above, and none held beside. */
+    fun carries(hold: Hold): Boolean = when (hold) {
+        Hold.STANDING -> !isSuspended
+        Hold.HANGING -> isSuspended
+        Hold.BESIDE -> false
+    }
+
     companion object {
         val CODEC: Codec<Turntable> = RecordCodecBuilder.create { instance ->
             instance.group(
@@ -128,7 +135,8 @@ data class Turntable(val reach: Double, val gauge: Gauge, val heading: Int, val 
                 Gauge.CODEC.fieldOf("gauge").forGetter(Turntable::gauge),
                 Codec.INT.fieldOf("heading").forGetter(Turntable::heading),
                 BuiltInRegistries.BLOCK.byNameCodec().optionalFieldOf("platform").forGetter { Optional.ofNullable(it.platform) },
-            ).apply(instance) { reach, gauge, heading, platform -> Turntable(reach, gauge, heading, platform.orElse(null)) }
+                Codec.BOOL.optionalFieldOf("suspended", false).forGetter(Turntable::isSuspended),
+            ).apply(instance) { reach, gauge, heading, platform, isSuspended -> Turntable(reach, gauge, heading, platform.orElse(null), isSuspended) }
         }
     }
 }
@@ -250,7 +258,7 @@ class TrackNetwork(
      * and level along one of the eight headings, that span its deck's one half, and have nothing else but such a span as
      * long directly across from it, the other half. The anchors at the deck's ends hold their aims straight along it.
      */
-    fun withTurntablePlaced(pivot: BlockPos): Result<TrackNetwork, TurntableRefusal> {
+    fun withTurntablePlaced(pivot: BlockPos, isSuspended: Boolean = false): Result<TrackNetwork, TurntableRefusal> {
         val spans = linksAt(pivot)
         val first = spans.firstOrNull()
         val isAPlainAnchor = pivot in anchors && !isATurntable(pivot) && transferAt(pivot) == null
@@ -267,7 +275,7 @@ class TrackNetwork(
             val isTheOtherHalf = isAStraightDeckHalf(other, pivot) && isAcrossFromTheFirst && isAsLong
             if (!isTheOtherHalf) return Result.Refused(TurntableRefusal.SIDES_DIFFER)
         }
-        val placed = with(turntables = turntables + (pivot to Turntable(reach, first.gauge, heading)))
+        val placed = with(turntables = turntables + (pivot to Turntable(reach, first.gauge, heading, isSuspended = isSuspended)))
         val aims = spans.associate { spoke ->
             val end = spoke.endAcrossFrom(pivot)
             val outward = placed.headingFromTurntable(pivot, end.anchor)

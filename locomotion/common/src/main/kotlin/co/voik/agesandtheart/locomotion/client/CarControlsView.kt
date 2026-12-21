@@ -88,5 +88,5 @@ object CarControlsView {
 
     private fun isForBuilding(item: Item): Boolean =
         item is TrackItem || item is BogeyItem || item === LocomotionContent.TRACK_ANCHOR || item === LocomotionContent.DOCK ||
-            item === LocomotionContent.TURNTABLE
+            item === LocomotionContent.TURNTABLE || item === LocomotionContent.SUSPENDED_TURNTABLE
 }

@@ -190,7 +190,7 @@ object Routes {
         val gauge = step.held.mounting.gauge
         val cameAlong = network.linksAt(pivot).firstOrNull { it.touches(step.from) && it.gauge == gauge } ?: return emptyList()
         val cameIn = network.outwardOf(cameAlong, pivot)
-        val turns = rider.fitsOnADeck(step.held, turntable.reach)
+        val turns = turntable.carries(step.held.mounting.hold) && rider.fitsOnADeck(step.held, turntable.reach)
         return network.linksAt(pivot).filter { it != cameAlong && it.gauge == gauge && isPassable(it) }.mapNotNull { link ->
             val isStraightOn = network.outwardOf(link, pivot).dot(cameIn) < -STRAIGHT_ON
             if (!isStraightOn && !turns) return@mapNotNull null
