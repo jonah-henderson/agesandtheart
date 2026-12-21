@@ -9,6 +9,6 @@ players are on. `notes/release-process.md` on `main` carries the design.
 - **Every other mod is moved by hand** with packwiz (`packwiz mr update <name>`, or `packwiz mr add <version
   url>`): the libraries (Fabric API, Fabric Language Kotlin, Forge Config API Port) never older than `main`'s
   `libs.versions.toml`, which the release checks, and the conveniences the beta ships beside them (JEI, the
-  inventory mods, Mouse Tweaks, and what they need). Create Fly, the Fabric port of Create, is here too, at the
+  inventory mods, Mouse Tweaks, Mod Menu, and what they need). Create Fly, the Fabric port of Create, is here too, at the
   version `main`'s catalog compiles against (`createFly`).
 - **This README is ignored by packwiz** (`.packwizignore`), so editing it moves nothing for players.
