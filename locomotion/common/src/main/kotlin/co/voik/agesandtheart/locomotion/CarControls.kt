@@ -7,10 +7,12 @@ import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.panel.PanelPress
 import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.ride.Pace
+import co.voik.agesandtheart.locomotion.ride.SpeedLimit
 import co.voik.agesandtheart.locomotion.track.Steering
 import co.voik.agesandtheart.platform.Services
 import io.netty.buffer.ByteBuf
 import net.minecraft.core.BlockPos
+import java.util.Optional
 import net.minecraft.network.chat.Component
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
@@ -77,6 +79,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         PanelControl.LOCK_ORIENTATION -> setOrientation(button)
         PanelControl.SWING_LOCK -> toggleHeldRigid()
         PanelControl.COMPENSATION -> changePace()
+        PanelControl.SPEED_LIMIT -> offerSpeedLimit()
         PanelControl.DOORS_AT_DOCKS -> toggleDoorsAtDocks()
         PanelControl.DOOR_BUTTONS -> workDoors(button)
         PanelControl.NEXT_STOP, PanelControl.SPEED_GAUGE -> null
@@ -134,6 +137,11 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         val isWorked = lines.workDoors(line.id, sides, level)
         if (!isWorked) tell("no_doors_there")
         return isWorked
+    }
+
+    private fun offerSpeedLimit(): Boolean {
+        Services.NETWORK.sendToPlayer(rider, ChooseSpeedLimitPayload(line.id, line.speedLimit))
+        return true
     }
 
     private fun offerPriority(): Boolean {
@@ -256,6 +264,51 @@ data class SetPriorityPayload(val lineId: Int, val priority: Priority) : CustomP
             val set = lines[payload.lineId]?.priority ?: return
             player.sendOverlayMessage(CallButtonBlock.message("priority_set", PriorityNames.of(set.yieldsTo), set.number))
         }
+    }
+}
+
+/** The speed limit of the car on line [lineId], or none, for a rider to change. */
+data class ChooseSpeedLimitPayload(val lineId: Int, val limit: SpeedLimit?) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<ChooseSpeedLimitPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<ChooseSpeedLimitPayload> = CustomPacketPayload.Type(Locomotion.id("choose_speed_limit"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, ChooseSpeedLimitPayload> = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, ChooseSpeedLimitPayload::lineId,
+            SpeedLimit.OPTIONAL_STREAM_CODEC, { Optional.ofNullable(it.limit) },
+            { lineId, limit -> ChooseSpeedLimitPayload(lineId, limit.orElse(null)) },
+        )
+    }
+}
+
+/** A rider setting the speed limit of the car on line [lineId], or taking it off, from the speed limit control. */
+data class SetSpeedLimitPayload(val lineId: Int, val limit: SpeedLimit?) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<SetSpeedLimitPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<SetSpeedLimitPayload> = CustomPacketPayload.Type(Locomotion.id("set_speed_limit"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, SetSpeedLimitPayload> = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, SetSpeedLimitPayload::lineId,
+            SpeedLimit.OPTIONAL_STREAM_CODEC, { Optional.ofNullable(it.limit) },
+            { lineId, limit -> SetSpeedLimitPayload(lineId, limit.orElse(null)) },
+        )
+
+        /** Only from someone in that line's car, seated or standing. */
+        fun handle(player: ServerPlayer, payload: SetSpeedLimitPayload) {
+            val car = player.vehicle as? RailCar ?: MovingCarCollision.carAboard(player) ?: return
+            if (car.lineId != payload.lineId) return
+            if (!RailLines.of(player.level()).setSpeedLimit(payload.lineId, payload.limit)) return
+            val told = payload.limit?.let { CallButtonBlock.message("speed_limit_set", SpeedLimitNames.of(it)) } ?: CallButtonBlock.message("speed_limit_none")
+            player.sendOverlayMessage(told)
+        }
+    }
+}
+
+/** How a speed limit is written for a player: in blocks a second, a half shown only where there is one. */
+object SpeedLimitNames {
+    fun of(limit: SpeedLimit): String {
+        val isWhole = limit.halfBlocksPerSecond % 2 == 0
+        return if (isWhole) (limit.halfBlocksPerSecond / 2).toString() else limit.blocksPerSecond.toString()
     }
 }
 

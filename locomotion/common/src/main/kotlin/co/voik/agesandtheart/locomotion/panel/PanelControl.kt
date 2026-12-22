@@ -59,6 +59,7 @@ enum class PanelControl(
     LOCK_ORIENTATION("lock_orientation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.orientationSelector()),
     SWING_LOCK("swing_lock", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.AMBER, guarded = true)),
     COMPENSATION("compensation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.dial()),
+    SPEED_LIMIT("speed_limit", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.rotaryKnob(ControlLooks.YELLOW)),
     DOORS_AT_DOCKS("doors_at_docks", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.WHITE, guarded = false)),
     DOOR_BUTTONS("door_buttons", PanelCategory.MISCELLANEOUS, 2, 2, ControlLooks.doorButtons()),
     NEXT_STOP("next_stop", PanelCategory.DISPLAYS, 2, 1, ControlLooks.nextStop()),
@@ -79,7 +80,7 @@ enum class PanelControl(
     fun appliesTo(abilities: PanelAbilities): Boolean = when (this) {
         SWING_LOCK -> abilities.canSwing
         SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE, STATION_SELECTOR, LIFT_BUTTONS, LIFT_KEYPAD, GO, STOP, TURN_ROUND, STEERING,
-        PRIORITY, LOCK_ORIENTATION, COMPENSATION, DOORS_AT_DOCKS, DOOR_BUTTONS, NEXT_STOP, SPEED_GAUGE, RED_LAMP, AMBER_LAMP, GREEN_LAMP, BLUE_LAMP, WHITE_LAMP,
+        PRIORITY, LOCK_ORIENTATION, COMPENSATION, SPEED_LIMIT, DOORS_AT_DOCKS, DOOR_BUTTONS, NEXT_STOP, SPEED_GAUGE, RED_LAMP, AMBER_LAMP, GREEN_LAMP, BLUE_LAMP, WHITE_LAMP,
         -> true
     }
 

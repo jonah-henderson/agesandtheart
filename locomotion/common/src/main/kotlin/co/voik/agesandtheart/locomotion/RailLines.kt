@@ -16,6 +16,7 @@ import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.ride.CarOnTrack
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarRoom
+import co.voik.agesandtheart.locomotion.ride.SpeedLimit
 import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.ride.ClearAhead
 import co.voik.agesandtheart.locomotion.ride.Lock
@@ -213,7 +214,7 @@ data class Crossing(val toLeg: Int, val departed: Long) {
 /**
  * A car and the legs of track its journey runs on, laid again for each journey from where it stands, joined end to end by
  * transfers and each run the way it goes; the leg it is on, where it is bound beyond it and any transfer it is crossing;
- * the pace it is run at; which way it steers at a switch when nothing routes it; what it gives way to; and the players
+ * the pace it is run at and the most it may go; which way it steers at a switch when nothing routes it; what it gives way to; and the players
  * sitting in it, whether or not they are here.
  */
 data class RailLine(
@@ -236,6 +237,7 @@ data class RailLine(
     val priority: Priority = Priority.USUAL,
     val orientationMode: OrientationMode = OrientationMode.AUTO,
     val turnedAtDock: TurnedAtDock? = null,
+    val speedLimit: SpeedLimit? = null,
 ) {
     val leg: Leg get() = legs[onLeg]
     val route: List<BlockPos> get() = leg.route
@@ -354,7 +356,7 @@ data class RailLine(
                 Codec.INT.fieldOf("id").forGetter(RailLine::id),
                 Leg.CODEC.listOf().optionalFieldOf("legs", emptyList()).forGetter(RailLine::legs),
                 LEG_BEFORE_TRANSFERS.forGetter { Optional.empty() },
-                HowItRuns.MAP_CODEC.forGetter { HowItRuns(it.steering, it.priority, it.orientationMode) },
+                HowItRuns.MAP_CODEC.forGetter { HowItRuns(it.steering, it.priority, it.orientationMode, Optional.ofNullable(it.speedLimit)) },
                 KnownMounting.CODEC.listOf().optionalFieldOf("known_mountings", emptyList()).forGetter(RailLine::knownMountings),
                 Pace.CODEC.fieldOf("pace").forGetter(RailLine::pace),
                 CarState.CODEC.fieldOf("car").forGetter(RailLine::car),
@@ -373,7 +375,7 @@ data class RailLine(
                     id, allLegs, pace, car, onLeg.coerceIn(0, maxOf(allLegs.lastIndex, 0)),
                     bound.orElse(null), crossing.orElse(null), lockAlong, seated, isHeldRigid,
                     body.orElse(null), takenSeats, runs.steering, known.ifEmpty { allLegs.map(KnownMounting::of) }, goes.waiting, goes.departedFrom,
-                    runs.priority, runs.orientationMode, goes.turnedAtDock,
+                    runs.priority, runs.orientationMode, goes.turnedAtDock, runs.speedLimit.orElse(null),
                 )
             }
         }
@@ -384,13 +386,14 @@ data class RailLine(
  * How a line's car runs where nothing routes it: which way it steers, what it gives way to, and how its orientation is
  * set. Saved as [WhereItGoes] is.
  */
-private data class HowItRuns(val steering: Steering, val priority: Priority, val orientationMode: OrientationMode) {
+private data class HowItRuns(val steering: Steering, val priority: Priority, val orientationMode: OrientationMode, val speedLimit: Optional<SpeedLimit>) {
     companion object {
         val MAP_CODEC: MapCodec<HowItRuns> = RecordCodecBuilder.mapCodec { instance ->
             instance.group(
                 Steering.CODEC.optionalFieldOf("steering", Steering.STRAIGHT).forGetter(HowItRuns::steering),
                 Priority.MAP_CODEC.forGetter(HowItRuns::priority),
                 OrientationMode.CODEC.optionalFieldOf("orientation", OrientationMode.AUTO).forGetter(HowItRuns::orientationMode),
+                SpeedLimit.CODEC.optionalFieldOf("speed_limit").forGetter(HowItRuns::speedLimit),
             ).apply(instance, ::HowItRuns)
         }
     }
@@ -1564,14 +1567,14 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val bound = line.bound ?: return line
         val time = level.gameTime
         if (bound.leg == line.onLeg) {
-            val moved = asFarAsItHasRoom(line, line.car.calledTo(time, line.track, line.pace, bound.at, isSteady = line.mounting.isBeside), level, departure)
+            val moved = asFarAsItHasRoom(line, line.car.calledTo(time, line.track, line.pace, bound.at, isSteady = line.mounting.isBeside, speedLimit = line.speedLimit?.blocksPerTick), level, departure)
             return line.copy(car = moved ?: line.car, bound = null)
         }
         val isGoingOnward = bound.leg > line.onLeg
         val endOfLeg = if (isGoingOnward) line.track.length else 0.0
         val hasReachedTheEnd = abs(line.car.distanceAt(line.track, time.toDouble()) - endOfLeg) < AT_THE_END
         if (hasReachedTheEnd) return line.copy(crossing = Crossing(line.onLeg + if (isGoingOnward) 1 else -1, time))
-        val moved = asFarAsItHasRoom(line, line.car.calledTo(time, line.track, line.pace, endOfLeg, isSteady = line.mounting.isBeside), level, departure)
+        val moved = asFarAsItHasRoom(line, line.car.calledTo(time, line.track, line.pace, endOfLeg, isSteady = line.mounting.isBeside, speedLimit = line.speedLimit?.blocksPerTick), level, departure)
             ?: return line.copy(bound = null)
         return line.copy(car = moved)
     }
@@ -1794,6 +1797,13 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     fun steer(id: Int, steering: Steering) {
         val line = byId[id] ?: return
         keep(line.copy(steering = steering))
+    }
+
+    /** Sets the most the car on line [id] may go on the journeys it sets off on, or none; false where there is no such line. */
+    fun setSpeedLimit(id: Int, limit: SpeedLimit?): Boolean {
+        val line = byId[id] ?: return false
+        keep(line.copy(speedLimit = limit))
+        return true
     }
 
     /** Sets what the car on line [id] gives way to, its number held within those a priority may have; false where there is no such line. */

@@ -18,6 +18,7 @@ data class Journey(
     val pace: Pace,
     val brakingFrom: Double? = null,
     val isSteady: Boolean = false,
+    val speedLimit: Double? = null,
 ) {
 
     /** The run as last worked out, and the track it was worked out on. */
@@ -26,7 +27,7 @@ data class Journey(
     private fun runOn(track: Track): Motion {
         measured?.let { (measuredOn, run) -> if (measuredOn === track) return run }
         val length = abs(to - from)
-        val run = if (brakingFrom != null) Braking(length, brakingFrom) else Run(length, pace, if (isSteady) Climb.LEVEL else climbOn(track))
+        val run = if (brakingFrom != null) Braking(length, brakingFrom) else Run(length, pace, if (isSteady) Climb.LEVEL else climbOn(track), speedLimit)
         return run.also { measured = track to it }
     }
 
@@ -57,8 +58,9 @@ data class Journey(
                 Pace.CODEC.fieldOf("pace").forGetter(Journey::pace),
                 Codec.DOUBLE.optionalFieldOf("braking_from").forGetter { Optional.ofNullable(it.brakingFrom) },
                 Codec.BOOL.optionalFieldOf("steady", false).forGetter(Journey::isSteady),
-            ).apply(instance) { from, to, departed, pace, brakingFrom, isSteady ->
-                Journey(from, to, departed, pace, brakingFrom.orElse(null), isSteady)
+                Codec.DOUBLE.optionalFieldOf("speed_limit").forGetter { Optional.ofNullable(it.speedLimit) },
+            ).apply(instance) { from, to, departed, pace, brakingFrom, isSteady, speedLimit ->
+                Journey(from, to, departed, pace, brakingFrom.orElse(null), isSteady, speedLimit.orElse(null))
             }
         }
     }
@@ -92,13 +94,13 @@ data class CarState(
         return hasArrived && hasTurned
     }
 
-    /** Sent the way it faces along [track], or null where it is busy or at the end it faces. */
-    fun sent(time: Long, track: Track, pace: Pace): CarState? {
+    /** Sent the way it faces along [track], no faster than [speedLimit] blocks a tick, or null where it is busy or at the end it faces. */
+    fun sent(time: Long, track: Track, pace: Pace, speedLimit: Double? = null): CarState? {
         val from = distanceAt(track, time.toDouble())
         val to = if (facesOnward) track.length else 0.0
         val isThereAlready = abs(to - from) < NEAR_ENOUGH
         if (!isAtRest(track, time.toDouble()) || isThereAlready) return null
-        return copy(journey = Journey(from, to, time, pace))
+        return copy(journey = Journey(from, to, time, pace, speedLimit = speedLimit))
     }
 
     /** Braking to a halt from where it is at [time], as sharply as [pace] stops; null where it is not moving. */
@@ -111,12 +113,15 @@ data class CarState(
         return stoppedShort(time, track, pace, stopAt)
     }
 
-    /** Sent to [to] along [track] whichever way it faces, steadily where [isSteady], or null where it is busy or there already. */
-    fun calledTo(time: Long, track: Track, pace: Pace, to: Double, isSteady: Boolean = false): CarState? {
+    /**
+     * Sent to [to] along [track] whichever way it faces, steadily where [isSteady] and no faster than [speedLimit] blocks a
+     * tick, or null where it is busy or there already.
+     */
+    fun calledTo(time: Long, track: Track, pace: Pace, to: Double, isSteady: Boolean = false, speedLimit: Double? = null): CarState? {
         val from = distanceAt(track, time.toDouble())
         val isThereAlready = abs(to - from) < NEAR_ENOUGH
         if (!isAtRest(track, time.toDouble()) || isThereAlready) return null
-        return copy(journey = Journey(from, to, time, pace, isSteady = isSteady))
+        return copy(journey = Journey(from, to, time, pace, isSteady = isSteady, speedLimit = speedLimit))
     }
 
     /** Braking from where it is at [time] to a stop at [stopAt], or halted there at once where that is too near to brake for. */

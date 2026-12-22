@@ -39,7 +39,8 @@ class Braking(val length: Double, val speed: Double) : Motion {
 }
 
 /**
- * How far along a run of [length] blocks at [pace] a car is at each moment, and how fast.
+ * How far along a run of [length] blocks at [pace] a car is at each moment, and how fast, never faster than [speedLimit] blocks
+ * a tick where there is one.
  *
  * On the level it keeps to the pace's [Schedule]. On a slope gravity speeds the schedule up or holds it back, and the
  * motor wins it back as the pace says, so a car runs faster downhill and slower uphill and still stops exactly at the end.
@@ -47,8 +48,8 @@ class Braking(val length: Double, val speed: Double) : Motion {
  * stronger than gravity, so the end of a long fall is braked no harder than the end of a level run.
  * The whole run is worked out at once, the same on every side, from nothing but the pace and the way.
  */
-class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL) : Motion {
-    private val schedule = Schedule(length, pace)
+class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL, speedLimit: Double? = null) : Motion {
+    private val schedule = Schedule(length, pace, speedLimit)
 
     /** At each step of time, how far through the schedule the car is, and how fast it is going through it. */
     private val throughSchedule: DoubleArray
@@ -68,7 +69,9 @@ class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL) : Motion {
                 val regained = -aheadOfSchedule / pace.regainsSpeedIn
                 aheadOfSchedule += (pulled + regained) * STEP
             }
-            val rate = (1 + aheadOfSchedule * offScheduleKept(through.last(), pace)).coerceIn(SLOWEST_RATE, FASTEST_RATE)
+            // The rate is reached at the end of the step, so the limit is held where the step ends.
+            val fastestRate = fastestRateAt(through.last() + rates.last() * STEP, speedLimit)
+            val rate = (1 + aheadOfSchedule * offScheduleKept(through.last(), pace)).coerceIn(SLOWEST_RATE, fastestRate)
             through += through.last() + (rates.last() + rate) / 2 * STEP
             rates += rate
         }
@@ -81,6 +84,14 @@ class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL) : Motion {
         tick <= 0 -> 0.0
         tick >= ticks -> length
         else -> schedule.distanceAt(scheduleAt(tick))
+    }
+
+    /** The fastest a slope may make a car keep to its schedule [through] it, so that it goes no faster than [speedLimit]. */
+    private fun fastestRateAt(through: Double, speedLimit: Double?): Double {
+        if (speedLimit == null) return FASTEST_RATE
+        val scheduled = schedule.speedAt(through)
+        if (scheduled <= 0) return FASTEST_RATE
+        return (speedLimit / scheduled).coerceIn(1.0, FASTEST_RATE)
     }
 
     /** How much of its lead or lag on the schedule a car [through] it keeps: all of it, easing to none by the stop. */
@@ -134,10 +145,11 @@ class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL) : Motion {
 }
 
 /**
- * A run of [length] blocks at [pace] on the level, with every change of speed eased at both ends so nothing starts or stops
- * with a jolt. A run too short for the whole pace reaches as much of it as it can.
+ * A run of [length] blocks at [pace] on the level, its top speed no more than [speedLimit] where there is one, with every
+ * change of speed eased at both ends so nothing starts or stops with a jolt. A run too short for the whole pace reaches as
+ * much of it as it can.
  */
-private class Schedule(val length: Double, pace: Pace) {
+private class Schedule(val length: Double, pace: Pace, speedLimit: Double?) {
 
     /** A stretch of the run over which speed goes from [from] to [to]. */
     private class Stretch(val ticks: Double, val from: Double, val to: Double) {
@@ -153,7 +165,7 @@ private class Schedule(val length: Double, pace: Pace) {
     }
 
     private val stretches: List<Stretch> = run {
-        val top = greatestSpeedWithin(length, pace)
+        val top = minOf(greatestSpeedWithin(length, pace), speedLimit ?: Double.MAX_VALUE)
         val changes = changesAt(top, pace)
         val heldFor = (length - changes.sumOf { it.distance }) / top
         val stop = changes.last()

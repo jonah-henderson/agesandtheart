@@ -19,6 +19,7 @@ import co.voik.agesandtheart.locomotion.client.BlockTextures
 import co.voik.agesandtheart.locomotion.client.PanelScreen
 import co.voik.agesandtheart.locomotion.client.CarRescueScreen
 import co.voik.agesandtheart.locomotion.client.PriorityScreen
+import co.voik.agesandtheart.locomotion.client.SpeedLimitScreen
 import co.voik.agesandtheart.locomotion.client.StopChoiceScreen
 import co.voik.agesandtheart.locomotion.client.TrackKeys
 import co.voik.agesandtheart.locomotion.client.TrackLayingView
@@ -57,6 +58,7 @@ fun initClient() {
     ClientPlayNetworking.registerGlobalReceiver(ChooseStopPayload.TYPE) { payload, _ -> StopChoiceScreen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(CargoStationsPayload.TYPE) { payload, _ -> CargoPortScreen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(ChoosePriorityPayload.TYPE) { payload, _ -> PriorityScreen.received(payload) }
+    ClientPlayNetworking.registerGlobalReceiver(ChooseSpeedLimitPayload.TYPE) { payload, _ -> SpeedLimitScreen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(OfferRescuePayload.TYPE) { payload, _ -> CarRescueScreen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(CarBodyPiecePayload.TYPE) { payload, _ -> BodiesSeen.received(payload) }
     ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->

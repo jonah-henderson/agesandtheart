@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.ride.Climb
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.ride.RideClock
 import co.voik.agesandtheart.locomotion.ride.Run
+import co.voik.agesandtheart.locomotion.ride.SpeedLimit
 import co.voik.agesandtheart.locomotion.track.TrackPoint
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.Mounting
@@ -71,6 +72,16 @@ class RideCheck : FunSpec({
             val sharpest = speeds.zipWithNext { a, b -> abs(b - a) }.max()
             check(speeds.all { it >= -1e-9 }) { "$pace over $length blocks $name went backwards" }
             check(sharpest < 0.08) { "$pace over $length blocks $name changed speed by $sharpest in a tick" }
+        }
+    }
+
+    test("a car kept to a speed limit never goes faster, downhill included, and still ends where it was sent") {
+        val ways = mapOf("level" to Climb.LEVEL, "downhill" to Climb { -0.5 }, "rolling" to Climb { kotlin.math.sin(it / 7) })
+        for (limit in listOf(SpeedLimit(1), SpeedLimit(8), SpeedLimit(SpeedLimit.FASTEST))) for (pace in Pace.entries) for ((name, climb) in ways) {
+            val run = Run(120.0, pace, climb, limit.blocksPerTick)
+            val fastest = (0..run.ticks.toInt() * 4).maxOf { run.speedAt(it / 4.0) }
+            check(fastest <= limit.blocksPerTick * 1.01) { "$pace $name under ${limit.blocksPerSecond} blocks a second went ${fastest * 20}" }
+            check(abs(run.distanceAt(run.ticks - 1e-6) - 120.0) < 1e-3) { "$pace $name under ${limit.blocksPerSecond} blocks a second missed its end" }
         }
     }
 
