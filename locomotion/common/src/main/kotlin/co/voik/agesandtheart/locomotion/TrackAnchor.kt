@@ -157,10 +157,11 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
 
         private fun carriedAt(level: BlockGetter, pos: BlockPos): BlockState? = (level.getBlockEntity(pos) as? TrackAnchorBlockEntity)?.carried
 
-        /** Whether [player] is shown the anchor at [state]: holding what works anchors, or a name tag to name a dock. */
+        /** Whether [player] is shown the anchor at [state]: holding what works anchors, or a name tag to name a dock, or with the track view on. */
         fun isShownTo(player: Player, state: BlockState): Boolean {
             val isNamingADock = state.block is DockBlock && InteractionHand.entries.any { player.getItemInHand(it).`is`(Items.NAME_TAG) }
-            return isLookingForAnchors(player) || isNamingADock
+            val hasTheViewOn = player.level().isClientSide && TrackView.isToggledOn
+            return isLookingForAnchors(player) || isNamingADock || hasTheViewOn
         }
 
         /** Whether [player] holds what works anchors, and so is shown them: track, a transfer, an anchor, a dock, a holding dock or a turntable. */

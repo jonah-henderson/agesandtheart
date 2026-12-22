@@ -9,6 +9,7 @@ import co.voik.agesandtheart.locomotion.TrackItem
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.TrackAnchorBlock
+import co.voik.agesandtheart.locomotion.TrackView
 import co.voik.agesandtheart.locomotion.TrackAnchorBlockEntity
 import co.voik.agesandtheart.locomotion.body.BogeyBlock
 import co.voik.agesandtheart.locomotion.body.BogeyItem
@@ -44,6 +45,7 @@ import net.minecraft.core.Direction
 import co.voik.agesandtheart.locomotion.ball.DismountStationBlock
 import co.voik.agesandtheart.locomotion.ball.SwitchBlock
 import co.voik.agesandtheart.locomotion.ball.SpinnerBlock
+import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.InteractionHand
@@ -64,6 +66,13 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
 
     /** The way a dock's platform lies, while it is shown. */
     var platformSide: Direction? = null
+
+    /** A dock's name, shown over it in the track view. */
+    var dockName: Component? = null
+    var dockNameAt: Vec3 = Vec3.ZERO
+
+    /** Whether the track view is shown, with its arrows over one-way spans. */
+    var isInTheTrackView: Boolean = false
 
     /** Whether the anchor is a holding dock, drawn in a texture of its own while it is shown. */
     var isAHoldingDock: Boolean = false
@@ -141,7 +150,9 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         val level = anchor.level ?: return
         state.origin = Vec3.atLowerCornerOf(anchor.blockPos)
         val lines = LinesSeen.linesIn(level)
-        val isShown = Minecraft.getInstance().player?.let { TrackAnchorBlock.isShownTo(it, anchor.blockState) } == true
+        val player = Minecraft.getInstance().player
+        val isShown = player?.let { TrackAnchorBlock.isShownTo(it, anchor.blockState) } == true
+        state.isInTheTrackView = player?.let(TrackView::isShownTo) == true
         val transfers = if (isShown) LinesSeen.transfersFrom(level, anchor.blockPos) else emptyList()
         val network = LinesSeen.networkIn(level)
         val spans = LinesSeen.spansFrom(level, anchor.blockPos).filterNot { (link, _) -> network.isASpoke(link) }
@@ -172,6 +183,9 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.station = if (isAStation) DismountStationDrawing.shownAt(anchor.blockPos, network, level, state.origin, partialTicks, state.lightCoords) else null
         state.shownHolding = if (isShown) LinesSeen.networkIn(level).pointOf(anchor.blockPos).subtract(state.origin) else null
         state.platformSide = if (isShown) DockBlock.exitSideOf(anchor.blockState) else null
+        val isADockInTheView = state.isInTheTrackView && anchor.blockState.block is DockBlock
+        state.dockName = if (isADockInTheView) network.stops[anchor.blockPos]?.name?.let(Component::literal) else null
+        state.dockNameAt = network.pointOf(anchor.blockPos).subtract(state.origin).add(0.0, DOCK_NAME_ABOVE, 0.0)
         state.isAHoldingDock = anchor.blockState.block is HoldingDockBlock
         state.carried = anchor.carried?.let { carriedBlock -> (level as? ClientLevel)?.let { carriedDrawn(anchor.blockPos, carriedBlock, it) } }
         state.carriedByItsRenderer = (level as? ClientLevel)?.let { DetachedBlockEntities.carriedBy(anchor, it) }
@@ -311,8 +325,11 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.carriedByItsRenderer?.let { DetachedBlockEntities.submit(it, poseStack, collector, camera) }
         for (span in state.spans) {
             TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look, span.texture)
-            span.oneWayToItsEnd?.let { TrackDrawing.submitOneWayMarks(span.pieces, span.gauge, span.hold, it, state.origin, poseStack, collector) }
+            val oneWayToItsEnd = span.oneWayToItsEnd ?: continue
+            TrackDrawing.submitOneWayMarks(span.pieces, span.gauge, span.hold, oneWayToItsEnd, state.origin, poseStack, collector)
+            if (state.isInTheTrackView) TrackDrawing.submitOneWayArrows(span.pieces, oneWayToItsEnd, state.origin, poseStack, collector)
         }
+        state.dockName?.let { collector.submitNameTag(poseStack, state.dockNameAt, 0, it, true, LightCoordsUtil.FULL_BRIGHT, camera) }
         RailSupportDrawing.submit(state.supports, state.origin, poseStack, collector)
         BeneathTrackHousings.submit(state.housings, state.origin, poseStack, collector)
         state.station?.let { DismountStationDrawing.submit(it, poseStack, collector) }
@@ -485,6 +502,9 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         }
 
         private const val LIGHT_KEPT_FOR = 20L
+
+        /** How far over where a dock holds its track its name is shown in the track view. */
+        private const val DOCK_NAME_ABOVE = 1.2
 
         private val ANCHOR_TEXTURE: Identifier = Identifier.withDefaultNamespace("textures/block/iron_block.png")
         private val HOLDING_DOCK_TEXTURE: Identifier = Identifier.withDefaultNamespace("textures/block/copper_block.png")

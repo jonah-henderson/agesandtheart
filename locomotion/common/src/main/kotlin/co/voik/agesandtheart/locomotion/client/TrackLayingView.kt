@@ -12,6 +12,7 @@ import co.voik.agesandtheart.locomotion.StraightCourses
 import co.voik.agesandtheart.locomotion.SquaringPayload
 import co.voik.agesandtheart.locomotion.SwitchSidePayload
 import co.voik.agesandtheart.locomotion.TrackItem
+import co.voik.agesandtheart.locomotion.TrackView
 import co.voik.agesandtheart.locomotion.TurnAnchorPayload
 import co.voik.agesandtheart.locomotion.RailLine
 import co.voik.agesandtheart.locomotion.body.Aim
@@ -298,6 +299,10 @@ object TrackLayingView {
         if (isSquaring != wasSquaring) {
             wasSquaring = isSquaring
             sendToServer(SquaringPayload(isSquaring))
+        }
+        while (TrackKeys.TRACK_VIEW.consumeClick()) {
+            TrackView.isToggledOn = !TrackView.isToggledOn
+            player.sendOverlayMessage(TrackItem.message(if (TrackView.isToggledOn) "track_view_on" else "track_view_off"))
         }
         while (TrackKeys.LAYING_MODE.consumeClick()) {
             mode = mode.next

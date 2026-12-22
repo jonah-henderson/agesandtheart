@@ -172,6 +172,31 @@ object TrackDrawing {
     }
 
     /**
+     * Arrows over [pieces] of a one-way span, for the track view: bright, unlit, standing over the track along its up, pointing
+     * toward the pieces' end where [toItsEnd], else back toward their start.
+     */
+    fun submitOneWayArrows(pieces: List<TrackPiece>, toItsEnd: Boolean, origin: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
+        if (pieces.size < 2) return
+        val segments = pieces.size - 1
+        val marked = (0..<segments).filter { it % PIECES_TO_AN_ARROW == PIECES_TO_AN_ARROW / 2 }.ifEmpty { listOf(segments / 2) }
+        val light = LightCoordsUtil.FULL_BRIGHT
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucent(ARROW_PAINT)) { pose, buffer ->
+            for (index in marked) {
+                val from = pieces[index]
+                val to = pieces[index + 1]
+                val onward = to.at.subtract(from.at).normalize().scale(if (toItsEnd) 1.0 else -1.0)
+                val middle = from.at.add(to.at).scale(0.5).add(from.up.scale(ARROW_ABOVE)).subtract(origin)
+                val tip = middle.add(onward.scale(ARROW_LENGTH / 2))
+                Boxes.beam(pose, buffer, middle.subtract(onward.scale(ARROW_LENGTH / 2)), tip, from.up, ARROW_THICKNESS, light, light, ARROW_COLOUR)
+                for (side in listOf(-1.0, 1.0)) {
+                    val barb = tip.subtract(onward.scale(ARROW_HEAD_LENGTH)).add(from.right.scale(side * ARROW_HEAD_HALF_WIDE))
+                    Boxes.beam(pose, buffer, barb, tip, from.up, ARROW_THICKNESS, light, light, ARROW_COLOUR)
+                }
+            }
+        }
+    }
+
+    /**
      * The points of a gravity track's rib, a round hoop just outside its rails about the ball's middle: under the ball from
      * a little past one lower rail to a little past the other, or the whole way round where there are rails over it too.
      */
@@ -220,6 +245,16 @@ object TrackDrawing {
 
     /** A one-way span's chevrons: one to so many pieces, how long and thick each is, and how wide, between two rails or on one. */
     private const val PIECES_TO_A_MARK = 3
+
+    /** The track view's arrows over a one-way span: one to so many pieces, how high over the track, and their size and colour. */
+    private val ARROW_PAINT: Identifier = Identifier.withDefaultNamespace("textures/block/white_concrete.png")
+    private const val PIECES_TO_AN_ARROW = 6
+    private const val ARROW_ABOVE = 0.7
+    private const val ARROW_LENGTH = 0.8
+    private const val ARROW_HEAD_LENGTH = 0.3
+    private const val ARROW_HEAD_HALF_WIDE = 0.25
+    private const val ARROW_THICKNESS = 0.07
+    private val ARROW_COLOUR = 0xD0FFB030.toInt()
     private const val MARK_LENGTH = 0.3
     private const val MARK_THICKNESS = 0.03
     private const val MARK_SHARE_BETWEEN_RAILS = 0.5
