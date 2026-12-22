@@ -1,0 +1,6 @@
+{
+  "parent": "agesandtheart_locomotion:block/guy_wire_hook",
+  "textures": {
+    "metal": "minecraft:block/oxidized_copper"
+  }
+}

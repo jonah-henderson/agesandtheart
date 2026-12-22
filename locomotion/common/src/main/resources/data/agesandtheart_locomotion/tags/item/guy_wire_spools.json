@@ -1,0 +1,54 @@
+{
+  "values": [
+    "agesandtheart_locomotion:iron_wire_spool",
+    "agesandtheart_locomotion:copper_wire_spool",
+    {
+      "id": "immersiveengineering:wirecoil_copper",
+      "required": false
+    },
+    {
+      "id": "immersiveengineering:wirecoil_copper_ins",
+      "required": false
+    },
+    {
+      "id": "immersiveengineering:wirecoil_electrum",
+      "required": false
+    },
+    {
+      "id": "immersiveengineering:wirecoil_electrum_ins",
+      "required": false
+    },
+    {
+      "id": "immersiveengineering:wirecoil_steel",
+      "required": false
+    },
+    {
+      "id": "immersiveengineering:wirecoil_structure_rope",
+      "required": false
+    },
+    {
+      "id": "immersiveengineering:wirecoil_structure_steel",
+      "required": false
+    },
+    {
+      "id": "immersiveengineering:wirecoil_redstone",
+      "required": false
+    },
+    {
+      "id": "createaddition:copper_spool",
+      "required": false
+    },
+    {
+      "id": "createaddition:gold_spool",
+      "required": false
+    },
+    {
+      "id": "createaddition:electrum_spool",
+      "required": false
+    },
+    {
+      "id": "createaddition:festive_spool",
+      "required": false
+    }
+  ]
+}

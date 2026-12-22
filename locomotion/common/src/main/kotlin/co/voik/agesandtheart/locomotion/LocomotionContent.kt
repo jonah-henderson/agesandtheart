@@ -27,6 +27,7 @@ import net.minecraft.world.item.CreativeModeTab
 import net.minecraft.world.item.Item
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.SoundType
+import net.minecraft.world.level.block.WeatheringCopper
 import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockBehaviour
 import net.minecraft.world.level.material.MapColor
@@ -48,6 +49,10 @@ object LocomotionContent {
     private val PANEL_LAYOUT_ID: Identifier = Locomotion.id("panel_layout")
     private val STOP_PLATE_ID: Identifier = Locomotion.id("stop_plate")
     private val CARGO_PORT_ID: Identifier = Locomotion.id("cargo_port")
+    private val GUY_WIRE_HOOK_ID: Identifier = Locomotion.id("guy_wire_hook")
+    val IRON_WIRE_SPOOL_ID: Identifier = Locomotion.id("iron_wire_spool")
+    val COPPER_WIRE_SPOOL_ID: Identifier = Locomotion.id("copper_wire_spool")
+    private val GUY_WIRE_FROM_ID: Identifier = Locomotion.id("guy_wire_from")
 
     private const val CAR_WIDTH = 2.4f
     private const val CAR_HEIGHT = 2.6f
@@ -205,6 +210,49 @@ object LocomotionContent {
 
     val TRANSFER: Item = TransferItem(properties(TRANSFER_ID))
 
+    /** `iron_guy_wire_hook`, `copper_guy_wire_hook`, `waxed_exposed_copper_guy_wire_hook` and so on. */
+    private fun hookId(metal: HookMetal): Identifier {
+        val waxed = if (metal.isWaxed) "waxed_" else ""
+        val weathered = when (metal.weather) {
+            null -> "iron"
+            WeatheringCopper.WeatherState.UNAFFECTED -> "copper"
+            else -> "${metal.weather.serializedName}_copper"
+        }
+        return Locomotion.id("$waxed${weathered}_guy_wire_hook")
+    }
+
+    /** As a chain is to the ear, and as a button is to the hand: walked through, quickly broken, and knocked off by a piston. */
+    private fun hookBlock(metal: HookMetal): Block {
+        val properties = BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK, hookId(metal)))
+            .mapColor(if (metal.isCopper) MapColor.COLOR_ORANGE else MapColor.METAL)
+            .noCollision()
+            .noOcclusion()
+            .strength(BUTTON_STRENGTH)
+            .sound(if (metal.isCopper) SoundType.COPPER else SoundType.CHAIN)
+            .pushReaction(PushReaction.POPPED)
+        val weather = metal.weather
+        return if (weather != null && !metal.isWaxed) WeatheringGuyWireHookBlock(properties, weather) else GuyWireHookBlock(properties, metal)
+    }
+
+    /** Every hook, iron first, then copper by age, then waxed copper by age. */
+    val GUY_WIRE_HOOKS: Map<HookMetal, Block> = (listOf(HookMetal.IRON) + HookMetal.COPPER).associateWith(::hookBlock)
+
+    val GUY_WIRE_HOOK_ENTITY: BlockEntityType<GuyWireHookBlockEntity> =
+        BlockEntityType({ pos, state -> GuyWireHookBlockEntity(pos, state) }, GUY_WIRE_HOOKS.values.toSet())
+
+    private val GUY_WIRE_HOOK_ITEMS: Map<HookMetal, Item> =
+        GUY_WIRE_HOOKS.mapValues { (metal, block) -> BlockItem(block, properties(hookId(metal)).useBlockDescriptionPrefix()) }
+
+    val IRON_WIRE_SPOOL: Item = GuyWireSpoolItem(properties(IRON_WIRE_SPOOL_ID))
+    val COPPER_WIRE_SPOOL: Item = GuyWireSpoolItem(properties(COPPER_WIRE_SPOOL_ID))
+
+    /** The hook a guy wire in hand was first used to put up, until the wire is strung from it. */
+    val GUY_WIRE_FROM: DataComponentType<GlobalPos> = DataComponentType.builder<GlobalPos>()
+        .persistent(GlobalPos.CODEC)
+        .networkSynchronized(GlobalPos.STREAM_CODEC)
+        .build()
+
     private fun trackId(gauge: Gauge): Identifier = Locomotion.id("${gauge.serializedName}_track")
 
     val entities: List<Pair<Identifier, EntityType<*>>> = listOf(RAIL_CAR_ID to RAIL_CAR)
@@ -220,23 +268,25 @@ object LocomotionContent {
             INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_BLOCK,
             STOP_PLATE_ID to STOP_PLATE_BLOCK,
             CARGO_PORT_ID to CARGO_PORT_BLOCK,
-        ) + BOGEY_BLOCKS.map { (gauge, block) -> bogeyId(gauge) to block }
+        ) + BOGEY_BLOCKS.map { (gauge, block) -> bogeyId(gauge) to block } + GUY_WIRE_HOOKS.map { (metal, block) -> hookId(metal) to block }
 
     val blockEntities: List<Pair<Identifier, BlockEntityType<*>>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_ENTITY, CALL_BUTTON_ID to CALL_BUTTON_ENTITY, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_ENTITY, CARGO_PORT_ID to CARGO_PORT_ENTITY)
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_ENTITY, CALL_BUTTON_ID to CALL_BUTTON_ENTITY, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_ENTITY, CARGO_PORT_ID to CARGO_PORT_ENTITY, GUY_WIRE_HOOK_ID to GUY_WIRE_HOOK_ENTITY)
 
     val menus: List<Pair<Identifier, MenuType<*>>> = listOf(TURNTABLE_ID to TURNTABLE_MENU, CARGO_PORT_ID to CARGO_PORT_MENU)
 
-    val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT)
+    val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT, GUY_WIRE_FROM_ID to GUY_WIRE_FROM)
 
     val items: List<Pair<Identifier, Item>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, HOLDING_DOCK_ID to HOLDING_DOCK, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT) +
-            TRACKS.map { (gauge, item) -> trackId(gauge) to item } + BOGEYS.map { (gauge, item) -> bogeyId(gauge) to item }
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, HOLDING_DOCK_ID to HOLDING_DOCK, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT, IRON_WIRE_SPOOL_ID to IRON_WIRE_SPOOL, COPPER_WIRE_SPOOL_ID to COPPER_WIRE_SPOOL) +
+            TRACKS.map { (gauge, item) -> trackId(gauge) to item } + BOGEYS.map { (gauge, item) -> bogeyId(gauge) to item } +
+            GUY_WIRE_HOOK_ITEMS.map { (metal, item) -> hookId(metal) to item }
 
     /** Ages and the Art's creative tab, where the companion's items are shown. */
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)
 
-    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, HOLDING_DOCK, TURNTABLE, SUSPENDED_TURNTABLE, CALL_BUTTON) + TRACKS.values + TRANSFER + INSTRUMENT_PANEL + BOGEYS.values + STOP_PLATE + CARGO_PORT
+    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, HOLDING_DOCK, TURNTABLE, SUSPENDED_TURNTABLE, CALL_BUTTON) + TRACKS.values + TRANSFER + INSTRUMENT_PANEL + BOGEYS.values + STOP_PLATE + CARGO_PORT + GUY_WIRE_HOOK_ITEMS.values +
+        IRON_WIRE_SPOOL + COPPER_WIRE_SPOOL
 
     private fun properties(id: Identifier): Item.Properties = Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))
 }

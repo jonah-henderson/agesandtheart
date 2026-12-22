@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "agesandtheart_locomotion:waxed_exposed_copper_guy_wire_hook"
+        }
+      ]
+    }
+  ],
+  "random_sequence": "agesandtheart_locomotion:blocks/waxed_exposed_copper_guy_wire_hook"
+}

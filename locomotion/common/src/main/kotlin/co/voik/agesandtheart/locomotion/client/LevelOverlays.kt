@@ -11,5 +11,6 @@ object LevelOverlays {
         CarHints.submit(poseStack, collector, camera)
         CarDetections.submit(poseStack, collector, camera)
         LooseAnchorGhost.submit(poseStack, collector, camera)
+        GuyWireRenderer.submitGhost(poseStack, collector, camera)
     }
 }

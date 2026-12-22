@@ -1,0 +1,7 @@
+{
+  "_comment": "Vanilla's iron chain stands in until the item art.",
+  "model": {
+    "type": "minecraft:model",
+    "model": "minecraft:item/iron_chain"
+  }
+}

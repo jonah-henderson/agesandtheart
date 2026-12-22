@@ -1,0 +1,30 @@
+{
+  "variants": {
+    "facing=up": {
+      "model": "agesandtheart_locomotion:block/iron_guy_wire_hook"
+    },
+    "facing=down": {
+      "model": "agesandtheart_locomotion:block/iron_guy_wire_hook",
+      "x": 180
+    },
+    "facing=north": {
+      "model": "agesandtheart_locomotion:block/iron_guy_wire_hook",
+      "x": 90
+    },
+    "facing=south": {
+      "model": "agesandtheart_locomotion:block/iron_guy_wire_hook",
+      "x": 90,
+      "y": 180
+    },
+    "facing=east": {
+      "model": "agesandtheart_locomotion:block/iron_guy_wire_hook",
+      "x": 90,
+      "y": 90
+    },
+    "facing=west": {
+      "model": "agesandtheart_locomotion:block/iron_guy_wire_hook",
+      "x": 90,
+      "y": 270
+    }
+  }
+}

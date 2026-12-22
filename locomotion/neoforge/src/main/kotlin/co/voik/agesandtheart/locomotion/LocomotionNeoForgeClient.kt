@@ -10,6 +10,8 @@ import co.voik.agesandtheart.locomotion.client.DecksSeen
 import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.client.DockScreen
 import co.voik.agesandtheart.locomotion.client.InstrumentPanelRenderer
+import co.voik.agesandtheart.locomotion.client.GuyWireRenderer
+import co.voik.agesandtheart.locomotion.client.WireColours
 import co.voik.agesandtheart.locomotion.client.PanelScreen
 import co.voik.agesandtheart.locomotion.client.CarRescueScreen
 import co.voik.agesandtheart.locomotion.client.PriorityScreen
@@ -43,6 +45,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             event.registerEntityRenderer(LocomotionContent.RAIL_CAR) { RailCarRenderer(it) }
             event.registerBlockEntityRenderer(LocomotionContent.TRACK_ANCHOR_ENTITY) { TrackAnchorRenderer(it) }
             event.registerBlockEntityRenderer(LocomotionContent.INSTRUMENT_PANEL_ENTITY) { InstrumentPanelRenderer(it) }
+            event.registerBlockEntityRenderer(LocomotionContent.GUY_WIRE_HOOK_ENTITY) { GuyWireRenderer(it) }
         }
         eventBus.addListener { event: RegisterMenuScreensEvent ->
             event.register(LocomotionContent.TURNTABLE_MENU) { menu, inventory, title -> TurntableScreen(menu, inventory, title) }
@@ -81,6 +84,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             CarDetections.forget()
             DecksSeen.forget()
             CarSounds.forget()
+            WireColours.forget()
         }
     }
 }
