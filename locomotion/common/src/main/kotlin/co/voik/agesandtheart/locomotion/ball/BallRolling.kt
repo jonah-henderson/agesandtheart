@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion.ball
 import co.voik.agesandtheart.locomotion.track.Booster
 import co.voik.agesandtheart.locomotion.track.BoosterStretch
 import co.voik.agesandtheart.locomotion.track.End
+import co.voik.agesandtheart.locomotion.track.SpinnerSetting
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Track
@@ -45,6 +46,12 @@ sealed interface BallStep {
 
     /** Off the track and through the air, its middle at [where] and moving by [velocity] a tick. */
     data class Flying(val where: Vec3, val velocity: Vec3) : BallStep
+
+    /** Come to the spinner at [spinner], at the end of its track at [at]. */
+    data class Caught(val at: BallAt, val spinner: BlockPos) : BallStep
+
+    /** Held in a spinner with its middle at [where], turned [turned] radians about the upright since it was caught. */
+    data class Spinning(val where: Vec3, val turned: Double) : BallStep
 }
 
 /**
@@ -111,6 +118,9 @@ object BallRolling {
     /** A booster's stretch rolled over, the booster in [cell] as it then was. */
     data class BoosterPassed(val cell: BlockPos, val booster: Booster) : Passed
 
+    /** A spinner come to at [spinner], set as [setting], throwing onto [throwsOnto]: an exit's span and whether it starts there. */
+    data class SpinnerPassed(val spinner: BlockPos, val setting: SpinnerSetting, val throwsOnto: Pair<Link, Boolean>?) : Passed
+
     /** A detector's stretch rolled over, the detector in [cell]; it changes nothing of the run. */
     data class DetectorPassed(val cell: BlockPos) : Passed
 
@@ -128,7 +138,7 @@ object BallRolling {
                     now = stopping.at
                     return@repeat
                 }
-                is BallStep.Shattered, is BallStep.Arrived, is BallStep.Flying -> return stopping
+                is BallStep.Shattered, is BallStep.Arrived, is BallStep.Flying, is BallStep.Caught, is BallStep.Spinning -> return stopping
             }
             val track = trackOf(network, now.link)
             val rolled = sped(now.speed, track.towardAt(now.along).y)
@@ -138,7 +148,7 @@ object BallRolling {
             val speed = booster?.let { boosted(rolled, it, time) } ?: rolled
             now = when (val onward = carriedOn(network, now.copy(along = now.along + speed / STEPS_A_TICK, speed = speed), time, passed)) {
                 is BallStep.Rolled -> onward.at
-                is BallStep.Shattered, is BallStep.Arrived, is BallStep.Flying -> return onward
+                is BallStep.Shattered, is BallStep.Arrived, is BallStep.Flying, is BallStep.Caught, is BallStep.Spinning -> return onward
             }
             if (leavesTheTrack(network, now)) return leaving(network, now)
         }
@@ -235,6 +245,12 @@ object BallRolling {
             }
             val past = if (now.along > length) now.along - length else -now.along
             val leaving = End(reached.anchor, reached.side.opposite)
+            val spinner = network.spinnerAt(reached.anchor)
+            if (spinner != null) {
+                val setting = spinner.settingAt(time)
+                passed(SpinnerPassed(reached.anchor, setting, network.spinnerExitSpan(reached.anchor, setting.exit)))
+                return BallStep.Caught(now.copy(along = now.along.coerceIn(0.0, length), speed = 0.0), reached.anchor)
+            }
             val onward = network.gravitySpanLeaving(leaving, now.link, time)
             if (network.switchAt(reached.anchor) != null) passed(SwitchPassed(leaving, now.link, onward))
             if (onward == null) return BallStep.Shattered(middleOf(network, now.copy(along = now.along.coerceIn(0.0, length))))
@@ -270,6 +286,7 @@ object BallRolling {
         private val checkpoints = ArrayList<Checkpoint>()
         private var boostersLastTick = emptySet<BlockPos>()
         private val detectorsPassedBy = HashMap<Long, Set<BlockPos>>()
+        private var thrown: Thrown? = null
 
         var endedAt: Long? = null
             private set
@@ -285,6 +302,12 @@ object BallRolling {
                 checkpoints.firstOrNull { it.goesAnotherWayOn(network) }?.let { goBackTo(BallStep.Rolled(it.at), it.time) }
             }
             while (reached < time) {
+                val throwing = thrown
+                if (throwing != null && reached < throwing.landsAt) {
+                    reached = minOf(time, throwing.landsAt)
+                    if (reached == throwing.landsAt) land(throwing)
+                    continue
+                }
                 val rolling = at as? BallStep.Rolled ?: break
                 val stepFrom = reached
                 val boostersThisTick = HashSet<BlockPos>()
@@ -292,17 +315,36 @@ object BallRolling {
                 val next = step(network, rolling.at, stepFrom) { passed ->
                     if (passed is DetectorPassed) detectorsThisTick += passed.cell
                     val isNewlyOnABooster = passed is BoosterPassed && boostersThisTick.add(passed.cell) && passed.cell !in boostersLastTick
-                    if (passed is SwitchPassed || isNewlyOnABooster) checkpoints += Checkpoint(stepFrom, rolling.at, passed)
+                    if (passed is SwitchPassed || passed is SpinnerPassed || isNewlyOnABooster) checkpoints += Checkpoint(stepFrom, rolling.at, passed)
                 }
                 boostersLastTick = boostersThisTick
                 reached++
                 if (detectorsThisTick.isNotEmpty()) detectorsPassedBy[reached] = detectorsThisTick
                 detectorsPassedBy.keys.removeAll { it < reached - DETECTORS_KEPT_FOR }
                 at = next
+                if (next is BallStep.Caught) {
+                    thrown = Thrown.of(network, next, since = reached, setAt = stepFrom)
+                    continue
+                }
                 if (next !is BallStep.Rolled) endedAt = reached
                 if (next is BallStep.Flying) flight = Flight(next.where, next.velocity, reached)
             }
+            val throwing = thrown
+            if (throwing != null && time >= throwing.since && time < throwing.landsAt) return throwing.at(time)
             return flight?.at(maxOf(time, reached)) ?: at
+        }
+
+        /** Where a thrown ball comes down: on its exit's track, or, with none, flying on past where it would begin. */
+        private fun land(throwing: Thrown) {
+            val landing = throwing.landing
+            if (landing != null) {
+                at = BallStep.Rolled(landing)
+                return
+            }
+            val flying = Flight(throwing.hub, throwing.velocity, throwing.throwsAt)
+            flight = flying
+            at = flying.at(throwing.throwsAt)
+            endedAt = throwing.throwsAt
         }
 
         /** The detectors it passed over in the tick that ended at [time], once that tick is worked out. */
@@ -316,6 +358,7 @@ object BallRolling {
             checkpoints.removeAll { it.time >= time }
             boostersLastTick = emptySet()
             detectorsPassedBy.keys.removeAll { it > time }
+            thrown = thrown?.takeIf { it.landsAt <= time }
         }
     }
 
@@ -325,8 +368,47 @@ object BallRolling {
             is SwitchPassed -> network.gravitySpanLeaving(passed.leaving, passed.arrivedBy, time) != passed.tookOnward
             is BoosterPassed -> network.boosters[passed.cell] != passed.booster
             is DetectorPassed -> false
+            is SpinnerPassed -> {
+                val setting = network.spinnerAt(passed.spinner)?.settingAt(time)
+                setting != passed.setting || network.spinnerExitSpan(passed.spinner, passed.setting.exit) != passed.throwsOnto
+            }
         }
     }
+
+    /**
+     * A ball caught at [since] by a spinner, held spinning about its [hub] the way [isClockwise] says, then thrown at
+     * [velocity] to come down at [landsAt] on its exit's track at [landing]; with no track there, it flies on.
+     */
+    private class Thrown(val since: Long, val hub: Vec3, val isClockwise: Boolean, val velocity: Vec3, val landing: BallAt?) {
+        val throwsAt: Long get() = since + SPINS_FOR
+        val landsAt: Long get() = if (landing != null) throwsAt + FLIES_FOR else throwsAt
+
+        fun at(time: Long): BallStep {
+            if (time >= throwsAt) return Flight(hub, velocity, throwsAt).at(time)
+            val turned = (time - since) * SPIN_RATE
+            return BallStep.Spinning(hub, if (isClockwise) turned else -turned)
+        }
+
+        companion object {
+            fun of(network: TrackNetwork, caught: BallStep.Caught, since: Long, setAt: Long): Thrown {
+                val hub = middleOf(network, caught.at)
+                val setting = network.spinnerAt(caught.spinner)?.settingAt(setAt) ?: SpinnerSetting()
+                val exitSpan = network.spinnerExitSpan(caught.spinner, setting.exit)
+                val landing = exitSpan?.let { (link, startsThere) ->
+                    if (startsThere) BallAt(link, 0.0, THROWN_SPEED) else BallAt(link, network.lengthOf(link), -THROWN_SPEED)
+                }
+                val toward = landing?.let { middleOf(network, it) } ?: network.spinnerExitAt(caught.spinner, setting.exit).add(hub.subtract(network.pointOf(caught.spinner)))
+                val velocity = toward.subtract(hub).scale(1.0 / FLIES_FOR).add(0.0, PULL * FLIES_FOR / 2, 0.0)
+                return Thrown(since, hub, setting.isClockwise, velocity, landing)
+            }
+        }
+    }
+
+    /** How long a spinner spins a ball before it throws it, how fast, how long the throw takes, and how fast it rolls on. */
+    private const val SPINS_FOR = 30L
+    private const val SPIN_RATE = 0.5
+    private const val FLIES_FOR = 20L
+    private const val THROWN_SPEED = 0.5
 
     /** How many ticks back a run remembers the detectors it passed. */
     private const val DETECTORS_KEPT_FOR = 20L

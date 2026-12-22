@@ -43,6 +43,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import co.voik.agesandtheart.locomotion.ball.DismountStationBlock
 import co.voik.agesandtheart.locomotion.ball.SwitchBlock
+import co.voik.agesandtheart.locomotion.ball.SpinnerBlock
 import net.minecraft.resources.Identifier
 import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.InteractionHand
@@ -79,6 +80,7 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
 
     /** The blade and lever of a switch, where the anchor is one with its branches laid. */
     var switch: SwitchShown? = null
+    var spinner: SpinnerShown? = null
 
     /** Where a dock's car still wants bogeys, from its block's corner, to a player who works anchors. */
     var bogeyGhosts: List<GhostBlock> = emptyList()
@@ -158,6 +160,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         }
         val isAStation = anchor.blockState.block is DismountStationBlock
         state.switch = if (anchor.blockState.block is SwitchBlock) SwitchDrawing.shownAt(anchor.blockPos, network, state.origin, state.lightCoords) else null
+        state.spinner = if (anchor.blockState.block is SpinnerBlock) SpinnerDrawing.shownAt(anchor.blockPos, network, state.origin, state.lightCoords) else null
         state.station = if (isAStation) DismountStationDrawing.shownAt(anchor.blockPos, network, level, state.origin, partialTicks, state.lightCoords) else null
         state.shownHolding = if (isShown) LinesSeen.networkIn(level).pointOf(anchor.blockPos).subtract(state.origin) else null
         state.platformSide = if (isShown) DockBlock.exitSideOf(anchor.blockState) else null
@@ -186,6 +189,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.deckEnds = emptyList()
         if (turntable == null) {
             decksMeasured.remove(pivot)
+            if (network.spinnerAt(pivot) != null) state.deckEnds = deckEndsShownAt(pivot, network, state.origin, level)
             return
         }
         val middle = network.pointOf(pivot)
@@ -206,13 +210,18 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
             turntable.ring?.let(BlockTextures::of) ?: ANCHOR_TEXTURE,
             measured.carriedFromY,
         )
+        state.deckEnds = deckEndsShownAt(pivot, network, state.origin, level)
+    }
+
+    /** Where track may be attached about [pivot], while the player holds track, each with a short stub of it leaving. */
+    private fun deckEndsShownAt(pivot: BlockPos, network: TrackNetwork, origin: Vec3, level: Level): List<DeckEndShown> {
         val holdsTrack = Minecraft.getInstance().player?.let { TrackItem.gaugeHeldBy(it) } != null
-        if (!holdsTrack) return
+        if (!holdsTrack) return emptyList()
         val aimed = TrackLayingView.aimedDeckEnd
-        state.deckEnds = DeckEnds.freeIn(network).filter { it.pivot == pivot }.map { end ->
+        return DeckEnds.freeIn(network).filter { it.pivot == pivot }.map { end ->
             val outward = TrackNetwork.headingOf(end.heading)
             val stub = Track(listOf(TrackPoint(end.at, outward), TrackPoint(end.at.add(outward.scale(DECK_END_STUB)), outward)))
-            DeckEndShown(end.marker.move(state.origin.reverse()), TrackDrawing.piecesOf(stub, level), isAimedAt = end == aimed)
+            DeckEndShown(end.marker.move(origin.reverse()), TrackDrawing.piecesOf(stub, level), isAimedAt = end == aimed)
         }
     }
 
@@ -296,6 +305,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         RailSupportDrawing.submit(state.supports, state.origin, poseStack, collector)
         state.station?.let { DismountStationDrawing.submit(it, poseStack, collector) }
         state.switch?.let { SwitchDrawing.submit(it, poseStack, collector) }
+        state.spinner?.let { SpinnerDrawing.submit(it, poseStack, collector) }
         state.shownHolding?.let { submitBlock(it, state.platformSide, state.isAHoldingDock, state.lightCoords, poseStack, collector) }
         state.deck?.let { submitDeck(it, state.origin, state.lightCoords, poseStack, collector) }
         for (end in state.deckEnds) submitDeckEnd(end, state.origin, poseStack, collector)

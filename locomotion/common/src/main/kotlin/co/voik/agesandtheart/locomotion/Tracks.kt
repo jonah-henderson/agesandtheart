@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.ball.BallRolling
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Booster
+import co.voik.agesandtheart.locomotion.track.SpinnerSetting
 import co.voik.agesandtheart.locomotion.track.Leaving
 import co.voik.agesandtheart.locomotion.track.Side
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
@@ -84,6 +85,32 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
     fun powerBooster(cell: BlockPos, isPowered: Boolean, level: ServerLevel) {
         val powered = network.withBoosterPowered(cell, isPowered, level.gameTime)
         if (powered !== network) change(powered, level)
+    }
+
+    fun addSpinner(anchor: BlockPos, level: ServerLevel) {
+        val isAChange = anchor in network.anchors && network.spinnerAt(anchor) == null
+        if (isAChange) change(network.withSpinner(anchor), level)
+    }
+
+    /** Forgets the spinner at [anchor], which is an anchor of another kind now; its exits stay, as anchors. */
+    fun removeSpinner(anchor: BlockPos, level: ServerLevel) {
+        if (network.spinnerAt(anchor) != null) change(network.withoutSpinner(anchor), level)
+    }
+
+    /** Begins the spinner at [pivot]'s exit toward [heading] at the new anchor [anchor]. */
+    fun attachSpinnerExit(pivot: BlockPos, heading: Int, anchor: BlockPos, level: ServerLevel) {
+        if (heading in network.freeSpinnerExitsOf(pivot)) change(network.withSpinnerExit(pivot, heading, anchor), level)
+    }
+
+    /**
+     * Sets the spinner at [pivot] as [setting], from now: a ball it has caught already is thrown as it was set then, and one
+     * yet to come to it as it is set now ([BallRolling.Replay]).
+     */
+    fun setSpinner(pivot: BlockPos, setting: SpinnerSetting, level: ServerLevel) {
+        val set = network.withSpinnerSet(pivot, setting, level.gameTime)
+        if (set === network) return
+        change(set, level)
+        level.playSound(null, pivot, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, SWITCH_VOLUME, SWITCH_PITCH)
     }
 
     /** Records the detector just placed in [cell], beneath the span between [spanned]. */

@@ -197,6 +197,12 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
                 setPos(now.where.x, now.where.y - RADIUS, now.where.z)
                 if (level is ServerLevel) endFlightIfItStruck(level, rolling, now, time)
             }
+            is BallStep.Caught -> placeAt(now.at, network)
+            is BallStep.Spinning -> {
+                setPos(now.where.x, now.where.y - RADIUS, now.where.z)
+                if (level.isClientSide) spin = Quaternionf().rotationY(-now.turned.toFloat())
+                stillFor = 0
+            }
         }
     }
 

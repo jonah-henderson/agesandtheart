@@ -113,6 +113,7 @@ enum class LinkRefusal(val key: String) {
     TRANSFER_ON_GRAVITY_TRACK("transfer_on_gravity_track"),
     GRAVITY_TRACK_BRANCHING("gravity_track_branching"),
     SWITCH_TAKES_ONLY_GRAVITY_TRACK("switch_takes_only_gravity_track"),
+    SPINNER_TAKES_ONLY_GRAVITY_TRACK("spinner_takes_only_gravity_track"),
     GRAVITY_TRACK_MEETS_CAR_TRACK("gravity_track_meets_car_track"),
 }
 
@@ -227,6 +228,7 @@ class TrackNetwork(
     val switches: Map<BlockPos, SwitchSetting> = emptyMap(),
     val boosters: Map<BlockPos, Booster> = emptyMap(),
     val detectors: Map<BlockPos, Set<BlockPos>> = emptyMap(),
+    val spinners: Map<BlockPos, Spinner> = emptyMap(),
 ) {
     /** A span's look is let go of with the span, and a support with the span it grips, or where the span no longer passes it. */
     private fun with(
@@ -245,17 +247,18 @@ class TrackNetwork(
         switches: Map<BlockPos, SwitchSetting> = this.switches,
         boosters: Map<BlockPos, Booster> = this.boosters,
         detectors: Map<BlockPos, Set<BlockPos>> = this.detectors,
+        spinners: Map<BlockPos, Spinner> = this.spinners,
     ): TrackNetwork {
         val spannedNow by lazy { links.mapTo(HashSet()) { it.spanned } }
         val stillSpanned = if (links === this.links) spanLooks else spanLooks.filterKeys { it in spannedNow }
         val boostersStillBy = if (links === this.links) boosters else boosters.filterValues { it.spanned in spannedNow }
         val detectorsStillBy = if (links === this.links) detectors else detectors.filterValues { it in spannedNow }
-        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations, switches, boostersStillBy, detectorsStillBy)
+        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations, switches, boostersStillBy, detectorsStillBy, spinners)
         val trackMayHaveMoved = links !== this.links || turns !== this.turns || heldAims !== this.heldAims || anchors !== this.anchors || turntables !== this.turntables
         if (supports.isEmpty() || !trackMayHaveMoved) return changed
         val stillGripped = supports.filter { (cell, support) -> changed.supportPlaceOf(cell, support) != null }
         if (stillGripped.size == supports.size) return changed
-        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations, switches, boostersStillBy, detectorsStillBy)
+        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations, switches, boostersStillBy, detectorsStillBy, spinners)
     }
 
     /** Its track divided into sections between places to wait, found as they are asked for. */
@@ -290,6 +293,7 @@ class TrackNetwork(
         orientationBoundaries = orientationBoundaries - anchor,
         dismountStations = dismountStations - anchor,
         switches = switches - anchor,
+        spinners = (spinners - anchor).mapValues { (_, spinner) -> spinner.copy(exits = spinner.exits.filterValues { it != anchor }) },
     )
 
     /** The side of the anchor at [anchor] on which a car's orientation is locked, where it bounds one; and unlocked on the other. */
@@ -319,6 +323,57 @@ class TrackNetwork(
         val booster = boosters[cell] ?: return this
         if (booster.power.isPowered == isPowered) return this
         return with(boosters = boosters + (cell to booster.copy(power = booster.power.switchedAt(time))))
+    }
+
+    fun spinnerAt(anchor: BlockPos): Spinner? = spinners[anchor]
+
+    fun withSpinner(anchor: BlockPos): TrackNetwork = with(spinners = spinners + (anchor to Spinner()))
+
+    fun withoutSpinner(anchor: BlockPos): TrackNetwork = with(spinners = spinners - anchor)
+
+    /** Where the spinner at [pivot] throws a ball toward [heading]: where an exit's track there begins. */
+    fun spinnerExitAt(pivot: BlockPos, heading: Int): Vec3 = pointOf(pivot).add(headingOf(heading).scale(SPINNER_REACH))
+
+    /** The headings about the spinner at [pivot] with no exit yet: where track may be begun for it to throw onto. */
+    fun freeSpinnerExitsOf(pivot: BlockPos): List<Int> {
+        val spinner = spinnerAt(pivot) ?: return emptyList()
+        return (0..<HEADINGS).filter { it !in spinner.exits }
+    }
+
+    /**
+     * The network with the anchor at [anchor], new and with no spans, begun as the spinner at [pivot]'s exit toward [heading]:
+     * held where the spinner throws, its aim straight out.
+     */
+    fun withSpinnerExit(pivot: BlockPos, heading: Int, anchor: BlockPos): TrackNetwork {
+        val spinner = spinnerAt(pivot) ?: return this
+        val end = spinnerExitAt(pivot, heading)
+        val turn = turnOf(anchor).movedTo(end.subtract(centreOf(anchor)))
+        return withAnchor(anchor).withTurn(anchor, turn).with(
+            heldAims = heldAims + (anchor to headingOf(heading)),
+            spinners = spinners + (pivot to spinner.copy(exits = spinner.exits + (heading to anchor))),
+        )
+    }
+
+    /** The gravity span leaving the spinner at [pivot]'s exit toward [heading], and whether it starts there; null where it has none. */
+    fun spinnerExitSpan(pivot: BlockPos, heading: Int): Pair<Link, Boolean>? {
+        val exit = spinnerAt(pivot)?.exits?.get(heading) ?: return null
+        val link = linksAt(exit).firstOrNull { it.gauge.isGravity } ?: return null
+        return link to (link.from.anchor == exit)
+    }
+
+    /** The network with the spinner at [pivot] set as [setting] from [time]. */
+    fun withSpinnerSet(pivot: BlockPos, setting: SpinnerSetting, time: Long): TrackNetwork {
+        val spinner = spinnerAt(pivot) ?: return this
+        if (spinner.setting == setting) return this
+        return with(spinners = spinners + (pivot to spinner.setAt(setting, time)))
+    }
+
+    /** The exit after the one the spinner at [pivot] is set to, among those with track to throw onto, or among all where none has. */
+    fun nextSpinnerExit(pivot: BlockPos): Int {
+        val spinner = spinnerAt(pivot) ?: return 0
+        val withTrack = (0..<HEADINGS).filter { spinnerExitSpan(pivot, it) != null }
+        val candidates = withTrack.ifEmpty { (0..<HEADINGS).toList() }
+        return candidates.firstOrNull { it > spinner.setting.exit } ?: candidates.first()
     }
 
     fun withDetector(cell: BlockPos, spanned: Set<BlockPos>): TrackNetwork = with(detectors = detectors + (cell to spanned))
@@ -635,6 +690,7 @@ class TrackNetwork(
         fun meetsTheOtherKind(anchor: BlockPos) = linksAt(anchor).any { it.gauge.isGravity != gauge.isGravity }
         val wouldMeetTheOtherKind = meetsTheOtherKind(from) || meetsTheOtherKind(to)
         val isCarTrackToASwitch = !gauge.isGravity && (from in switches || to in switches)
+        val isCarTrackToASpinner = !gauge.isGravity && (from in spinners || to in spinners)
         val refusal = when {
             from !in anchors || to !in anchors -> LinkRefusal.NOT_AN_ANCHOR
             from == to -> LinkRefusal.SAME_ANCHOR
@@ -644,6 +700,7 @@ class TrackNetwork(
             sideIsFull -> LinkRefusal.SIDE_FULL
             wouldMeetTheOtherKind -> LinkRefusal.GRAVITY_TRACK_MEETS_CAR_TRACK
             isCarTrackToASwitch -> LinkRefusal.SWITCH_TAKES_ONLY_GRAVITY_TRACK
+            isCarTrackToASpinner -> LinkRefusal.SPINNER_TAKES_ONLY_GRAVITY_TRACK
             wouldBranchGravityTrack -> LinkRefusal.GRAVITY_TRACK_BRANCHING
             else -> null
         }
@@ -930,6 +987,9 @@ class TrackNetwork(
         private val UNAIMED = Vec3(0.0, 0.0, 1.0)
         private val EASTWARD = Vec3(1.0, 0.0, 0.0)
 
+        /** How far from its middle a spinner throws a ball, to where its exits' track begins. */
+        const val SPINNER_REACH = 6.0
+
         /** How far either way of where it meets its track a booster or a detector works it. */
         const val BENEATH_TRACK_REACH = 0.5
 
@@ -999,7 +1059,10 @@ class TrackNetwork(
                 DetectorAt.CODEC.listOf().optionalFieldOf("detectors", emptyList()).forGetter { network ->
                     network.detectors.map { (cell, spanned) -> DetectorAt(cell, spanned.toList()) }
                 },
-            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries, looks, supports, stations, switches, boosters, detectors ->
+                SpinnerAt.CODEC.listOf().optionalFieldOf("spinners", emptyList()).forGetter { network ->
+                    network.spinners.map { (anchor, spinner) -> SpinnerAt(anchor, spinner) }
+                },
+            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries, looks, supports, stations, switches, boosters, detectors, spinners ->
                 TrackNetwork(
                     anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
                     held.associate { it.anchor to it.aim }, turntables.associate { it.pivot to it.turntable }, holdingDocks.toSet(),
@@ -1008,6 +1071,7 @@ class TrackNetwork(
                     stations.toSet(), switches.associate { it.anchor to it.setting },
                     boosters.associate { it.cell to Booster(it.spanned.toSet(), it.pushesToward, it.power) },
                     detectors.associate { it.cell to it.spanned.toSet() },
+                    spinners.associate { it.anchor to it.spinner },
                 )
             }
         }
@@ -1085,6 +1149,66 @@ private data class BoosterAt(val cell: BlockPos, val spanned: List<BlockPos>, va
                 BlockPos.CODEC.fieldOf("pushes_toward").forGetter(BoosterAt::pushesToward),
                 BoosterPower.CODEC.optionalFieldOf("power", BoosterPower()).forGetter(BoosterAt::power),
             ).apply(instance, ::BoosterAt)
+        }
+    }
+}
+
+/** Which exit a spinner throws to, toward one of the eight level headings, and which way round it spins a ball first. */
+data class SpinnerSetting(val exit: Int = 0, val isClockwise: Boolean = true) {
+    companion object {
+        val CODEC: Codec<SpinnerSetting> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.INT.optionalFieldOf("exit", 0).forGetter(SpinnerSetting::exit),
+                Codec.BOOL.optionalFieldOf("clockwise", true).forGetter(SpinnerSetting::isClockwise),
+            ).apply(instance, ::SpinnerSetting)
+        }
+    }
+}
+
+/** A setting a spinner held until [until], a level's game time. */
+data class HeldUntil(val until: Long, val setting: SpinnerSetting) {
+    companion object {
+        val CODEC: Codec<HeldUntil> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.LONG.fieldOf("until").forGetter(HeldUntil::until),
+                SpinnerSetting.CODEC.fieldOf("setting").forGetter(HeldUntil::setting),
+            ).apply(instance, ::HeldUntil)
+        }
+    }
+}
+
+/**
+ * A spinner: an anchor gravity track runs into, which catches a ball, spins it and throws it through the air onto the track
+ * begun at one of its [exits], by heading. It is set as [setting] now, and held those [earlier] until each changed, oldest first,
+ * so a ball's run worked out across a change comes out alike anywhere.
+ */
+data class Spinner(val setting: SpinnerSetting = SpinnerSetting(), val earlier: List<HeldUntil> = emptyList(), val exits: Map<Int, BlockPos> = emptyMap()) {
+    fun settingAt(time: Long): SpinnerSetting = earlier.firstOrNull { time < it.until }?.setting ?: setting
+
+    fun setAt(next: SpinnerSetting, time: Long): Spinner =
+        copy(setting = next, earlier = (earlier + HeldUntil(time, setting)).filter { it.until > time - RecentChanges.REMEMBERED_FOR })
+}
+
+private data class SpinnerExit(val heading: Int, val anchor: BlockPos) {
+    companion object {
+        val CODEC: Codec<SpinnerExit> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.INT.fieldOf("heading").forGetter(SpinnerExit::heading),
+                BlockPos.CODEC.fieldOf("anchor").forGetter(SpinnerExit::anchor),
+            ).apply(instance, ::SpinnerExit)
+        }
+    }
+}
+
+private data class SpinnerAt(val anchor: BlockPos, val spinner: Spinner) {
+    companion object {
+        val CODEC: Codec<SpinnerAt> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.fieldOf("anchor").forGetter(SpinnerAt::anchor),
+                SpinnerSetting.CODEC.optionalFieldOf("setting", SpinnerSetting()).forGetter { it.spinner.setting },
+                HeldUntil.CODEC.listOf().optionalFieldOf("earlier", emptyList()).forGetter { it.spinner.earlier },
+                SpinnerExit.CODEC.listOf().optionalFieldOf("exits", emptyList()).forGetter { at -> at.spinner.exits.map { (heading, anchor) -> SpinnerExit(heading, anchor) } },
+            ).apply(instance) { anchor, setting, earlier, exits -> SpinnerAt(anchor, Spinner(setting, earlier, exits.associate { it.heading to it.anchor })) }
         }
     }
 }

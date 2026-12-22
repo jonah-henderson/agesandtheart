@@ -18,11 +18,20 @@ data class DeckEnd(val pivot: BlockPos, val heading: Int, val at: Vec3) {
     }
 }
 
-/** Where track may be attached to a turntable's deck, shown while track is held, and which of them a player aims at. */
+/**
+ * Where track may be attached to a turntable's deck, or begun at a spinner's exit, shown while track is held, and which of
+ * them a player aims at.
+ */
 object DeckEnds {
-    /** Every deck end with no track attached, of the turntables in [network]. */
-    fun freeIn(network: TrackNetwork): List<DeckEnd> = network.turntables.keys.flatMap { pivot ->
-        network.freeHeadingsOf(pivot).mapNotNull { heading -> network.deckEndOf(pivot, heading)?.let { DeckEnd(pivot, heading, it) } }
+    /** Every deck end with no track attached, of the turntables in [network], and every spinner's exit with none begun. */
+    fun freeIn(network: TrackNetwork): List<DeckEnd> {
+        val deckEnds = network.turntables.keys.flatMap { pivot ->
+            network.freeHeadingsOf(pivot).mapNotNull { heading -> network.deckEndOf(pivot, heading)?.let { DeckEnd(pivot, heading, it) } }
+        }
+        val spinnerExits = network.spinners.keys.flatMap { pivot ->
+            network.freeSpinnerExitsOf(pivot).map { heading -> DeckEnd(pivot, heading, network.spinnerExitAt(pivot, heading)) }
+        }
+        return deckEnds + spinnerExits
     }
 
     /** The free deck end [aim] meets first, nearer than a block it reached [reachedABlockAt] away, if any. */

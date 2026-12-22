@@ -18,6 +18,8 @@
     "agesandtheart_locomotion:dismount_station",
     "agesandtheart_locomotion:gravity_track_switch",
     "agesandtheart_locomotion:booster",
-    "agesandtheart_locomotion:gravity_track_detector"
+    "agesandtheart_locomotion:gravity_track_detector",
+    "agesandtheart_locomotion:spider_spinner",
+    "agesandtheart_locomotion:spinner_remote"
   ]
 }
