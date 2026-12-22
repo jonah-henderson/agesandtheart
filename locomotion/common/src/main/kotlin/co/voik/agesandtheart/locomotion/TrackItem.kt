@@ -247,8 +247,9 @@ object TrackLaying {
         val tracks = Tracks.of(level)
         val refusal = when (deckEnd.kind) {
             DeckEndKind.DECK -> "turntable_gauge".takeIf { tracks.network.turntableAt(deckEnd.pivot)?.gauge != gauge }
-            DeckEndKind.SPINNER_EXIT -> "spinner_gauge".takeIf { gauge != Gauge.GRAVITY }
-            DeckEndKind.SPINNER_ENTRY -> "spinner_entry_gauge".takeIf { !gauge.isGravity }
+            DeckEndKind.SPINNER_OUTER -> "spinner_gauge".takeIf { gauge != Gauge.GRAVITY }
+            DeckEndKind.SPINNER_BELOW, DeckEndKind.SPINNER_ABOVE -> "spinner_entry_gauge".takeIf { !gauge.isGravity }
+            DeckEndKind.SWITCH_END -> "switch_takes_only_gravity_track".takeIf { !gauge.isGravity }
         }
         if (refusal != null) return player.sendOverlayMessage(TrackItem.message(refusal))
         if (!level.getBlockState(deckEnd.anchor).canBeReplaced()) return player.sendOverlayMessage(TrackItem.message("cannot_place"))
@@ -257,11 +258,8 @@ object TrackLaying {
         val from = known?.anchor?.takeIf { known.dimension == level.dimension() && known.gauge == gauge }
         val hit = BlockHitResult(deckEnd.at, Direction.UP, deckEnd.anchor, false)
         if (!placeAnchor(player, hand, hit, deckEnd.anchor, level)) return player.sendOverlayMessage(TrackItem.message("no_anchors"))
-        when (deckEnd.kind) {
-            DeckEndKind.DECK -> tracks.attachToDeck(deckEnd.pivot, deckEnd.heading, deckEnd.anchor, level)
-            DeckEndKind.SPINNER_EXIT -> tracks.attachSpinnerExit(deckEnd.pivot, deckEnd.heading, deckEnd.anchor, level)
-            DeckEndKind.SPINNER_ENTRY -> tracks.attachSpinnerEntry(deckEnd.pivot, deckEnd.heading, deckEnd.anchor, level)
-        }
+        if (deckEnd.kind == DeckEndKind.DECK) tracks.attachToDeck(deckEnd.pivot, deckEnd.heading, deckEnd.anchor, level)
+        else tracks.attachAt(deckEnd, gauge, level)
         if (from == null) return layFrom(player, deckEnd.anchor, gauge, level, "laying_from")
         layTo(player, from, deckEnd.anchor, gauge, level, AnchorTurn.NONE, known.leaving)
     }
@@ -348,7 +346,7 @@ object TrackLaying {
         for ((anchor, edgeTurn) in preview.edgeTurns) tracks.turn(anchor, edgeTurn, level)
         val refusal = tracks.link(from, to, gauge, level, leaving = leaving)
         if (refusal != null) return player.sendOverlayMessage(TrackItem.message(refusal.key))
-        layFrom(player, to, gauge, level, "laid")
+        if (tracks.network.endsLayingAt(to)) stopWith(player, "laid") else layFrom(player, to, gauge, level, "laid")
     }
 
     /**

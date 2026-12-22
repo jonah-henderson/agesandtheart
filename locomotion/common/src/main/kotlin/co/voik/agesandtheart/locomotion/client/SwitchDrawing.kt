@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.track.End
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Side
+import co.voik.agesandtheart.locomotion.track.SwitchWay
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.locomotion.track.TrackPoint
@@ -43,10 +44,7 @@ class SwitchShown(
  */
 object SwitchDrawing {
 
-    private const val SPLAY = TrackNetwork.SWITCH_SPLAY
-    private const val BRANCH_STUB = 3.0
-    private const val STEM_STUB = 2.0
-    private const val GATE_ALONG = 1.6
+    private const val GATE_ALONG = 4.5
     private const val GATE_RADIUS = GravityBall.RADIUS + 0.2
     private const val GATE_PIECES = 24
     private const val GATE_THICK = 0.12
@@ -81,16 +79,16 @@ object SwitchDrawing {
         val levelOutward = Vec3(outward.x, 0.0, outward.z).takeIf { it.lengthSqr() > TOO_SHORT }?.normalize() ?: Vec3(1.0, 0.0, 0.0)
         val rightLookingOut = levelOutward.cross(UP)
         fun leaving(link: Link) = Arm(network.spanTrackOf(link), isLaid = true, leavesFromItsStart = link.from.anchor == anchor)
-        fun stub(toward: Vec3, length: Double) = Arm(Track(listOf(TrackPoint(point, toward), TrackPoint(point.add(toward.scale(length)), toward))), isLaid = false)
-        fun splayed(by: Double): Vec3 {
-            val turned = levelOutward.scale(cos(by)).add(rightLookingOut.scale(sin(by)))
-            return turned.add(0.0, outward.y, 0.0).normalize()
+        fun stub(way: SwitchWay): Arm {
+            val end = network.switchEndOf(anchor, way)
+            val leavingTheSwitch = if (way == SwitchWay.STEM) outward.reverse() else outward
+            return Arm(Track(listOf(TrackPoint(point, leavingTheSwitch), TrackPoint(end.at, end.away))), isLaid = false)
         }
         val ways = network.switchWaysAt(anchor)
-        val left = ways.left?.let(::leaving) ?: stub(splayed(-SPLAY), BRANCH_STUB)
-        val right = ways.right?.let(::leaving) ?: stub(splayed(SPLAY), BRANCH_STUB)
+        val left = ways.left?.let(::leaving) ?: stub(SwitchWay.LEFT)
+        val right = ways.right?.let(::leaving) ?: stub(SwitchWay.RIGHT)
         val stemIsLaid = links.any { it.endAt(anchor).side != branchSide }
-        val stem = if (stemIsLaid) null else stub(outward.reverse(), STEM_STUB)
+        val stem = if (stemIsLaid) null else stub(SwitchWay.STEM)
         val stubs = listOfNotNull(left, right, stem).filterNot(Arm::isLaid).map { TrackDrawing.piecesOf(it.track, level) }
         val closed = if (setting.isThrown) left else right
         val gateAlong = GATE_ALONG.coerceAtMost(closed.track.length)

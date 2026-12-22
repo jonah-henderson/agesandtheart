@@ -15,7 +15,9 @@ import co.voik.agesandtheart.locomotion.track.SupportGrip
 import co.voik.agesandtheart.locomotion.track.SpinnerSetting
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
+import co.voik.agesandtheart.locomotion.track.SpinnerPoint
 import co.voik.agesandtheart.locomotion.track.SwitchSetting
+import co.voik.agesandtheart.locomotion.track.SwitchWay
 import co.voik.agesandtheart.locomotion.track.End as TrackEnd
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import com.mojang.serialization.JsonOps
@@ -279,41 +281,49 @@ class BallRollingCheck : FunSpec({
     val leftBranchEnd = BlockPos(4, 78, 22)
     val rightBranchEnd = BlockPos(-4, 78, 22)
 
-    /** Gravity track running down from the north into a switch, branching south to its left and right, laid in [order]. */
-    fun switched(order: List<Pair<BlockPos, BlockPos>> = listOf(switchIn to switchAt, switchAt to leftBranchEnd, switchAt to rightBranchEnd)): TrackNetwork {
-        val placed = TrackNetwork(setOf(switchAt, switchIn, leftBranchEnd, rightBranchEnd), emptyList()).withSwitch(switchAt).withTurn(switchAt, FACING_SOUTH)
-        return order.fold(placed) { network, (from, to) ->
-            when (val linked = network.linked(from, to, Gauge.GRAVITY)) {
-                is TrackNetwork.Result.Done -> linked.value
-                is TrackNetwork.Result.Refused -> error("${linked.why} laying $from to $to")
-            }
+    val bareSwitch = TrackNetwork(setOf(switchAt, switchIn, leftBranchEnd, rightBranchEnd), emptyList()).withSwitch(switchAt).withTurn(switchAt, FACING_SOUTH)
+
+    /** The anchor at the end of the switch's fixed section toward [way]. */
+    fun switchEnd(way: SwitchWay): BlockPos = BlockPos.containing(bareSwitch.switchEndOf(switchAt, way).at)
+    val stemEnd = switchEnd(SwitchWay.STEM)
+
+    /** The anchor each of the switch's ways leads on to: down from the north into it, and south to its left and right. */
+    val beyondTheSwitch = mapOf(SwitchWay.STEM to switchIn, SwitchWay.LEFT to leftBranchEnd, SwitchWay.RIGHT to rightBranchEnd)
+
+    /** Gravity track through a switch facing south, its sections toward [ways] attached in that order and track laid on from each, toward the switch where [laidInward]. */
+    fun switched(ways: List<SwitchWay> = SwitchWay.entries, laidInward: Boolean = false): TrackNetwork = ways.fold(bareSwitch) { network, way ->
+        val end = switchEnd(way)
+        val attached = network.withSwitchEnd(switchAt, way, end, Gauge.GRAVITY)
+        val (from, to) = if (laidInward) beyondTheSwitch.getValue(way) to end else end to beyondTheSwitch.getValue(way)
+        when (val linked = attached.linked(from, to, Gauge.GRAVITY)) {
+            is TrackNetwork.Result.Done -> linked.value
+            is TrackNetwork.Result.Refused -> error("${linked.why} laying $from to $to")
         }
     }
 
     fun List<BallStep>.reached(anchor: BlockPos) = any { (it as? BallStep.Rolled)?.at?.link?.touches(anchor) == true }
 
     test("a switch takes one span of gravity track on one side and two on the other, and no car track") {
+        check((bareSwitch.linked(switchIn, switchAt, Gauge.STANDARD) as? TrackNetwork.Result.Refused)?.why == LinkRefusal.SWITCH_TAKES_ONLY_GRAVITY_TRACK)
+        check((bareSwitch.linked(switchIn, switchAt, Gauge.GRAVITY) as? TrackNetwork.Result.Refused)?.why == LinkRefusal.SWITCH_TAKES_TRACK_AT_ITS_ENDS) { "track meets it only at its sections' ends" }
+        check(bareSwitch.freeSwitchWaysOf(switchAt) == SwitchWay.entries)
         val network = switched()
-        val sideStub = BlockPos(0, 78, 24).let { network.withAnchor(it) to it }
-        check((sideStub.first.linked(switchAt, sideStub.second, Gauge.GRAVITY) as? TrackNetwork.Result.Refused)?.why == LinkRefusal.GRAVITY_TRACK_BRANCHING) { "no third branch" }
-        val behind = BlockPos(0, 85, -4).let { network.withAnchor(it) to it }
-        check((behind.first.linked(switchAt, behind.second, Gauge.GRAVITY) as? TrackNetwork.Result.Refused)?.why == LinkRefusal.GRAVITY_TRACK_BRANCHING) { "no second way in" }
-        val bare = TrackNetwork(setOf(switchAt, switchIn), emptyList()).withSwitch(switchAt).withTurn(switchAt, FACING_SOUTH)
-        check((bare.linked(switchIn, switchAt, Gauge.STANDARD) as? TrackNetwork.Result.Refused)?.why == LinkRefusal.SWITCH_TAKES_ONLY_GRAVITY_TRACK)
-        val inByItsBack = (bare.linked(switchIn, switchAt, Gauge.GRAVITY) as TrackNetwork.Result.Done).value
-        check(inByItsBack.linksAt(TrackEnd(switchAt, Side.BACK)).isNotEmpty()) { "track from behind it comes in at its back, laid first" }
-        val secondIn = BlockPos(3, 85, 0).let { inByItsBack.withAnchor(it).linked(it, switchAt, Gauge.GRAVITY) }
-        check((secondIn as? TrackNetwork.Result.Refused)?.why == LinkRefusal.GRAVITY_TRACK_BRANCHING) { "and only one" }
+        check(network.freeSwitchWaysOf(switchAt).isEmpty())
+        check(network.linksAt(TrackEnd(switchAt, Side.BACK)).single().touches(stemEnd)) { "its way in at its back" }
         val ways = network.switchWaysAt(switchAt)
-        check(ways.left?.touches(leftBranchEnd) == true && ways.right?.touches(rightBranchEnd) == true) { "left, then right, looking out" }
-        check(ways.stem?.touches(switchIn) == true)
-        val loneRight = switched(listOf(switchIn to switchAt, switchAt to rightBranchEnd)).switchWaysAt(switchAt)
-        check(loneRight.left == null && loneRight.right?.touches(rightBranchEnd) == true) { "a lone branch is the side it leaves toward" }
+        check(ways.left?.touches(switchEnd(SwitchWay.LEFT)) == true && ways.right?.touches(switchEnd(SwitchWay.RIGHT)) == true) { "left, then right, looking out" }
+        check(ways.stem?.touches(stemEnd) == true)
+        check(network.endsLayingAt(stemEnd) && !network.endsLayingAt(switchIn)) { "laying into a section's end stops there" }
+        // Looking south out of the switch, its left is east.
+        val leftEnd = bareSwitch.switchEndOf(switchAt, SwitchWay.LEFT)
+        check(leftEnd.at.x > switchAt.x + 1 && leftEnd.at.z > switchAt.z + 4 && leftEnd.away.x > 0 && leftEnd.away.z > 0) { "its left branch ends out to the south-east: $leftEnd" }
+        val loneRight = switched(listOf(SwitchWay.STEM, SwitchWay.RIGHT)).switchWaysAt(switchAt)
+        check(loneRight.left == null && loneRight.right?.touches(switchEnd(SwitchWay.RIGHT)) == true) { "a lone branch is the side it leaves toward" }
     }
 
     test("a ball through a switch whose set branch is not laid is flung out along that branch's line") {
-        val onlyIn = switched(listOf(switchIn to switchAt))
-        val start = BallAt(onlyIn.links.single(), 0.0, 0.0).let { at -> if (at.link.from.anchor == switchIn) at else at.copy(along = onlyIn.lengthOf(at.link)) }
+        val onlyIn = switched(listOf(SwitchWay.STEM))
+        val start = BallAt(onlyIn.links.single { it.touches(switchIn) }, 0.0, 0.0).let { at -> if (at.link.from.anchor == switchIn) at else at.copy(along = onlyIn.lengthOf(at.link)) }
         fun flungFrom(on: TrackNetwork): BallStep {
             val steps = generateSequence<BallStep>(BallStep.Rolled(start)) { step -> (step as? BallStep.Rolled)?.let { BallRolling.step(on, it.at) } }.take(600).toList()
             return steps.last()
@@ -324,15 +334,26 @@ class BallRollingCheck : FunSpec({
         check(setRight is BallStep.Flying) { "flung, not shattered: $setRight" }
         // Looking south out of the switch, its left is east and its right west.
         check(setLeft.velocity.x > 0 && setRight.velocity.x < 0) { "out along the set branch: ${setLeft.velocity} then ${setRight.velocity}" }
-        val loneRight = switched(listOf(switchIn to switchAt, switchAt to rightBranchEnd))
+        val loneRight = switched(listOf(SwitchWay.STEM, SwitchWay.RIGHT))
         check(flungFrom(loneRight) is BallStep.Flying) { "set to the unlaid left, flung" }
         val thrownOntoIt = generateSequence<BallStep>(BallStep.Rolled(start)) { step -> (step as? BallStep.Rolled)?.let { BallRolling.step(loneRight.withSwitchThrown(switchAt, 0), it.at) } }.take(600).toList()
         check(thrownOntoIt.reached(rightBranchEnd)) { "set to the laid right, down it" }
     }
 
+    test("a rider is shown the next switch they come to by its way in, and none they come to by a branch") {
+        val network = switched()
+        val fromTheNorth = network.links.first { it.touches(switchIn) }
+        val inward = if (fromTheNorth.from.anchor == switchIn) BallAt(fromTheNorth, 0.5, 0.1) else BallAt(fromTheNorth, network.lengthOf(fromTheNorth) - 0.5, -0.1)
+        check(BallRolling.switchAhead(network, inward, 0) == switchAt) { "ahead, by its way in" }
+        check(BallRolling.switchAhead(network, inward.copy(speed = -inward.speed), 0) == null) { "not behind" }
+        val leftBranch = network.links.first { it.touches(leftBranchEnd) }
+        val towardTheSwitch = if (leftBranch.from.anchor == leftBranchEnd) BallAt(leftBranch, 0.5, 0.1) else BallAt(leftBranch, network.lengthOf(leftBranch) - 0.5, -0.1)
+        check(BallRolling.switchAhead(network, towardTheSwitch, 0) == null) { "coming in by a branch there is nothing to set" }
+    }
+
     test("a ball takes the branch its switch is set to, laid in any order") {
-        val laidBackwards = listOf(rightBranchEnd to switchAt, leftBranchEnd to switchAt, switchAt to switchIn)
-        for (network in listOf(switched(), switched(laidBackwards))) {
+        val laidBackwards = listOf(SwitchWay.RIGHT, SwitchWay.LEFT, SwitchWay.STEM)
+        for (network in listOf(switched(), switched(laidBackwards, laidInward = true))) {
             val start = BallAt(network.links.first { it.touches(switchIn) }, 0.0, 0.0).let { at -> if (at.link.from.anchor == switchIn) at else at.copy(along = network.lengthOf(at.link)) }
             fun rolledFrom(on: TrackNetwork) = generateSequence<BallStep>(BallStep.Rolled(start)) { step -> (step as? BallStep.Rolled)?.let { BallRolling.step(on, it.at) } }.take(600).toList()
             val setLeft = rolledFrom(network)
@@ -359,7 +380,7 @@ class BallRollingCheck : FunSpec({
         val network = switched()
         val start = BallAt(network.links.first { it.touches(switchIn) }, 0.0, 0.0).let { at -> if (at.link.from.anchor == switchIn) at else at.copy(along = network.lengthOf(at.link)) }
         val passes = generateSequence(0L to (BallStep.Rolled(start) as BallStep)) { (time, step) -> (step as? BallStep.Rolled)?.let { time + 1 to BallRolling.step(network, it.at) } }
-            .first { (_, step) -> (step as? BallStep.Rolled)?.at?.link?.touches(switchIn) == false }.first
+            .first { (_, step) -> (step as? BallStep.Rolled)?.at?.link?.let { !it.touches(switchIn) && !it.touches(stemEnd) } == true }.first
         val later = passes + 40
         fun replayed(on: TrackNetwork) = BallRolling.Replay(Roll(start, since = 0)).also { it.at(on, later) }
         fun wentRight(step: BallStep) = when (step) {
@@ -461,20 +482,20 @@ class BallRollingCheck : FunSpec({
     }
 
     val spinnerAt = BlockPos(0, 80, 0)
-    val spinnerIn = BlockPos(0, 84, -20)
+    val spinnerIn = BlockPos(-4, 100, -8)
     val eastFar = BlockPos(26, 78, 0)
     val westFar = BlockPos(-26, 78, 0)
 
-    val northEntry = BlockPos.containing(TrackNetwork(setOf(spinnerAt), emptyList()).withSpinner(spinnerAt).spinnerEntryAt(spinnerAt, 6))
+    val northEntry = BlockPos.containing(TrackNetwork(setOf(spinnerAt), emptyList()).withSpinner(spinnerAt).spinnerPointAt(spinnerAt, 4, SpinnerPoint.ABOVE))
 
-    /** A spinner fed from the north through its entry there, with track begun at its east and west exits; and those exits' anchors. */
+    /** A spinner fed from the north, dropping into the hoop there from closed track over it, with track begun at its east and west exits; and those exits' anchors. */
     fun spun(): Pair<TrackNetwork, Pair<BlockPos, BlockPos>> {
         val placed = TrackNetwork(setOf(spinnerAt, spinnerIn, eastFar, westFar), emptyList()).withSpinner(spinnerAt)
         val east = BlockPos.containing(placed.spinnerExitAt(spinnerAt, 0))
-        val west = BlockPos.containing(placed.spinnerExitAt(spinnerAt, 4))
-        val withExits = placed.withSpinnerExit(spinnerAt, 0, east).withSpinnerExit(spinnerAt, 4, west).withSpinnerEntry(spinnerAt, 6, northEntry)
-        val laid = listOf(spinnerIn to northEntry, east to eastFar, west to westFar).fold(withExits) { network, (from, to) ->
-            when (val linked = network.linked(from, to, Gauge.GRAVITY)) {
+        val west = BlockPos.containing(placed.spinnerExitAt(spinnerAt, 3))
+        val withExits = placed.withSpinnerExit(spinnerAt, 0, east).withSpinnerExit(spinnerAt, 3, west).withSpinnerPoint(spinnerAt, 4, SpinnerPoint.ABOVE, northEntry)
+        val laid = listOf(Triple(spinnerIn, northEntry, Gauge.CLOSED_GRAVITY), Triple(east, eastFar, Gauge.GRAVITY), Triple(west, westFar, Gauge.GRAVITY)).fold(withExits) { network, (from, to, gauge) ->
+            when (val linked = network.linked(from, to, gauge)) {
                 is TrackNetwork.Result.Done -> linked.value
                 is TrackNetwork.Result.Refused -> error("${linked.why} laying $from to $to")
             }
@@ -501,8 +522,10 @@ class BallRollingCheck : FunSpec({
         val firstSpun = run.indexOfFirst { it is BallStep.Spinning }
         check(firstSpun > 0) { "caught" }
         val spun = run.filterIsInstance<BallStep.Spinning>()
-        val northHoop = network.spinnerHoopAt(spinnerAt, 6 * Math.PI / 4)
+        val northHoop = network.spinnerHoopAt(spinnerAt, TrackNetwork.spinnerHeadingAngleOf(4))
         check(spun.any { it.where.distanceTo(northHoop) < 1.0e-6 }) { "eased into the hoop facing its entry" }
+        val caught = spun.first().where
+        check(Vec3(caught.x - northHoop.x, 0.0, caught.z - northHoop.z).length() < 0.2 && caught.y > northHoop.y + 0.4) { "dropped in from straight over it: $caught" }
         check(spun.zipWithNext().all { (before, after) -> after.where.distanceTo(before.where) < 1.5 }) { "carried round without a jump" }
         val firstFlown = run.indexOfFirst { it is BallStep.Flying }
         check(firstFlown > firstSpun) { "spun, then thrown" }
@@ -514,31 +537,78 @@ class BallRollingCheck : FunSpec({
         check(lastInFlight.where.distanceTo(landedAt) < 0.6) { "comes down where its track begins" }
         check(thrownFrom.distanceTo(network.spinnerHoopAt(spinnerAt, 0.0)) < 0.1) { "thrown from the hoop facing its exit" }
         check(thrownFrom.distanceTo(landedAt) > 2) { "through the air" }
-        val westward = network.withSpinnerSet(spinnerAt, SpinnerSetting(exit = 4), 0)
+        val comingDown = network.spinnerPointAway(spinnerAt, 0, SpinnerPoint.OUTER)
+        check(comingDown.y < 0 && comingDown.x > 0) { "its track aimed out and down, as the ball comes down: $comingDown" }
+        check(lastInFlight.velocity.normalize().dot(comingDown) > 0.95) { "and the ball comes down along it" }
+        val westward = network.withSpinnerSet(spinnerAt, SpinnerSetting(exit = 3), 0)
         check(runOf(westward).landedBy(west)) { "set west, onto the west exit" }
         val nowhere = network.withSpinnerSet(spinnerAt, SpinnerSetting(exit = 2), 0)
         check(runOf(nowhere).last() is BallStep.Flying) { "with no track there, it flies on" }
-        check(network.nextSpinnerExit(spinnerAt) == 4 && westward.nextSpinnerExit(spinnerAt) == 0) { "set round the exits with track" }
+        check(network.nextSpinnerExit(spinnerAt) == 3 && westward.nextSpinnerExit(spinnerAt) == 4) { "set round the exits with track, the track over a hoop one of them" }
     }
 
     test("a spinner set while a ball comes to it throws it as set when it was caught, a late hearing worked out alike") {
         val (network, exits) = spun()
         val caughtAt = runOf(network).indexOfFirst { it is BallStep.Spinning }.toLong()
-        val setBefore = network.withSpinnerSet(spinnerAt, SpinnerSetting(exit = 4), caughtAt - 10)
+        val setBefore = network.withSpinnerSet(spinnerAt, SpinnerSetting(exit = 3), caughtAt - 10)
         val heardLate = BallRolling.Replay(Roll(spinnerStart(network), since = 0)).also { it.at(network, caughtAt + 5) }
         val inTime = BallRolling.Replay(Roll(spinnerStart(network), since = 0))
         check((caughtAt + 5..300L).all { heardLate.at(setBefore, it) == inTime.at(setBefore, it) }) { "worked out alike" }
         check(runOf(setBefore).landedBy(exits.second)) { "thrown west" }
-        val setAfter = network.withSpinnerSet(spinnerAt, SpinnerSetting(exit = 4), caughtAt + 2)
+        val setAfter = network.withSpinnerSet(spinnerAt, SpinnerSetting(exit = 3), caughtAt + 2)
         check(runOf(setAfter).landedBy(exits.first)) { "set once it was caught, still thrown east" }
         val saved = TrackNetwork.CODEC.encodeStart(JsonOps.INSTANCE, setAfter).getOrThrow()
         check(TrackNetwork.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow().spinners == setAfter.spinners)
-        check(network.withoutAnchor(exits.first).spinnerAt(spinnerAt)?.exits?.keys == setOf(4)) { "an exit goes with its anchor" }
+        check(network.withoutAnchor(exits.first).spinnerAt(spinnerAt)?.exits?.keys == setOf(3, 4)) { "an exit goes with its anchor" }
+        check(network.endsLayingAt(northEntry) && network.endsLayingAt(exits.first) && !network.endsLayingAt(spinnerIn)) { "laying into a spinner's point stops there" }
         check(network.withoutAnchor(northEntry).spinnerAt(spinnerAt)?.entries?.isEmpty() == true) { "and an entry" }
-        check(6 !in network.freeSpinnerExitsOf(spinnerAt) && 6 !in network.freeSpinnerEntriesOf(spinnerAt)) { "a heading holds one or the other" }
+        check(4 !in network.freeSpinnerExitsOf(spinnerAt) && 4 !in network.freeSpinnerEntriesOf(spinnerAt) && network.freeSpinnerExitsOf(spinnerAt) == listOf(1, 2, 5)) { "a heading holds one or the other" }
         val bare = TrackNetwork(setOf(spinnerAt, spinnerIn), emptyList()).withSpinner(spinnerAt)
         for (gauge in listOf(Gauge.GRAVITY, Gauge.STANDARD)) {
             check((bare.linked(spinnerIn, spinnerAt, gauge) as? TrackNetwork.Result.Refused)?.why == LinkRefusal.SPINNER_TAKES_TRACK_ABOUT_IT) { "no track into the spinner itself" }
+        }
+    }
+
+    test("a spinner shoots a ball straight up into track over the hoop facing its exit") {
+        val (network, _) = spun()
+        val overTheHoop = BlockPos.containing(network.spinnerPointAt(spinnerAt, 1, SpinnerPoint.ABOVE))
+        val upAndAway = BlockPos(3, 96, 14)
+        val withTrackUp = when (val linked = network.withAnchor(upAndAway).withSpinnerPoint(spinnerAt, 1, SpinnerPoint.ABOVE, overTheHoop).linked(overTheHoop, upAndAway, Gauge.CLOSED_GRAVITY)) {
+            is TrackNetwork.Result.Done -> linked.value.withSpinnerSet(spinnerAt, SpinnerSetting(exit = 1), 0)
+            is TrackNetwork.Result.Refused -> error("${linked.why}")
+        }
+        val run = runOf(withTrackUp)
+        check(run.landedBy(overTheHoop)) { "onto the track over the hoop" }
+        val hoop = withTrackUp.spinnerHoopAt(spinnerAt, TrackNetwork.spinnerHeadingAngleOf(1))
+        val flown = run.dropWhile { it !is BallStep.Flying }.takeWhile { it is BallStep.Flying }.filterIsInstance<BallStep.Flying>()
+        check(flown.isNotEmpty() && flown.all { Vec3(it.where.x - hoop.x, 0.0, it.where.z - hoop.z).length() < 0.2 && it.velocity.y > 0 }) { "straight up out of it: $flown" }
+    }
+
+    test("track at a hoop takes the outside of the bend it makes there, the ball riding its inside as round a loop") {
+        val eastHoop = TrackNetwork(setOf(spinnerAt), emptyList()).withSpinner(spinnerAt).spinnerHoopAt(spinnerAt, 0.0)
+        /** Where track from [far] to the east hoop at [point] lies across the hoop, out from the spinner where positive, and how far the ball there is from the hoop's line. */
+        fun trackAcrossTheHoop(point: SpinnerPoint, far: BlockPos): Pair<Double, Double> {
+            val placed = TrackNetwork(setOf(spinnerAt, far), emptyList()).withSpinner(spinnerAt)
+            val anchor = BlockPos.containing(placed.spinnerPointAt(spinnerAt, 0, point))
+            val laid = when (val linked = placed.withSpinnerPoint(spinnerAt, 0, point, anchor).linked(far, anchor, Gauge.CLOSED_GRAVITY)) {
+                is TrackNetwork.Result.Done -> linked.value
+                is TrackNetwork.Result.Refused -> error("${linked.why}")
+            }
+            val link = laid.links.single()
+            val ballAt = BallAt(link, if (link.from.anchor == anchor) 0.0 else laid.lengthOf(link), 0.0)
+            val middle = BallRolling.middleOf(laid, ballAt)
+            return laid.pointOf(anchor).x - eastHoop.x to Vec3(middle.x - eastHoop.x, 0.0, middle.z - eastHoop.z).length()
+        }
+        val cases = mapOf(
+            "in from outside, up into the hoop: its inner side" to (trackAcrossTheHoop(SpinnerPoint.BELOW, BlockPos(16, 70, 0)) to -1),
+            "in from beyond the far side, under the spinner: its outer side" to (trackAcrossTheHoop(SpinnerPoint.BELOW, BlockPos(-16, 70, 0)) to 1),
+            "out over the top and back over the spinner: its outer side" to (trackAcrossTheHoop(SpinnerPoint.ABOVE, BlockPos(-6, 92, 0)) to 1),
+            "out over the top and away: its inner side" to (trackAcrossTheHoop(SpinnerPoint.ABOVE, BlockPos(16, 92, 0)) to -1),
+        )
+        for ((case, found) in cases) {
+            val (across, side) = found
+            check(across.first * side > 0.5) { "$case: ${across.first}" }
+            check(across.second < 0.2) { "$case, the ball straight through the hoop: ${across.second}" }
         }
     }
 

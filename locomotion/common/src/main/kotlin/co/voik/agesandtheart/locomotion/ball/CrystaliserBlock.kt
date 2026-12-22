@@ -154,7 +154,7 @@ class CrystaliserBlock(properties: Properties, val isMounted: Boolean) : Block(p
         val TRIGGERED: BooleanProperty = BlockStateProperties.TRIGGERED
 
         /** How long its arm takes to form a ball, going once round it. */
-        const val FORMS_FOR = 40
+        const val FORMS_FOR = 10
 
         /** How often a mounted crystaliser looks for its harness, hanging another where it has none, in ticks. */
         private const val HARNESS_LOOKED_FOR_EVERY = 10L

@@ -14,6 +14,7 @@ import net.minecraft.network.syncher.EntityDataAccessor
 import net.minecraft.network.syncher.EntityDataSerializers
 import net.minecraft.network.syncher.SynchedEntityData
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.world.InteractionHand
@@ -206,6 +207,7 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
                 rollOn(now.at, network)
                 placeAt(now.at, network)
                 if (level is ServerLevel) countStillness(now.at, network, level)
+                if (level is ServerLevel) steerTheSwitchAhead(now.at, network, level)
             }
             is BallStep.Arrived -> {
                 placeAt(now.at, network)
@@ -224,6 +226,21 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
                 stillFor = 0
             }
         }
+        if (level is ServerLevel) shatterOnMeetingAnotherBall(level)
+    }
+
+    /** Shatters it, and every ball it meets, where its sphere touches another's; a harness waiting for its rider is no ball yet. */
+    private fun shatterOnMeetingAnotherBall(level: ServerLevel) {
+        if (isRemoved) return
+        val middle = middle()
+        fun meets(other: GravityBall): Boolean {
+            val isAnotherBall = other !== this && other.heldBy == null && !other.isRemoved
+            return isAnotherBall && other.middle().distanceTo(middle) < Gauge.BALL_DIAMETER - BALLS_MISS_BY
+        }
+        val met = level.getEntitiesOfClass(GravityBall::class.java, boundingBox.inflate(RADIUS)).filter(::meets)
+        if (met.isEmpty()) return
+        for (other in met) other.shatter(level, other.middle())
+        shatter(level, middle)
     }
 
     private fun tellDetectorsPassed(level: ServerLevel, detectors: Set<BlockPos>) {
@@ -290,6 +307,28 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         val turned = Quaternionf().rotationAxis((at.speed / RADIUS).toFloat(), Vector3f(axis.x.toFloat(), axis.y.toFloat(), axis.z.toFloat()))
         spin = turned.mul(spin).normalize()
     }
+
+    /** The way its rider last steered: right where true, left where false, neither where null. */
+    private var steeredBefore: Boolean? = null
+
+    /** Sets the next switch ahead to its left branch as the rider presses left, or its right as they press right. */
+    private fun steerTheSwitchAhead(at: BallAt, network: TrackNetwork, level: ServerLevel) {
+        val input = (firstPassenger as? ServerPlayer)?.lastClientInput ?: return
+        val steering = when {
+            input.left() && !input.right() -> false
+            input.right() && !input.left() -> true
+            else -> null
+        }
+        val isNewlyPressed = steering != null && steering != steeredBefore
+        steeredBefore = steering
+        if (!isNewlyPressed) return
+        val switch = BallRolling.switchAhead(network, at, level.gameTime) ?: return
+        val isSetTheOtherWay = network.switchAt(switch)?.isThrownAt(level.gameTime) != steering
+        if (isSetTheOtherWay) Tracks.of(level).throwSwitch(switch, level)
+    }
+
+    /** Where it rolls now, as this side works it out; null where it is not on track. */
+    fun rolledNow(): BallAt? = (replay?.at(networkHere(), level().gameTime) as? BallStep.Rolled)?.at
 
     /** Counts how long it has stood still, shattering it at last; a booster holding it is waited on. */
     private fun countStillness(at: BallAt, network: TrackNetwork, level: ServerLevel) {
@@ -442,6 +481,9 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         /** How long a ball may fly off its track before it shatters regardless, and how far inside its box a block must reach to stop it. */
         private const val LONGEST_FLIGHT = 200L
         private const val MISSES_BY = 0.3
+
+        /** How far two balls' spheres may overlap before they are taken to have met, so balls brushing past each other on near track are spared. */
+        private const val BALLS_MISS_BY = 0.1
 
         /** How long it may stand still before it shatters. */
         private const val STILL_TICKS = 100

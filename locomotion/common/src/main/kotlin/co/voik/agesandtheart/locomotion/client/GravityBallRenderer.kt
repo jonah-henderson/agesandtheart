@@ -2,6 +2,8 @@ package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.ball.GravityBall
+import co.voik.agesandtheart.locomotion.track.Gauge
+import net.minecraft.client.Minecraft
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.renderer.SubmitNodeCollector
@@ -36,6 +38,10 @@ class GravityBallRenderState : EntityRenderState() {
     var isHeld = false
     var harnessFacing = 0.0
     var tint = 0
+
+    /** The branch its rider will take at the next switch, lit for them alone, drawn from [origin], where it stands. */
+    var wayAhead: List<TrackPiece> = emptyList()
+    var origin: Vec3 = Vec3.ZERO
 }
 
 /**
@@ -56,6 +62,9 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
         state.hasHarness = entity.hasHarness || state.isHeld
         state.harnessFacing = Mth.lerp(partialTicks.toDouble(), entity.harnessFacingBefore, entity.harnessFacing)
         state.tint = tintOf(entity.colour)
+        val isRiddenByThisPlayer = Minecraft.getInstance().player?.vehicle === entity
+        state.wayAhead = if (isRiddenByThisPlayer) WayAhead.piecesFor(entity) else emptyList()
+        state.origin = Vec3(state.x, state.y, state.z)
         val formed = entity.formedAt(partialTicks)
         val dissolved = entity.dissolvedAt(partialTicks)
         val station = entity.stationReached()
@@ -82,6 +91,7 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
 
     override fun submit(state: GravityBallRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         if (!state.isShown) return
+        if (state.wayAhead.isNotEmpty()) TrackDrawing.submit(state.wayAhead, Gauge.ONE_RAIL, null, state.origin, poseStack, collector, TrackLook.WAY_AHEAD)
         val light = state.lightCoords
         if (state.hasHarness) submitHarness(state, poseStack, collector, light)
         if (state.wholeTo > state.wholeFrom) {

@@ -32,6 +32,9 @@ enum class TrackLook(val colour: Int, val isGhost: Boolean) {
 
     /** A transfer: a logical joining of two ends of track, not rails. */
     TRANSFER(0x80B060FF.toInt(), true),
+
+    /** The branch a ball's rider will take at the next switch. */
+    WAY_AHEAD(0xC0FFD24A.toInt(), true),
     ;
 
     companion object {
@@ -219,7 +222,7 @@ object TrackDrawing {
     /** How track at [gauge] is drawn where it has no look of its own: gravity track in cinnabar, car track in deepslate, a transfer in plain white tinted by its look. */
     fun renderTypeFor(look: TrackLook, gauge: Gauge? = null): RenderType {
         val texture = when {
-            look == TrackLook.TRANSFER -> ARROW_PAINT
+            look == TrackLook.TRANSFER || look == TrackLook.WAY_AHEAD -> ARROW_PAINT
             gauge?.isGravity == true -> GRAVITY_TRACK
             else -> TRACK
         }

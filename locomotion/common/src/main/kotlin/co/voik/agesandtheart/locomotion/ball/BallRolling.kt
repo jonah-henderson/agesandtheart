@@ -15,6 +15,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.world.phys.Vec3
 import java.util.Optional
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sign
 import kotlin.math.sin
@@ -200,6 +201,26 @@ object BallRolling {
         val forward = if (levelLength > 1.0e-6) level.scale(1 / levelLength) else right.cross(Vec3(0.0, 1.0, 0.0))
         val splayed = forward.scale(cos(splay)).add(right.scale(sin(splay))).scale(levelLength).add(0.0, way.y, 0.0)
         return BallStep.Flying(middleOf(network, at), splayed.scale(abs(at.speed)))
+    }
+
+    /**
+     * The next switch a ball at [at] comes to by its way in, rolling on the way it rolls and going each way as set at [time],
+     * within [SWITCH_AHEAD_WITHIN] blocks: the next where it has a choice. Null where it is caught, its track ends or none is near.
+     */
+    fun switchAhead(network: TrackNetwork, at: BallAt, time: Long): BlockPos? {
+        val isForward = at.speed >= 0
+        return switchAheadFrom(network, at.link, isForward, if (isForward) network.lengthOf(at.link) - at.along else at.along, time, SWITCH_AHEAD_SPANS)
+    }
+
+    private tailrec fun switchAheadFrom(network: TrackNetwork, link: Link, isForward: Boolean, travelled: Double, time: Long, spansLeft: Int): BlockPos? {
+        val reached = if (isForward) link.to else link.from
+        val leaving = End(reached.anchor, reached.side.opposite)
+        val isAChoice = network.switchAt(reached.anchor) != null && leaving.side == Side.FRONT
+        if (isAChoice) return reached.anchor
+        val isCaught = network.spinnerEntryOf(reached.anchor) != null
+        if (isCaught || travelled > SWITCH_AHEAD_WITHIN || spansLeft == 0) return null
+        val onward = network.gravitySpanLeaving(leaving, link, time) ?: return null
+        return switchAheadFrom(network, onward, onward.from == leaving, travelled + network.lengthOf(onward), time, spansLeft - 1)
     }
 
     /** A ball flying from [from] with [velocity] a tick, at [since], under gravity alone. */
@@ -436,9 +457,10 @@ object BallRolling {
         val restingTurn: Double,
         val velocity: Vec3,
         val landing: BallAt?,
+        val fliesFor: Long,
     ) {
         val throwsAt: Long get() = since + SPINS_FOR
-        val landsAt: Long get() = if (landing != null) throwsAt + FLIES_FOR else throwsAt
+        val landsAt: Long get() = if (landing != null) throwsAt + fliesFor else throwsAt
         val hub: Vec3 get() = hoopAt(fromAngle + turn)
 
         fun at(time: Long): BallStep {
@@ -460,19 +482,34 @@ object BallRolling {
                 val fromAngle = angleOf(caught.entry)
                 val exitAngle = angleOf(setting.exit)
                 val sign = if (setting.isClockwise) 1.0 else -1.0
-                val turn = sign * (FULL_TURN * TURNS_BEFORE_THROWING + Math.floorMod(sign.toInt() * (setting.exit - caught.entry), TrackNetwork.HEADINGS) * angleOf(1))
+                val turn = sign * (FULL_TURN * TURNS_BEFORE_THROWING + Math.floorMod(sign.toInt() * (setting.exit - caught.entry), TrackNetwork.SPINNER_HEADINGS) * angleOf(1))
                 val exitSpan = network.spinnerExitSpan(pivot, setting.exit)
-                val landing = exitSpan?.let { (link, startsThere) ->
-                    if (startsThere) BallAt(link, 0.0, THROWN_SPEED) else BallAt(link, network.lengthOf(link), -THROWN_SPEED)
+                val onTrack = exitSpan?.let { (link, startsThere) ->
+                    val runsOn = if (startsThere) 1.0 else -1.0
+                    BallAt(link, if (startsThere) 0.0 else network.lengthOf(link), 0.0) to runsOn
                 }
                 val hub = network.spinnerHoopAt(pivot, exitAngle)
-                val toward = landing?.let { middleOf(network, it) } ?: network.spinnerExitAt(pivot, setting.exit).add(0.0, Gauge.BALL_DIAMETER / 2, 0.0)
-                val velocity = toward.subtract(hub).scale(1.0 / FLIES_FOR).add(0.0, PULL * FLIES_FOR / 2, 0.0)
+                val toward = onTrack?.let { middleOf(network, it.first) } ?: network.spinnerExitAt(pivot, setting.exit).add(0.0, Gauge.BALL_DIAMETER / 2, 0.0)
+                val apart = toward.subtract(hub)
+                val isStraightUp = onTrack != null && apart.y > 0 && Vec3(apart.x, 0.0, apart.z).length() < STRAIGHT_UP_WITHIN
+                val fliesFor = if (isStraightUp) shotUpFor(apart.y) else FLIES_FOR
+                val velocity = thrownVelocity(hub, toward, fliesFor)
+                val landing = onTrack?.let { (at, runsOn) ->
+                    val trackAway = trackOf(network, at.link).towardAt(at.along).scale(runsOn)
+                    val speed = maxOf(landingVelocity(velocity, fliesFor).dot(trackAway), LEAST_LANDING_SPEED)
+                    at.copy(speed = runsOn * speed)
+                }
                 val restingTurn = nearestHoopTurn(exitAngle, fromAngle)
-                return Thrown(since, pivot, middleOf(network, caught.at), { network.spinnerHoopAt(pivot, it) }, fromAngle, turn, restingTurn, velocity, landing)
+                return Thrown(since, pivot, middleOf(network, caught.at), { network.spinnerHoopAt(pivot, it) }, fromAngle, turn, restingTurn, velocity, landing, fliesFor)
             }
 
-            private fun angleOf(heading: Int): Double = heading * FULL_TURN / TrackNetwork.HEADINGS
+            /** How long a ball shot straight up takes to rise [height] blocks onto track, meeting it about as fast as [SHOT_UP_SPEED]. */
+            private fun shotUpFor(height: Double): Long {
+                val launchedAt = sqrt(SHOT_UP_SPEED * SHOT_UP_SPEED + 2 * PULL * height)
+                return ceil((launchedAt - SHOT_UP_SPEED) / PULL).toLong().coerceAtLeast(1)
+            }
+
+            private fun angleOf(heading: Int): Double = TrackNetwork.spinnerHeadingAngleOf(heading)
 
             /** The spider at rest with a hoop at [restingAt], turned by a whole number of hoops to as near [toward] as it comes. */
             private fun nearestHoopTurn(restingAt: Double, toward: Double): Double {
@@ -493,7 +530,22 @@ object BallRolling {
     private const val TURNS_BEFORE_THROWING = 1
     private const val FULL_TURN = 2 * Math.PI
     private const val FLIES_FOR = 20L
-    private const val THROWN_SPEED = 0.5
+
+    /** How fast a ball a spinner shoots straight up meets the track over its hoop; how slow a thrown ball lands on track at least; and how near straight over the hoop that track's ball is to be shot up to it. */
+    private const val SHOT_UP_SPEED = 0.5
+    private const val LEAST_LANDING_SPEED = 0.1
+    private const val STRAIGHT_UP_WITHIN = 1.0
+
+    /** How a spinner throws a ball from [from] to land at [to] after [fliesFor] ticks, under gravity alone, a tick. */
+    fun thrownVelocity(from: Vec3, to: Vec3, fliesFor: Long = FLIES_FOR): Vec3 =
+        to.subtract(from).scale(1.0 / fliesFor).add(0.0, PULL * fliesFor / 2, 0.0)
+
+    /** How a ball thrown with [velocity] is flying after [fliesFor] ticks, a tick. */
+    fun landingVelocity(velocity: Vec3, fliesFor: Long = FLIES_FOR): Vec3 = velocity.subtract(0.0, PULL * fliesFor, 0.0)
+
+    /** How far ahead a rider sees and sets the next switch, in blocks, and across how many spans at most. */
+    private const val SWITCH_AHEAD_WITHIN = 48.0
+    private const val SWITCH_AHEAD_SPANS = 32
 
     /** How many ticks back a run remembers the detectors it passed. */
     private const val DETECTORS_KEPT_FOR = 20L

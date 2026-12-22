@@ -76,6 +76,7 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
 
     /** Whether the anchor is a holding dock, drawn in a texture of its own while it is shown. */
     var isAHoldingDock: Boolean = false
+    var isASwitch: Boolean = false
 
     /** A turntable's deck, as it lies now, where the anchor is a turntable's pivot. */
     var deck: DeckShown? = null
@@ -187,6 +188,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.dockName = if (isADockInTheView) network.stops[anchor.blockPos]?.name?.let(Component::literal) else null
         state.dockNameAt = network.pointOf(anchor.blockPos).subtract(state.origin).add(0.0, DOCK_NAME_ABOVE, 0.0)
         state.isAHoldingDock = anchor.blockState.block is HoldingDockBlock
+        state.isASwitch = anchor.blockState.block is SwitchBlock
         state.carried = anchor.carried?.let { carriedBlock -> (level as? ClientLevel)?.let { carriedDrawn(anchor.blockPos, carriedBlock, it) } }
         state.carriedByItsRenderer = (level as? ClientLevel)?.let { DetachedBlockEntities.carriedBy(anchor, it) }
             ?.let { DetachedBlockEntities.extracted(it, state.lightCoords, partialTicks) }
@@ -211,7 +213,8 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.deckEnds = emptyList()
         if (turntable == null) {
             decksMeasured.remove(pivot)
-            if (network.spinnerAt(pivot) != null) state.deckEnds = deckEndsShownAt(pivot, network, state.origin, level)
+            val hasFreePlacesAbout = network.spinnerAt(pivot) != null || network.switchAt(pivot) != null
+            if (hasFreePlacesAbout) state.deckEnds = deckEndsShownAt(pivot, network, state.origin, level)
             return
         }
         val middle = network.pointOf(pivot)
@@ -241,7 +244,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         if (!holdsTrack) return emptyList()
         val aimed = TrackLayingView.aimedDeckEnd
         return DeckEnds.freeIn(network).filter { it.pivot == pivot }.map { end ->
-            val outward = TrackNetwork.headingOf(end.heading)
+            val outward = end.outward
             val stub = Track(listOf(TrackPoint(end.at, outward), TrackPoint(end.at.add(outward.scale(DECK_END_STUB)), outward)))
             DeckEndShown(end.marker.move(origin.reverse()), TrackDrawing.piecesOf(stub, level), isAimedAt = end == aimed)
         }
@@ -335,7 +338,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.station?.let { DismountStationDrawing.submit(it, poseStack, collector) }
         state.switch?.let { SwitchDrawing.submit(it, poseStack, collector) }
         state.spinner?.let { SpinnerDrawing.submit(it, poseStack, collector) }
-        state.shownHolding?.let { submitBlock(it, state.platformSide, state.isAHoldingDock, state.lightCoords, poseStack, collector) }
+        state.shownHolding?.let { submitBlock(it, state.platformSide, state.isAHoldingDock, state.isASwitch, state.lightCoords, poseStack, collector) }
         state.deck?.let { submitDeck(it, state.origin, state.lightCoords, poseStack, collector) }
         for (end in state.deckEnds) submitDeckEnd(end, state.origin, poseStack, collector)
         state.ghost?.let { submitGhost(it, state.origin, poseStack, collector) }
@@ -348,14 +351,20 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         holding: Vec3,
         platformSide: Direction?,
         isAHoldingDock: Boolean,
+        isASwitch: Boolean,
         light: Int,
         poseStack: PoseStack,
         collector: SubmitNodeCollector,
     ) {
         val middle = Vec3(0.5, 0.5, 0.5)
-        val texture = if (isAHoldingDock) HOLDING_DOCK_TEXTURE else ANCHOR_TEXTURE
+        val texture = when {
+            isASwitch -> SWITCH_TEXTURE
+            isAHoldingDock -> HOLDING_DOCK_TEXTURE
+            else -> ANCHOR_TEXTURE
+        }
+        val body = if (isASwitch) AABB(middle, middle).inflate(SWITCH_HALF_WIDE, SWITCH_HALF_HIGH, SWITCH_HALF_WIDE) else AABB(middle, middle).inflate(ANCHOR_HALF)
         collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(texture)) { pose, buffer ->
-            Boxes.box(pose, buffer, light, AABB(middle, middle).inflate(ANCHOR_HALF))
+            Boxes.box(pose, buffer, light, body)
             platformSide?.let { side ->
                 val tongueEnd = middle.add(side.unitVec3.scale(TONGUE_REACH))
                 Boxes.box(pose, buffer, light, AABB(middle, tongueEnd).inflate(TONGUE_HALF))
@@ -508,6 +517,11 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
 
         private val ANCHOR_TEXTURE: Identifier = Identifier.withDefaultNamespace("textures/block/iron_block.png")
         private val HOLDING_DOCK_TEXTURE: Identifier = Identifier.withDefaultNamespace("textures/block/copper_block.png")
+
+        /** A switch's own block, a flat plate of chiseled copper, so it is never taken for an anchor or a snap point. */
+        private val SWITCH_TEXTURE: Identifier = Identifier.withDefaultNamespace("textures/block/chiseled_copper.png")
+        private const val SWITCH_HALF_WIDE = 0.4
+        private const val SWITCH_HALF_HIGH = 0.12
         private const val ANCHOR_HALF = 3.0 / 16
 
         /** Nothing here is outlined. */

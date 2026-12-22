@@ -97,14 +97,9 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         if (network.spinnerAt(anchor) != null) change(network.withoutSpinner(anchor), level)
     }
 
-    /** Begins the spinner at [pivot]'s exit toward [heading] at the new anchor [anchor]. */
-    fun attachSpinnerExit(pivot: BlockPos, heading: Int, anchor: BlockPos, level: ServerLevel) {
-        if (heading in network.freeSpinnerExitsOf(pivot)) change(network.withSpinnerExit(pivot, heading, anchor), level)
-    }
-
-    /** Records the anchor just placed at [anchor] as where track toward the spinner at [pivot] from [heading] ends, to be caught. */
-    fun attachSpinnerEntry(pivot: BlockPos, heading: Int, anchor: BlockPos, level: ServerLevel) {
-        if (heading in network.freeSpinnerEntriesOf(pivot)) change(network.withSpinnerEntry(pivot, heading, anchor), level)
+    /** Attaches the anchor at [end] to the spinner or switch it is a free place about, a switch's section laid at [gauge]. */
+    fun attachAt(end: DeckEnd, gauge: Gauge, level: ServerLevel) {
+        if (end in DeckEnds.freeIn(network)) change(DeckEnds.networkWith(network, end, gauge), level)
     }
 
     /**

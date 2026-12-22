@@ -1,10 +1,14 @@
 package co.voik.agesandtheart.locomotion.track
 
+import co.voik.agesandtheart.locomotion.ball.BallRolling
+import co.voik.agesandtheart.locomotion.ball.SpinnerHoops
 import com.mojang.serialization.Codec
 import com.mojang.serialization.MapCodec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.BuiltInRegistries
@@ -115,6 +119,7 @@ enum class LinkRefusal(val key: String) {
     GRAVITY_TRACK_BRANCHING("gravity_track_branching"),
     SWITCH_TAKES_ONLY_GRAVITY_TRACK("switch_takes_only_gravity_track"),
     SPINNER_TAKES_TRACK_ABOUT_IT("spinner_takes_track_about_it"),
+    SWITCH_TAKES_TRACK_AT_ITS_ENDS("switch_takes_track_at_its_ends"),
     GRAVITY_TRACK_MEETS_CAR_TRACK("gravity_track_meets_car_track"),
 }
 
@@ -338,34 +343,123 @@ class TrackNetwork(
     fun withoutSpinner(anchor: BlockPos): TrackNetwork = with(spinners = spinners - anchor)
 
     /** Where the spinner at [pivot] throws a ball toward [heading]: where an exit's track there begins. */
-    fun spinnerExitAt(pivot: BlockPos, heading: Int): Vec3 = pointOf(pivot).add(headingOf(heading).scale(SPINNER_REACH))
+    fun spinnerExitAt(pivot: BlockPos, heading: Int): Vec3 = pointOf(pivot).add(spinnerHeadingOf(heading).scale(SPINNER_REACH))
 
     /** The headings about the spinner at [pivot] with neither exit nor entry yet: where track may be begun for it to throw onto. */
     fun freeSpinnerExitsOf(pivot: BlockPos): List<Int> {
         val spinner = spinnerAt(pivot) ?: return emptyList()
-        return (0..<HEADINGS).filter { it !in spinner.exits && it !in spinner.entries }
+        return (0..<SPINNER_HEADINGS).filter { it !in spinner.exits && it !in spinner.entries }
     }
 
     /** The headings about the spinner at [pivot] where track may end for it to catch a ball: the same as its free exits. */
     fun freeSpinnerEntriesOf(pivot: BlockPos): List<Int> = freeSpinnerExitsOf(pivot)
 
-    /** Where track toward [heading] ends for the spinner at [pivot] to catch a ball from it: just outside the hoop facing it. */
-    fun spinnerEntryAt(pivot: BlockPos, heading: Int): Vec3 = pointOf(pivot).add(headingOf(heading).scale(SPINNER_ENTRY_REACH))
+    /**
+     * Where track is attached to the spinner at [pivot] toward [heading] at [point]: beneath or over the hoop facing it,
+     * where a ball's middle comes in or goes out straight up or down through it; or out where it throws a ball to.
+     */
+    fun spinnerPointAt(pivot: BlockPos, heading: Int, point: SpinnerPoint): Vec3 = when (point) {
+        SpinnerPoint.OUTER -> spinnerExitAt(pivot, heading)
+        SpinnerPoint.BELOW -> spinnerHoopAt(pivot, spinnerHeadingAngleOf(heading)).subtract(0.0, SPINNER_GAP_BENEATH, 0.0)
+        SpinnerPoint.ABOVE -> spinnerHoopAt(pivot, spinnerHeadingAngleOf(heading)).add(0.0, SPINNER_GAP_OVER, 0.0)
+    }
+
+    /** The way track attached to the spinner at [pivot] toward [heading] at [point] runs there, away from the spinner. */
+    fun spinnerPointAway(pivot: BlockPos, heading: Int, point: SpinnerPoint): Vec3 = when (point) {
+        SpinnerPoint.BELOW -> UPRIGHT.reverse()
+        SpinnerPoint.ABOVE -> UPRIGHT
+        SpinnerPoint.OUTER -> thrownLandingWay(pivot, heading)
+    }
+
+    /** The way a ball the spinner at [pivot] throws toward [heading] is flying as it comes down on track at its outer point. */
+    private fun thrownLandingWay(pivot: BlockPos, heading: Int): Vec3 {
+        val hub = spinnerHoopAt(pivot, spinnerHeadingAngleOf(heading))
+        val out = spinnerHeadingOf(heading)
+        val at = spinnerExitAt(pivot, heading)
+        return (0..<LANDING_WAY_REFINED).fold(out) { away, _ ->
+            val upFromTheTrack = out.scale(-away.y).add(UPRIGHT.scale(Vec3(away.x, 0.0, away.z).length()))
+            val middle = at.add(upFromTheTrack.scale(Gauge.BALL_DIAMETER / 2))
+            BallRolling.thrownVelocity(hub, middle).let { BallRolling.landingVelocity(it) }.normalize()
+        }
+    }
+
+    /**
+     * The network with the anchor at [anchor], new and with no spans, attached to the spinner at [pivot] toward [heading] at
+     * [point]: held there and aimed away from the spinner. Beneath the hoop it catches a ball, out from it the spinner throws
+     * one to it, and over the hoop both.
+     */
+    fun withSpinnerPoint(pivot: BlockPos, heading: Int, point: SpinnerPoint, anchor: BlockPos): TrackNetwork {
+        val spinner = spinnerAt(pivot) ?: return this
+        val turn = turnOf(anchor).movedTo(spinnerPointAt(pivot, heading, point).subtract(centreOf(anchor)))
+        val catches = point != SpinnerPoint.OUTER
+        val throwsTo = point != SpinnerPoint.BELOW
+        val attached = spinner.copy(
+            exits = if (throwsTo) spinner.exits + (heading to anchor) else spinner.exits,
+            entries = if (catches) spinner.entries + (heading to anchor) else spinner.entries,
+        )
+        return withAnchor(anchor).withTurn(anchor, turn).with(
+            heldAims = heldAims + (anchor to spinnerPointAway(pivot, heading, point)),
+            spinners = spinners + (pivot to attached),
+        )
+    }
+
+    /**
+     * Whether laying track to [anchor] ends there, laying on from it no further: a spinner's point or the end of a switch's
+     * section, which take only the one span, or a dismount station, where the line ends.
+     */
+    fun endsLayingAt(anchor: BlockPos): Boolean {
+        val isASwitchEnd = linksAt(anchor).any { it.endAcrossFrom(anchor).anchor in switches }
+        val isASpinnerPoint = spinners.values.any { anchor in it.exits.values || anchor in it.entries.values }
+        return isASwitchEnd || isASpinnerPoint || anchor in dismountStations
+    }
+
+    /** The network with [anchors] that are a spinner's points beneath or over its hoops moved so a ball on their track has its middle straight through the hoop. */
+    private fun centredOnTheirHoops(anchors: Collection<BlockPos>): TrackNetwork = anchors.fold(this) { network, anchor ->
+        (0..<CENTRED_REFINED).fold(network) { refined, _ -> refined.centredOnItsHoop(anchor) }
+    }
+
+    private fun centredOnItsHoop(anchor: BlockPos): TrackNetwork {
+        val (pivot, heading) = spinnerEntryOf(anchor) ?: return this
+        val held = heldAims[anchor] ?: return this
+        val isUpright = abs(held.y) > UPRIGHT_ENOUGH
+        if (!isUpright) return this
+        val link = linksAt(anchor).firstOrNull { it.gauge.isGravity } ?: return this
+        val faced = facedForItsBend(anchor, link, held.normalize())
+        val track = faced.spanTrackOf(link)
+        val along = if (link.from.anchor == anchor) 0.0 else track.length
+        val upFromTheTrack = BallRolling.upAt(track, along)
+        val middle = spinnerPointAt(pivot, heading, if (held.y > 0) SpinnerPoint.ABOVE else SpinnerPoint.BELOW)
+        val trackAt = middle.subtract(upFromTheTrack.scale(Gauge.BALL_DIAMETER / 2))
+        return faced.withTurn(anchor, faced.turnOf(anchor).movedTo(trackAt.subtract(centreOf(anchor))))
+    }
+
+    /** Whether [anchor] is a spinner's point beneath or over a hoop, whose track is upright there and framed from it. */
+    private fun isAnUprightSpinnerPoint(anchor: BlockPos): Boolean {
+        val isUpright = heldAims[anchor]?.let { abs(it.y) > UPRIGHT_ENOUGH } == true
+        return isUpright && spinnerEntryOf(anchor) != null
+    }
+
+    /**
+     * The network with [anchor], a spinner's upright point whose track runs [away] from the hoop, turned so a ball on [link]
+     * rides the inside of the bend the track makes leaving the hoop, and the track its outside, as round a loop. Its run of
+     * track begins there, so which way it is turned to head says which side of the track is up all along it.
+     */
+    private fun facedForItsBend(anchor: BlockPos, link: Link, away: Vec3): TrackNetwork {
+        val track = spanTrackOf(link)
+        val startsHere = link.from.anchor == anchor
+        val sampledAt = minOf(track.length / 2, BEND_SAMPLED_AT)
+        val leaving = track.towardAt(if (startsHere) sampledAt else track.length - sampledAt).scale(if (startsHere) 1.0 else -1.0)
+        val bendsToward = Vec3(leaving.x, 0.0, leaving.z)
+        if (bendsToward.lengthSqr() < BEND_TOO_SLIGHT) return this
+        val rightThere = away.cross(bendsToward.normalize())
+        val heading = Vec3(rightThere.z, 0.0, -rightThere.x)
+        val yawSteps = (Math.toDegrees(atan2(-heading.x, heading.z)) / Axis.YAW.stepDegrees).roundToInt()
+        return withTurn(anchor, turnOf(anchor).copy(yaw = yawSteps))
+    }
 
     /** Where the middle of the hoop facing [angle] stands about the spinner at [pivot], the spider turned so a hoop faces it. */
     fun spinnerHoopAt(pivot: BlockPos, angle: Double): Vec3 =
         pointOf(pivot).add(cos(angle) * SPINNER_HOOP_REACH, Gauge.BALL_DIAMETER / 2, sin(angle) * SPINNER_HOOP_REACH)
-
-    /**
-     * The network with the anchor at [anchor], new and with no spans, ending track toward the spinner at [pivot] from [heading]:
-     * moved where the spinner catches from, its aim left to the track laid to it, from the side, above or below.
-     */
-    fun withSpinnerEntry(pivot: BlockPos, heading: Int, anchor: BlockPos): TrackNetwork {
-        val spinner = spinnerAt(pivot) ?: return this
-        val end = spinnerEntryAt(pivot, heading)
-        val turn = turnOf(anchor).movedTo(end.subtract(centreOf(anchor)))
-        return withAnchor(anchor).withTurn(anchor, turn).with(spinners = spinners + (pivot to spinner.copy(entries = spinner.entries + (heading to anchor))))
-    }
 
     /** The spinner [anchor] is an entry of, and the heading it is at; null where it is none's. */
     fun spinnerEntryOf(anchor: BlockPos): Pair<BlockPos, Int>? = spinners.firstNotNullOfOrNull { (pivot, spinner) ->
@@ -376,15 +470,7 @@ class TrackNetwork(
      * The network with the anchor at [anchor], new and with no spans, begun as the spinner at [pivot]'s exit toward [heading]:
      * held where the spinner throws, its aim straight out.
      */
-    fun withSpinnerExit(pivot: BlockPos, heading: Int, anchor: BlockPos): TrackNetwork {
-        val spinner = spinnerAt(pivot) ?: return this
-        val end = spinnerExitAt(pivot, heading)
-        val turn = turnOf(anchor).movedTo(end.subtract(centreOf(anchor)))
-        return withAnchor(anchor).withTurn(anchor, turn).with(
-            heldAims = heldAims + (anchor to headingOf(heading)),
-            spinners = spinners + (pivot to spinner.copy(exits = spinner.exits + (heading to anchor))),
-        )
-    }
+    fun withSpinnerExit(pivot: BlockPos, heading: Int, anchor: BlockPos): TrackNetwork = withSpinnerPoint(pivot, heading, SpinnerPoint.OUTER, anchor)
 
     /** The gravity span leaving the spinner at [pivot]'s exit toward [heading], and whether it starts there; null where it has none. */
     fun spinnerExitSpan(pivot: BlockPos, heading: Int): Pair<Link, Boolean>? {
@@ -403,8 +489,8 @@ class TrackNetwork(
     /** The exit after the one the spinner at [pivot] is set to, among those with track to throw onto, or among all where none has. */
     fun nextSpinnerExit(pivot: BlockPos): Int {
         val spinner = spinnerAt(pivot) ?: return 0
-        val withTrack = (0..<HEADINGS).filter { spinnerExitSpan(pivot, it) != null }
-        val candidates = withTrack.ifEmpty { (0..<HEADINGS).toList() }
+        val withTrack = (0..<SPINNER_HEADINGS).filter { spinnerExitSpan(pivot, it) != null }
+        val candidates = withTrack.ifEmpty { (0..<SPINNER_HEADINGS).toList() }
         return candidates.firstOrNull { it > spinner.setting.exit } ?: candidates.first()
     }
 
@@ -472,6 +558,44 @@ class TrackNetwork(
     fun switchRightLookingOut(anchor: BlockPos): Vec3 {
         val outward = outwardAt(End(anchor, Side.FRONT))
         return outward.cross(UPRIGHT).takeIf { it.lengthSqr() > TOO_SHORT }?.normalize() ?: turnOf(anchor).headingIfTurned?.cross(UPRIGHT) ?: EASTWARD
+    }
+
+    /** Where the fixed section of the switch at [anchor] toward [way] ends, where track is attached to it, and the way it runs there, away from the switch. */
+    fun switchEndOf(anchor: BlockPos, way: SwitchWay): SwitchEnd {
+        val point = pointOf(anchor)
+        val aim = outwardAt(End(anchor, Side.FRONT))
+        val right = switchRightLookingOut(anchor)
+        if (way == SwitchWay.STEM) return SwitchEnd(point.subtract(aim.scale(SWITCH_STEM_REACH)), aim.reverse())
+        val sign = if (way == SwitchWay.RIGHT) 1.0 else -1.0
+        val at = point.add(aim.scale(SWITCH_BRANCH_ALONG)).add(right.scale(sign * SWITCH_BRANCH_ASIDE))
+        val turnedAtItsEnd = 2 * SWITCH_SPLAY
+        return SwitchEnd(at, aim.scale(cos(turnedAtItsEnd)).add(right.scale(sign * sin(turnedAtItsEnd))).normalize())
+    }
+
+    /** The ways of the switch at [anchor] whose fixed section is not attached yet. */
+    fun freeSwitchWaysOf(anchor: BlockPos): List<SwitchWay> {
+        if (switches[anchor] == null) return emptyList()
+        val ways = switchWaysAt(anchor)
+        return listOfNotNull(
+            SwitchWay.STEM.takeIf { ways.stem == null },
+            SwitchWay.LEFT.takeIf { ways.left == null },
+            SwitchWay.RIGHT.takeIf { ways.right == null },
+        )
+    }
+
+    /**
+     * The network with the anchor at [anchor], new and with no spans, attached to the switch at [switch] as the end of its
+     * fixed section toward [way], at [gauge]: held where that section ends and aimed along it, the switch holding its aim.
+     */
+    fun withSwitchEnd(switch: BlockPos, way: SwitchWay, anchor: BlockPos, gauge: Gauge): TrackNetwork {
+        if (switches[switch] == null) return this
+        val end = switchEndOf(switch, way)
+        val turn = turnOf(anchor).movedTo(end.at.subtract(centreOf(anchor)))
+        val switchSide = if (way == SwitchWay.STEM) Side.BACK else Side.FRONT
+        val section = Link(End(switch, switchSide), End(anchor, Side.BACK), gauge)
+        val switchAim = aimOf(switch)
+        return withAnchor(anchor).withTurn(anchor, turn)
+            .with(links = links + section, heldAims = heldAims + (anchor to end.away) + (switch to switchAim))
     }
 
     /** The ways through the switch at [anchor], whichever are laid; a lone branch is the left or the right by which side of the switch it leaves toward. */
@@ -695,7 +819,7 @@ class TrackNetwork(
     ): Pair<TrackNetwork, Link> {
         val holding = if (holdsLaidTrack) withAimsHeldAt(listOf(from, to).filterNot { it in lettingGoOf }) else this
         val link = Link(End(from, holding.sideLeftBy(from, pointOf(to), leaving)), End(to, holding.sideToward(to, pointOf(from))), gauge)
-        return holding.with(links = links + link) to link
+        return holding.with(links = links + link).centredOnTheirHoops(listOf(from, to)) to link
     }
 
     /** Each of [ends] that has track and holds no aim yet holding the one it has. */
@@ -769,6 +893,7 @@ class TrackNetwork(
         fun meetsTheOtherKind(anchor: BlockPos) = linksAt(anchor).any { it.gauge.isGravity != gauge.isGravity }
         val wouldMeetTheOtherKind = meetsTheOtherKind(from) || meetsTheOtherKind(to)
         val isCarTrackToASwitch = !gauge.isGravity && (from in switches || to in switches)
+        val isTrackIntoASwitch = from in switches || to in switches
         val isTrackIntoASpinner = from in spinners || to in spinners
         val refusal = when {
             from !in anchors || to !in anchors -> LinkRefusal.NOT_AN_ANCHOR
@@ -780,6 +905,7 @@ class TrackNetwork(
             wouldMeetTheOtherKind -> LinkRefusal.GRAVITY_TRACK_MEETS_CAR_TRACK
             isCarTrackToASwitch -> LinkRefusal.SWITCH_TAKES_ONLY_GRAVITY_TRACK
             isTrackIntoASpinner -> LinkRefusal.SPINNER_TAKES_TRACK_ABOUT_IT
+            isTrackIntoASwitch -> LinkRefusal.SWITCH_TAKES_TRACK_AT_ITS_ENDS
             wouldBranchGravityTrack -> LinkRefusal.GRAVITY_TRACK_BRANCHING
             else -> null
         }
@@ -996,7 +1122,10 @@ class TrackNetwork(
     private fun framedRunThrough(link: Link): Map<Link, Track> {
         val run = chainThrough(link.from.anchor, link.gauge) ?: return emptyMap()
         val start = emptyMap<Link, Track>() to null as Vec3?
-        return run.anchors.zipWithNext().fold(start) { (framed, rightArriving), (here, next) ->
+        val beginsAtAHoop = isAnUprightSpinnerPoint(run.anchors.first())
+        val endsAtAHoop = isAnUprightSpinnerPoint(run.anchors.last())
+        val framedFrom = if (endsAtAHoop && !beginsAtAHoop) run.anchors.reversed() else run.anchors
+        return framedFrom.zipWithNext().fold(start) { (framed, rightArriving), (here, next) ->
             val span = linksAt(here).first { it.touches(next) && it.gauge == run.gauge }
             val onward = trackStartingRightAs(listOf(pointAt(here, outwardOf(span, here)), pointAt(next, outwardOf(span, next).reverse())), rightArriving)
             val rightAtNext = onward.rightAt(onward.length)
@@ -1048,6 +1177,14 @@ class TrackNetwork(
         private const val SHORTEST_DECK_HALF = 1.0
 
         /** Heading [index] of the eight a turntable turns to, round from east toward south. */
+        /** How many headings a spinner throws toward and catches from, one for each of its hoops. */
+        const val SPINNER_HEADINGS = SpinnerHoops.COUNT
+
+        /** The angle of a spinner's heading [index], from east toward south, in radians. */
+        fun spinnerHeadingAngleOf(index: Int): Double = index * 2 * Math.PI / SPINNER_HEADINGS
+
+        fun spinnerHeadingOf(index: Int): Vec3 = spinnerHeadingAngleOf(index).let { Vec3(cos(it), 0.0, sin(it)) }
+
         fun headingOf(index: Int): Vec3 {
             val angle = index * EIGHTH_OF_A_TURN
             return Vec3(cos(angle), 0.0, sin(angle))
@@ -1069,9 +1206,24 @@ class TrackNetwork(
         /** How far from its middle a spinner throws a ball, to where its exits' track begins. */
         const val SPINNER_REACH = 6.0
 
-        /** How far from a spinner's middle its hoops stand, and its entries' track ends, just outside them. */
+        /**
+         * How far beneath and over the middle of a ball held in a spinner's hoop the middle of one at the end of track attached
+         * there is: track beneath runs up to the hoop, and track over it down to just over the ball it holds.
+         */
+        const val SPINNER_GAP_BENEATH = 0.75
+        const val SPINNER_GAP_OVER = 0.5
+
+        /** How near upright an anchor's held aim is to be a spinner's point beneath or over a hoop. */
+        private const val UPRIGHT_ENOUGH = 0.99
+        private const val LANDING_WAY_REFINED = 3
+        private const val CENTRED_REFINED = 2
+
+        /** How far along from a spinner's upright point its track's bend is read, in blocks, and how slight a bend is read as none. */
+        private const val BEND_SAMPLED_AT = 2.0
+        private const val BEND_TOO_SLIGHT = 1.0e-6
+
+        /** How far from a spinner's middle its hoops stand. */
         const val SPINNER_HOOP_REACH = 2.75
-        const val SPINNER_ENTRY_REACH = 4.25
 
         /** How far either way of where it meets its track a booster or a detector works it. */
         const val BENEATH_TRACK_REACH = 0.5
@@ -1079,8 +1231,13 @@ class TrackNetwork(
         /** How many spans of gravity track a switch takes on its branching side. */
         const val SWITCH_BRANCHES = 2
 
-        /** How far a switch's branches splay from straight out of its front, each way, in radians. */
-        const val SWITCH_SPLAY = Math.PI / 9
+        /** How far back a switch's fixed way in reaches, and how far out and to each side its fixed branches end, in blocks. */
+        const val SWITCH_STEM_REACH = 2.0
+        const val SWITCH_BRANCH_ALONG = 5.0
+        const val SWITCH_BRANCH_ASIDE = 1.5
+
+        /** How far a switch's branches splay from straight out of its front, each way, end to end, in radians. */
+        val SWITCH_SPLAY = atan2(SWITCH_BRANCH_ASIDE, SWITCH_BRANCH_ALONG)
 
         /** How much nearer the back of an anchor must face a first span than its front before the span takes the back. */
         private const val FACES_ALIKE_WITHIN = 1.0e-6
@@ -1185,6 +1342,15 @@ class TrackNetwork(
 
 /** The runs of track a car can reach across transfers, in the order it rides them, and which of them it started from. */
 data class Legs(val chains: List<Chain>, val startedFrom: Int)
+
+/** Where track is attached to a spinner toward a heading: beneath the hoop facing it, over it, or out where a ball is thrown to. */
+enum class SpinnerPoint { BELOW, ABOVE, OUTER }
+
+/** One of a switch's three fixed sections: its way in at its back, or the left or right branch out of its front, looking out. */
+enum class SwitchWay { STEM, LEFT, RIGHT }
+
+/** Where a switch's fixed section ends, [at], and the way it runs there, [away] from the switch. */
+data class SwitchEnd(val at: Vec3, val away: Vec3)
 
 /**
  * How a switch is set: over to its right branch where [isThrown], to its left otherwise; and when it was [thrownOver] lately,
@@ -1320,7 +1486,9 @@ private data class SpinnerAt(val anchor: BlockPos, val spinner: Spinner) {
                 SpinnerExit.CODEC.listOf().optionalFieldOf("exits", emptyList()).forGetter { at -> at.spinner.exits.map { (heading, anchor) -> SpinnerExit(heading, anchor) } },
                 SpinnerExit.CODEC.listOf().optionalFieldOf("entries", emptyList()).forGetter { at -> at.spinner.entries.map { (heading, anchor) -> SpinnerExit(heading, anchor) } },
             ).apply(instance) { anchor, setting, earlier, exits, entries ->
-                SpinnerAt(anchor, Spinner(setting, earlier, exits.associate { it.heading to it.anchor }, entries.associate { it.heading to it.anchor }))
+                fun byHeading(attached: List<SpinnerExit>) = attached.filter { it.heading in 0..<TrackNetwork.SPINNER_HEADINGS }.associate { it.heading to it.anchor }
+                val heading = setting.exit.takeIf { it in 0..<TrackNetwork.SPINNER_HEADINGS } ?: 0
+                SpinnerAt(anchor, Spinner(setting.copy(exit = heading), earlier, byHeading(exits), byHeading(entries)))
             }
         }
     }
