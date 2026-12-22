@@ -3,8 +3,11 @@ package co.voik.agesandtheart.locomotion.track
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.util.StringRepresentable
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.phys.Vec3
+import java.util.Optional
 import kotlin.math.ceil
 
 /** Which half of its rail a support closes round: the bottom, from the cell beneath, or the top, from the cell over it. */
@@ -20,8 +23,8 @@ enum class SupportGrip(private val key: String) : StringRepresentable {
     }
 }
 
-/** A support standing by the span between the anchors [spanned], closing round its rails' [grip] half. */
-data class RailSupport(val spanned: Set<BlockPos>, val grip: SupportGrip)
+/** A support standing by the span between the anchors [spanned], closing round its rails' [grip] half, drawn in [look]'s texture where it has one. */
+data class RailSupport(val spanned: Set<BlockPos>, val grip: SupportGrip, val look: Block? = null)
 
 /** A cell a support can go in beside a span, the half of the rail it grips from there, and where on the track's line it grips, [along] the span. */
 data class SupportPlace(val cell: BlockPos, val grip: SupportGrip, val at: Vec3, val along: Double)
@@ -62,14 +65,15 @@ object RailSupports {
 
     private const val HALF = 0.5
 
-    /** A support as it is saved: its cell, the span's anchors and its grip. */
-    internal data class SupportAt(val cell: BlockPos, val spanned: List<BlockPos>, val grip: SupportGrip) {
+    /** A support as it is saved: its cell, the span's anchors, its grip and its look. */
+    internal data class SupportAt(val cell: BlockPos, val spanned: List<BlockPos>, val grip: SupportGrip, val look: Optional<Block>) {
         companion object {
             val CODEC: Codec<SupportAt> = RecordCodecBuilder.create { instance ->
                 instance.group(
                     BlockPos.CODEC.fieldOf("cell").forGetter(SupportAt::cell),
                     BlockPos.CODEC.listOf().fieldOf("span").forGetter(SupportAt::spanned),
                     SupportGrip.CODEC.fieldOf("grip").forGetter(SupportAt::grip),
+                    BuiltInRegistries.BLOCK.byNameCodec().optionalFieldOf("look").forGetter(SupportAt::look),
                 ).apply(instance, ::SupportAt)
             }
         }

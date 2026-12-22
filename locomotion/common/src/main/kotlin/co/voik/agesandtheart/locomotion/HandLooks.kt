@@ -19,12 +19,13 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-/** What a player aims at to set its look: a span of rails, or one part of a turntable; and where the aim meets it. */
+/** What a player aims at to set its look: a span of rails, one part of a turntable, or a rail support; and where the aim meets it. */
 sealed interface LookTarget {
     val at: Vec3
 
@@ -37,11 +38,15 @@ sealed interface LookTarget {
     data class OfATurntable(val pivot: BlockPos, val part: TurntablePart, override val at: Vec3) : LookTarget {
         override fun lookIn(network: TrackNetwork): Block? = network.turntableAt(pivot)?.lookOf(part)
     }
+
+    data class OfASupport(val cell: BlockPos, override val at: Vec3) : LookTarget {
+        override fun lookIn(network: TrackNetwork): Block? = network.supports[cell]?.look
+    }
 }
 
 /**
- * Looks set by hand: a full block used on a span of rails, or on a turntable's platform, pin or ring, draws it in that
- * block's texture, taking nothing; an axe puts its own look back. Sneaking places the block as it would anywhere. Both sides
+ * Looks set by hand: a full block used on a span of rails, on a turntable's platform, pin or ring, or on a rail support's
+ * block, draws it in that block's texture, taking nothing; an axe puts its own look back. Sneaking places the block as it would anywhere. Both sides
  * work out the same aim, from the player's eye, as a bogey's is.
  */
 object HandLooks {
@@ -72,7 +77,8 @@ object HandLooks {
         if (usesNothingOfOurs || player.isSecondaryUseActive || player.isSpectator) return null
         val level = player.level()
         val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
-        val target = aimed(Aim.of(player), network, level, reachedABlockAt(player)) ?: return null
+        val hit = blockHitBy(player)
+        val target = supportHit(hit, network) ?: aimed(Aim.of(player), network, level, hit?.location?.distanceTo(player.eyePosition)) ?: return null
         val current = target.lookIn(network)
         if (isResetting && current == null) return null
         if (level is ServerLevel && current != shown) {
@@ -88,12 +94,17 @@ object HandLooks {
         when (target) {
             is LookTarget.OfASpan -> tracks.setSpanLook(target.link, block)
             is LookTarget.OfATurntable -> tracks.setTurntableLook(target.pivot, target.part, block)
+            is LookTarget.OfASupport -> tracks.setSupportLook(target.cell, block, level)
         }
     }
 
-    private fun reachedABlockAt(player: Player): Double? {
-        val hit = player.pick(player.blockInteractionRange(), 1.0f, false)
-        return if (hit.type == HitResult.Type.BLOCK) hit.location.distanceTo(player.eyePosition) else null
+    private fun blockHitBy(player: Player): BlockHitResult? =
+        (player.pick(player.blockInteractionRange(), 1.0f, false) as? BlockHitResult)?.takeIf { it.type == HitResult.Type.BLOCK }
+
+    /** The support whose block [hit] is on, where the track keeps one there. */
+    private fun supportHit(hit: BlockHitResult?, network: TrackNetwork): LookTarget.OfASupport? {
+        val cell = hit?.blockPos ?: return null
+        return if (cell in network.supports) LookTarget.OfASupport(cell, hit.location) else null
     }
 
     /** The span or turntable part [aim] meets first, not behind a block it reached [reachedABlockAt] away. */

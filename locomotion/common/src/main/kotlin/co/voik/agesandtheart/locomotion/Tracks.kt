@@ -135,6 +135,17 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         setDirty()
     }
 
+    /** Draws the support in [cell] in [block]'s texture, or its own where null; its block draws nothing while it has a look. */
+    fun setSupportLook(cell: BlockPos, block: Block?, level: ServerLevel) {
+        val support = network.supports[cell] ?: return
+        if (support.look == block) return
+        network = network.withSupportLook(cell, block)
+        revision++
+        setDirty()
+        val state = level.getBlockState(cell)
+        if (state.block is RailSupportBlock) level.setBlock(cell, state.setValue(RailSupportBlock.LOOKED, block != null), Block.UPDATE_CLIENTS)
+    }
+
     /** Forgets the support in [cell], which is gone. */
     fun removeSupport(cell: BlockPos) {
         if (cell !in network.supports) return

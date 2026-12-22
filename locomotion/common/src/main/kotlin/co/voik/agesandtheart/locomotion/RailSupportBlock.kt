@@ -43,14 +43,14 @@ class RailSupportBlock(properties: Properties) : Block(properties) {
 
     init {
         registerDefaultState(
-            Direction.entries.fold(stateDefinition.any().setValue(GRIPS, SupportGrip.BOTTOM)) { state, direction ->
+            Direction.entries.fold(stateDefinition.any().setValue(GRIPS, SupportGrip.BOTTOM).setValue(LOOKED, false)) { state, direction ->
                 state.setValue(joinedToward(direction), false)
             },
         )
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(GRIPS, *PipeBlock.PROPERTY_BY_DIRECTION.values.toTypedArray())
+        builder.add(GRIPS, LOOKED, *PipeBlock.PROPERTY_BY_DIRECTION.values.toTypedArray())
     }
 
     /** The support gripping [grip] as it stands in [cell], joined to what is round it. */
@@ -86,6 +86,9 @@ class RailSupportBlock(properties: Properties) : Block(properties) {
 
     companion object {
         val GRIPS: EnumProperty<SupportGrip> = EnumProperty.create("grips", SupportGrip::class.java)
+
+        /** Whether it has a look set by hand, so that its model draws nothing and it is drawn with its span instead. */
+        val LOOKED: BooleanProperty = BooleanProperty.create("looked")
 
         private fun joinedToward(direction: Direction): BooleanProperty =
             requireNotNull(PipeBlock.PROPERTY_BY_DIRECTION[direction]) { "every direction has a property" }

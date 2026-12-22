@@ -11,6 +11,7 @@ import io.kotest.core.spec.style.FunSpec
 import net.minecraft.SharedConstants
 import net.minecraft.core.BlockPos
 import net.minecraft.server.Bootstrap
+import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
 
 /** Where rail supports go along a span, as `notes/rail-cars.md` rules them, and that the track lets them go with their span. */
@@ -45,10 +46,11 @@ class RailSupportsCheck : FunSpec({
 
     test("a support is kept through the codec, and let go of with its span") {
         val cell = BlockPos(0, 79, 4)
-        val supported = level.withSupport(cell, RailSupport(link.spanned, SupportGrip.BOTTOM))
+        val supported = level.withSupport(cell, RailSupport(link.spanned, SupportGrip.BOTTOM)).withSupportLook(cell, Blocks.STONE)
         val saved = TrackNetwork.CODEC.encodeStart(JsonOps.INSTANCE, supported).getOrThrow()
         val loaded = TrackNetwork.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow()
         check(loaded.supports == supported.supports)
+        check(loaded.supports[cell]?.look == Blocks.STONE) { "its look is kept with it" }
         check(supported.withoutAnchor(end).supports.isEmpty()) { "its span went with the anchor" }
         check(supported.withTurn(start, supported.turnOf(start)).supports == supported.supports) { "a change that moves nothing keeps it" }
     }

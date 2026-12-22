@@ -27,12 +27,12 @@ import java.util.WeakHashMap
 /** A solid of eight corners, as [Boxes.solid] takes them. */
 class SupportPart(val corners: List<Vec3>)
 
-/** A support's bracket and spars as they are drawn, in the world, and the light in its cell. */
-class SupportShown(val parts: List<SupportPart>, val light: Int)
+/** A support's bracket and spars as they are drawn, in the world, in [texture], and the light in its cell. */
+class SupportShown(val parts: List<SupportPart>, val light: Int, val texture: Identifier)
 
 /**
  * A support's bracket round each rail of its span, closing round the half toward the support, and a spar from its cap to
- * each bracket, drawn in iron with the span.
+ * each bracket, drawn with the span in iron; or, where it has a look set by hand, in that look, its squared part with them.
  */
 object RailSupportDrawing {
     private const val BRACKET_LENGTH = 0.3
@@ -49,11 +49,22 @@ object RailSupportDrawing {
         if (supports.isEmpty()) return emptyList()
         val places = placesMade.getOrPut(track) { RailSupports.placesAlong(track) }
         return supports.mapNotNull { (cell, support) ->
-            places.firstOrNull { it.cell == cell && it.grip == support.grip }?.let { shownAt(it, track, gauge, hold, level) }
+            places.firstOrNull { it.cell == cell && it.grip == support.grip }?.let { shownAt(it, support, track, gauge, hold, level) }
         }
     }
 
-    private fun shownAt(place: SupportPlace, track: Track, gauge: Gauge, hold: Hold?, level: Level): SupportShown {
+    /** The squared part of the support in [cell], as its block's shape stands, where it has a look and its model draws nothing. */
+    private fun squaredPartOf(cell: BlockPos, level: Level): List<SupportPart> {
+        val state = level.getBlockState(cell)
+        if (state.block !is RailSupportBlock) return emptyList()
+        return state.getShape(level, cell).toAabbs().map { box ->
+            val moved = box.move(cell)
+            val bottom = listOf(Vec3(moved.minX, moved.minY, moved.minZ), Vec3(moved.maxX, moved.minY, moved.minZ), Vec3(moved.maxX, moved.minY, moved.maxZ), Vec3(moved.minX, moved.minY, moved.maxZ))
+            SupportPart(bottom + bottom.map { Vec3(it.x, moved.maxY, it.z) })
+        }
+    }
+
+    private fun shownAt(place: SupportPlace, support: RailSupport, track: Track, gauge: Gauge, hold: Hold?, level: Level): SupportShown {
         val piece = TrackDrawing.pieceAt(track, place.along, level)
         val toward = piece.up.cross(piece.right).normalize()
         val capFace = RailSupportBlock.capFaceOf(place.cell, place.grip)
@@ -72,7 +83,10 @@ object RailSupportDrawing {
             val bracketFoot = railMiddle.add(towardTheSupport.scale(halfRail + BRACKET_THICKNESS))
             listOf(plate) + cheeks + listOfNotNull(spar(capFace, bracketFoot, piece.right))
         }
-        return SupportShown(parts, LightCoordsUtil.getLightCoords(level, place.cell))
+        val look = support.look
+        val squaredPart = if (look != null) squaredPartOf(place.cell, level) else emptyList()
+        val texture = look?.let(BlockTextures::of) ?: TEXTURE
+        return SupportShown(squaredPart + parts, LightCoordsUtil.getLightCoords(level, place.cell), texture)
     }
 
     private fun spar(from: Vec3, to: Vec3, right: Vec3): SupportPart? {
@@ -94,10 +108,11 @@ object RailSupportDrawing {
     }
 
     fun submit(supports: List<SupportShown>, origin: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
-        if (supports.isEmpty()) return
-        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(TEXTURE)) { pose, buffer ->
-            for (support in supports) {
-                for (part in support.parts) Boxes.solid(pose, buffer, support.light, support.light, part.corners.map { it.subtract(origin) })
+        for ((texture, inIt) in supports.groupBy { it.texture }) {
+            collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(texture)) { pose, buffer ->
+                for (support in inIt) {
+                    for (part in support.parts) Boxes.solid(pose, buffer, support.light, support.light, part.corners.map { it.subtract(origin) })
+                }
             }
         }
     }

@@ -416,6 +416,12 @@ class TrackNetwork(
 
     fun withoutSupport(cell: BlockPos): TrackNetwork = with(supports = supports - cell)
 
+    /** The support in [cell] drawn in [block]'s texture, or its own where null. */
+    fun withSupportLook(cell: BlockPos, block: Block?): TrackNetwork {
+        val support = supports[cell] ?: return this
+        return with(supports = supports + (cell to support.copy(look = block)))
+    }
+
     fun withSpanLook(link: Link, block: Block?): TrackNetwork =
         with(spanLooks = if (block == null) spanLooks.filterKeys { it != link.spanned } else spanLooks + (link.spanned to block))
 
@@ -796,14 +802,14 @@ class TrackNetwork(
                     network.spanLooks.map { (spanned, block) -> SpanLook(spanned.toList(), block) }
                 },
                 RailSupports.SupportAt.CODEC.listOf().optionalFieldOf("supports", emptyList()).forGetter { network ->
-                    network.supports.map { (cell, support) -> RailSupports.SupportAt(cell, support.spanned.toList(), support.grip) }
+                    network.supports.map { (cell, support) -> RailSupports.SupportAt(cell, support.spanned.toList(), support.grip, Optional.ofNullable(support.look)) }
                 },
             ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries, looks, supports ->
                 TrackNetwork(
                     anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
                     held.associate { it.anchor to it.aim }, turntables.associate { it.pivot to it.turntable }, holdingDocks.toSet(),
                     boundaries.associate { it.anchor to it.locksOn }, looks.associate { it.spanned.toSet() to it.block },
-                    supports.associate { it.cell to RailSupport(it.spanned.toSet(), it.grip) },
+                    supports.associate { it.cell to RailSupport(it.spanned.toSet(), it.grip, it.look.orElse(null)) },
                 )
             }
         }

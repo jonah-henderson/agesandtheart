@@ -1,0 +1,6 @@
+{
+  "_comment": "A rail support with a look set by hand: drawn with its span in that look, so its model only lends breaking its particles.",
+  "textures": {
+    "particle": "minecraft:block/iron_block"
+  }
+}
