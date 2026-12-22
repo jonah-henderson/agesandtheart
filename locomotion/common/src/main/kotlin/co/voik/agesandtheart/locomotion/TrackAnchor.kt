@@ -86,8 +86,8 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
     /**
      * A dock used on an anchor that is not one makes it a dock, its track kept, its platform toward whoever used it; a holding
      * dock used on a plain anchor makes it a holding dock; and a turntable used on one makes it a turntable's pivot, where it
-     * ends a straight span as a deck's half. A turntable's pivot is not made anything else, and track used on it is left to
-     * the track, which says it takes none.
+     * ends a straight span as a deck's half. A turntable's pivot is not made anything else. Track used on any anchor is left to the
+     * track, so that laying to a switch or a spinner never throws or sets it.
      */
     override fun useItemOn(
         stack: ItemStack,
@@ -106,7 +106,7 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
             return InteractionResult.SUCCESS
         }
         val made = when {
-            state.block is TurntableBlock && stack.item is TrackItem -> return InteractionResult.PASS
+            stack.item is TrackItem -> return InteractionResult.PASS
             state.block is TurntableBlock -> return super.useItemOn(stack, state, level, pos, player, hand, hit)
             stack.`is`(LocomotionContent.DOCK) && state.block !is DockBlock ->
                 LocomotionContent.DOCK_BLOCK.defaultBlockState().setValue(DockBlock.FACING, player.direction.opposite)

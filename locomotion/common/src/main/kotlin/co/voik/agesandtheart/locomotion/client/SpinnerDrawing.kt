@@ -14,8 +14,10 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** A length of a spinner as drawn, from its block's corner, square to [across]. */
 class SpinnerBar(val from: Vec3, val to: Vec3, val across: Vec3)
@@ -24,14 +26,22 @@ class SpinnerBar(val from: Vec3, val to: Vec3, val across: Vec3)
 class SpinnerShown(val iron: List<SpinnerBar>, val copper: List<SpinnerBar>, val collar: Vec3, val light: Int)
 
 /**
- * A spider spinner: a mast with a spider of upright hoops about it, each big enough to hold a ball and facing straight out,
- * held by an arm from a collar at the ball's height and a leg from the mast's top. The spider turns with a ball it holds; at
- * rest a hoop faces the exit it is set to, and a pointer over the mast shows that way.
+ * A spider spinner: a mast with a spider of flat hoops about it, each lying level under where a ball's middle is held and
+ * cupping its lower half, held by an iron arm from a collar at the ball's height to its inner rim and a copper arch from the
+ * mast's top, over the ball, down to its outer rim. The spider turns with a ball it holds; at rest a hoop lies toward the exit
+ * it is set to, and a pointer over the mast shows that way.
  */
 object SpinnerDrawing {
 
-    private const val HOOP_RADIUS = GravityBall.RADIUS + 0.2
+    /** How wide a hoop is, as a share of the ball, and how far below the ball's middle it lies, just clear of its surface. */
+    private const val HOOP_SHARE = 0.75
+    private const val HOOP_RADIUS = GravityBall.RADIUS * HOOP_SHARE + 0.06
+    private val HOOP_BELOW = GravityBall.RADIUS * sqrt(1 - HOOP_SHARE * HOOP_SHARE) + 0.04
     private const val HOOP_PIECES = 20
+
+    /** How far out from the ball's middle an arch runs over it, and in how many pieces. */
+    private const val ARCH_RADIUS = GravityBall.RADIUS + 0.25
+    private const val ARCH_PIECES = 10
     private const val BAR_THICK = 0.12
     private const val MAST_BELOW = 0.5
     private const val MAST_TOP = 3.0
@@ -57,13 +67,20 @@ object SpinnerDrawing {
             val out = Vec3(cos(angle), 0.0, sin(angle))
             val round = Vec3(-sin(angle), 0.0, cos(angle))
             val middle = network.spinnerHoopAt(pivot, angle).subtract(origin)
+            val hoopMiddle = middle.subtract(up.scale(HOOP_BELOW))
             val ring = (0..HOOP_PIECES).map { piece ->
                 val about = 2 * PI * piece / HOOP_PIECES
-                middle.add(round.scale(cos(about) * HOOP_RADIUS)).add(up.scale(sin(about) * HOOP_RADIUS))
+                hoopMiddle.add(out.scale(cos(about) * HOOP_RADIUS)).add(round.scale(sin(about) * HOOP_RADIUS))
             }
-            ring.zipWithNext().forEach { (from, to) -> copper += SpinnerBar(from, to, out) }
-            iron += SpinnerBar(collar, middle.subtract(out.scale(HOOP_RADIUS)), up)
-            iron += SpinnerBar(mastTop, middle.add(up.scale(HOOP_RADIUS)), round)
+            ring.zipWithNext().forEach { (from, to) -> copper += SpinnerBar(from, to, up) }
+            iron += SpinnerBar(collar, hoopMiddle.subtract(out.scale(HOOP_RADIUS)), up)
+            val outerRim = hoopMiddle.add(out.scale(HOOP_RADIUS))
+            val archEnds = atan2(-HOOP_BELOW, HOOP_RADIUS)
+            val arch = listOf(mastTop) + (0..ARCH_PIECES).map { piece ->
+                val about = PI / 2 + (archEnds - PI / 2) * piece / ARCH_PIECES
+                middle.add(out.scale(cos(about) * ARCH_RADIUS)).add(up.scale(sin(about) * ARCH_RADIUS))
+            } + outerRim
+            arch.zipWithNext().forEach { (from, to) -> copper += SpinnerBar(from, to, round) }
         }
         val pointing = Vec3(cos(exitAngle), 0.0, sin(exitAngle))
         copper += SpinnerBar(mastTop, mastTop.add(pointing.scale(POINTER_REACH)), up)
