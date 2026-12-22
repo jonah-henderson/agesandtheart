@@ -19,7 +19,16 @@ import net.minecraft.client.gui.components.ScrollableLayout
 import net.minecraft.client.gui.components.SpriteIconButton
 import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.components.StringWidget
+import net.minecraft.client.gui.components.AbstractWidget
+import net.minecraft.client.gui.components.MultiLineTextWidget
+import net.minecraft.client.gui.components.tabs.MenuTabBar
+import net.minecraft.client.gui.components.tabs.Tab
+import net.minecraft.client.gui.components.tabs.TabManager
 import net.minecraft.client.gui.layouts.FrameLayout
+import net.minecraft.client.gui.layouts.HeaderAndFooterLayout
+import net.minecraft.client.gui.navigation.ScreenRectangle
+import net.minecraft.world.phys.Vec3
+import java.util.function.Consumer
 import net.minecraft.client.gui.layouts.GridLayout
 import net.minecraft.client.gui.layouts.Layout
 import net.minecraft.client.gui.layouts.LinearLayout
@@ -28,57 +37,52 @@ import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 
 /**
- * A dock's own screen: its name, freely changed or cleared, and which of a car's doors open there; making a car there,
- * detected and then made, and its scenery marked; and which car on its track is shown standing
- * there. What it says of the dock is sent to it as the screen is closed.
+ * A dock's own screen, in three tabs: the dock's own settings, its name and which of a car's doors open there; what every
+ * anchor's screen holds, the car shown there and whether orientation locks; and making a car there, detected and seen
+ * before it is made, with its scenery marked. What it says of the dock is sent to it as the screen is closed.
  */
 class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title")) {
     private var doors: Set<DoorSide> = stop.doors
     private val building: BuildingSide = stop.building
     private val name = EditBox(Minecraft.getInstance().font, NAME_WIDTH, Button.DEFAULT_HEIGHT, text("name"))
     private val hints: CarHintControls? = Minecraft.getInstance().level?.let { CarHintControls(it, dock, isADock = true) }
+    private var frame = HeaderAndFooterLayout(this)
+    private var tabBar: MenuTabBar? = null
+    private var tabManager: TabManager? = null
+    private var tabs: List<Tab> = emptyList()
+    private var shownTab = 0
 
     init {
         name.setMaxLength(StopSettings.LONGEST_NAME)
         name.setValue(stop.name.orEmpty())
     }
 
-    /**
-     * Its three columns side by side where they fit across the window, and otherwise the car shown here under the stop's
-     * own column; either way scrolled where they are taller than the window, so nothing is ever laid beyond its edges.
-     */
     override fun init() {
-        val layout = LinearLayout.vertical().spacing(SPACING)
-        layout.addChild(StringWidget(title, font))
-        val sideBySide = columns(isNarrow = false)
-        sideBySide.arrangeElements()
-        val fitsAcross = sideBySide.width <= width - MARGIN * 2
-        val chosen = if (fitsAcross) sideBySide else columns(isNarrow = true)
-        val room = height - MARGIN * 2 - font.lineHeight - Button.DEFAULT_HEIGHT - SPACING * 2
-        layout.addChild(ScrollableLayout(minecraft, chosen, room))
-        layout.addChild(Button.builder(text("done")) { onClose() }.width(COLUMN).build())
-        layout.arrangeElements()
-        FrameLayout.centerInRectangle(layout, rectangle)
-        layout.visitWidgets(::addRenderableWidget)
-        setInitialFocus(name)
+        frame = HeaderAndFooterLayout(this)
+        tabs = listOfNotNull(
+            ContentTab(text("tab.dock"), stopColumn()),
+            hints?.let { ContentTab(Component.translatable("hint.${Locomotion.MOD_ID}.anchor_title"), it.layout(font)) },
+            ContentTab(text("tab.making"), makingTab()),
+        )
+        val manager = TabManager({ addRenderableWidget(it) }, { removeWidget(it) }, { shownTab = tabs.indexOf(it) }, {})
+        tabManager = manager
+        val bar = MenuTabBar.builder(manager, width).addTabs(*tabs.toTypedArray()).build()
+        tabBar = bar
+        addRenderableWidget(bar)
+        frame.addToFooter(Button.builder(text("done")) { onClose() }.width(DONE_WIDTH).build())
+        frame.visitWidgets { addRenderableWidget(it) }
+        bar.selectTab(shownTab.coerceIn(0, tabs.size - 1), false)
+        repositionElements()
+        if (shownTab == 0) setInitialFocus(name)
     }
 
-    private fun columns(isNarrow: Boolean): Layout {
-        val columns = LinearLayout.horizontal().spacing(COLUMN_GAP)
-        val stop = stopColumn()
-        val shown = hints?.layout(font)
-        if (isNarrow && shown != null) {
-            val stacked = LinearLayout.vertical().spacing(COLUMN_GAP)
-            stacked.addChild(stop)
-            stacked.addChild(shown)
-            columns.addChild(stacked)
-            columns.addChild(makingColumn())
-        } else {
-            columns.addChild(stop)
-            columns.addChild(makingColumn())
-            shown?.let(columns::addChild)
-        }
-        return columns
+    override fun repositionElements() {
+        val bar = tabBar ?: return
+        bar.arrangeElements(width)
+        val top = bar.rectangle.bottom()
+        tabManager?.setTabArea(ScreenRectangle(0, top, width, height - frame.footerHeight - top))
+        frame.setHeaderHeight(top)
+        frame.arrangeElements()
     }
 
     /** Shown again, as what was detected here has changed. */
@@ -113,7 +117,6 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
         quick.addChild(none)
         doorsRow.addChild(quick)
         layout.addChild(doorsRow)
-        Minecraft.getInstance().level?.let { layout.addChild(OrientationBoundaryButton.of(it, dock, COLUMN)) }
         return layout
     }
 
@@ -127,19 +130,45 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
             .build()
     }
 
-    /** Making a car here: detecting it, making what was detected, and marking the scenery. */
-    private fun makingColumn(): LinearLayout {
+    /**
+     * Making a car here: detecting it, seen beside what was found, and making what was detected; and below them, quieter,
+     * marking the scenery, with what it is for.
+     */
+    private fun makingTab(): LinearLayout {
         val layout = LinearLayout.vertical().spacing(SPACING)
-        layout.addChild(StringWidget(text("making"), font))
         val level = Minecraft.getInstance().level
         val detected = level?.let { CarDetections.at(it, dock) }
-        layout.addChild(Button.builder(text("detect_car")) { sendToServer(DetectCarPayload(dock)) }.width(WHOLE_ROW).build())
+        val row = LinearLayout.horizontal().spacing(COLUMN_GAP)
+        row.addChild(CarPreview(CarHintControls.PREVIEW_WIDE, CarHintControls.PREVIEW_HIGH, ::detectedGhosts) { text("nothing_detected") })
+        val actions = LinearLayout.vertical().spacing(SPACING)
+        actions.addChild(Button.builder(text("detect_car")) { sendToServer(DetectCarPayload(dock)) }.width(WHOLE_ROW).build())
         val make = Button.builder(text("make_car")) { makeACar() }.width(WHOLE_ROW).build()
         make.active = detected?.mayBeMade == true
-        layout.addChild(make)
-        layout.addChild(Button.builder(text("mark_scenery")) { sendToServer(MarkSceneryPayload(dock)) }.width(WHOLE_ROW).build())
-        detected?.let { layout.addChild(outcome(it)) }
+        actions.addChild(make)
+        detected?.let { actions.addChild(outcome(it)) }
+        row.addChild(actions)
+        layout.addChild(row)
+        layout.addChild(sceneryRow())
         return layout
+    }
+
+    /** Marking the scenery: a small button, beside what it is for, as it is used far less than the rest. */
+    private fun sceneryRow(): LinearLayout {
+        val row = LinearLayout.horizontal().spacing(SPACING)
+        val mark = Button.builder(text("mark_scenery")) { sendToServer(MarkSceneryPayload(dock)) }.width(SCENERY_BUTTON).build()
+        row.addChild(mark) { it.alignVerticallyMiddle() }
+        val wide = CarHintControls.PREVIEW_WIDE + COLUMN_GAP + WHOLE_ROW - SCENERY_BUTTON - SPACING
+        val help = MultiLineTextWidget(text("mark_scenery_help").copy().withStyle(ChatFormatting.GRAY), font).setMaxWidth(wide)
+        row.addChild(help) { it.alignVerticallyMiddle() }
+        return row
+    }
+
+    /** What the last detection found, block by block, any it could not take shown red. */
+    private fun detectedGhosts(): List<GhostBlock> {
+        val level = Minecraft.getInstance().level ?: return emptyList()
+        val detected = CarDetections.at(level, dock) ?: return emptyList()
+        val wrongAt = detected.problems.mapNotNull { problem -> problem.at.orElse(null) }.toSet()
+        return detected.blocks.map { at -> GhostBlock(Vec3.atLowerCornerOf(at), level.getBlockState(at), isWrong = at in wrongAt) }
     }
 
     /** What the last detection found: the car's size, or what is wrong with it, the first few named. */
@@ -196,6 +225,25 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
 
     override fun isPauseScreen(): Boolean = false
 
+    /** A tab holding one layout, scrolled where it is taller than the tab, set a little above the middle as vanilla's are. */
+    private inner class ContentTab(private val title: Component, content: Layout) : Tab {
+        private val scrolled = ScrollableLayout(minecraft, content, 0)
+
+        override fun getTabTitle(): Component = title
+
+        override fun getTabExtraNarration(): Component = Component.empty()
+
+        override fun visitChildren(visitor: Consumer<AbstractWidget>) = scrolled.visitWidgets(visitor)
+
+        override fun doLayout(area: ScreenRectangle) {
+            scrolled.setMaxHeight(area.height() - MARGIN * 2)
+            scrolled.arrangeElements()
+            FrameLayout.alignInRectangle(scrolled, area, CENTRED, ROOM_ABOVE)
+        }
+
+        override fun getLayout(): Layout = scrolled
+    }
+
     companion object {
         private const val SPACING = 6
         private const val LINE_GAP = 2
@@ -213,6 +261,10 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
         private const val COLUMN_GAP = 8
         private const val WHOLE_ROW = COLUMN
         private const val PROBLEMS_SHOWN = 4
+        private const val SCENERY_BUTTON = 90
+        private const val DONE_WIDTH = 150
+        private const val ROOM_ABOVE = 1f / 6
+        private const val CENTRED = 0.5f
 
         private fun text(what: String, vararg about: Any): Component =
             Component.translatable("dock.${Locomotion.MOD_ID}.$what", *about)

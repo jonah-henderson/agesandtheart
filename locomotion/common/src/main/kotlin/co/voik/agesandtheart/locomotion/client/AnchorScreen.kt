@@ -7,16 +7,16 @@ import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.layouts.FrameLayout
 import net.minecraft.client.gui.layouts.LinearLayout
 import net.minecraft.client.gui.screens.Screen
-import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 
-/** An anchor's own screen: which car on a line through it is shown standing there, and how far toward the next anchor. */
-class AnchorScreen(private val anchor: BlockPos, private val controls: CarHintControls) : Screen(Component.translatable("hint.${Locomotion.MOD_ID}.anchor_title")) {
+/** An anchor's own screen: what every anchor's screen holds, the dock's Anchor tab the same. */
+class AnchorScreen(private val controls: CarHintControls) : Screen(Component.translatable("hint.${Locomotion.MOD_ID}.anchor_title")) {
     override fun init() {
         val layout = LinearLayout.vertical().spacing(SPACING)
-        Minecraft.getInstance().level?.let { layout.addChild(OrientationBoundaryButton.of(it, anchor, DONE_WIDTH)) }
         layout.addChild(controls.layout(font))
-        layout.addChild(Button.builder(Component.translatable("dock.${Locomotion.MOD_ID}.done")) { onClose() }.width(DONE_WIDTH).build())
+        layout.addChild(
+            Button.builder(Component.translatable("dock.${Locomotion.MOD_ID}.done")) { onClose() }.width(DONE_WIDTH).build(),
+        ) { it.alignHorizontallyCenter() }
         layout.arrangeElements()
         FrameLayout.centerInRectangle(layout, rectangle)
         layout.visitWidgets(::addRenderableWidget)
@@ -30,7 +30,7 @@ class AnchorScreen(private val anchor: BlockPos, private val controls: CarHintCo
 
         fun received(payload: ShowCarPayload) {
             val level = Minecraft.getInstance().level ?: return
-            Minecraft.getInstance().setScreenAndShow(AnchorScreen(payload.anchor, CarHintControls(level, payload.anchor, isADock = false)))
+            Minecraft.getInstance().setScreenAndShow(AnchorScreen(CarHintControls(level, payload.anchor, isADock = false)))
         }
     }
 }

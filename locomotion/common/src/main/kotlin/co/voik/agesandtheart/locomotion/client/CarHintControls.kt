@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion.client
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.Locomotion
 import co.voik.agesandtheart.locomotion.RailLine
+import co.voik.agesandtheart.locomotion.body.CarBodyOf
 import co.voik.agesandtheart.locomotion.track.Routes
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -13,11 +14,13 @@ import net.minecraft.client.gui.layouts.LinearLayout
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.world.level.Level
+import net.minecraft.world.phys.Vec3
 
 /**
- * The controls for which car a dock or an anchor shows standing there, and how: at a dock, the whole car or only what is in
- * its way, the bogeys it lacks beyond a transfer, and what is in its way; at an anchor, how far toward the next anchor or
- * the one before it stands. Each change is shown at once.
+ * What every anchor's screen holds, a dock's included: which car is shown standing there, paged through beside a hologram
+ * of it, and how: at a dock, the whole car or only what is in its way, the bogeys it lacks beyond a transfer, and what is in
+ * its way; at an anchor, how far toward the next anchor or the one before it stands. And whether a car's orientation locks
+ * there. Each change is shown at once.
  */
 class CarHintControls(private val level: Level, private val anchor: BlockPos, private val isADock: Boolean) {
     private val cars: List<RailLine> = CarHints.carsThrough(level, anchor)
@@ -26,13 +29,36 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos, pr
 
     fun layout(font: Font): LinearLayout {
         labels.clear()
+        val layout = LinearLayout.horizontal().spacing(COLUMN_GAP)
+        layout.addChild(shownColumn(font))
+        layout.addChild(settingsColumn(font))
+        return layout
+    }
+
+    /** The car shown, as a hologram between arrows paging through the cars that run through here, and named beneath. */
+    private fun shownColumn(font: Font): LinearLayout {
+        val column = LinearLayout.vertical().spacing(LINE_GAP)
+        column.addChild(StringWidget(text("title"), font))
+        val paging = LinearLayout.horizontal().spacing(LINE_GAP)
+        val before = Button.builder(Component.literal(PAGE_BACK)) { setHint(pagedBy(-1)) }.size(PAGE_BUTTON, PREVIEW_HIGH).build()
+        val after = Button.builder(Component.literal(PAGE_ON)) { setHint(pagedBy(1)) }.size(PAGE_BUTTON, PREVIEW_HIGH).build()
+        before.active = cars.isNotEmpty()
+        after.active = cars.isNotEmpty()
+        paging.addChild(before)
+        paging.addChild(CarPreview(PREVIEW_WIDE, PREVIEW_HIGH, ::shownGhosts) { text(if (cars.isEmpty()) "no_cars" else "shows_no_car") })
+        paging.addChild(after)
+        column.addChild(paging)
+        val name = StringWidget(PREVIEW_WIDE + 2 * (PAGE_BUTTON + LINE_GAP), font.lineHeight, carLabel(), font)
+        labels += { name.message = carLabel() }
+        column.addChild(name)
+        return column
+    }
+
+    /** Whether a car's orientation locks here, and how the car shown is shown. */
+    private fun settingsColumn(font: Font): LinearLayout {
         val layout = LinearLayout.vertical().spacing(SPACING)
-        layout.addChild(StringWidget(text("title"), font))
-        if (cars.isEmpty()) {
-            layout.addChild(StringWidget(text("no_cars"), font))
-            return layout
-        }
-        layout.addChild(button({ carLabel() }) { setHint(nextCar()) })
+        layout.addChild(OrientationBoundaryButton.of(level, anchor, WHOLE_ROW))
+        if (cars.isEmpty()) return layout
         if (isADock) {
             layout.addChild(toggle("whole_car", "only_in_the_way", { it.showsTheWholeCar }) { it.copy(showsTheWholeCar = !it.showsTheWholeCar) })
             layout.addChild(toggle("missing_bogeys", "no_missing_bogeys", { it.showsMissingBogeys }) { it.copy(showsMissingBogeys = !it.showsMissingBogeys) })
@@ -91,11 +117,19 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos, pr
         }
     }
 
-    /** The car after the one shown, and after the last, none. */
-    private fun nextCar(): CarHint? {
+    /** The car [step] on from the one shown, none counted as one before the first, round and round. */
+    private fun pagedBy(step: Int): CarHint? {
         val shownIndex = cars.indexOfFirst { it.id == hint?.lineId }
-        val next = cars.getOrNull(shownIndex + 1) ?: return null
+        val choices = cars.size + 1
+        val index = Math.floorMod(shownIndex + 1 + step, choices) - 1
+        val next = cars.getOrNull(index) ?: return null
         return (hint ?: CarHint(next.id)).copy(lineId = next.id)
+    }
+
+    /** The car shown, block by block, as the hologram draws it. */
+    private fun shownGhosts(): List<GhostBlock> {
+        val line = cars.firstOrNull { it.id == hint?.lineId } ?: return emptyList()
+        return CarBodyOf.line(level, line).blocks.map { (cell, state) -> GhostBlock(Vec3.atLowerCornerOf(cell), state, isWrong = false) }
     }
 
     private fun setHint(now: CarHint?) {
@@ -105,8 +139,8 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos, pr
     }
 
     private fun carLabel(): Component {
-        val line = cars.firstOrNull { it.id == hint?.lineId } ?: return text("shows_no_car")
-        return text("shows_car", nameOf(line))
+        val line = cars.firstOrNull { it.id == hint?.lineId } ?: return Component.empty()
+        return nameOf(line)
     }
 
     /** What a car is called here: the named stops it can reach, or its number. */
@@ -119,7 +153,14 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos, pr
 
     companion object {
         private const val SPACING = 6
+        private const val LINE_GAP = 2
+        private const val COLUMN_GAP = 10
         private const val WHOLE_ROW = 140
+        private const val PAGE_BUTTON = 14
+        const val PREVIEW_WIDE = 110
+        const val PREVIEW_HIGH = 84
+        private const val PAGE_BACK = "<"
+        private const val PAGE_ON = ">"
         private const val OFFSET_SHOWN = WHOLE_ROW - 2 * (Button.DEFAULT_HEIGHT + SPACING)
         private const val OFFSET_STEP = 0.25
         private const val PERCENT = 100
