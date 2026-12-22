@@ -19,6 +19,7 @@ import co.voik.agesandtheart.locomotion.client.PriorityScreen
 import co.voik.agesandtheart.locomotion.client.SpeedLimitScreen
 import co.voik.agesandtheart.locomotion.client.StopChoiceScreen
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
+import co.voik.agesandtheart.locomotion.client.GravityBallRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
 import co.voik.agesandtheart.locomotion.client.CarControlsView
 import co.voik.agesandtheart.locomotion.client.TrackKeys
@@ -44,6 +45,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
     init {
         eventBus.addListener { event: EntityRenderersEvent.RegisterRenderers ->
             event.registerEntityRenderer(LocomotionContent.RAIL_CAR) { RailCarRenderer(it) }
+            event.registerEntityRenderer(LocomotionContent.GRAVITY_BALL) { GravityBallRenderer(it) }
             event.registerBlockEntityRenderer(LocomotionContent.TRACK_ANCHOR_ENTITY) { TrackAnchorRenderer(it) }
             event.registerBlockEntityRenderer(LocomotionContent.INSTRUMENT_PANEL_ENTITY) { InstrumentPanelRenderer(it) }
             event.registerBlockEntityRenderer(LocomotionContent.GUY_WIRE_HOOK_ENTITY) { GuyWireRenderer(it) }

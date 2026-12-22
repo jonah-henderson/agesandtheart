@@ -9,6 +9,7 @@ import co.voik.agesandtheart.locomotion.client.CarSounds
 import co.voik.agesandtheart.locomotion.client.DecksSeen
 import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
+import co.voik.agesandtheart.locomotion.client.GravityBallRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
 import co.voik.agesandtheart.locomotion.client.CarControlsView
 import co.voik.agesandtheart.locomotion.client.DockScreen
@@ -40,6 +41,8 @@ fun initClient() {
     // to the loader.
     @Suppress("DEPRECATION")
     EntityRendererRegistry.register(LocomotionContent.RAIL_CAR) { RailCarRenderer(it) }
+    @Suppress("DEPRECATION")
+    EntityRendererRegistry.register(LocomotionContent.GRAVITY_BALL) { GravityBallRenderer(it) }
     BlockEntityRendererRegistry.register(LocomotionContent.TRACK_ANCHOR_ENTITY) { TrackAnchorRenderer(it) }
     BlockEntityRendererRegistry.register(LocomotionContent.INSTRUMENT_PANEL_ENTITY) { InstrumentPanelRenderer(it) }
     BlockEntityRendererRegistry.register(LocomotionContent.GUY_WIRE_HOOK_ENTITY) { GuyWireRenderer(it) }

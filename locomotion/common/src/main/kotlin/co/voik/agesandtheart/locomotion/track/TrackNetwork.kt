@@ -111,6 +111,8 @@ enum class LinkRefusal(val key: String) {
     NOT_A_TRACK_END("not_a_track_end"),
     TRANSFER_TOO_FAR("transfer_too_far"),
     TRANSFER_ON_GRAVITY_TRACK("transfer_on_gravity_track"),
+    GRAVITY_TRACK_BRANCHING("gravity_track_branching"),
+    GRAVITY_TRACK_MEETS_CAR_TRACK("gravity_track_meets_car_track"),
 }
 
 /** Why a turntable could not be placed over an anchor. */
@@ -512,6 +514,10 @@ class TrackNetwork(
         fun isTakenByASpoke(end: End) = linksAt(end).any(::isASpoke)
         fun isFullAt(end: End) = linksAt(end).size >= SPANS_A_SIDE || isTakenByATransfer(end) || isTakenByASpoke(end)
         val sideIsFull = isFullAt(link.from) || isFullAt(link.to)
+        fun hasAnyOtherSpan(end: End) = linksAt(end).isNotEmpty()
+        val wouldBranchGravityTrack = gauge.isGravity && (hasAnyOtherSpan(link.from) || hasAnyOtherSpan(link.to))
+        fun meetsTheOtherKind(anchor: BlockPos) = linksAt(anchor).any { it.gauge.isGravity != gauge.isGravity }
+        val wouldMeetTheOtherKind = meetsTheOtherKind(from) || meetsTheOtherKind(to)
         val refusal = when {
             from !in anchors || to !in anchors -> LinkRefusal.NOT_AN_ANCHOR
             from == to -> LinkRefusal.SAME_ANCHOR
@@ -519,6 +525,8 @@ class TrackNetwork(
             isLinkedAlready -> LinkRefusal.ALREADY_LINKED
             isTooFar -> LinkRefusal.TOO_FAR
             sideIsFull -> LinkRefusal.SIDE_FULL
+            wouldMeetTheOtherKind -> LinkRefusal.GRAVITY_TRACK_MEETS_CAR_TRACK
+            wouldBranchGravityTrack -> LinkRefusal.GRAVITY_TRACK_BRANCHING
             else -> null
         }
         return if (refusal != null) Result.Refused(refusal) else Result.Done(laid)

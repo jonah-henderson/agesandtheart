@@ -1,6 +1,8 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.content.AgeCreativeTab
+import co.voik.agesandtheart.locomotion.ball.CrystaliserBlock
+import co.voik.agesandtheart.locomotion.ball.GravityBall
 import co.voik.agesandtheart.locomotion.body.BogeyBlock
 import co.voik.agesandtheart.locomotion.body.BogeyItem
 import co.voik.agesandtheart.locomotion.body.StopPlateBlock
@@ -54,6 +56,8 @@ object LocomotionContent {
     val COPPER_WIRE_SPOOL_ID: Identifier = Locomotion.id("copper_wire_spool")
     private val GUY_WIRE_FROM_ID: Identifier = Locomotion.id("guy_wire_from")
     private val RAIL_SUPPORT_ID: Identifier = Locomotion.id("rail_support")
+    private val GRAVITY_BALL_ID: Identifier = Locomotion.id("gravity_ball")
+    private val UNMANNED_CRYSTALISER_ID: Identifier = Locomotion.id("unmanned_crystaliser")
 
     private const val CAR_WIDTH = 2.4f
     private const val CAR_HEIGHT = 2.6f
@@ -61,7 +65,13 @@ object LocomotionContent {
     /** As far as the longest span can be seen from, so a car is seen wherever its track is. */
     private const val CAR_TRACKING_CHUNKS = 32
 
+    private const val BALL_TRACKING_CHUNKS = 10
+
+    /** How often the server tells clients where a ball is, which they do not follow; its roll is told whenever it changes. */
+    private const val BALL_UPDATE_INTERVAL = 20
+
     private const val ANCHOR_STRENGTH = 1.5f
+    private const val CRYSTALISER_STRENGTH = 3.5f
     private const val BUTTON_STRENGTH = 0.5f
     private const val PANEL_STRENGTH = 2.0f
     private const val PORT_STRENGTH = 3.5f
@@ -75,6 +85,26 @@ object LocomotionContent {
         .clientTrackingRange(CAR_TRACKING_CHUNKS)
         .noUpdateInterval()
         .build(ResourceKey.create(Registries.ENTITY_TYPE, RAIL_CAR_ID))
+
+    val GRAVITY_BALL: EntityType<GravityBall> = EntityType.Builder
+        .of({ type, level -> GravityBall(type, level) }, MobCategory.MISC)
+        .noLootTable()
+        .fireImmune()
+        .sized(Gauge.BALL_DIAMETER.toFloat(), Gauge.BALL_DIAMETER.toFloat())
+        .clientTrackingRange(BALL_TRACKING_CHUNKS)
+        .updateInterval(BALL_UPDATE_INTERVAL)
+        .build(ResourceKey.create(Registries.ENTITY_TYPE, GRAVITY_BALL_ID))
+
+    /** As vanilla's dispenser is: a block of stone and iron, worked by hand or by redstone. */
+    val UNMANNED_CRYSTALISER_BLOCK: Block = CrystaliserBlock(
+        BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK, UNMANNED_CRYSTALISER_ID))
+            .mapColor(MapColor.STONE)
+            .requiresCorrectToolForDrops()
+            .strength(CRYSTALISER_STRENGTH),
+    )
+
+    val UNMANNED_CRYSTALISER: Item = BlockItem(UNMANNED_CRYSTALISER_BLOCK, properties(UNMANNED_CRYSTALISER_ID).useBlockDescriptionPrefix())
 
     /**
      * Walked through, and never pushed, since the track it holds would not follow; shaped as the car's block it carries, where
@@ -266,7 +296,7 @@ object LocomotionContent {
 
     private fun trackId(gauge: Gauge): Identifier = Locomotion.id("${gauge.serializedName}_track")
 
-    val entities: List<Pair<Identifier, EntityType<*>>> = listOf(RAIL_CAR_ID to RAIL_CAR)
+    val entities: List<Pair<Identifier, EntityType<*>>> = listOf(RAIL_CAR_ID to RAIL_CAR, GRAVITY_BALL_ID to GRAVITY_BALL)
 
     val blocks: List<Pair<Identifier, Block>> =
         listOf(
@@ -280,6 +310,7 @@ object LocomotionContent {
             STOP_PLATE_ID to STOP_PLATE_BLOCK,
             CARGO_PORT_ID to CARGO_PORT_BLOCK,
             RAIL_SUPPORT_ID to RAIL_SUPPORT_BLOCK,
+            UNMANNED_CRYSTALISER_ID to UNMANNED_CRYSTALISER_BLOCK,
         ) + BOGEY_BLOCKS.map { (gauge, block) -> bogeyId(gauge) to block } + GUY_WIRE_HOOKS.map { (metal, block) -> hookId(metal) to block }
 
     val blockEntities: List<Pair<Identifier, BlockEntityType<*>>> =
@@ -290,7 +321,7 @@ object LocomotionContent {
     val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT, GUY_WIRE_FROM_ID to GUY_WIRE_FROM)
 
     val items: List<Pair<Identifier, Item>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, HOLDING_DOCK_ID to HOLDING_DOCK, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT, IRON_WIRE_SPOOL_ID to IRON_WIRE_SPOOL, COPPER_WIRE_SPOOL_ID to COPPER_WIRE_SPOOL, RAIL_SUPPORT_ID to RAIL_SUPPORT) +
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, HOLDING_DOCK_ID to HOLDING_DOCK, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT, IRON_WIRE_SPOOL_ID to IRON_WIRE_SPOOL, COPPER_WIRE_SPOOL_ID to COPPER_WIRE_SPOOL, RAIL_SUPPORT_ID to RAIL_SUPPORT, UNMANNED_CRYSTALISER_ID to UNMANNED_CRYSTALISER) +
             TRACKS.map { (gauge, item) -> trackId(gauge) to item } + BOGEYS.map { (gauge, item) -> bogeyId(gauge) to item } +
             GUY_WIRE_HOOK_ITEMS.map { (metal, item) -> hookId(metal) to item }
 
@@ -298,7 +329,7 @@ object LocomotionContent {
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)
 
     val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, HOLDING_DOCK, TURNTABLE, SUSPENDED_TURNTABLE, CALL_BUTTON) + TRACKS.values + TRANSFER + INSTRUMENT_PANEL + BOGEYS.values + STOP_PLATE + CARGO_PORT + GUY_WIRE_HOOK_ITEMS.values +
-        IRON_WIRE_SPOOL + COPPER_WIRE_SPOOL + RAIL_SUPPORT
+        IRON_WIRE_SPOOL + COPPER_WIRE_SPOOL + RAIL_SUPPORT + UNMANNED_CRYSTALISER
 
     private fun properties(id: Identifier): Item.Properties = Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))
 }
