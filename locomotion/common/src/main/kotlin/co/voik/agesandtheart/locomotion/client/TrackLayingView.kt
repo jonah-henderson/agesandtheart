@@ -33,12 +33,14 @@ import net.minecraft.world.InteractionHand
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
+import net.minecraft.resources.Identifier
 import net.minecraft.world.phys.Vec3
 import java.util.Optional
 import kotlin.math.roundToInt
 
 /** A span as it is drawn: its rails, the hold of the car that rides it if one does, and its joints. */
-class GhostSpan(val gauge: Gauge, val hold: Hold?, val pieces: List<TrackPiece>, val look: TrackLook)
+/** A span as drawn; laid, in [texture] where a look was set on it by hand. */
+class GhostSpan(val gauge: Gauge, val hold: Hold?, val pieces: List<TrackPiece>, val look: TrackLook, val texture: Identifier? = null)
 
 /** What laying where the player looks would do, as drawn: the spans, the anchor it would place, and the car's room where it is blocked. */
 class Ghost(

@@ -12,6 +12,7 @@ import co.voik.agesandtheart.locomotion.client.DockScreen
 import co.voik.agesandtheart.locomotion.client.InstrumentPanelRenderer
 import co.voik.agesandtheart.locomotion.client.GuyWireRenderer
 import co.voik.agesandtheart.locomotion.client.WireColours
+import co.voik.agesandtheart.locomotion.client.BlockTextures
 import co.voik.agesandtheart.locomotion.client.PanelScreen
 import co.voik.agesandtheart.locomotion.client.CarRescueScreen
 import co.voik.agesandtheart.locomotion.client.PriorityScreen
@@ -21,7 +22,6 @@ import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
 import co.voik.agesandtheart.locomotion.client.CarControlsView
 import co.voik.agesandtheart.locomotion.client.TrackKeys
 import co.voik.agesandtheart.locomotion.client.TrackLayingView
-import co.voik.agesandtheart.locomotion.client.TurntableScreen
 import co.voik.agesandtheart.locomotion.client.CargoPortScreen
 import co.voik.agesandtheart.locomotion.cargo.CargoStationsPayload
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent
@@ -48,7 +48,6 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             event.registerBlockEntityRenderer(LocomotionContent.GUY_WIRE_HOOK_ENTITY) { GuyWireRenderer(it) }
         }
         eventBus.addListener { event: RegisterMenuScreensEvent ->
-            event.register(LocomotionContent.TURNTABLE_MENU) { menu, inventory, title -> TurntableScreen(menu, inventory, title) }
             event.register(LocomotionContent.CARGO_PORT_MENU) { menu, inventory, title -> CargoPortScreen(menu, inventory, title) }
         }
         eventBus.addListener { event: RegisterClientPayloadHandlersEvent ->
@@ -85,6 +84,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             DecksSeen.forget()
             CarSounds.forget()
             WireColours.forget()
+            BlockTextures.forget()
         }
     }
 }

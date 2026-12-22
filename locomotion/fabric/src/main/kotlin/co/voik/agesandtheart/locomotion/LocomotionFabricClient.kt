@@ -15,13 +15,13 @@ import co.voik.agesandtheart.locomotion.client.DockScreen
 import co.voik.agesandtheart.locomotion.client.InstrumentPanelRenderer
 import co.voik.agesandtheart.locomotion.client.GuyWireRenderer
 import co.voik.agesandtheart.locomotion.client.WireColours
+import co.voik.agesandtheart.locomotion.client.BlockTextures
 import co.voik.agesandtheart.locomotion.client.PanelScreen
 import co.voik.agesandtheart.locomotion.client.CarRescueScreen
 import co.voik.agesandtheart.locomotion.client.PriorityScreen
 import co.voik.agesandtheart.locomotion.client.StopChoiceScreen
 import co.voik.agesandtheart.locomotion.client.TrackKeys
 import co.voik.agesandtheart.locomotion.client.TrackLayingView
-import co.voik.agesandtheart.locomotion.client.TurntableScreen
 import co.voik.agesandtheart.locomotion.client.CargoPortScreen
 import co.voik.agesandtheart.locomotion.cargo.CargoStationsPayload
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
@@ -42,7 +42,6 @@ fun initClient() {
     BlockEntityRendererRegistry.register(LocomotionContent.TRACK_ANCHOR_ENTITY) { TrackAnchorRenderer(it) }
     BlockEntityRendererRegistry.register(LocomotionContent.INSTRUMENT_PANEL_ENTITY) { InstrumentPanelRenderer(it) }
     BlockEntityRendererRegistry.register(LocomotionContent.GUY_WIRE_HOOK_ENTITY) { GuyWireRenderer(it) }
-    MenuScreens.register(LocomotionContent.TURNTABLE_MENU) { menu, inventory, title -> TurntableScreen(menu, inventory, title) }
     MenuScreens.register(LocomotionContent.CARGO_PORT_MENU) { menu, inventory, title -> CargoPortScreen(menu, inventory, title) }
     ClientTickEvents.END_CLIENT_TICK.register(ViewInCar::tick)
     ClientTickEvents.END_CLIENT_TICK.register(CarSounds::tick)
@@ -70,6 +69,7 @@ fun initClient() {
         DecksSeen.forget()
         CarSounds.forget()
         WireColours.forget()
+        BlockTextures.forget()
     }
     // Vanilla's own registration, which Fabric sorts its categories from; NeoForge registers the same category by event.
     KeyMapping.Category.register(TrackKeys.CATEGORY.id())

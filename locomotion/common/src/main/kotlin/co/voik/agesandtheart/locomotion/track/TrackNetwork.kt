@@ -58,6 +58,9 @@ data class Link(val from: End, val to: End, val gauge: Gauge) {
 
     fun touches(anchor: BlockPos): Boolean = from.anchor == anchor || to.anchor == anchor
 
+    /** The two anchors it runs between, whichever way it was laid: what its look is kept under. */
+    val spanned: Set<BlockPos> get() = setOf(from.anchor, to.anchor)
+
     /** This span's end at [anchor]. */
     fun endAt(anchor: BlockPos): End = if (from.anchor == anchor) from else to
 
@@ -115,12 +118,36 @@ enum class TurntableRefusal(val key: String) {
     SIDES_DIFFER("turntable_sides_differ"),
 }
 
+/** The parts of a turntable each drawn in a block's texture of the player's choosing. */
+enum class TurntablePart { PLATFORM, PIN, RING }
+
 /**
  * A turntable over the anchor it pivots about: its deck runs [reach] each way from there, with rails at [gauge], and lies
- * along [heading], one of the eight level headings ([TrackNetwork.headingOf]) or the one opposite, as it last turned; its
- * platform is drawn in [platform]'s texture, planks where none was given. One [isSuspended] is carried from above.
+ * along [heading], one of the eight level headings ([TrackNetwork.headingOf]) or the one opposite, as it last turned. Its
+ * platform, its pin (the post it turns on) and its ring rail are drawn in the textures of [platform], [pin] and [ring], or
+ * planks and iron where none was given. One [isSuspended] is carried from above.
  */
-data class Turntable(val reach: Double, val gauge: Gauge, val heading: Int, val platform: Block? = null, val isSuspended: Boolean = false) {
+data class Turntable(
+    val reach: Double,
+    val gauge: Gauge,
+    val heading: Int,
+    val platform: Block? = null,
+    val isSuspended: Boolean = false,
+    val pin: Block? = null,
+    val ring: Block? = null,
+) {
+    fun lookOf(part: TurntablePart): Block? = when (part) {
+        TurntablePart.PLATFORM -> platform
+        TurntablePart.PIN -> pin
+        TurntablePart.RING -> ring
+    }
+
+    fun withLook(part: TurntablePart, block: Block?): Turntable = when (part) {
+        TurntablePart.PLATFORM -> copy(platform = block)
+        TurntablePart.PIN -> copy(pin = block)
+        TurntablePart.RING -> copy(ring = block)
+    }
+
     /** Whether it carries a car held as [hold]: standing cars from below, hanging ones from above, and none held beside. */
     fun carries(hold: Hold): Boolean = when (hold) {
         Hold.STANDING -> !isSuspended
@@ -136,7 +163,11 @@ data class Turntable(val reach: Double, val gauge: Gauge, val heading: Int, val 
                 Codec.INT.fieldOf("heading").forGetter(Turntable::heading),
                 BuiltInRegistries.BLOCK.byNameCodec().optionalFieldOf("platform").forGetter { Optional.ofNullable(it.platform) },
                 Codec.BOOL.optionalFieldOf("suspended", false).forGetter(Turntable::isSuspended),
-            ).apply(instance) { reach, gauge, heading, platform, isSuspended -> Turntable(reach, gauge, heading, platform.orElse(null), isSuspended) }
+                BuiltInRegistries.BLOCK.byNameCodec().optionalFieldOf("pin").forGetter { Optional.ofNullable(it.pin) },
+                BuiltInRegistries.BLOCK.byNameCodec().optionalFieldOf("ring").forGetter { Optional.ofNullable(it.ring) },
+            ).apply(instance) { reach, gauge, heading, platform, isSuspended, pin, ring ->
+                Turntable(reach, gauge, heading, platform.orElse(null), isSuspended, pin.orElse(null), ring.orElse(null))
+            }
         }
     }
 }
@@ -185,7 +216,9 @@ class TrackNetwork(
     val turntables: Map<BlockPos, Turntable> = emptyMap(),
     val holdingDocks: Set<BlockPos> = emptySet(),
     val orientationBoundaries: Map<BlockPos, Side> = emptyMap(),
+    val spanLooks: Map<Set<BlockPos>, Block> = emptyMap(),
 ) {
+    /** A span's look is let go of with the span. */
     private fun with(
         anchors: Set<BlockPos> = this.anchors,
         links: List<Link> = this.links,
@@ -196,7 +229,11 @@ class TrackNetwork(
         turntables: Map<BlockPos, Turntable> = this.turntables,
         holdingDocks: Set<BlockPos> = this.holdingDocks,
         orientationBoundaries: Map<BlockPos, Side> = this.orientationBoundaries,
-    ) = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries)
+        spanLooks: Map<Set<BlockPos>, Block> = this.spanLooks,
+    ): TrackNetwork {
+        val stillSpanned = if (links === this.links) spanLooks else links.mapTo(HashSet()) { it.spanned }.let { spanned -> spanLooks.filterKeys { it in spanned } }
+        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned)
+    }
 
     /** Its track divided into sections between places to wait, found as they are asked for. */
     val sections: TrackSections by lazy { TrackSections(this) }
@@ -349,11 +386,18 @@ class TrackNetwork(
         return with(turntables = turntables + (pivot to turntable.copy(heading = Math.floorMod(heading, HEADINGS))))
     }
 
-    /** The network with the turntable at [pivot]'s platform drawn in [block]'s texture, or the planks where null. */
-    fun withPlatform(pivot: BlockPos, block: Block?): TrackNetwork {
+    /** The network with the turntable at [pivot]'s [part] drawn in [block]'s texture, or its own where null. */
+    fun withTurntableLook(pivot: BlockPos, part: TurntablePart, block: Block?): TrackNetwork {
         val turntable = turntableAt(pivot) ?: return this
-        return with(turntables = turntables + (pivot to turntable.copy(platform = block)))
+        return with(turntables = turntables + (pivot to turntable.withLook(part, block)))
     }
+
+    /** The block whose texture [link]'s rails, sleepers and clamps are drawn in, where one was given. */
+    fun lookOf(link: Link): Block? = spanLooks[link.spanned]
+
+    /** The network with [link] drawn in [block]'s texture, or its own where null. */
+    fun withSpanLook(link: Link, block: Block?): TrackNetwork =
+        with(spanLooks = if (block == null) spanLooks.filterKeys { it != link.spanned } else spanLooks + (link.spanned to block))
 
     fun turnOf(anchor: BlockPos): AnchorTurn = turns[anchor] ?: AnchorTurn.NONE
 
@@ -689,6 +733,15 @@ class TrackNetwork(
 
         private data class AimHeld(val anchor: BlockPos, val aim: Vec3)
 
+        private data class SpanLook(val spanned: List<BlockPos>, val block: Block)
+
+        private val SPAN_LOOK_CODEC: Codec<SpanLook> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.listOf().fieldOf("span").forGetter(SpanLook::spanned),
+                BuiltInRegistries.BLOCK.byNameCodec().fieldOf("block").forGetter(SpanLook::block),
+            ).apply(instance, ::SpanLook)
+        }
+
         private val AIM_HELD_CODEC: Codec<AimHeld> = RecordCodecBuilder.create { instance ->
             instance.group(
                 BlockPos.CODEC.fieldOf("anchor").forGetter(AimHeld::anchor),
@@ -719,11 +772,14 @@ class TrackNetwork(
                 OrientationBoundaryAt.CODEC.listOf().optionalFieldOf("orientation_boundaries", emptyList()).forGetter { network ->
                     network.orientationBoundaries.map { (anchor, locksOn) -> OrientationBoundaryAt(anchor, locksOn) }
                 },
-            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries ->
+                SPAN_LOOK_CODEC.listOf().optionalFieldOf("span_looks", emptyList()).forGetter { network ->
+                    network.spanLooks.map { (spanned, block) -> SpanLook(spanned.toList(), block) }
+                },
+            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries, looks ->
                 TrackNetwork(
                     anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
                     held.associate { it.anchor to it.aim }, turntables.associate { it.pivot to it.turntable }, holdingDocks.toSet(),
-                    boundaries.associate { it.anchor to it.locksOn },
+                    boundaries.associate { it.anchor to it.locksOn }, looks.associate { it.spanned.toSet() to it.block },
                 )
             }
         }

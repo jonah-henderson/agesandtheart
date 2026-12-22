@@ -105,7 +105,6 @@ object LocomotionContent {
     /** The same, for a turntable carried from above, for hanging cars. */
     val SUSPENDED_TURNTABLE: Item = Item(properties(SUSPENDED_TURNTABLE_ID))
 
-    val TURNTABLE_MENU: MenuType<TurntableMenu> = MenuType({ containerId, inventory -> TurntableMenu(containerId, inventory) }, FeatureFlags.VANILLA_SET)
 
     val TRACK_ANCHOR_ENTITY: BlockEntityType<TrackAnchorBlockEntity> =
         BlockEntityType({ pos, state -> TrackAnchorBlockEntity(pos, state) }, setOf(TRACK_ANCHOR_BLOCK, DOCK_BLOCK, HOLDING_DOCK_BLOCK, TURNTABLE_BLOCK, SUSPENDED_TURNTABLE_BLOCK))
@@ -273,7 +272,7 @@ object LocomotionContent {
     val blockEntities: List<Pair<Identifier, BlockEntityType<*>>> =
         listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_ENTITY, CALL_BUTTON_ID to CALL_BUTTON_ENTITY, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_ENTITY, CARGO_PORT_ID to CARGO_PORT_ENTITY, GUY_WIRE_HOOK_ID to GUY_WIRE_HOOK_ENTITY)
 
-    val menus: List<Pair<Identifier, MenuType<*>>> = listOf(TURNTABLE_ID to TURNTABLE_MENU, CARGO_PORT_ID to CARGO_PORT_MENU)
+    val menus: List<Pair<Identifier, MenuType<*>>> = listOf(CARGO_PORT_ID to CARGO_PORT_MENU)
 
     val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT, GUY_WIRE_FROM_ID to GUY_WIRE_FROM)
 

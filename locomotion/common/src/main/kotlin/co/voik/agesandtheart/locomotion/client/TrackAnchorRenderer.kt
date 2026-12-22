@@ -18,6 +18,7 @@ import co.voik.agesandtheart.locomotion.track.SpanFault
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.locomotion.track.TrackPoint
+import co.voik.agesandtheart.locomotion.track.DeckShape
 import co.voik.agesandtheart.locomotion.track.Turntable
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
@@ -80,8 +81,9 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
 }
 
 /**
- * A turntable's deck lying at [angle] about [middle], world coordinates: its track, its platform in [platform], and the height
- * of what carries it, the ground under it or for one suspended the ceiling over it, where there is one near.
+ * A turntable's deck lying at [angle] about [middle], world coordinates: its track, the textures of its platform, its pin
+ * and its ring, and the height of what carries it, the ground under it or for one suspended the ceiling over it, where
+ * there is one near.
  */
 class DeckShown(
     val middle: Vec3,
@@ -89,6 +91,8 @@ class DeckShown(
     val turntable: Turntable,
     val pieces: List<TrackPiece>,
     val platform: Identifier,
+    val pin: Identifier,
+    val ring: Identifier,
     val carriedFromY: Double?,
 )
 
@@ -130,7 +134,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
             fun isOn(route: List<BlockPos>) = link.from.anchor in route && link.to.anchor in route
             val ridden = lines.firstNotNullOfOrNull { line -> line.knownMountings.firstOrNull { isOn(it.route) && it.mounting.gauge == link.gauge } }
             val pieces = ridden?.takeIf { it.mounting.isBeside }?.let { TrackDrawing.facingACarBeside(drawn.pieces, it.mounting, it.besideFacing) } ?: drawn.pieces
-            GhostSpan(link.gauge, ridden?.mounting?.hold, pieces, TrackLook.of(isGhost = false, isWrong = drawn.isWrong))
+            GhostSpan(link.gauge, ridden?.mounting?.hold, pieces, TrackLook.of(isGhost = false, isWrong = drawn.isWrong), network.lookOf(link)?.let(BlockTextures::of))
         } + transfers.map { across ->
             GhostSpan(Gauge.ONE_RAIL, null, TrackDrawing.piecesOf(across, level), TrackLook.of(isGhost = false, isWrong = false))
         }
@@ -171,10 +175,16 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
             val along = Vec3(cos(angle), 0.0, sin(angle))
             val reach = along.scale(turntable.reach)
             val track = Track(listOf(TrackPoint(middle.subtract(reach), along), TrackPoint(middle.add(reach), along)))
-            val carriedFromY = if (known != null && known.lightReadAt == level.gameTime) known.carriedFromY else carriedFromYOf(pivot, turntable, level)
+            val carriedFromY = if (known != null && known.lightReadAt == level.gameTime) known.carriedFromY else DeckShape.carriedFromYOf(pivot, turntable, level)
             DeckMeasured(angle, TrackDrawing.piecesOf(track, level), level.gameTime, carriedFromY).also { decksMeasured[pivot] = it }
         }
-        state.deck = DeckShown(middle, angle, turntable, measured.pieces, platformTextureOf(turntable), measured.carriedFromY)
+        state.deck = DeckShown(
+            middle, angle, turntable, measured.pieces,
+            BlockTextures.of(turntable.platform ?: Blocks.OAK_PLANKS),
+            turntable.pin?.let(BlockTextures::of) ?: ANCHOR_TEXTURE,
+            turntable.ring?.let(BlockTextures::of) ?: ANCHOR_TEXTURE,
+            measured.carriedFromY,
+        )
         val holdsTrack = Minecraft.getInstance().player?.let { TrackItem.gaugeHeldBy(it) } != null
         if (!holdsTrack) return
         val aimed = TrackLayingView.aimedDeckEnd
@@ -183,28 +193,6 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
             val stub = Track(listOf(TrackPoint(end.at, outward), TrackPoint(end.at.add(outward.scale(DECK_END_STUB)), outward)))
             DeckEndShown(end.marker.move(state.origin.reverse()), TrackDrawing.piecesOf(stub, level), isAimedAt = end == aimed)
         }
-    }
-
-    /**
-     * The height of what carries [turntable] at [pivot]: the top of the first solid block under it, or for one suspended the
-     * bottom of the first over it, within reach; null where there is none.
-     */
-    private fun carriedFromYOf(pivot: BlockPos, turntable: Turntable, level: Level): Double? {
-        val step = if (turntable.isSuspended) Direction.UP else Direction.DOWN
-        for (distance in 1..SUPPORT_REACH) {
-            val position = pivot.relative(step, distance)
-            val shape = level.getBlockState(position).getCollisionShape(level, position)
-            if (shape.isEmpty) continue
-            return position.y + if (turntable.isSuspended) shape.min(Direction.Axis.Y) else shape.max(Direction.Axis.Y)
-        }
-        return null
-    }
-
-    /** The texture of the block a turntable's platform is drawn in: its particle's, as a texture of its own. */
-    private fun platformTextureOf(turntable: Turntable): Identifier {
-        val block = (turntable.platform ?: Blocks.OAK_PLANKS).defaultBlockState()
-        val sprite = Minecraft.getInstance().modelManager.blockStateModelSet.getParticleMaterial(block).sprite().contents().name()
-        return Identifier.fromNamespaceAndPath(sprite.namespace, "textures/${sprite.path}.png")
     }
 
     private fun isBuildingACar(): Boolean = Minecraft.getInstance().player?.let { player ->
@@ -282,7 +270,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
     override fun submit(state: TrackAnchorRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         state.carried?.let { collector.submitMovingBlock(poseStack, it, NO_OUTLINE) }
         state.carriedByItsRenderer?.let { DetachedBlockEntities.submit(it, poseStack, collector, camera) }
-        for (span in state.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look)
+        for (span in state.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look, span.texture)
         state.shownHolding?.let { submitBlock(it, state.platformSide, state.isAHoldingDock, state.lightCoords, poseStack, collector) }
         state.deck?.let { submitDeck(it, state.origin, state.lightCoords, poseStack, collector) }
         for (end in state.deckEnds) submitDeckEnd(end, state.origin, poseStack, collector)
@@ -317,9 +305,10 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
 
     /**
      * A turntable's deck: its track, and the bridge that carries it, under the rails or for one suspended over them, boarded in
-     * its platform's block a cell at a time so the texture tiles, on two iron girders. It turns on a post at the pivot, down
-     * to the ground or up to the ceiling, and a truck at each end of the deck runs on an iron ring rail there. Where nothing
-     * is near to carry it, the post and the ring stand a short way off. Lit as its pivot is.
+     * its platform's block a cell at a time so the texture tiles, on two iron girders. It turns on a post at the pivot (its
+     * pin), down to the ground or up to the ceiling, and a truck at each end of the deck runs on a ring rail there, the pin
+     * and the ring in their own looks. Where nothing is near to carry it, the post and the ring stand a short way off. Lit as
+     * its pivot is.
      */
     private fun submitDeck(deck: DeckShown, origin: Vec3, light: Int, poseStack: PoseStack, collector: SubmitNodeCollector) {
         TrackDrawing.submit(deck.pieces, deck.turntable.gauge, null, origin, poseStack, collector, TrackLook.LAID)
@@ -327,14 +316,15 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         val along = Vec3(cos(deck.angle), 0.0, sin(deck.angle))
         val across = Vec3(-along.z, 0.0, along.x)
         val reach = deck.turntable.reach
-        val width = ceil(deck.turntable.gauge.railsApart + PLATFORM_BEYOND_THE_RAILS).coerceAtLeast(1.0)
+        val shape = DeckShape(deck.turntable, middle.y, deck.carriedFromY?.minus(origin.y))
+        val width = shape.width
         val isSuspended = deck.turntable.isSuspended
-        val outward = if (isSuspended) 1.0 else -1.0
-        val boardsNear = middle.y + outward * if (isSuspended) BRIDGE_OVER_THE_RAILS else PLATFORM_BELOW_THE_RAILS
-        val boardsFar = boardsNear + outward * PLATFORM_THICKNESS
-        val girderMiddle = boardsFar + outward * GIRDER_THICKNESS / 2
-        val girdersFar = boardsFar + outward * GIRDER_THICKNESS
-        val carriedFrom = deck.carriedFromY?.minus(origin.y) ?: (girdersFar + outward * POST_WITH_NOTHING_NEAR)
+        val outward = shape.outward
+        val boardsNear = shape.boardsNear
+        val boardsFar = shape.boardsFar
+        val girderMiddle = shape.girderMiddle
+        val girdersFar = shape.girdersFar
+        val carriedFrom = shape.carriedFrom
         fun at(alongBy: Double, acrossBy: Double, y: Double): Vec3 {
             val flat = middle.add(along.scale(alongBy)).add(across.scale(acrossBy))
             return Vec3(flat.x, y, flat.z)
@@ -355,19 +345,23 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
                 near = far
             }
         }
-        val ringY = carriedFrom - outward * RING_THICKNESS / 2
+        val ringY = shape.ringY
         val sides = maxOf(RING_FEWEST_SIDES, ceil(2 * Math.PI * reach / RING_SIDE_LENGTH).toInt())
         val rim = (0..sides).map { side ->
             val angle = side * 2 * Math.PI / sides
             Vec3(middle.x + cos(angle) * reach, ringY, middle.z + sin(angle) * reach)
         }
         val girderAcross = width / 2 - GIRDER_THICKNESS / 2
+        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(deck.pin)) { pose, buffer ->
+            Boxes.beam(pose, buffer, at(0.0, 0.0, girdersFar), at(0.0, 0.0, carriedFrom), along, POST_THICKNESS, light, light)
+        }
+        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(deck.ring)) { pose, buffer ->
+            for ((from, to) in rim.zipWithNext()) Boxes.beam(pose, buffer, from, to, UPRIGHT, RING_THICKNESS, light, light)
+        }
         collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(ANCHOR_TEXTURE)) { pose, buffer ->
             for (side in listOf(-girderAcross, girderAcross)) {
                 Boxes.beam(pose, buffer, at(-reach, side, girderMiddle), at(reach, side, girderMiddle), UPRIGHT, GIRDER_THICKNESS, light, light)
             }
-            Boxes.beam(pose, buffer, at(0.0, 0.0, girdersFar), at(0.0, 0.0, carriedFrom), along, POST_THICKNESS, light, light)
-            for ((from, to) in rim.zipWithNext()) Boxes.beam(pose, buffer, from, to, UPRIGHT, RING_THICKNESS, light, light)
             for (end in listOf(-reach, reach)) {
                 val wheelsAt = ringY - outward * (RING_THICKNESS / 2 + TRUCK_THICKNESS / 2)
                 Boxes.beam(pose, buffer, at(end, 0.0, girdersFar), at(end, 0.0, wheelsAt), along, TRUCK_LEG_THICKNESS, light, light)
@@ -454,29 +448,17 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         private const val TONGUE_REACH = 0.45
         private const val TONGUE_HALF = 1.5 / 16
 
-        /** A turntable's platform: how far beyond its rails, below them and how thick, in blocks. */
-        private const val PLATFORM_BEYOND_THE_RAILS = 0.6
-        private const val PLATFORM_BELOW_THE_RAILS = 0.12
-        private const val PLATFORM_THICKNESS = 0.25
-
-        /**
-         * A turntable's bridge: how far over the rails a suspended one's boards are, how thick its girders, its post and the
-         * legs, wheels and length of its end trucks, how far off its post and ring stand with nothing near to carry it, how far
-         * it looks for that, and how often a suspended one's rails hang from it.
-         */
-        private const val BRIDGE_OVER_THE_RAILS = 0.3
-        private const val GIRDER_THICKNESS = 0.2
-        private const val POST_THICKNESS = 0.35
+        /** A turntable's end trucks: how thick their legs and wheels and how long; and how often a suspended one's rails hang from it. */
         private const val TRUCK_LEG_THICKNESS = 0.15
         private const val TRUCK_THICKNESS = 0.2
         private const val TRUCK_HALF_LENGTH = 0.4
-        private const val POST_WITH_NOTHING_NEAR = 0.5
-        private const val SUPPORT_REACH = 24
         private const val HANGER_EVERY = 2.0
         private const val HANGER_THICKNESS = 0.05
+        private const val GIRDER_THICKNESS = DeckShape.GIRDER_THICKNESS
+        private const val POST_THICKNESS = DeckShape.POST_THICKNESS
+        private const val RING_THICKNESS = DeckShape.RING_THICKNESS
 
-        /** A turntable's ring rail: how thick, its fewest sides and their longest. */
-        private const val RING_THICKNESS = 0.15
+        /** A turntable's ring rail: its fewest sides and their longest. */
         private const val RING_FEWEST_SIDES = 24
         private const val RING_SIDE_LENGTH = 1.0
 

@@ -36,7 +36,6 @@ import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
-import net.minecraft.world.SimpleMenuProvider
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -288,29 +287,14 @@ class HoldingDockBlock(properties: Properties) : TrackAnchorBlock(properties) {
 
 /**
  * The anchor a turntable pivots about, made from one by using a turntable on it ([Tracks.placeTurntable]), and from one
- * carried from above where [isSuspended]. Its block can always be picked out, though nothing collides with it, and used opens
- * the turntable's screen, whose one slot holds the block its platform is drawn in.
+ * carried from above where [isSuspended]. Its block can always be picked out, though nothing collides with it. How its parts
+ * look is set by hand ([HandLooks]).
  */
 class TurntableBlock(properties: Properties, val isSuspended: Boolean) : TrackAnchorBlock(properties) {
 
     override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape = PIVOT_SHAPE
 
     override fun getCollisionShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape = Shapes.empty()
-
-    override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
-        if (level is ServerLevel) {
-            player.openMenu(SimpleMenuProvider({ id, inventory, _ -> TurntableMenu(id, inventory, TurntablePlatform(level, pos)) }, name))
-        }
-        return InteractionResult.SUCCESS
-    }
-
-    /** Its platform's block is dropped with it. */
-    override fun affectNeighborsAfterRemoval(state: BlockState, level: ServerLevel, pos: BlockPos, movedByPiston: Boolean) {
-        val platform = Tracks.of(level).network.turntableAt(pos)?.platform
-        val isStillATurntable = level.getBlockState(pos).block is TurntableBlock
-        if (!isStillATurntable && platform != null) popResource(level, pos, ItemStack(platform))
-        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston)
-    }
 
     private companion object {
         val PIVOT_SHAPE: VoxelShape = box(4.0, 4.0, 4.0, 12.0, 12.0, 12.0)

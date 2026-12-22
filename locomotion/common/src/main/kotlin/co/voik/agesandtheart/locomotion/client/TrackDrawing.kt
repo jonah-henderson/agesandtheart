@@ -76,7 +76,10 @@ object TrackDrawing {
         TrackPiece(piece.at, across, towardTheRails.reverse(), piece.light)
     }
 
-    /** [pieces] with rails at [gauge], ridden by a car held as [hold] if any is, drawn from [origin], where the pose stack stands, looking as [look] says. */
+    /**
+     * [pieces] with rails at [gauge], ridden by a car held as [hold] if any is, drawn from [origin], where the pose stack stands,
+     * looking as [look] says, and where laid in [texture] if one is given.
+     */
     fun submit(
         pieces: List<TrackPiece>,
         gauge: Gauge,
@@ -85,12 +88,14 @@ object TrackDrawing {
         poseStack: PoseStack,
         collector: SubmitNodeCollector,
         look: TrackLook = TrackLook.LAID,
+        texture: Identifier? = null,
     ) {
         val rails = RailsDrawn.of(gauge, hold)
         val colour = look.colour
         fun at(piece: TrackPiece, across: Double, down: Double) =
             piece.at.add(piece.right.scale(across)).subtract(piece.up.scale(down)).subtract(origin)
-        collector.submitCustomGeometry(poseStack, renderTypeFor(look)) { pose, buffer ->
+        val renderType = if (texture != null && !look.isGhost) RenderTypes.entitySolid(texture) else renderTypeFor(look)
+        collector.submitCustomGeometry(poseStack, renderType) { pose, buffer ->
             pieces.zipWithNext().forEachIndexed { index, (from, to) ->
                 for (across in gauge.across) {
                     Boxes.beam(pose, buffer, at(from, across, rails.drop), at(to, across, rails.drop), from.right, gauge.thickness, from.light, to.light, colour)

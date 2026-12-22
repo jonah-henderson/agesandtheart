@@ -7,6 +7,8 @@ import co.voik.agesandtheart.locomotion.track.LinkRefusal
 import co.voik.agesandtheart.locomotion.track.StopSettings
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.locomotion.track.TurntableRefusal
+import co.voik.agesandtheart.locomotion.track.TurntablePart
+import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Gauge
 import com.mojang.serialization.Codec
 import net.minecraft.core.BlockPos
@@ -108,10 +110,18 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         setDirty()
     }
 
-    /** Draws the turntable at [pivot]'s platform in [block]'s texture, or the planks where null. */
-    fun setPlatform(pivot: BlockPos, block: Block?) {
-        if (network.turntableAt(pivot)?.platform == block) return
-        network = network.withPlatform(pivot, block)
+    /** Draws the turntable at [pivot]'s [part] in [block]'s texture, or its own where null. */
+    fun setTurntableLook(pivot: BlockPos, part: TurntablePart, block: Block?) {
+        if (network.turntableAt(pivot)?.lookOf(part) == block) return
+        network = network.withTurntableLook(pivot, part, block)
+        revision++
+        setDirty()
+    }
+
+    /** Draws [link] in [block]'s texture, or its own where null. */
+    fun setSpanLook(link: Link, block: Block?) {
+        if (network.lookOf(link) == block) return
+        network = network.withSpanLook(link, block)
         revision++
         setDirty()
     }
