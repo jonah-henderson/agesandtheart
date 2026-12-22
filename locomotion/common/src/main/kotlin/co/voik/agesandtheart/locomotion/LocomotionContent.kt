@@ -53,6 +53,7 @@ object LocomotionContent {
     val IRON_WIRE_SPOOL_ID: Identifier = Locomotion.id("iron_wire_spool")
     val COPPER_WIRE_SPOOL_ID: Identifier = Locomotion.id("copper_wire_spool")
     private val GUY_WIRE_FROM_ID: Identifier = Locomotion.id("guy_wire_from")
+    private val RAIL_SUPPORT_ID: Identifier = Locomotion.id("rail_support")
 
     private const val CAR_WIDTH = 2.4f
     private const val CAR_HEIGHT = 2.6f
@@ -95,7 +96,18 @@ object LocomotionContent {
     val TURNTABLE_BLOCK: Block = TurntableBlock(anchorProperties(TURNTABLE_ID), isSuspended = false)
     val SUSPENDED_TURNTABLE_BLOCK: Block = TurntableBlock(anchorProperties(SUSPENDED_TURNTABLE_ID), isSuspended = true)
 
+    val RAIL_SUPPORT_BLOCK: RailSupportBlock = RailSupportBlock(
+        BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK, RAIL_SUPPORT_ID))
+            .mapColor(MapColor.METAL)
+            .strength(ANCHOR_STRENGTH)
+            .sound(SoundType.CHAIN)
+            .noOcclusion()
+            .pushReaction(PushReaction.POPPED),
+    )
+
     val TRACK_ANCHOR: Item = BlockItem(TRACK_ANCHOR_BLOCK, properties(TRACK_ANCHOR_ID).useBlockDescriptionPrefix())
+    val RAIL_SUPPORT: Item = RailSupportItem(RAIL_SUPPORT_BLOCK, properties(RAIL_SUPPORT_ID).useBlockDescriptionPrefix())
     val DOCK: Item = BlockItem(DOCK_BLOCK, properties(DOCK_ID).useBlockDescriptionPrefix())
     val HOLDING_DOCK: Item = BlockItem(HOLDING_DOCK_BLOCK, properties(HOLDING_DOCK_ID).useBlockDescriptionPrefix())
 
@@ -267,6 +279,7 @@ object LocomotionContent {
             INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_BLOCK,
             STOP_PLATE_ID to STOP_PLATE_BLOCK,
             CARGO_PORT_ID to CARGO_PORT_BLOCK,
+            RAIL_SUPPORT_ID to RAIL_SUPPORT_BLOCK,
         ) + BOGEY_BLOCKS.map { (gauge, block) -> bogeyId(gauge) to block } + GUY_WIRE_HOOKS.map { (metal, block) -> hookId(metal) to block }
 
     val blockEntities: List<Pair<Identifier, BlockEntityType<*>>> =
@@ -277,7 +290,7 @@ object LocomotionContent {
     val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT, GUY_WIRE_FROM_ID to GUY_WIRE_FROM)
 
     val items: List<Pair<Identifier, Item>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, HOLDING_DOCK_ID to HOLDING_DOCK, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT, IRON_WIRE_SPOOL_ID to IRON_WIRE_SPOOL, COPPER_WIRE_SPOOL_ID to COPPER_WIRE_SPOOL) +
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, HOLDING_DOCK_ID to HOLDING_DOCK, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT, IRON_WIRE_SPOOL_ID to IRON_WIRE_SPOOL, COPPER_WIRE_SPOOL_ID to COPPER_WIRE_SPOOL, RAIL_SUPPORT_ID to RAIL_SUPPORT) +
             TRACKS.map { (gauge, item) -> trackId(gauge) to item } + BOGEYS.map { (gauge, item) -> bogeyId(gauge) to item } +
             GUY_WIRE_HOOK_ITEMS.map { (metal, item) -> hookId(metal) to item }
 
@@ -285,7 +298,7 @@ object LocomotionContent {
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)
 
     val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, HOLDING_DOCK, TURNTABLE, SUSPENDED_TURNTABLE, CALL_BUTTON) + TRACKS.values + TRANSFER + INSTRUMENT_PANEL + BOGEYS.values + STOP_PLATE + CARGO_PORT + GUY_WIRE_HOOK_ITEMS.values +
-        IRON_WIRE_SPOOL + COPPER_WIRE_SPOOL
+        IRON_WIRE_SPOOL + COPPER_WIRE_SPOOL + RAIL_SUPPORT
 
     private fun properties(id: Identifier): Item.Properties = Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))
 }

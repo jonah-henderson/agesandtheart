@@ -47,18 +47,23 @@ object TrackDrawing {
 
     fun piecesOf(track: Track, level: Level): List<TrackPiece> {
         val count = ceil(track.length / PIECE_LENGTH).toInt().coerceAtLeast(1)
-        return (0..count).map { piece ->
-            val along = track.length * piece / count
-            val at = track.pointAt(along)
-            val toward = track.towardAt(along)
-            val levelRight = track.rightAt(along)
-            val levelUp = levelRight.cross(toward)
-            val roll = track.rollAt(along)
-            val right = levelRight.scale(cos(roll)).subtract(levelUp.scale(sin(roll)))
-            val up = levelUp.scale(cos(roll)).add(levelRight.scale(sin(roll)))
-            TrackPiece(at, right, up, LightCoordsUtil.getLightCoords(level, BlockPos.containing(at)))
-        }
+        return (0..count).map { piece -> pieceAt(track, track.length * piece / count, level) }
     }
+
+    /** [track] as it is drawn [along] it. */
+    fun pieceAt(track: Track, along: Double, level: Level): TrackPiece {
+        val at = track.pointAt(along)
+        val toward = track.towardAt(along)
+        val levelRight = track.rightAt(along)
+        val levelUp = levelRight.cross(toward)
+        val roll = track.rollAt(along)
+        val right = levelRight.scale(cos(roll)).subtract(levelUp.scale(sin(roll)))
+        val up = levelUp.scale(cos(roll)).add(levelRight.scale(sin(roll)))
+        return TrackPiece(at, right, up, LightCoordsUtil.getLightCoords(level, BlockPos.containing(at)))
+    }
+
+    /** How far below the track's line the middles of rails at [gauge] are drawn, for a car held as [hold] or none. */
+    fun railDropOf(gauge: Gauge, hold: Hold?): Double = RailsDrawn.of(gauge, hold).drop
 
     /**
      * [pieces] turned so their rails lie flat against a car held beside them as [mounting] holds it, facing [besideFacing]

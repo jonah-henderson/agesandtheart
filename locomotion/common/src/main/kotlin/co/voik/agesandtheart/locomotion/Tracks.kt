@@ -10,6 +10,7 @@ import co.voik.agesandtheart.locomotion.track.TurntableRefusal
 import co.voik.agesandtheart.locomotion.track.TurntablePart
 import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Gauge
+import co.voik.agesandtheart.locomotion.track.RailSupport
 import com.mojang.serialization.Codec
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
@@ -126,6 +127,22 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         setDirty()
     }
 
+    /** Keeps the support put in [cell], gripping a span; it is let go of with the span, and popped off. */
+    fun addSupport(cell: BlockPos, support: RailSupport) {
+        if (network.supports[cell] == support) return
+        network = network.withSupport(cell, support)
+        revision++
+        setDirty()
+    }
+
+    /** Forgets the support in [cell], which is gone. */
+    fun removeSupport(cell: BlockPos) {
+        if (cell !in network.supports) return
+        network = network.withoutSupport(cell)
+        revision++
+        setDirty()
+    }
+
     /**
      * Lays a span from [from] to [to] with rails at [gauge], or says why it cannot be laid; the track already at either
      * keeping its shape where [holdsLaidTrack] but at [lettingGoOf], and leaving [from] as [leaving] says.
@@ -162,6 +179,16 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         revision++
         setDirty()
         RailLines.of(level).followTrack(network, level, changed.anchorsChangedFrom(before))
+        popSupportsLetGo(before, level)
+    }
+
+    /** Breaks the supports that were kept [before] and are not now, their span gone or moved off them, where they are loaded. */
+    private fun popSupportsLetGo(before: TrackNetwork, level: ServerLevel) {
+        val letGo = before.supports.keys - network.supports.keys
+        for (cell in letGo) {
+            val isASupportThere = level.isLoaded(cell) && level.getBlockState(cell).block is RailSupportBlock
+            if (isASupportThere) level.destroyBlock(cell, true)
+        }
     }
 
     companion object {

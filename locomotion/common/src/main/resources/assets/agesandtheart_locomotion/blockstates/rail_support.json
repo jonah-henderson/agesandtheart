@@ -1,0 +1,116 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "grips": "bottom"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_cap_bottom"
+      }
+    },
+    {
+      "when": {
+        "grips": "bottom",
+        "north": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_bottom"
+      }
+    },
+    {
+      "when": {
+        "grips": "bottom",
+        "east": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_bottom",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "grips": "bottom",
+        "south": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_bottom",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "grips": "bottom",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_bottom",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "grips": "bottom",
+        "down": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_leg_bottom"
+      }
+    },
+    {
+      "when": {
+        "grips": "top"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_cap_top"
+      }
+    },
+    {
+      "when": {
+        "grips": "top",
+        "north": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_top"
+      }
+    },
+    {
+      "when": {
+        "grips": "top",
+        "east": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_top",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "grips": "top",
+        "south": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_top",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "grips": "top",
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_top",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "grips": "top",
+        "up": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_leg_top"
+      }
+    }
+  ]
+}

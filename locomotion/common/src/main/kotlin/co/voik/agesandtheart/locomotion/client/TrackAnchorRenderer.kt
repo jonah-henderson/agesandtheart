@@ -14,6 +14,7 @@ import co.voik.agesandtheart.locomotion.body.BogeyBlock
 import co.voik.agesandtheart.locomotion.body.BogeyItem
 import co.voik.agesandtheart.locomotion.track.Axis
 import co.voik.agesandtheart.locomotion.track.Gauge
+import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.SpanFault
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
@@ -69,6 +70,7 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
 
     /** Where track may be attached to a turntable's deck, from its block's corner, to a player holding track; and the one aimed at. */
     var deckEnds: List<DeckEndShown> = emptyList()
+    var supports: List<SupportShown> = emptyList()
 
     /** Where a dock's car still wants bogeys, from its block's corner, to a player who works anchors. */
     var bogeyGhosts: List<GhostBlock> = emptyList()
@@ -129,10 +131,18 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         val isShown = Minecraft.getInstance().player?.let { TrackAnchorBlock.isShownTo(it, anchor.blockState) } == true
         val transfers = if (isShown) LinesSeen.transfersFrom(level, anchor.blockPos) else emptyList()
         val network = LinesSeen.networkIn(level)
-        state.spans = LinesSeen.spansFrom(level, anchor.blockPos).filterNot { (link, _) -> network.isASpoke(link) }.map { (link, track) ->
-            val drawn = measuredOf(track, level)
+        val spans = LinesSeen.spansFrom(level, anchor.blockPos).filterNot { (link, _) -> network.isASpoke(link) }
+        fun riddenOn(link: Link) = lines.firstNotNullOfOrNull { line ->
             fun isOn(route: List<BlockPos>) = link.from.anchor in route && link.to.anchor in route
-            val ridden = lines.firstNotNullOfOrNull { line -> line.knownMountings.firstOrNull { isOn(it.route) && it.mounting.gauge == link.gauge } }
+            line.knownMountings.firstOrNull { isOn(it.route) && it.mounting.gauge == link.gauge }
+        }
+        state.supports = spans.flatMap { (link, track) ->
+            val gripping = network.supports.filterValues { it.spanned == link.spanned }
+            RailSupportDrawing.shownOn(track, link.gauge, riddenOn(link)?.mounting?.hold, gripping, level)
+        }
+        state.spans = spans.map { (link, track) ->
+            val drawn = measuredOf(track, level)
+            val ridden = riddenOn(link)
             val pieces = ridden?.takeIf { it.mounting.isBeside }?.let { TrackDrawing.facingACarBeside(drawn.pieces, it.mounting, it.besideFacing) } ?: drawn.pieces
             GhostSpan(link.gauge, ridden?.mounting?.hold, pieces, TrackLook.of(isGhost = false, isWrong = drawn.isWrong), network.lookOf(link)?.let(BlockTextures::of))
         } + transfers.map { across ->
@@ -271,6 +281,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.carried?.let { collector.submitMovingBlock(poseStack, it, NO_OUTLINE) }
         state.carriedByItsRenderer?.let { DetachedBlockEntities.submit(it, poseStack, collector, camera) }
         for (span in state.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look, span.texture)
+        RailSupportDrawing.submit(state.supports, state.origin, poseStack, collector)
         state.shownHolding?.let { submitBlock(it, state.platformSide, state.isAHoldingDock, state.lightCoords, poseStack, collector) }
         state.deck?.let { submitDeck(it, state.origin, state.lightCoords, poseStack, collector) }
         for (end in state.deckEnds) submitDeckEnd(end, state.origin, poseStack, collector)

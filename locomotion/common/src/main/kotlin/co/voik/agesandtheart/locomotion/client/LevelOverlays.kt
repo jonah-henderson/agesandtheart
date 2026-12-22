@@ -12,5 +12,6 @@ object LevelOverlays {
         CarDetections.submit(poseStack, collector, camera)
         LooseAnchorGhost.submit(poseStack, collector, camera)
         GuyWireRenderer.submitGhost(poseStack, collector, camera)
+        RailSupportGhosts.submit(poseStack, collector, camera)
     }
 }
