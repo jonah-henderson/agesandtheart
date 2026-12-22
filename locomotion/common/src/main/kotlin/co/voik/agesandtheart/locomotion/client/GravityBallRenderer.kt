@@ -116,7 +116,7 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
         val x = (sin(down) * cos(round)).toFloat()
         val y = cos(down).toFloat()
         val z = (sin(down) * sin(round)).toFloat()
-        val radius = GravityBall.RADIUS.toFloat()
+        val radius = GravityBall.RADIUS.toFloat() * if (isInside) INSIDE_SHRUNK_TO else 1f
         val facing = if (isInside) -1f else 1f
         buffer.addVertex(pose, x * radius, y * radius, z * radius)
             .setColor(tint)
@@ -179,11 +179,14 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
         /** How many times the texture runs round the sphere, so a block's worth of it covers about a block. */
         const val TEXTURE_REPEATS = 4f
 
-        const val TINT = 0xD0FFFFFF.toInt()
+        const val TINT = 0x70FFFFFF
+
+        /** How far in the inside of the sphere is drawn, so it never lies on its outside and the two flicker over each other. */
+        private const val INSIDE_SHRUNK_TO = 0.97f
 
         /** How far toward its crystal's colour a coloured ball is tinted from clear. */
         private const val COLOURED_BY = 0.6f
-        private const val SEEN_THROUGH = 0xD0
+        private const val SEEN_THROUGH = 0x70
 
         /** The sphere's tint: clear, or toward the colour of the rime crystal it was formed with. */
         fun tintOf(colour: RimeColour?): Int {

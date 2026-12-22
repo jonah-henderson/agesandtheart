@@ -16,6 +16,9 @@ import net.minecraft.network.syncher.SynchedEntityData
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.InteractionResult
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
@@ -131,20 +134,21 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
      * Sets it rolling from [at], formed about any rider in its harness: now, or where it is [formedAt] by a crystaliser, once
      * it has formed there for [formsFor] ticks and dropped onto the track for [dropsFor].
      */
-    fun setRolling(at: BallAt, formedAt: Vec3? = null, formsFor: Int = 0, dropsFor: Int = 0) {
+    fun setRolling(at: BallAt?, formedAt: Vec3? = null, formsFor: Int = 0, dropsFor: Int = 0) {
         if (heldBy != null) entityData.set(HAS_HARNESS, passengers.isNotEmpty())
         val roll = Roll(at, level().gameTime + formsFor + dropsFor, formedAt, formsFor, dropsFor)
         replay = BallRolling.Replay(roll).also(::faceAlongItsStart)
         entityData.set(ROLL, encoded(roll))
         entityData.set(HELD_BY, Optional.empty())
-        val middle = formedAt ?: BallRolling.middleOf(networkHere(), at)
+        val middle = formedAt ?: at?.let { BallRolling.middleOf(networkHere(), it) } ?: return
         setPos(middle.x, middle.y - RADIUS, middle.z)
     }
 
     /** Its harness turned to face down the track where its roll starts, the way it will set off. */
     private fun faceAlongItsStart(replay: BallRolling.Replay) {
-        val track = BallRolling.trackOf(networkHere(), replay.roll.start.link)
-        val toward = track.towardAt(replay.roll.start.along)
+        val start = replay.roll.start ?: return
+        val track = BallRolling.trackOf(networkHere(), start.link)
+        val toward = track.towardAt(start.along)
         val down = if (toward.y > 0) toward.reverse() else toward
         harnessFacing = atan2(down.z, down.x)
         harnessFacingBefore = harnessFacing
@@ -227,10 +231,10 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         harnessFacing = turnedToward(harnessFacing, atan2(cos(yaw), -sin(yaw)))
     }
 
-    /** An empty harness, or one whose crystaliser is gone, is let go of. */
+    /** A harness whose crystaliser is gone is let go of. */
     private fun keepHarness(level: ServerLevel, crystaliser: BlockPos) {
         val isStillThere = level.getBlockState(crystaliser).block is CrystaliserBlock
-        if (passengers.isEmpty() || !isStillThere) {
+        if (!isStillThere) {
             isShattering = true
             ejectPassengers()
             discard()
@@ -241,7 +245,8 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
     private fun placeWhileForming(roll: Roll, formedAt: Vec3, network: TrackNetwork, time: Long) {
         val dropping = time - (roll.since - roll.dropsFor)
         val fallen = if (roll.dropsFor > 0 && dropping > 0) (dropping.toDouble() / roll.dropsFor).let { it * it } else 0.0
-        val middle = formedAt.lerp(BallRolling.middleOf(network, roll.start), fallen)
+        val landsAt = roll.start?.let { BallRolling.middleOf(network, it) } ?: formedAt
+        val middle = formedAt.lerp(landsAt, fallen)
         setPos(middle.x, middle.y - RADIUS, middle.z)
     }
 
@@ -341,7 +346,22 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         return true
     }
 
-    override fun isPickable(): Boolean = !isRemoved && heldBy == null
+    override fun isPickable(): Boolean = !isRemoved && (heldBy == null || passengers.isEmpty())
+
+    /** An empty harness seats whoever uses it. */
+    override fun interact(player: Player, hand: InteractionHand, location: Vec3): InteractionResult {
+        val isAnEmptyHarness = heldBy != null && passengers.isEmpty()
+        if (!isAnEmptyHarness || player.vehicle != null) return super.interact(player, hand, location)
+        if (level() !is ServerLevel) return InteractionResult.SUCCESS
+        return if (seat(player)) InteractionResult.SUCCESS else InteractionResult.FAIL
+    }
+
+    /** Seats [player] in it, as a harness; false where they cannot get in. */
+    fun seat(player: Player): Boolean {
+        if (!player.startRiding(this)) return false
+        level().playSound(null, blockPosition(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.BLOCKS, 1.0f, 1.0f)
+        return true
+    }
 
     override fun canUsePortal(ignorePassenger: Boolean): Boolean = false
 
@@ -352,6 +372,9 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
     override fun createInterpolationHandler(): InterpolationHandler = object : InterpolationHandler.NoOpInterpolationHandler() {
         override fun interpolateTo(position: PositionPath?, yRot: Float, xRot: Float, hasRotation: Boolean): Boolean = replay != null
     }
+
+    /** Lit as the air at its middle is, not the block its bottom dips into. */
+    override fun getLightProbePosition(partialTicks: Float): Vec3 = getPosition(partialTicks).add(0.0, RADIUS, 0.0)
 
     /** A harness is not kept: its crystaliser makes another. */
     override fun shouldBeSaved(): Boolean = heldBy == null && super.shouldBeSaved()
@@ -392,7 +415,7 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         const val RADIUS = Gauge.BALL_DIAMETER / 2
 
         /** How far above its bottom a rider's feet are, so they sit in its middle. */
-        private const val RIDER_FEET = 0.2
+        private const val RIDER_FEET = 0.05
 
         /** How long it is rolling from one start before the server sets it on a fresh one from where it is. */
         private const val RESET_AFTER = 100L

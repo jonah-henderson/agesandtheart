@@ -258,6 +258,8 @@
   "track.agesandtheart_locomotion.turntable_sides_differ": "[AI] The span across the anchor must run straight on, as long as the other",
   "track.agesandtheart_locomotion.turntable_on_gravity_track": "[AI] Gravity track takes no turntable",
   "track.agesandtheart_locomotion.sixteenths": "[AI] %s/16",
+  "track.agesandtheart_locomotion.closed": "[AI] Closed the track over the ball",
+  "track.agesandtheart_locomotion.opened": "[AI] Opened the track over the ball",
   "track.agesandtheart_locomotion.stopped": "[AI] Stopped laying track",
   "track.agesandtheart_locomotion.straight_not_ahead": "[AI] Straight track goes on ahead: aim further along the way it leaves",
   "track.agesandtheart_locomotion.too_far": "[AI] Too far: anchors can be 32 blocks apart at most",

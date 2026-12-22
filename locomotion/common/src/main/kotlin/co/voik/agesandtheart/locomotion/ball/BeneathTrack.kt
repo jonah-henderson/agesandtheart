@@ -21,11 +21,20 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.AABB
 
+/** A block that snaps to gravity track: where along each span it may go, shown as ghosts while it is held. */
+interface SnapsToGravityTrack {
+    /** The cells along [link] it may go in, free or not. */
+    fun placesAlong(network: TrackNetwork, link: Link): List<BlockPos>
+}
+
 /**
  * A block set in the world's grid just beneath gravity track, put only by using it where one of the ghosts shown while it is
  * held stands.
  */
-abstract class BeneathTrackItem(block: Block, properties: Properties) : BlockItem(block, properties) {
+abstract class BeneathTrackItem(block: Block, properties: Properties) : BlockItem(block, properties), SnapsToGravityTrack {
+
+    override fun placesAlong(network: TrackNetwork, link: Link): List<BlockPos> =
+        RailSupports.placesAlong(network.spanTrackOf(link), listOf(SupportGrip.BOTTOM)).map(SupportPlace::cell)
 
     /** Records the block about to go in [cell] beneath [link], put by [aim], and gives the state it goes in as. */
     abstract fun placedAt(level: ServerLevel, cell: BlockPos, link: Link, aim: Aim, network: TrackNetwork): BlockState
@@ -42,9 +51,9 @@ abstract class BeneathTrackItem(block: Block, properties: Properties) : BlockIte
     private fun placed(level: Level, player: Player, hand: InteractionHand, reachedABlockAt: Double?): InteractionResult? {
         val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
         val aim = Aim.of(player)
-        val aimed = BeneathTrackPlacing.aimed(aim, network, level, reachedABlockAt) ?: return null
+        val aimed = BeneathTrackPlacing.aimed(this, aim, network, level, reachedABlockAt) ?: return null
         if (level !is ServerLevel) return InteractionResult.SUCCESS
-        val cell = aimed.place.cell
+        val cell = aimed.cell
         val state = placedAt(level, cell, aimed.link, aim, network)
         level.setBlock(cell, state, Block.UPDATE_ALL)
         val sound = state.soundType
@@ -54,32 +63,33 @@ abstract class BeneathTrackItem(block: Block, properties: Properties) : BlockIte
     }
 }
 
-/** Where a block can go near a player just beneath gravity track, and which of those places they aim at; the same on both sides. */
+/** Where a block that snaps to gravity track can go near a player, and which of those places they aim at; the same on both sides. */
 object BeneathTrackPlacing {
     private const val BEHIND_A_BLOCK = 0.1
     private const val MARKER_SHRUNK_BY = 0.02
 
-    /** A cell a block can go in beneath [link]. */
-    class Free(val link: Link, val place: SupportPlace) {
-        val marker: AABB get() = AABB(place.cell).deflate(MARKER_SHRUNK_BY)
+    /** A cell a block can go in by [link]. */
+    class Free(val link: Link, val cell: BlockPos) {
+        val marker: AABB get() = AABB(cell).deflate(MARKER_SHRUNK_BY)
     }
 
-    /** Every cell within [aim]'s reach just beneath gravity track a block can go in: free of blocks and of all set beneath track. */
-    fun freeNear(aim: Aim, network: TrackNetwork, level: Level): List<Free> {
+    /** Every cell within [aim]'s reach that [snapping] may go in by gravity track: free of blocks and of all set beneath track. */
+    fun freeNear(snapping: SnapsToGravityTrack, aim: Aim, network: TrackNetwork, level: Level): List<Free> {
         fun isWithinReach(link: Link): Boolean {
             val from = network.pointOf(link.from.anchor)
             val to = network.pointOf(link.to.anchor)
             val span = from.distanceTo(to)
             return from.distanceTo(aim.eye) < span + aim.reach + 1 || to.distanceTo(aim.eye) < span + aim.reach + 1
         }
-        fun isNear(place: SupportPlace) = place.cell.distToCenterSqr(aim.eye) < (aim.reach + 1) * (aim.reach + 1)
-        fun isFree(place: SupportPlace) = !network.isTakenBeneathTrack(place.cell) && level.getBlockState(place.cell).canBeReplaced()
+        fun isNear(cell: BlockPos) = cell.distToCenterSqr(aim.eye) < (aim.reach + 1) * (aim.reach + 1)
+        fun isFree(cell: BlockPos) = !network.isTakenBeneathTrack(cell) && level.getBlockState(cell).canBeReplaced()
         return network.links.filter { it.gauge.isGravity && isWithinReach(it) }.flatMap { link ->
-            RailSupports.placesAlong(network.spanTrackOf(link), listOf(SupportGrip.BOTTOM)).filter { isNear(it) && isFree(it) }.map { Free(link, it) }
-        }
+            snapping.placesAlong(network, link).filter { isNear(it) && isFree(it) }.map { Free(link, it) }
+        }.distinctBy(Free::cell)
     }
 
-    fun aimed(aim: Aim, network: TrackNetwork, level: Level, reachedABlockAt: Double?): Free? = aimedAmong(freeNear(aim, network, level), aim, reachedABlockAt)
+    fun aimed(snapping: SnapsToGravityTrack, aim: Aim, network: TrackNetwork, level: Level, reachedABlockAt: Double?): Free? =
+        aimedAmong(freeNear(snapping, aim, network, level), aim, reachedABlockAt)
 
     /** The free place [aim] meets first, not behind a block it reached [reachedABlockAt] away. */
     fun aimedAmong(free: List<Free>, aim: Aim, reachedABlockAt: Double?): Free? {

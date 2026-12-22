@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.ball.BallAt
 import co.voik.agesandtheart.locomotion.ball.BallRolling
 import co.voik.agesandtheart.locomotion.ball.BallStep
+import co.voik.agesandtheart.locomotion.ball.CrystaliserBlock
 import co.voik.agesandtheart.locomotion.ball.Roll
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Booster
@@ -44,6 +45,17 @@ class BallRollingCheck : FunSpec({
         }.take(ticks).toList()
     }
 
+    /** Whether [steps] left the track somewhere along it, rather than off the end of the track. */
+    fun leftTheTrackMidway(network: TrackNetwork, steps: List<BallStep>): Boolean {
+        val trackEnds = network.links.flatMap { link ->
+            listOf(link.from to 0.0, link.to to network.lengthOf(link))
+                .filter { (end, _) -> network.linksAt(end.anchor).size == 1 }
+                .map { (_, along) -> BallRolling.middleOf(network, BallAt(link, along, 0.0)) }
+        }
+        fun isOffAnEnd(where: Vec3) = trackEnds.any { it.distanceTo(where) < 0.05 }
+        return steps.any { it is BallStep.Flying && !isOffAnEnd(it.where) }
+    }
+
     val top = BlockPos(0, 90, 0)
     val bottom = BlockPos(0, 80, 12)
     val otherTop = BlockPos(0, 90, 24)
@@ -63,13 +75,17 @@ class BallRollingCheck : FunSpec({
         }
     }
 
-    test("a ball rolling off the end of its track shatters there") {
+    test("a ball rolling off the end of its track flies on from there the way it rolled") {
         val slope = laid(Gauge.GRAVITY, top, bottom)
         val steps = rolled(slope, 2_000)
         val last = steps.last()
-        check(last is BallStep.Shattered) { "it shattered" }
-        val end = BallRolling.middleOf(slope, BallAt(slope.links.single(), slope.lengthOf(slope.links.single()), 0.0))
-        check(last.where.distanceTo(end) < 0.01) { "where its track ends" }
+        check(last is BallStep.Flying) { "it flew off" }
+        val span = slope.links.single()
+        val end = BallRolling.middleOf(slope, BallAt(span, slope.lengthOf(span), 0.0))
+        check(last.where.distanceTo(end) < 0.01) { "from where its track ends" }
+        val way = BallRolling.trackOf(slope, span).towardAt(slope.lengthOf(span))
+        val before = (steps[steps.size - 2] as BallStep.Rolled).at.speed
+        check(last.velocity.normalize().distanceTo(way) < 1.0e-6 && last.velocity.length() >= before * 0.9) { "on along the track, as fast" }
     }
 
     test("a ball rolls through an anchor onto the next span without a jolt") {
@@ -126,6 +142,39 @@ class BallRollingCheck : FunSpec({
         check(replay.at(dip, 101) == BallRolling.step(dip, start)) { "and sets off once sent" }
         val saved = Roll.CODEC.encodeStart(JsonOps.INSTANCE, replay.roll).getOrThrow()
         check(Roll.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow() == replay.roll) { "its forming is kept through the codec" }
+    }
+
+    test("a span of gravity track is made closed and open again where it lies, and car track never") {
+        val open = laid(Gauge.GRAVITY, top, bottom, otherTop)
+        val span = open.links.first()
+        val closed = open.withSpanRegauged(span, Gauge.CLOSED_GRAVITY)
+        check(closed.links.map { it.gauge } == listOf(Gauge.CLOSED_GRAVITY, Gauge.GRAVITY)) { "only that span is closed" }
+        val closedSpan = closed.links.first()
+        check(closed.spanTrackOf(closedSpan).pointAt(3.0).distanceTo(open.spanTrackOf(span).pointAt(3.0)) < 1.0e-9) { "where it lay" }
+        check(closed.withSpanRegauged(closedSpan, Gauge.GRAVITY).links == open.links) { "and opened again" }
+        check(open.withSpanRegauged(span, Gauge.GRAVITY) === open) { "already open" }
+        check(open.withSpanRegauged(span, Gauge.STANDARD) === open) { "never car track" }
+    }
+
+    test("a crystaliser drops its ball onto the highest gravity track beneath it, however far down, and lets it fall with none") {
+        val low = laid(Gauge.GRAVITY, BlockPos(0, 60, 0), BlockPos(0, 60, 20))
+        val formedAt = CrystaliserBlock.formedBeneath(BlockPos(0, 100, 10))
+        val found = checkNotNull(CrystaliserBlock.trackBeneath(low, formedAt)) { "forty blocks down is not too far" }
+        val landsAt = BallRolling.middleOf(low, found)
+        check(abs(landsAt.x - formedAt.x) < 0.75 && abs(landsAt.z - formedAt.z) < 0.75) { "straight beneath it" }
+        check(CrystaliserBlock.trackBeneath(low, CrystaliserBlock.formedBeneath(BlockPos(5, 100, 10))) == null) { "none to the side" }
+        check(CrystaliserBlock.trackBeneath(low, CrystaliserBlock.formedBeneath(BlockPos(0, 55, 10))) == null) { "none above" }
+        val crossing = low.withAnchor(BlockPos(-10, 80, 10)).withAnchor(BlockPos(10, 80, 10))
+            .linked(BlockPos(-10, 80, 10), BlockPos(10, 80, 10), Gauge.GRAVITY, holdsLaidTrack = false)
+        val both = (crossing as TrackNetwork.Result.Done).value
+        val higher = checkNotNull(CrystaliserBlock.trackBeneath(both, formedAt))
+        check(BallRolling.middleOf(both, higher).y > 75) { "the higher of two" }
+        val falling = BallRolling.Replay(Roll(null, since = 10, formedAt = formedAt, formsFor = 20))
+        val atFirst = falling.at(low, 10)
+        check(atFirst is BallStep.Flying && atFirst.where.distanceTo(formedAt) < 1.0e-9) { "it falls from where it formed" }
+        check((falling.at(low, 30) as BallStep.Flying).where.y < formedAt.y - 1) { "and falls" }
+        val saved = Roll.CODEC.encodeStart(JsonOps.INSTANCE, falling.roll).getOrThrow()
+        check(Roll.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow() == falling.roll) { "kept through the codec with no start" }
     }
 
     /** Every tick of a ball sent up from the first anchor of [network] at [speed], until its roll ends or [ticks] pass. */
@@ -188,24 +237,25 @@ class BallRollingCheck : FunSpec({
     test("a ball takes a loop fast enough to hold on at the top, and falls from it too slow") {
         val loop = loopOf(Gauge.GRAVITY)
         val fast = sentUp(loop, 1.5, 400)
-        check(fast.none { it is BallStep.Flying } && fast.any { (it as? BallStep.Rolled)?.at?.link?.touches(loopExit) == true }) { "round and out" }
+        check(!leftTheTrackMidway(loop, fast) && fast.any { (it as? BallStep.Rolled)?.at?.link?.touches(loopExit) == true }) { "round and out" }
         val slow = sentUp(loop, 1.1, 400)
         val fellFrom = slow.zipWithNext().firstOrNull { (_, after) -> after is BallStep.Flying }?.first as? BallStep.Rolled
         check(fellFrom?.at?.link?.touches(loopTop) == true) { "it fell near the top" }
-        check(sentUp(loopOf(Gauge.CLOSED_GRAVITY), 1.1, 400).none { it is BallStep.Flying }) { "closed track holds it" }
+        val closedLoop = loopOf(Gauge.CLOSED_GRAVITY)
+        check(!leftTheTrackMidway(closedLoop, sentUp(closedLoop, 1.1, 400))) { "closed track holds it" }
     }
 
     test("a ball takes a crest of open track slowly enough to hold on, and leaves it too fast") {
         val open = laid(Gauge.GRAVITY, crestFoot, crest, farFoot)
-        check(sentUp(open, 1.5, 200).any { it is BallStep.Flying }) { "the fast one flew off" }
+        check(leftTheTrackMidway(open, sentUp(open, 1.5, 200))) { "the fast one flew off" }
         val slow = sentUp(open, 0.8, 200)
-        check(slow.none { it is BallStep.Flying }) { "the slow one held on" }
+        check(!leftTheTrackMidway(open, slow)) { "the slow one held on" }
         check(slow.any { (it as? BallStep.Rolled)?.at?.link?.touches(farFoot) == true }) { "and went over the top" }
     }
 
     test("closed track holds a ball on however fast it takes a crest") {
         val closed = laid(Gauge.CLOSED_GRAVITY, crestFoot, crest, farFoot)
-        check(sentUp(closed, 1.5, 200).none { it is BallStep.Flying })
+        check(!leftTheTrackMidway(closed, sentUp(closed, 1.5, 200)))
     }
 
     test("a ball off its track flies on under gravity alone") {
@@ -285,6 +335,7 @@ class BallRollingCheck : FunSpec({
         fun wentRight(step: BallStep) = when (step) {
             is BallStep.Rolled -> step.at.link.touches(rightBranchEnd)
             is BallStep.Shattered -> step.where.distanceTo(Vec3.atCenterOf(rightBranchEnd)) < 2
+            is BallStep.Flying -> step.where.x < rightBranchEnd.x + 1 && step.velocity.x < 0
             else -> false
         }
 
@@ -331,18 +382,18 @@ class BallRollingCheck : FunSpec({
             val steps = stepsFrom(boosted, restingAt(boosted, levelStart), 400)
             val speeds = steps.mapNotNull { (it as? BallStep.Rolled)?.at?.speed?.let(::abs) }
             check(speeds.zipWithNext().take(20).all { (before, after) -> after > before }) { "speeding up all the while" }
-            check(steps.last() is BallStep.Shattered) { "off the far end" }
+            check(steps.last() is BallStep.Flying) { "off the far end" }
             val pushedBack = stepsFrom(boostedAll(laid, isPowered = true, toward = levelStart), restingAt(laid, levelEnd), 400)
-            check(pushedBack.last() is BallStep.Shattered && pushedBack.reached(levelStart)) { "and back the other way" }
+            check(pushedBack.last() is BallStep.Flying && pushedBack.reached(levelStart)) { "and back the other way" }
         }
     }
 
     test("unpowered boosters bring a ball coming down onto them to a stop, and hold it") {
         val slope = laid(Gauge.GRAVITY, BlockPos(0, 84, 0), BlockPos(0, 80, 20))
         val start = restingAt(slope, BlockPos(0, 84, 0))
-        check(stepsFrom(slope, start, 400).last() is BallStep.Shattered) { "unbraked, it runs off the end" }
+        check(stepsFrom(slope, start, 400).last() is BallStep.Flying) { "unbraked, it runs off the end" }
         val braked = stepsFrom(boostedAll(slope, isPowered = false, toward = BlockPos(0, 80, 20)), start, 400)
-        check(braked.none { it is BallStep.Shattered }) { "braked, it never reaches the end" }
+        check(braked.all { it is BallStep.Rolled }) { "braked, it never reaches the end" }
         check(braked.takeLast(50).all { it == braked.last() }) { "and is held still" }
     }
 
@@ -423,7 +474,7 @@ class BallRollingCheck : FunSpec({
         val landed = run.first { step -> (step as? BallStep.Rolled)?.at?.link?.touches(east) == true } as BallStep.Rolled
         val thrownFrom = (run[firstFlown] as BallStep.Flying).where
         val landedAt = BallRolling.middleOf(network, landed.at)
-        val lastInFlight = run.last { it is BallStep.Flying } as BallStep.Flying
+        val lastInFlight = run.subList(firstFlown, run.indexOf(landed)).last { it is BallStep.Flying } as BallStep.Flying
         check(lastInFlight.where.distanceTo(landedAt) < 0.6) { "comes down where its track begins" }
         check(thrownFrom.distanceTo(landedAt) > 4) { "through the air" }
         val westward = network.withSpinnerSet(spinnerAt, SpinnerSetting(exit = 4), 0)

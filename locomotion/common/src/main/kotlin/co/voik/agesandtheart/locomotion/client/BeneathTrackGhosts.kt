@@ -1,8 +1,8 @@
 package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.locomotion.LinesSeen
-import co.voik.agesandtheart.locomotion.ball.BeneathTrackItem
 import co.voik.agesandtheart.locomotion.ball.BeneathTrackPlacing
+import co.voik.agesandtheart.locomotion.ball.SnapsToGravityTrack
 import co.voik.agesandtheart.locomotion.body.Aim
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.Minecraft
@@ -13,7 +13,7 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 
-/** Where a block set beneath track could go while a player holds one, a ghost block in each free cell beneath gravity track, the one aimed at solid. */
+/** Where a block that snaps to gravity track could go while a player holds one, a ghost block in each free cell beneath gravity track, the one aimed at solid. */
 object BeneathTrackGhosts {
     private var workedOutAt = Long.MIN_VALUE
     private var shown: Pair<List<BeneathTrackPlacing.Free>, BeneathTrackPlacing.Free?> = emptyList<BeneathTrackPlacing.Free>() to null
@@ -23,10 +23,10 @@ object BeneathTrackGhosts {
         workedOutAt = level.gameTime
         val minecraft = Minecraft.getInstance()
         val player = minecraft.player
-        val isHoldingOne = player != null && InteractionHand.entries.any { player.getItemInHand(it).item is BeneathTrackItem }
-        shown = if (player == null || !isHoldingOne) emptyList<BeneathTrackPlacing.Free>() to null else {
+        val held = player?.let { InteractionHand.entries.firstNotNullOfOrNull { hand -> player.getItemInHand(hand).item as? SnapsToGravityTrack } }
+        shown = if (player == null || held == null) emptyList<BeneathTrackPlacing.Free>() to null else {
             val aim = Aim.of(player)
-            val free = BeneathTrackPlacing.freeNear(aim, LinesSeen.networkIn(level), level)
+            val free = BeneathTrackPlacing.freeNear(held, aim, LinesSeen.networkIn(level), level)
             val hit = minecraft.hitResult?.takeIf { it.type == HitResult.Type.BLOCK }
             free to BeneathTrackPlacing.aimedAmong(free, aim, hit?.location?.distanceTo(player.eyePosition))
         }

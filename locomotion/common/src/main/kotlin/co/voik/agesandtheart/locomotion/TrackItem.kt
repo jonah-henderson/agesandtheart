@@ -1,5 +1,10 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.ball.BallAt
+import co.voik.agesandtheart.locomotion.ball.BallRolling
+import co.voik.agesandtheart.locomotion.track.Link
+import co.voik.agesandtheart.locomotion.track.TrackNetwork
+import co.voik.agesandtheart.locomotion.ball.CrystaliserBlock
 import co.voik.agesandtheart.locomotion.body.Aim
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.ride.CarOnTrack
@@ -27,6 +32,7 @@ import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.item.context.UseOnContext
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import java.util.Optional
 import java.util.UUID
@@ -42,13 +48,15 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
     override fun useOn(context: UseOnContext): InteractionResult {
         val level = context.level as? ServerLevel ?: return InteractionResult.SUCCESS
         val player = context.player as? ServerPlayer ?: return InteractionResult.PASS
-        val deckEnd = DeckEnds.aimed(Aim.of(player), Tracks.of(level).network, context.clickLocation.distanceTo(player.eyePosition))
+        val reachedABlockAt = context.clickLocation.distanceTo(player.eyePosition)
+        if (regaugedTheSpanAimedAt(player, level, reachedABlockAt)) return InteractionResult.SUCCESS
+        val deckEnd = DeckEnds.aimed(Aim.of(player), Tracks.of(level).network, reachedABlockAt)
         if (deckEnd != null) {
             TrackLaying.attached(player, context.hand, deckEnd, gauge, level)
             return InteractionResult.SUCCESS
         }
-        val hit = BlockHitResult(context.clickLocation, context.clickedFace, context.clickedPos, context.isInside)
-        TrackLaying.used(player, context.hand, hit, gauge, level)
+        val clicked = BlockHitResult(context.clickLocation, context.clickedFace, context.clickedPos, context.isInside)
+        TrackLaying.used(player, context.hand, snappedBeneathACrystaliser(clicked, gauge, level), gauge, level)
         return InteractionResult.SUCCESS
     }
 
@@ -56,6 +64,10 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
     override fun use(level: Level, player: Player, hand: InteractionHand): InteractionResult {
         if (!player.isSecondaryUseActive) {
             val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
+            if (gravitySpanToRegauge(Aim.of(player), network, reachedABlockAt = null) != null) {
+                if (player is ServerPlayer && level is ServerLevel) regaugedTheSpanAimedAt(player, level, reachedABlockAt = null)
+                return InteractionResult.SUCCESS
+            }
             val deckEnd = DeckEnds.aimed(Aim.of(player), network, reachedABlockAt = null) ?: return InteractionResult.PASS
             if (player is ServerPlayer && level is ServerLevel) TrackLaying.attached(player, hand, deckEnd, gauge, level)
             return InteractionResult.SUCCESS
@@ -64,7 +76,42 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
         return InteractionResult.SUCCESS
     }
 
+    /** Makes the gravity track of the other kind [player] aims at this item's kind, open or closed; false where they aim at none. */
+    private fun regaugedTheSpanAimedAt(player: ServerPlayer, level: ServerLevel, reachedABlockAt: Double?): Boolean {
+        if (player.isSecondaryUseActive) return false
+        val tracks = Tracks.of(level)
+        val link = gravitySpanToRegauge(Aim.of(player), tracks.network, reachedABlockAt) ?: return false
+        if (tracks.regauge(link, gauge, level)) player.sendOverlayMessage(message(if (gauge == Gauge.CLOSED_GRAVITY) "closed" else "opened"))
+        return true
+    }
+
+    /** The span of gravity track of the other kind than this item's [aim] meets first, nearer than a block it reached [reachedABlockAt] away. */
+    private fun gravitySpanToRegauge(aim: Aim, network: TrackNetwork, reachedABlockAt: Double?): Link? {
+        if (!gauge.isGravity) return null
+        val nearerThan = reachedABlockAt?.plus(BEHIND_A_BLOCK) ?: aim.reach
+        fun nearestPassBy(link: Link): Double? {
+            val length = network.lengthOf(link)
+            val count = (length / LOOKED_ALONG_EVERY).toInt().coerceAtLeast(1)
+            return (0..count).mapNotNull { piece ->
+                val middle = BallRolling.middleOf(network, BallAt(link, length * piece / count, 0.0))
+                val along = middle.subtract(aim.eye).dot(aim.look)
+                val passesWithin = middle.distanceTo(aim.eye.add(aim.look.scale(along)))
+                along.takeIf { it in 0.0..nearerThan && passesWithin <= GRAVITY_TRACK_AIMED_WITHIN }
+            }.minOrNull()
+        }
+        return network.links.filter { it.gauge.isGravity && it.gauge != gauge }
+            .mapNotNull { link -> nearestPassBy(link)?.let { link to it } }
+            .minByOrNull { it.second }?.first
+    }
+
     companion object {
+        /** How near a ball's middle on gravity track the aim must pass to be at the track, and how finely a span is looked along. */
+        private const val GRAVITY_TRACK_AIMED_WITHIN = Gauge.BALL_DIAMETER / 2 + 0.2
+        private const val LOOKED_ALONG_EVERY = 0.5
+
+        /** How far behind the face of a block reached the track may still be aimed at, as through its rails. */
+        private const val BEHIND_A_BLOCK = 0.1
+
         fun message(what: String, vararg about: Any): Component = Component.translatable("track.${Locomotion.MOD_ID}.$what", *about)
 
         /** Whether there is an anchor at [at]: a dock is one too. */
@@ -73,6 +120,20 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
         /** Placing an anchor where [hit] is: in the block hit where it may be replaced, else in the one before the face hit. */
         fun placementFor(player: Player, hand: InteractionHand, hit: BlockHitResult, stack: ItemStack = ItemStack(LocomotionContent.TRACK_ANCHOR)) =
             BlockPlaceContext(player, hand, stack, hit)
+
+        /** How many blocks beneath a crystaliser the anchor of gravity track laid to it goes, so its ball drops straight onto the track. */
+        private const val CRYSTALISER_ANCHOR_BENEATH = 3
+
+        /**
+         * [hit], or where it falls on a crystaliser while gravity track is held, as if the cell beneath it that track should
+         * pass through were clicked instead.
+         */
+        fun snappedBeneathACrystaliser(hit: BlockHitResult, gauge: Gauge, level: Level): BlockHitResult {
+            val isOnACrystaliser = hit.type == HitResult.Type.BLOCK && level.getBlockState(hit.blockPos).block is CrystaliserBlock
+            if (!gauge.isGravity || !isOnACrystaliser) return hit
+            val beneath = hit.blockPos.below(CRYSTALISER_ANCHOR_BENEATH)
+            return BlockHitResult(Vec3.atCenterOf(beneath), Direction.UP, beneath, true)
+        }
 
         /** The gauge of track [player] holds, in either hand. */
         fun gaugeHeldBy(player: Player): Gauge? =

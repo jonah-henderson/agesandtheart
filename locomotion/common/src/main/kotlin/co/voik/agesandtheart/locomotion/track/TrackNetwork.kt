@@ -602,6 +602,13 @@ class TrackNetwork(
     fun withTurn(anchor: BlockPos, turn: AnchorTurn): TrackNetwork =
         with(turns = if (turn.isNone) turns - anchor else turns + (anchor to turn))
 
+    /** The network with gravity track [link] made [gauge], open or closed, as it lies; supports gripping a rail it no longer has let go. */
+    fun withSpanRegauged(link: Link, gauge: Gauge): TrackNetwork {
+        val isBetweenGravityGauges = link.gauge.isGravity && gauge.isGravity && link.gauge != gauge
+        if (!isBetweenGravityGauges || link !in links) return this
+        return with(links = links.map { if (it == link) it.copy(gauge = gauge) else it })
+    }
+
     /**
      * The network with a span from [from] to [to] laid whatever would refuse it, and that span. Where [holdsLaidTrack], each
      * end that has track already holds the aim it has, so its track keeps its shape. It leaves [from] as [leaving] says.

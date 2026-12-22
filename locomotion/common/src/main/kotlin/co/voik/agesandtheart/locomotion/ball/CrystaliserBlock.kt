@@ -1,6 +1,10 @@
 package co.voik.agesandtheart.locomotion.ball
 
 import co.voik.agesandtheart.locomotion.Locomotion
+import net.minecraft.world.item.context.UseOnContext
+import net.minecraft.world.item.BlockItem
+import co.voik.agesandtheart.locomotion.body.Aim
+import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.Tracks
 import co.voik.agesandtheart.locomotion.track.Gauge
@@ -24,6 +28,8 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.EntityBlock
 import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.level.block.entity.BlockEntityTicker
+import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
@@ -62,12 +68,12 @@ class CrystaliserBlock(properties: Properties, val isMounted: Boolean) : Block(p
 
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
         if (level is ServerLevel) {
-            val harness = harnessOf(level, pos)
-            val seatsTheUser = isMounted && harness == null && player.vehicle == null
+            val isTheHarnessEmpty = harnessOf(level, pos)?.passengers?.isEmpty() ?: true
+            val seatsTheUser = isMounted && isTheHarnessEmpty && player.vehicle == null
             val crystal = (level.getBlockEntity(pos) as? CrystaliserBlockEntity)?.crystal
             val takesTheCrystalOut = player.isShiftKeyDown && crystal != null
             if (takesTheCrystalOut) return CrystalHolder.use(level.getBlockEntity(pos) ?: return InteractionResult.PASS, ItemStack.EMPTY, player, level, pos)
-            val refusal = if (seatsTheUser) seat(level, pos, player) else makeABall(level, pos)
+            val refusal = if (seatsTheUser) seat(level, pos, player) else makeABall(level, pos, player)
             if (refusal != null) player.sendOverlayMessage(message(refusal))
         }
         return InteractionResult.SUCCESS
@@ -79,41 +85,66 @@ class CrystaliserBlock(properties: Properties, val isMounted: Boolean) : Block(p
         val isPowered = level.hasNeighborSignal(pos)
         if (isPowered == state.getValue(TRIGGERED)) return
         level.setBlock(pos, state.setValue(TRIGGERED, isPowered), UPDATE_CLIENTS)
-        if (isPowered) makeABall(level, pos)
+        if (isPowered) makeABall(level, pos, startedBy = null)
     }
 
     /** Seats [player] in the harness beneath [pos], or says why it cannot. */
     private fun seat(level: ServerLevel, pos: BlockPos, player: Player): String? {
-        val harness = LocomotionContent.GRAVITY_BALL.create(level, EntitySpawnReason.TRIGGERED) ?: return "no_room"
-        harness.holdBeneath(pos)
-        if (!level.noCollision(harness.boundingBox)) return "no_room"
-        level.addFreshEntity(harness)
-        if (!player.startRiding(harness)) {
-            harness.discard()
-            return "no_room"
-        }
-        level.playSound(null, pos, SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.BLOCKS, 1.0f, 1.0f)
-        return null
+        val harness = harnessOf(level, pos)?.takeIf { it.passengers.isEmpty() } ?: hungBeneath(level, pos) ?: return "no_room"
+        return if (harness.seat(player)) null else "no_room"
     }
 
-    /** The harness beneath [pos] holding its rider, if any. */
+    override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
+        super.onPlace(state, level, pos, oldState, movedByPiston)
+        if (level is ServerLevel && isMounted) keepAHarness(level, pos)
+    }
+
+    override fun <T : BlockEntity> getTicker(level: Level, state: BlockState, type: BlockEntityType<T>): BlockEntityTicker<T>? {
+        if (level.isClientSide || !isMounted) return null
+        return BlockEntityTicker { tickedIn, pos, _, _ ->
+            if (tickedIn is ServerLevel && tickedIn.gameTime % HARNESS_LOOKED_FOR_EVERY == 0L) keepAHarness(tickedIn, pos)
+        }
+    }
+
+    /** Hangs an empty harness beneath a mounted crystaliser at [pos] where none hangs and no ball is forming there. */
+    private fun keepAHarness(level: ServerLevel, pos: BlockPos) {
+        val formedAt = formedBeneath(pos)
+        val isABallThere = level.getEntitiesOfClass(GravityBall::class.java, AABB.ofSize(formedAt, ROOM, ROOM, ROOM)).isNotEmpty()
+        if (!isABallThere) hungBeneath(level, pos)
+    }
+
+    /** A new empty harness hung beneath [pos], where there is room for it. */
+    private fun hungBeneath(level: ServerLevel, pos: BlockPos): GravityBall? {
+        val harness = LocomotionContent.GRAVITY_BALL.create(level, EntitySpawnReason.TRIGGERED) ?: return null
+        harness.holdBeneath(pos)
+        if (!level.noCollision(harness.boundingBox)) return null
+        level.addFreshEntity(harness)
+        return harness
+    }
+
+    /** The harness beneath [pos], if any. */
     private fun harnessOf(level: ServerLevel, pos: BlockPos): GravityBall? =
         level.getEntitiesOfClass(GravityBall::class.java, AABB(pos).expandTowards(0.0, -Gauge.BALL_DIAMETER - 1, 0.0)).firstOrNull { it.heldBy == pos }
 
-    /** Forms a ball on the track beneath [pos], about the rider in its harness if there is one, or says why it cannot. */
-    private fun makeABall(level: ServerLevel, pos: BlockPos): String? {
+    /**
+     * Forms a ball about the rider in its harness, if there is one, and drops it onto the gravity track beneath [pos], however
+     * far below, set off gently the way whoever [startedBy] it looks along the track; or, with no track beneath, lets it fall
+     * where it will. Says why it cannot, where it cannot.
+     */
+    private fun makeABall(level: ServerLevel, pos: BlockPos, startedBy: Player?): String? {
         val network = Tracks.of(level).network
-        val wanted = Vec3.atBottomCenterOf(pos).subtract(0.0, Gauge.BALL_DIAMETER, 0.0)
-        val at = trackNear(network, wanted) ?: return "no_track_beneath"
-        val middle = BallRolling.middleOf(network, at)
-        val harness = harnessOf(level, pos)
-        val isOneThereStill = level.getEntitiesOfClass(GravityBall::class.java, AABB.ofSize(middle, ROOM, ROOM, ROOM)).any { it !== harness }
-        if (isOneThereStill) return "ball_beneath"
-        val ball = harness ?: LocomotionContent.GRAVITY_BALL.create(level, EntitySpawnReason.TRIGGERED) ?: return "ball_beneath"
         val formedAt = formedBeneath(pos)
-        val drop = (formedAt.y - middle.y).coerceAtLeast(0.0)
+        val beneath = trackBeneath(network, formedAt)
+        val middle = beneath?.let { BallRolling.middleOf(network, it) }
+        val harness = harnessOf(level, pos)
+        fun isABallNear(place: Vec3) = level.getEntitiesOfClass(GravityBall::class.java, AABB.ofSize(place, ROOM, ROOM, ROOM)).any { it !== harness }
+        if (isABallNear(formedAt) || middle?.let(::isABallNear) == true) return "ball_beneath"
+        val ball = harness ?: LocomotionContent.GRAVITY_BALL.create(level, EntitySpawnReason.TRIGGERED) ?: return "ball_beneath"
+        val drop = middle?.let { (formedAt.y - it.y).coerceAtLeast(0.0) } ?: 0.0
+        val lookingAlong = (startedBy ?: harness?.firstPassenger as? Player)?.lookAngle
+        val start = beneath?.let { at -> lookingAlong?.let { look -> nudged(network, at, look) } ?: at }
         ball.colour = (level.getBlockEntity(pos) as? CrystaliserBlockEntity)?.crystal
-        ball.setRolling(at, formedAt, FORMS_FOR, dropsFor = ceil(sqrt(2 * drop / FALLS_BY)).toInt())
+        ball.setRolling(start, formedAt, FORMS_FOR, dropsFor = ceil(sqrt(2 * drop / FALLS_BY)).toInt())
         if (harness == null) level.addFreshEntity(ball)
         level.playSound(null, formedAt.x, formedAt.y, formedAt.z, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 1.0f, 1.0f)
         return null
@@ -125,14 +156,20 @@ class CrystaliserBlock(properties: Properties, val isMounted: Boolean) : Block(p
         /** How long its arm takes to form a ball, going once round it. */
         const val FORMS_FOR = 40
 
+        /** How often a mounted crystaliser looks for its harness, hanging another where it has none, in ticks. */
+        private const val HARNESS_LOOKED_FOR_EVERY = 10L
+
         /** How fast a ball falls from where it formed onto the track, in blocks a tick each tick. */
         private const val FALLS_BY = 0.08
 
         /** Where a ball beneath the crystaliser at [pos] forms: its top against the crystaliser's underside. */
         fun formedBeneath(pos: BlockPos): Vec3 = Vec3.atBottomCenterOf(pos).subtract(0.0, Gauge.BALL_DIAMETER / 2, 0.0)
 
-        /** How far from just under a crystaliser the track may run for a ball to be dropped onto it, in blocks. */
-        private const val REACH = 2.0
+        /** How far to either side of straight beneath a crystaliser the track may run for a ball to be dropped onto it, in blocks. */
+        private const val REACH_ACROSS = 0.75
+
+        /** How fast a ball dropped onto the track is set off the way its maker looks, in blocks a tick, so flat track can be begun on. */
+        private const val GRACE_SPEED = 0.12
 
         /** How closely track is searched for where it passes nearest. */
         private const val SEARCHED_EVERY = 0.25
@@ -142,18 +179,89 @@ class CrystaliserBlock(properties: Properties, val isMounted: Boolean) : Block(p
 
         fun message(what: String): Component = Component.translatable("crystaliser.${Locomotion.MOD_ID}.$what")
 
-        /** The place on gravity track nearest [wanted], where any lies within reach of it. */
-        fun trackNear(network: TrackNetwork, wanted: Vec3): BallAt? {
-            fun isNearEnough(link: Link): Boolean {
-                val reach = network.lengthOf(link) + REACH
-                return network.pointOf(link.from.anchor).distanceTo(wanted) < reach
+        /**
+         * The highest place on gravity track a ball formed with its middle at [formedAt] would come to rest falling straight down,
+         * its middle within reach to either side of straight beneath; null where there is none.
+         */
+        fun trackBeneath(network: TrackNetwork, formedAt: Vec3): BallAt? {
+            fun mayPassBeneath(link: Link): Boolean {
+                val from = network.pointOf(link.from.anchor)
+                val to = network.pointOf(link.to.anchor)
+                val reach = network.lengthOf(link) + REACH_ACROSS + Gauge.BALL_DIAMETER
+                fun across(point: Vec3) = Vec3(point.x - formedAt.x, 0.0, point.z - formedAt.z).length()
+                val isLowEnough = minOf(from.y, to.y) < formedAt.y
+                return isLowEnough && (across(from) < reach || across(to) < reach)
             }
-            return network.links.filter { it.gauge.isGravity && isNearEnough(it) }.flatMap { link ->
-                val track = BallRolling.trackOf(network, link)
-                val count = (track.length / SEARCHED_EVERY).toInt().coerceAtLeast(1)
-                (0..count).map { BallAt(link, track.length * it / count, 0.0) to track.pointAt(track.length * it / count).distanceTo(wanted) }
-            }.filter { it.second < REACH }.minByOrNull { it.second }?.first
+            return network.links.filter { it.gauge.isGravity && mayPassBeneath(it) }.flatMap { link ->
+                val length = network.lengthOf(link)
+                val count = (length / SEARCHED_EVERY).toInt().coerceAtLeast(1)
+                (0..count).map { BallAt(link, length * it / count, 0.0) }
+            }.mapNotNull { at ->
+                val middle = BallRolling.middleOf(network, at)
+                val across = Vec3(middle.x - formedAt.x, 0.0, middle.z - formedAt.z).length()
+                val isBeneath = across < REACH_ACROSS && middle.y <= formedAt.y + 1.0e-6
+                if (isBeneath) at to middle.y - across * ACROSS_COUNTS_AS else null
+            }.maxByOrNull { it.second }?.first
         }
+
+        /** How much each block to the side counts against a place on the track, so of two at one height the nearer the middle wins. */
+        private const val ACROSS_COUNTS_AS = 0.5
+
+        /** [at], set off gently along its track whichever way is nearer [look]. */
+        fun nudged(network: TrackNetwork, at: BallAt, look: Vec3): BallAt {
+            val toward = BallRolling.trackOf(network, at.link).towardAt(at.along)
+            val isLookingOnward = toward.x * look.x + toward.z * look.z >= 0
+            return at.copy(speed = if (isLookingOnward) GRACE_SPEED else -GRACE_SPEED)
+        }
+    }
+}
+
+/**
+ * A crystaliser as carried: put where its ghost stands over open gravity track, so its ball drops straight onto it, or set
+ * like any block elsewhere.
+ */
+class CrystaliserItem(block: Block, properties: Properties) : BlockItem(block, properties), SnapsToGravityTrack {
+
+    /** The cells straight over the open gravity track along [link] a ball formed in would drop onto it, and onto nothing higher. */
+    override fun placesAlong(network: TrackNetwork, link: Link): List<BlockPos> {
+        if (link.gauge != Gauge.GRAVITY) return emptyList()
+        val length = network.lengthOf(link)
+        val count = (length / LOOKED_ALONG_EVERY).toInt().coerceAtLeast(1)
+        fun cellOver(along: Double): BlockPos {
+            val middle = BallRolling.middleOf(network, BallAt(link, along, 0.0))
+            return BlockPos.containing(middle.x, ceil(middle.y + Gauge.BALL_DIAMETER / 2 + ABOVE_THE_BALL), middle.z)
+        }
+        fun dropsOntoThisSpan(cell: BlockPos) = CrystaliserBlock.trackBeneath(network, CrystaliserBlock.formedBeneath(cell))?.link == link
+        return (0..count).map { cellOver(length * it / count) }.distinct().filter(::dropsOntoThisSpan)
+    }
+
+    override fun useOn(context: UseOnContext): InteractionResult {
+        val player = context.player ?: return super.useOn(context)
+        val reachedABlockAt = context.clickLocation.distanceTo(player.eyePosition)
+        return snapped(context.level, player, context.hand, reachedABlockAt) ?: super.useOn(context)
+    }
+
+    override fun use(level: Level, player: Player, hand: InteractionHand): InteractionResult =
+        snapped(level, player, hand, reachedABlockAt = null) ?: InteractionResult.PASS
+
+    private fun snapped(level: Level, player: Player, hand: InteractionHand, reachedABlockAt: Double?): InteractionResult? {
+        val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
+        val aimed = BeneathTrackPlacing.aimed(this, Aim.of(player), network, level, reachedABlockAt) ?: return null
+        if (level !is ServerLevel) return InteractionResult.SUCCESS
+        val state = block.defaultBlockState()
+        level.setBlock(aimed.cell, state, Block.UPDATE_ALL)
+        val sound = state.soundType
+        level.playSound(null, aimed.cell, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch)
+        player.getItemInHand(hand).consume(1, player)
+        return InteractionResult.SUCCESS
+    }
+
+    private companion object {
+        /** How finely a span is looked along for cells over it, in blocks. */
+        const val LOOKED_ALONG_EVERY = 0.5
+
+        /** How much room is left between a ball's top and the crystaliser over it, at the least, in blocks. */
+        const val ABOVE_THE_BALL = 0.05
     }
 }
 

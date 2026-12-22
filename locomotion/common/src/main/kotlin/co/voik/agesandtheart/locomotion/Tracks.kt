@@ -113,6 +113,16 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         level.playSound(null, pivot, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, SWITCH_VOLUME, SWITCH_PITCH)
     }
 
+    /** Makes gravity track [link] [gauge] instead, open or closed; false where it cannot be. */
+    fun regauge(link: Link, gauge: Gauge, level: ServerLevel): Boolean {
+        val regauged = network.withSpanRegauged(link, gauge)
+        if (regauged === network) return false
+        change(regauged, level)
+        val middle = regauged.spanTrackOf(regauged.links.first { it.spanned == link.spanned }).let { it.pointAt(it.length / 2) }
+        level.playSound(null, middle.x, middle.y, middle.z, SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 1.0f, 1.0f)
+        return true
+    }
+
     /** Records the detector just placed in [cell], beneath the span between [spanned]. */
     fun addDetector(cell: BlockPos, spanned: Set<BlockPos>, level: ServerLevel) {
         change(network.withDetector(cell, spanned), level)

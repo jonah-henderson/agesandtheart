@@ -179,9 +179,16 @@ object TrackLayingView {
         return if (hit.type == HitResult.Type.BLOCK) hit.location.distanceTo(player.eyePosition) else null
     }
 
+    /** The block the player looks at, or the cell beneath a crystaliser where gravity track held would snap to it. */
+    private fun lookedAt(minecraft: Minecraft, level: Level): BlockHitResult? {
+        val hit = minecraft.hitResult as? BlockHitResult ?: return null
+        val gauge = minecraft.player?.let(TrackItem::gaugeHeldBy) ?: return hit
+        return TrackItem.snappedBeneathACrystaliser(hit, gauge, level)
+    }
+
     /** The anchor the player looks at, or where one would be placed on the block they look at. */
     private fun targetOf(minecraft: Minecraft, player: LocalPlayer, hand: InteractionHand, level: Level): BlockPos? {
-        val hit = minecraft.hitResult as? BlockHitResult ?: return null
+        val hit = lookedAt(minecraft, level) ?: return null
         if (hit.type != HitResult.Type.BLOCK) return null
         if (TrackItem.isAnAnchor(level, hit.blockPos)) return hit.blockPos
         val placement = TrackItem.placementFor(player, hand, hit)
@@ -213,7 +220,7 @@ object TrackLayingView {
 
     /** How the anchor the next click would place at [target] starts out: as turned, and a wide one moved to the side looked at. */
     private fun startingTurnAt(minecraft: Minecraft, player: LocalPlayer, gauge: Gauge, target: BlockPos, level: Level): AnchorTurn {
-        val hit = minecraft.hitResult as? BlockHitResult
+        val hit = lookedAt(minecraft, level)
         if (hit == null || TrackItem.isAnAnchor(level, target)) return nextTurn
         return TrackItem.startingTurn(gauge, player, hit, target, nextTurn, isLone = layingFrom == null)
     }
@@ -227,7 +234,7 @@ object TrackLayingView {
         level: Level,
         network: TrackNetwork = LinesSeen.networkIn(level),
     ): LayingPreview {
-        val lookedAt = (Minecraft.getInstance().hitResult as? BlockHitResult)?.location
+        val lookedAt = lookedAt(Minecraft.getInstance(), level)?.location
         val side = lookedAt?.let { WideEdges.sideOf(from, to, it) } ?: 1
         val key = PreviewKey(network, from, to, gauge, turn, leaving, mode, side)
         val known = previewed

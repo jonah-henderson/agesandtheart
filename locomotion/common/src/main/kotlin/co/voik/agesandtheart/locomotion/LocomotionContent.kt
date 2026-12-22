@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.content.AgeCreativeTab
 import co.voik.agesandtheart.locomotion.ball.CrystaliserBlock
+import co.voik.agesandtheart.locomotion.ball.CrystaliserItem
 import co.voik.agesandtheart.locomotion.ball.CrystaliserBlockEntity
 import co.voik.agesandtheart.locomotion.ball.DismountStationBlock
 import co.voik.agesandtheart.locomotion.ball.GravityBall
@@ -126,8 +127,8 @@ object LocomotionContent {
     val UNMANNED_CRYSTALISER_BLOCK: Block = CrystaliserBlock(crystaliserProperties(UNMANNED_CRYSTALISER_ID), isMounted = false)
     val MOUNTED_CRYSTALISER_BLOCK: Block = CrystaliserBlock(crystaliserProperties(MOUNTED_CRYSTALISER_ID), isMounted = true)
 
-    val UNMANNED_CRYSTALISER: Item = BlockItem(UNMANNED_CRYSTALISER_BLOCK, properties(UNMANNED_CRYSTALISER_ID).useBlockDescriptionPrefix())
-    val MOUNTED_CRYSTALISER: Item = BlockItem(MOUNTED_CRYSTALISER_BLOCK, properties(MOUNTED_CRYSTALISER_ID).useBlockDescriptionPrefix())
+    val UNMANNED_CRYSTALISER: Item = CrystaliserItem(UNMANNED_CRYSTALISER_BLOCK, properties(UNMANNED_CRYSTALISER_ID).useBlockDescriptionPrefix())
+    val MOUNTED_CRYSTALISER: Item = CrystaliserItem(MOUNTED_CRYSTALISER_BLOCK, properties(MOUNTED_CRYSTALISER_ID).useBlockDescriptionPrefix())
 
     val CRYSTALISER_ENTITY: BlockEntityType<CrystaliserBlockEntity> =
         BlockEntityType({ pos, state -> CrystaliserBlockEntity(pos, state) }, setOf(UNMANNED_CRYSTALISER_BLOCK, MOUNTED_CRYSTALISER_BLOCK))

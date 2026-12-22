@@ -15,7 +15,7 @@ import net.minecraft.resources.Identifier
 import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
-import kotlin.math.abs
+import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
@@ -133,17 +133,20 @@ object TrackDrawing {
     }
 
     /**
-     * The corners of a gravity track's rib, outside its rails: up from beside the ball on one side, under the bottom rail
-     * and up the other, and over the top where there is a top rail.
+     * The points of a gravity track's rib, a round hoop just outside its rails about the ball's middle: from beside the ball
+     * on one side, under the bottom rail and up the other, and on over the top where there is a top rail.
      */
     private fun ribAbout(gauge: Gauge): List<RailSpot> {
-        val outside = gauge.rails.maxOf { abs(it.across) } + gauge.thickness / 2 + TIE_THICKNESS / 2
-        val beside = gauge.rails.first { it.across > 0 }.up
-        val below = gauge.rails.minOf(RailSpot::up) - gauge.thickness / 2 - TIE_THICKNESS / 2
-        val cradle = listOf(RailSpot(-outside, beside), RailSpot(-outside, below), RailSpot(outside, below), RailSpot(outside, beside))
-        val top = gauge.rails.maxOf(RailSpot::up).takeIf { it > beside } ?: return cradle
-        val over = top + gauge.thickness / 2 + TIE_THICKNESS / 2
-        return cradle + listOf(RailSpot(outside, over), RailSpot(-outside, over), RailSpot(-outside, beside))
+        val ballMiddle = Gauge.BALL_DIAMETER / 2
+        val radius = ballMiddle + gauge.thickness + TIE_THICKNESS / 2
+        val hasATopRail = gauge.rails.maxOf(RailSpot::up) > ballMiddle
+        val turn = if (hasATopRail) 2 * PI else PI
+        val pieces = if (hasATopRail) RIB_PIECES * 2 else RIB_PIECES
+        return (0..pieces).map { piece ->
+            // Round from the side, through the bottom.
+            val angle = -PI / 2 + turn * piece / pieces
+            RailSpot(radius * sin(angle), ballMiddle - radius * cos(angle))
+        }
     }
 
     fun renderTypeFor(look: TrackLook): RenderType = if (look.isGhost) RenderTypes.entityTranslucent(TRACK) else RenderTypes.entitySolid(TRACK)
@@ -173,6 +176,9 @@ object TrackDrawing {
     private const val TIE_THICKNESS = 0.1
     private const val SLEEPER_OVERHANG = 0.3
     private const val PIECES_TO_A_TIE = 3
+
+    /** How many straight pieces a half hoop of gravity track's rib is drawn in. */
+    private const val RIB_PIECES = 12
 
     /** How far a clamp reaches along its track from the anchor, each way, and how much thicker it is than the rail. */
     private const val CLAMP_HALF_LENGTH = 0.2

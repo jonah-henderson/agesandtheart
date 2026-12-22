@@ -57,9 +57,9 @@ sealed interface BallStep {
 /**
  * A ball set rolling from [start] at [since], a level's game time; where it is at any later tick follows from the track. One
  * made by a crystaliser is first formed with its middle at [formedAt] for [formsFor] ticks and then drops onto the track for
- * [dropsFor], before it rolls.
+ * [dropsFor], before it rolls; one made with no track beneath, [start] null, falls freely from where it formed.
  */
-data class Roll(val start: BallAt, val since: Long, val formedAt: Vec3? = null, val formsFor: Int = 0, val dropsFor: Int = 0) {
+data class Roll(val start: BallAt?, val since: Long, val formedAt: Vec3? = null, val formsFor: Int = 0, val dropsFor: Int = 0) {
 
     /** When it began forming, a level's game time. */
     val formingFrom: Long get() = since - dropsFor - formsFor
@@ -67,12 +67,12 @@ data class Roll(val start: BallAt, val since: Long, val formedAt: Vec3? = null, 
     companion object {
         val CODEC: Codec<Roll> = RecordCodecBuilder.create { instance ->
             instance.group(
-                BallAt.CODEC.fieldOf("start").forGetter(Roll::start),
+                BallAt.CODEC.optionalFieldOf("start").forGetter { Optional.ofNullable(it.start) },
                 Codec.LONG.fieldOf("since").forGetter(Roll::since),
                 Vec3.CODEC.optionalFieldOf("formed_at").forGetter { Optional.ofNullable(it.formedAt) },
                 Codec.INT.optionalFieldOf("forms_for", 0).forGetter(Roll::formsFor),
                 Codec.INT.optionalFieldOf("drops_for", 0).forGetter(Roll::dropsFor),
-            ).apply(instance) { start, since, formedAt, formsFor, dropsFor -> Roll(start, since, formedAt.orElse(null), formsFor, dropsFor) }
+            ).apply(instance) { start, since, formedAt, formsFor, dropsFor -> Roll(start.orElse(null), since, formedAt.orElse(null), formsFor, dropsFor) }
         }
     }
 }
@@ -80,7 +80,7 @@ data class Roll(val start: BallAt, val since: Long, val formedAt: Vec3? = null, 
 /**
  * How a ball rolls along gravity track: pulled along by the slope, slowed a little by the rails and more by the air the faster
  * it goes, and held still where the slope is too gentle to start it. It passes from span to span through each anchor, and
- * shatters where the track ends. Every tick is worked out the same way on the server and on a client, from the same start.
+ * flies off where the track ends. Every tick is worked out the same way on the server and on a client, from the same start.
  */
 object BallRolling {
 
@@ -233,7 +233,7 @@ object BallRolling {
         return (speed + (pull - slowing) / STEPS_A_TICK).coerceIn(-FASTEST, FASTEST)
     }
 
-    /** [at], where it has run past either end of its link, carried on to the next span through that anchor; shattered where there is none. */
+    /** [at], where it has run past either end of its link, carried on to the next span through that anchor; flying off where there is none, or shattered against a switch set the other way. */
     private fun carriedOn(network: TrackNetwork, at: BallAt, time: Long, passed: (Passed) -> Unit): BallStep {
         var now = at
         while (true) {
@@ -252,8 +252,11 @@ object BallRolling {
                 return BallStep.Caught(now.copy(along = now.along.coerceIn(0.0, length), speed = 0.0), reached.anchor)
             }
             val onward = network.gravitySpanLeaving(leaving, now.link, time)
-            if (network.switchAt(reached.anchor) != null) passed(SwitchPassed(leaving, now.link, onward))
-            if (onward == null) return BallStep.Shattered(middleOf(network, now.copy(along = now.along.coerceIn(0.0, length))))
+            val isASwitch = network.switchAt(reached.anchor) != null
+            if (isASwitch) passed(SwitchPassed(leaving, now.link, onward))
+            val endedAt = now.copy(along = now.along.coerceIn(0.0, length))
+            if (onward == null && isASwitch) return BallStep.Shattered(middleOf(network, endedAt))
+            if (onward == null) return leaving(network, endedAt)
             val leavesFromItsStart = onward.from == leaving
             val speed = abs(now.speed)
             now = if (leavesFromItsStart) {
@@ -280,7 +283,7 @@ object BallRolling {
      * again from there.
      */
     class Replay(val roll: Roll) {
-        private var at: BallStep = BallStep.Rolled(roll.start)
+        private lateinit var at: BallStep
         private var reached = roll.since
         private var workedOutOn: TrackNetwork? = null
         private val checkpoints = ArrayList<Checkpoint>()
@@ -295,8 +298,12 @@ object BallRolling {
         var flight: Flight? = null
             private set
 
+        init {
+            at = beginning()
+        }
+
         fun at(network: TrackNetwork, time: Long): BallStep {
-            if (time < reached) goBackTo(BallStep.Rolled(roll.start), roll.since)
+            if (time < reached) goBackTo(beginning(), roll.since)
             if (network !== workedOutOn) {
                 workedOutOn = network
                 checkpoints.firstOrNull { it.goesAnotherWayOn(network) }?.let { goBackTo(BallStep.Rolled(it.at), it.time) }
@@ -350,11 +357,22 @@ object BallRolling {
         /** The detectors it passed over in the tick that ended at [time], once that tick is worked out. */
         fun detectorsPassedInTickTo(time: Long): Set<BlockPos> = detectorsPassedBy[time].orEmpty()
 
+        /** Where its run begins: rolling from its start, or falling from where it formed where it has none. */
+        private fun beginning(): BallStep {
+            val start = roll.start
+            if (start != null) return BallStep.Rolled(start)
+            val falling = Flight(roll.formedAt ?: Vec3.ZERO, Vec3.ZERO, roll.since)
+            flight = falling
+            endedAt = roll.since
+            return falling.at(roll.since)
+        }
+
         private fun goBackTo(step: BallStep, time: Long) {
             at = step
             reached = time
             endedAt = null
             flight = null
+            if (roll.start == null) at = beginning()
             checkpoints.removeAll { it.time >= time }
             boostersLastTick = emptySet()
             detectorsPassedBy.keys.removeAll { it > time }
