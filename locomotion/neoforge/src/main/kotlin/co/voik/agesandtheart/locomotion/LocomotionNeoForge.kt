@@ -50,6 +50,7 @@ class LocomotionNeoForge(eventBus: IEventBus, modContainer: ModContainer) {
             val registrar = event.registrar(PAYLOAD_VERSION)
             LocomotionPayloads.ROUTES.forEach { registerPayload(registrar, it) }
         }
+        Locomotion.setUp()
         NeoForge.EVENT_BUS.addListener { event: ServerTickEvent.Post -> Locomotion.serverTick(event.server) }
         NeoForge.EVENT_BUS.addListener { event: BreakBlockEvent ->
             val level = event.level as? Level ?: return@addListener

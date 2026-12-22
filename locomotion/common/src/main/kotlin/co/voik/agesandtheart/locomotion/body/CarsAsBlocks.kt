@@ -59,17 +59,18 @@ object CarsAsBlocks {
      */
     fun setDown(lineId: Int, body: CarBody, squared: Squared, panelAt: (BlockPos) -> PanelLayout, platform: Direction?, level: ServerLevel): StandingCar {
         val placed = body.blocks.entries.associate { (cell, state) -> squared.worldOf(cell) to squared.inTheWorld(state) }
+        val heldData = JoinedBlockEntities.inTheWorld(body.blockEntities, squared)
         val worldBox = squared.worldBoxOf(body.box)
         val onAnchors = placed.keys.filter { TrackAnchorBlock.holdsTrack(level.getBlockState(it)) }.toSet()
         for (position in placed.keys - onAnchors) if (!level.getBlockState(position).isAir) level.destroyBlock(position, true)
         pushOut(placed, worldBox, platform, level)
         for (position in onAnchors) {
             CarriedBlocks.letGo(level, position)?.let { (held, data) -> CarriedBlocks.drop(held, data, position, level, by = null) }
-            CarriedBlocks.carry(level, position, placed.getValue(position), body.blockEntities[squared.cellOf(position)])
+            CarriedBlocks.carry(level, position, placed.getValue(position), heldData[squared.cellOf(position)])
         }
         val firstToLast = placed.entries.filter { it.key !in onAnchors }.sortedBy { (_, state) -> isBrittle(state) }
         for ((position, state) in firstToLast) level.setBlock(position, state, PLACING)
-        for ((cell, data) in body.blockEntities) {
+        for ((cell, data) in heldData) {
             if (squared.worldOf(cell) in onAnchors) continue
             val blockEntity = level.getBlockEntity(squared.worldOf(cell)) ?: continue
             blockEntity.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), data))
@@ -159,7 +160,8 @@ object CarsAsBlocks {
         if (unmovable != null) return Refused("does_not_move", unmovable)
         if (positions.size > MOST_BLOCKS) return Refused("too_many_blocks")
         val blocks = positions.associate { squared.cellOf(it) to squared.inTheCar(CarriedBlocks.stateAt(level, it)) }
-        val blockEntities = positions.mapNotNull { position -> CarriedBlocks.dataAt(level, position)?.let { squared.cellOf(position) to it } }.toMap()
+        val savedInTheWorld = positions.mapNotNull { position -> CarriedBlocks.dataAt(level, position)?.let { position to it } }.toMap()
+        val blockEntities = JoinedBlockEntities.inTheCar(savedInTheWorld, squared).mapKeys { (position, _) -> squared.cellOf(position) }
         val panels = positions.mapNotNull { position ->
             (level.getBlockEntity(position) as? InstrumentPanelBlockEntity)?.let { squared.cellOf(position) to it.layout }
         }.toMap()
@@ -313,7 +315,7 @@ object CarsAsBlocks {
             val position = worldOf(cell)
             val data = body.blockEntities[cell]
             val blockEntity = data?.let { BlockEntity.loadStatic(position, state, it, level.registryAccess()) }
-            if (blockEntity is Container) Containers.dropContents(level, position, blockEntity)
+            if (blockEntity is Container && CarriedBlocks.spillsWhenBroken(blockEntity)) Containers.dropContents(level, position, blockEntity)
             Block.dropResources(state, level, position, blockEntity)
         }
         for (cushion in body.cushions) {

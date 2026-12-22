@@ -15,6 +15,9 @@ import net.minecraft.world.item.ItemStack
 class FabricCargoStorage : CargoStorage {
     override fun holdsItems(level: ServerLevel, position: BlockPos): Boolean = storageAt(level, position) != null
 
+    override fun hasItemsIn(level: ServerLevel, position: BlockPos): Boolean =
+        storageAt(level, position)?.let { StorageUtil.findStoredResource(it) != null } == true
+
     override fun move(level: ServerLevel, from: BlockPos, into: BlockPos, allows: (ItemStack) -> Boolean, most: Int): Int {
         val source = storageAt(level, from) ?: return 0
         val target = storageAt(level, into) ?: return 0

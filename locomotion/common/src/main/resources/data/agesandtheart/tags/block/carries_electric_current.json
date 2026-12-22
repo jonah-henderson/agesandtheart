@@ -1,0 +1,7 @@
+{
+  "_comment": "[AI] Bare copper guy wire hooks carry a charge as other bare copper does, and pass it across their bare copper wires (GuyWires.wiredConductorsFrom).",
+  "values": [
+    "agesandtheart_locomotion:copper_guy_wire_hook",
+    "agesandtheart_locomotion:waxed_copper_guy_wire_hook"
+  ]
+}

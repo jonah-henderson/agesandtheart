@@ -16,6 +16,9 @@ interface CargoStorage {
     /** Whether the block at [position] holds items that can be moved in or out. */
     fun holdsItems(level: ServerLevel, position: BlockPos): Boolean
 
+    /** Whether the storage at [position] holds any items. */
+    fun hasItemsIn(level: ServerLevel, position: BlockPos): Boolean
+
     /** Moves up to [most] items that [allows] lets through from the storage at [from] into the one at [into]; how many moved. */
     fun move(level: ServerLevel, from: BlockPos, into: BlockPos, allows: (ItemStack) -> Boolean, most: Int): Int
 }
@@ -26,7 +29,7 @@ interface CargoStorage {
  * a pass every half second, up to a stack each way.
  */
 object CargoTransfer {
-    private val STORAGE: CargoStorage by lazy { Services.load(CargoStorage::class.java) }
+    val STORAGE: CargoStorage by lazy { Services.load(CargoStorage::class.java) }
 
     private const val TICKS_BETWEEN_PASSES = 10L
     private const val MOST_EACH_WAY = 64

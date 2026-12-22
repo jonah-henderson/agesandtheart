@@ -29,6 +29,7 @@ fun init() {
         LocomotionContent.shownInTheTab.forEach(output::accept)
     }
     LocomotionPayloads.ROUTES.forEach { registerPayload(it) }
+    Locomotion.setUp()
     ServerTickEvents.END_SERVER_TICK.register(Locomotion::serverTick)
     UseBlockCallback.EVENT.register { player, _, hand, _ -> HandLooks.used(player, hand) ?: InteractionResult.PASS }
     UseItemCallback.EVENT.register { player, _, hand -> HandLooks.used(player, hand) ?: InteractionResult.PASS }

@@ -24,7 +24,7 @@ object CarsTakenApart {
         for ((cell, state) in body.blocks) {
             val blockEntity = body.blockEntities[cell]?.let { BlockEntity.loadStatic(droppedAt, state, it, level.registryAccess()) }
             for (stack in Block.getDrops(state, level, droppedAt, blockEntity, null, tool)) Block.popResource(level, droppedAt, stack)
-            if (blockEntity is Container) Containers.dropContents(level, droppedAt, blockEntity)
+            if (blockEntity is Container && CarriedBlocks.spillsWhenBroken(blockEntity)) Containers.dropContents(level, droppedAt, blockEntity)
         }
     }
 

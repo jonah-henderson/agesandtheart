@@ -1,20 +1,20 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.body.ItemsHeld
+import co.voik.agesandtheart.locomotion.cargo.CargoTransfer
 import co.voik.agesandtheart.locomotion.body.Squared
 import co.voik.agesandtheart.locomotion.body.StandingCars
 import java.util.WeakHashMap
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
-import net.minecraft.world.Container
 import net.minecraft.world.entity.LivingEntity
-import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 /**
- * Whether a car carries a living rider or a container holding items, as priority asks: off its blocks in the world where it
- * stands as blocks, and otherwise off its car and its body. A car on ground nobody has loaded counts only its seated players.
+ * Whether a car carries a living rider or storage holding items, as priority asks: off its blocks in the world where it
+ * stands as blocks, any mod's storage as cargo reaches it, and otherwise off its car and its body. A car on ground nobody has loaded counts only its seated players.
  * What a moving body holds never changes, so it is worked out once a body.
  */
 class WhatCarsCarry {
@@ -38,16 +38,18 @@ class WhatCarsCarry {
     fun isLoaded(line: RailLine, body: CarBody, level: ServerLevel): Boolean {
         val standing = StandingCars.of(level)[line.id]
         if (standing != null) {
-            fun holdsItems(cell: BlockPos) = (level.getBlockEntity(standing.squared.worldOf(cell)) as? Container)?.isEmpty == false
+            fun holdsItems(cell: BlockPos): Boolean {
+                val position = standing.squared.worldOf(cell)
+                val isStorage = level.isLoaded(position) && level.getBlockEntity(position) != null
+                return isStorage && CargoTransfer.STORAGE.hasItemsIn(level, position)
+            }
             return body.blocks.keys.any(::holdsItems)
         }
         return loadedBodies.getOrPut(body) { holdsItemsInItsBlockEntities(body, level) }
     }
 
-    private fun holdsItemsInItsBlockEntities(body: CarBody, level: ServerLevel): Boolean = body.blockEntities.any { (cell, data) ->
-        val state = body.blocks[cell] ?: return@any false
-        (BlockEntity.loadStatic(cell, state, data, level.registryAccess()) as? Container)?.isEmpty == false
-    }
+    private fun holdsItemsInItsBlockEntities(body: CarBody, level: ServerLevel): Boolean =
+        body.blockEntities.values.any { ItemsHeld.anyIn(it, level.registryAccess()) }
 
     /** The world box [body]'s cells fill where it stands as blocks, as [squared] puts it: inside its walls, not on the platform. */
     private fun worldBoxOf(body: CarBody, squared: Squared): AABB {

@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.body
 
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity
 import co.voik.agesandtheart.locomotion.TrackAnchorBlock
 import co.voik.agesandtheart.locomotion.TrackAnchorBlockEntity
 import co.voik.agesandtheart.locomotion.TurntableBlock
@@ -74,9 +75,12 @@ object CarriedBlocks {
     /** [state], having held [data], dropped at [position] as if broken there, by [by] if anyone, with what it held. */
     fun drop(state: BlockState, data: CompoundTag?, position: BlockPos, level: ServerLevel, by: Player?) {
         val blockEntity = data?.let { BlockEntity.loadStatic(position, state, it, level.registryAccess()) }
-        if (blockEntity is Container) Containers.dropContents(level, position, blockEntity)
+        if (blockEntity is Container && spillsWhenBroken(blockEntity)) Containers.dropContents(level, position, blockEntity)
         Block.dropResources(state, level, position, blockEntity, by, by?.mainHandItem ?: net.minecraft.world.item.ItemStack.EMPTY)
     }
+
+    /** Whether [container] spills what it holds when broken, as vanilla's do but a shulker box, which keeps it. */
+    fun spillsWhenBroken(container: Container): Boolean = container !is ShulkerBoxBlockEntity
 
     private fun carriedAt(level: BlockGetter, position: BlockPos): BlockState? = (level.getBlockEntity(position) as? TrackAnchorBlockEntity)?.carried
 }

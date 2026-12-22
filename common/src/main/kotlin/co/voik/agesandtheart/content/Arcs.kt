@@ -153,7 +153,7 @@ object Arcs {
     }
 
     /**
-     * The connected mass of unweathered copper touching [at], six ways, up to [MOST_IN_A_MASS].
+     * The connected mass of unweathered copper touching [at], six ways and across [ConductorJoins], up to [MOST_IN_A_MASS].
      *
      * Capped for the reason [LavaTubes] caps its own: a mass is walked from a block change, and a player
      * who has run copper across a continent should not be able to make that walk the tick that finds it.
@@ -166,17 +166,26 @@ object Arcs {
             val step = queue.removeFirst()
             val next = step.to
             if (next in found) continue
-            if (!conducts(level.getBlockState(next)) || !meet(level, step.from, step.heading)) continue
+            if (!conducts(level.getBlockState(next)) || !step.crosses(level)) continue
             found += next
-            Direction.entries.forEach { queue.addLast(Step(next, it)) }
+            queue.addAll(stepsOnFrom(level, next))
         }
         return found
     }
 
-    /** One block's walk to the block beside it at [heading]. */
-    private data class Step(val from: BlockPos, val heading: Direction) {
-        val to: BlockPos get() = from.relative(heading)
+    /**
+     * One block's walk to the block beside it at [heading], or where [joinedTo] is given, to that block, joined to it
+     * across [ConductorJoins].
+     */
+    private data class Step(val from: BlockPos, val heading: Direction?, val joinedTo: BlockPos? = null) {
+        val to: BlockPos get() = joinedTo ?: from.relative(requireNotNull(heading) { "a step beside needs a heading" })
+
+        fun crosses(level: BlockGetter): Boolean = heading == null || meet(level, from, heading)
     }
+
+    /** The steps on from a conductor at [at]: to each block beside it, and to each it is joined to. */
+    private fun stepsOnFrom(level: BlockGetter, at: BlockPos): List<Step> =
+        Direction.entries.map { Step(at, it) } + ConductorJoins.joinedTo(level, at).map { Step(at, heading = null, joinedTo = it) }
 
     /**
      * Whether the block at [from] and the one beside it at [heading] meet over some of the face between them, which a
@@ -304,11 +313,11 @@ object Arcs {
             val next = step.to
             if (next in walked) continue
             val carries = isCrystal(next) || conducts(level.getBlockState(next))
-            if (!carries || !meet(level, step.from, step.heading)) continue
+            if (!carries || !step.crosses(level)) continue
             walked += next
             members++
             if (isCrystal(next)) crystal += next
-            Direction.entries.forEach { queue.addLast(Step(next, it)) }
+            queue.addAll(stepsOnFrom(level, next))
         }
         return crystal
     }

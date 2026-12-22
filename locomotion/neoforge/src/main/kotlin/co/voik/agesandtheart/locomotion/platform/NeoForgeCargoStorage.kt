@@ -15,6 +15,12 @@ import net.neoforged.neoforge.transfer.transaction.Transaction
 class NeoForgeCargoStorage : CargoStorage {
     override fun holdsItems(level: ServerLevel, position: BlockPos): Boolean = handlerAt(level, position) != null
 
+    override fun hasItemsIn(level: ServerLevel, position: BlockPos): Boolean {
+        val handler = handlerAt(level, position) ?: return false
+        fun holdsSome(index: Int) = !handler.getResource(index).isEmpty && handler.getAmountAsLong(index) > 0
+        return (0..<handler.size()).any(::holdsSome)
+    }
+
     override fun move(level: ServerLevel, from: BlockPos, into: BlockPos, allows: (ItemStack) -> Boolean, most: Int): Int {
         val source = handlerAt(level, from) ?: return 0
         val target = handlerAt(level, into) ?: return 0

@@ -214,6 +214,18 @@ object GuyWires {
         }
     }
 
+    /**
+     * The hooks the hook at [at] is strung to by wire that carries arc crystal's charge, where their chunks are loaded: a
+     * charge crosses such a wire as it crosses a face between two blocks of copper, and whether the hooks themselves carry
+     * it is their block tag's to say.
+     */
+    fun wiredConductorsFrom(level: BlockGetter, at: BlockPos): Collection<BlockPos> {
+        if (level.getBlockState(at).block !is GuyWireHookBlock) return emptyList()
+        val wires = (level.getBlockEntity(at) as? GuyWireHookBlockEntity)?.wires ?: return emptyList()
+        fun isLoaded(other: BlockPos) = (level as? LevelReader)?.hasChunkAt(other) ?: true
+        return wires.filter { (other, wire) -> wire.conducts && isLoaded(other) }.keys
+    }
+
     fun older(weather: WeatherState): WeatherState = WeatherState.entries.getOrElse(weather.ordinal + 1) { weather }
 
     fun younger(weather: WeatherState): WeatherState = WeatherState.entries.getOrElse(weather.ordinal - 1) { weather }
@@ -252,6 +264,9 @@ data class GuyWire(
     val spoolsPaid: Int = 1,
 ) {
     val isCopper: Boolean get() = spool == LocomotionContent.COPPER_WIRE_SPOOL_ID
+
+    /** Whether it carries arc crystal's charge, as bare copper does, waxed or not. */
+    val conducts: Boolean get() = isCopper && weather == WeatherState.UNAFFECTED
     val canWeather: Boolean get() = isCopper && !isWaxed && weather != WeatherState.OXIDIZED
 }
 
