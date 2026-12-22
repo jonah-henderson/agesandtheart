@@ -110,12 +110,14 @@ enum class LinkRefusal(val key: String) {
     TURNTABLE_DECK("turntable_deck"),
     NOT_A_TRACK_END("not_a_track_end"),
     TRANSFER_TOO_FAR("transfer_too_far"),
+    TRANSFER_ON_GRAVITY_TRACK("transfer_on_gravity_track"),
 }
 
 /** Why a turntable could not be placed over an anchor. */
 enum class TurntableRefusal(val key: String) {
     NOT_A_STRAIGHT_END("turntable_not_straight"),
     SIDES_DIFFER("turntable_sides_differ"),
+    ON_GRAVITY_TRACK("turntable_on_gravity_track"),
 }
 
 /** The parts of a turntable each drawn in a block's texture of the player's choosing. */
@@ -323,6 +325,7 @@ class TrackNetwork(
         if (!isAPlainAnchor || first == null || spans.size > 2 || !isAStraightDeckHalf(first, pivot)) {
             return Result.Refused(TurntableRefusal.NOT_A_STRAIGHT_END)
         }
+        if (first.gauge.isGravity) return Result.Refused(TurntableRefusal.ON_GRAVITY_TRACK)
         val reach = pointOf(first.endAcrossFrom(pivot).anchor).distanceTo(pointOf(pivot))
         val heading = nearestHeadingIndex(pointOf(first.endAcrossFrom(pivot).anchor).subtract(pointOf(pivot)))
         val other = spans.getOrNull(1)
@@ -409,6 +412,7 @@ class TrackNetwork(
     /** Where the span [support] grips holds it, for a support in [cell]; null where it no longer passes there. */
     fun supportPlaceOf(cell: BlockPos, support: RailSupport): SupportPlace? {
         val link = linkSpanning(support.spanned) ?: return null
+        if (support.grip !in RailSupports.gripsOn(link.gauge)) return null
         return RailSupports.placeOf(Track(pointsOf(link)), cell, support.grip)
     }
 
@@ -477,11 +481,13 @@ class TrackNetwork(
         val toSide = freeSideOf(to)
         val isTooFar = pointOf(from).distanceTo(pointOf(to)) > MAX_TRANSFER
         val isTransferredAlready = transferAt(from) != null || transferAt(to) != null
+        val isOnGravityTrack = (linksAt(from) + linksAt(to)).any { it.gauge.isGravity }
         val refusal = when {
             from !in anchors || to !in anchors -> LinkRefusal.NOT_AN_ANCHOR
             from == to -> LinkRefusal.SAME_ANCHOR
             fromSide == null || toSide == null || isTransferredAlready -> LinkRefusal.NOT_A_TRACK_END
             isTooFar -> LinkRefusal.TRANSFER_TOO_FAR
+            isOnGravityTrack -> LinkRefusal.TRANSFER_ON_GRAVITY_TRACK
             else -> null
         }
         if (refusal != null || fromSide == null || toSide == null) return Result.Refused(refusal ?: LinkRefusal.NOT_A_TRACK_END)

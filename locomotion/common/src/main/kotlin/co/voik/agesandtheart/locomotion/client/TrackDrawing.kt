@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion.client
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Mounting
+import co.voik.agesandtheart.locomotion.track.RailSpot
 import co.voik.agesandtheart.locomotion.track.Track
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.renderer.SubmitNodeCollector
@@ -14,6 +15,7 @@ import net.minecraft.resources.Identifier
 import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
@@ -42,6 +44,7 @@ enum class TrackLook(val colour: Int, val isGhost: Boolean) {
 /**
  * Track drawn as its rails, thicker for a short way at each anchor, where they are clamped; and between two of them a tie
  * every few pieces: through them where a car hangs, beneath where one stands, and through them where no car rides yet.
+ * Gravity track has a rib about its ball instead, from rail to rail around the outside.
  */
 object TrackDrawing {
 
@@ -99,14 +102,20 @@ object TrackDrawing {
         val colour = look.colour
         fun at(piece: TrackPiece, across: Double, down: Double) =
             piece.at.add(piece.right.scale(across)).subtract(piece.up.scale(down)).subtract(origin)
+        fun at(piece: TrackPiece, rail: RailSpot) = at(piece, rail.across, rails.drop - rail.up)
         val renderType = if (texture != null && !look.isGhost) RenderTypes.entitySolid(texture) else renderTypeFor(look)
         collector.submitCustomGeometry(poseStack, renderType) { pose, buffer ->
             pieces.zipWithNext().forEachIndexed { index, (from, to) ->
-                for (across in gauge.across) {
-                    Boxes.beam(pose, buffer, at(from, across, rails.drop), at(to, across, rails.drop), from.right, gauge.thickness, from.light, to.light, colour)
+                for (rail in gauge.rails) {
+                    Boxes.beam(pose, buffer, at(from, rail), at(to, rail), from.right, gauge.thickness, from.light, to.light, colour)
                 }
                 val hasATie = gauge.hasTwoRails && index % PIECES_TO_A_TIE == 0
-                if (hasATie) {
+                if (hasATie && gauge.isGravity) {
+                    val onward = to.at.subtract(from.at).normalize()
+                    for ((start, end) in ribAbout(gauge).zipWithNext()) {
+                        Boxes.beam(pose, buffer, at(from, start), at(from, end), onward, TIE_THICKNESS, from.light, from.light, colour)
+                    }
+                } else if (hasATie) {
                     val onward = to.at.subtract(from.at).normalize()
                     val left = at(from, -rails.tieHalfLength, rails.tieDrop)
                     Boxes.beam(pose, buffer, left, left.add(from.right.scale(2 * rails.tieHalfLength)), onward, TIE_THICKNESS, from.light, from.light, colour)
@@ -115,12 +124,26 @@ object TrackDrawing {
             if (pieces.size < 2) return@submitCustomGeometry
             for ((end, next) in listOf(pieces[0] to pieces[1], pieces.last() to pieces[pieces.size - 2])) {
                 val inward = next.at.subtract(end.at).normalize().scale(CLAMP_HALF_LENGTH)
-                for (across in gauge.across) {
-                    val clampedAt = at(end, across, rails.drop)
+                for (rail in gauge.rails) {
+                    val clampedAt = at(end, rail)
                     Boxes.beam(pose, buffer, clampedAt, clampedAt.add(inward), end.right, gauge.thickness * CLAMP_THICKENS_BY, end.light, end.light, colour)
                 }
             }
         }
+    }
+
+    /**
+     * The corners of a gravity track's rib, outside its rails: up from beside the ball on one side, under the bottom rail
+     * and up the other, and over the top where there is a top rail.
+     */
+    private fun ribAbout(gauge: Gauge): List<RailSpot> {
+        val outside = gauge.rails.maxOf { abs(it.across) } + gauge.thickness / 2 + TIE_THICKNESS / 2
+        val beside = gauge.rails.first { it.across > 0 }.up
+        val below = gauge.rails.minOf(RailSpot::up) - gauge.thickness / 2 - TIE_THICKNESS / 2
+        val cradle = listOf(RailSpot(-outside, beside), RailSpot(-outside, below), RailSpot(outside, below), RailSpot(outside, beside))
+        val top = gauge.rails.maxOf(RailSpot::up).takeIf { it > beside } ?: return cradle
+        val over = top + gauge.thickness / 2 + TIE_THICKNESS / 2
+        return cradle + listOf(RailSpot(outside, over), RailSpot(-outside, over), RailSpot(-outside, beside))
     }
 
     fun renderTypeFor(look: TrackLook): RenderType = if (look.isGhost) RenderTypes.entityTranslucent(TRACK) else RenderTypes.entitySolid(TRACK)
@@ -130,6 +153,7 @@ object TrackDrawing {
         companion object {
             fun of(gauge: Gauge, hold: Hold?): RailsDrawn {
                 val railsHalfApart = gauge.railsApart / 2
+                if (gauge.isGravity) return RailsDrawn(drop = 0.0, tieDrop = 0.0, tieHalfLength = railsHalfApart)
                 // A car standing rides on top of its rails, on sleepers beneath them; one hanging is held about them.
                 return when (hold) {
                     Hold.STANDING -> RailsDrawn(

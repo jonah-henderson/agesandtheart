@@ -47,7 +47,7 @@ object RailSupportDrawing {
     /** The supports [supports] gripping [track], laid at [gauge] and ridden by a car held as [hold] if any is. */
     fun shownOn(track: Track, gauge: Gauge, hold: Hold?, supports: Map<BlockPos, RailSupport>, level: Level): List<SupportShown> {
         if (supports.isEmpty()) return emptyList()
-        val places = placesMade.getOrPut(track) { RailSupports.placesAlong(track) }
+        val places = placesMade.getOrPut(track) { RailSupports.placesAlong(track, RailSupports.gripsOn(gauge)) }
         return supports.mapNotNull { (cell, support) ->
             places.firstOrNull { it.cell == cell && it.grip == support.grip }?.let { shownAt(it, support, track, gauge, hold, level) }
         }
@@ -70,8 +70,9 @@ object RailSupportDrawing {
         val capFace = RailSupportBlock.capFaceOf(place.cell, place.grip)
         val drop = TrackDrawing.railDropOf(gauge, hold)
         val halfRail = gauge.thickness / 2
-        val parts = gauge.across.flatMap { across ->
-            val railMiddle = piece.at.add(piece.right.scale(across)).subtract(piece.up.scale(drop))
+        val gripped = if (gauge.isGravity) gauge.rails.filter { it.across == 0.0 && it.up < 0 } else gauge.rails
+        val parts = gripped.flatMap { rail ->
+            val railMiddle = piece.at.add(piece.right.scale(rail.across)).subtract(piece.up.scale(drop - rail.up))
             val towardTheSupport = if (piece.up.dot(capFace.subtract(railMiddle)) < 0) piece.up.reverse() else piece.up
             val plateMiddle = railMiddle.add(towardTheSupport.scale(halfRail + BRACKET_THICKNESS / 2))
             val plate = slab(plateMiddle, toward, piece.right, towardTheSupport, BRACKET_LENGTH / 2, halfRail + BRACKET_THICKNESS, BRACKET_THICKNESS / 2)

@@ -382,7 +382,8 @@ class CarBody(
 
         private fun bogey(mounting: Mounting, rail: Direction): BlockState {
             val along = if (mounting.isBeside) Direction.Axis.Y else Direction.Axis.Z
-            return LocomotionContent.bogeyFor(mounting.gauge).mountedState(rail, along, Direction.EAST)
+            val bogey = requireNotNull(LocomotionContent.bogeyFor(mounting.gauge)) { "the debug car rides only the gauges cars do" }
+            return bogey.mountedState(rail, along, Direction.EAST)
         }
     }
 }

@@ -210,7 +210,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
     } == true
 
     /** The bogey the player holds, where it is for [gauge], so a ghost looks like what would be put there; or else the plain one. */
-    private fun bogeyShownFor(gauge: Gauge): BogeyBlock {
+    private fun bogeyShownFor(gauge: Gauge): BogeyBlock? {
         val player = Minecraft.getInstance().player
         val held = InteractionHand.entries.mapNotNull { hand -> ((player?.getItemInHand(hand)?.item as? BogeyItem)?.block as? BogeyBlock) }
         return held.firstOrNull { it.gauge == gauge } ?: LocomotionContent.bogeyFor(gauge)
@@ -244,7 +244,8 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
             return
         }
         state.bogeyGhosts = plan.ghosts.flatMap { leg ->
-            leg.ghostOf(bogeyShownFor(leg.gauge)).map { (cell, bogey) ->
+            val bogey = bogeyShownFor(leg.gauge) ?: return@flatMap emptyList()
+            leg.ghostOf(bogey).map { (cell, bogey) ->
                 val isWrong = !level.getBlockState(cell).canBeReplaced()
                 GhostBlock(Vec3.atLowerCornerOf(cell).subtract(state.origin), bogey, isWrong)
             }

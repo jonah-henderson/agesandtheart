@@ -206,15 +206,15 @@ object LocomotionContent {
 
     private fun bogeyId(gauge: Gauge): Identifier = Locomotion.id("${gauge.serializedName}_bogey")
 
-    /** A bogey for each gauge, named for it: `narrow_bogey` and so on; wide's two blocks side by side. */
-    val BOGEY_BLOCKS: Map<Gauge, BogeyBlock> = Gauge.entries.associateWith { gauge ->
+    /** A bogey for each gauge cars ride, named for it: `narrow_bogey` and so on; wide's two blocks side by side. */
+    val BOGEY_BLOCKS: Map<Gauge, BogeyBlock> = Gauge.CAR_GAUGES.associateWith { gauge ->
         if (gauge == Gauge.WIDE) WideBogeyBlock(bogeyProperties(bogeyId(gauge))) else BogeyBlock(gauge, bogeyProperties(bogeyId(gauge)))
     }
 
     val BOGEYS: Map<Gauge, BogeyItem> = BOGEY_BLOCKS.mapValues { (gauge, block) -> BogeyItem(block, properties(bogeyId(gauge)).useBlockDescriptionPrefix()) }
 
-    /** The plain bogey for [gauge]. */
-    fun bogeyFor(gauge: Gauge): BogeyBlock = BOGEY_BLOCKS.getValue(gauge)
+    /** The plain bogey for [gauge], where cars ride it. */
+    fun bogeyFor(gauge: Gauge): BogeyBlock? = BOGEY_BLOCKS[gauge]
 
     /** Track of each gauge, named for it: `standard_track` and so on. */
     val TRACKS: Map<Gauge, TrackItem> = Gauge.entries.associateWith { gauge -> TrackItem(gauge, properties(trackId(gauge))) }

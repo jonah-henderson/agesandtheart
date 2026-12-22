@@ -6,21 +6,33 @@ import net.minecraft.core.Direction
 import net.minecraft.util.StringRepresentable
 import java.util.Optional
 
+/** Where a rail lies about its track's line: [across] to the right of it and [up] above it, its middle there. */
+data class RailSpot(val across: Double, val up: Double = 0.0)
+
 /**
- * The rails a track has: one, or two at one of three gauges. Each rail is [across] to the right of the track's line, its
- * middle there, and [thickness] thick. Narrow keeps both within one block; standard leaves a clear block between them, and
- * wide two, each rail lying against the clear blocks' edges.
+ * The rails a track has: one, or two at one of three gauges, which cars ride; or the gravity track's cradle about a
+ * rolling ball, which only the sphere does, with a top rail as well on [CLOSED_GRAVITY]. Each rail lies at one of [rails],
+ * [thickness] thick. Narrow keeps both within one block; standard leaves a clear block between them, and wide two, each rail
+ * lying against the clear blocks' edges. The ball rests on the gravity track's line, on its bottom rail.
  */
-enum class Gauge(private val key: String, val thickness: Double, val across: List<Double>) : StringRepresentable {
-    ONE_RAIL("one_rail", MONORAIL_THICKNESS, listOf(0.0)),
+enum class Gauge(private val key: String, val thickness: Double, val rails: List<RailSpot>) : StringRepresentable {
+    ONE_RAIL("one_rail", MONORAIL_THICKNESS, listOf(RailSpot(0.0))),
     NARROW("narrow", RAIL_THICKNESS, besideAGap(NARROW_GAP)),
     STANDARD("standard", RAIL_THICKNESS, besideAGap(STANDARD_GAP)),
     WIDE("wide", RAIL_THICKNESS, besideAGap(WIDE_GAP)),
+    GRAVITY("gravity", GRAVITY_RAIL_THICKNESS, aboutABall(hasATopRail = false)),
+    CLOSED_GRAVITY("closed_gravity", GRAVITY_RAIL_THICKNESS, aboutABall(hasATopRail = true)),
     ;
 
     override fun getSerializedName(): String = key
 
-    val hasTwoRails: Boolean get() = across.size > 1
+    /** Whether only the sphere runs on it, rolling under gravity, rather than cars. */
+    val isGravity: Boolean get() = this == GRAVITY || this == CLOSED_GRAVITY
+
+    /** How far each rail is to the right of the track's line. */
+    val across: List<Double> get() = rails.map(RailSpot::across)
+
+    val hasTwoRails: Boolean get() = rails.size > 1
 
     /** How far apart the middles of its two rails are, or none for one rail. */
     val railsApart: Double get() = across.max() - across.min()
@@ -30,18 +42,36 @@ enum class Gauge(private val key: String, val thickness: Double, val across: Lis
 
     companion object {
         val CODEC: Codec<Gauge> = StringRepresentable.fromEnum { Gauge.entries.toTypedArray() }
+
+        /** The gauges cars ride, each with a bogey of its own. */
+        val CAR_GAUGES: List<Gauge> = entries.filterNot(Gauge::isGravity)
+
+        /** How far across a gravity track's ball is, and so how high its middle rides over the line. */
+        const val BALL_DIAMETER = 2.0
     }
 }
 
 private const val MONORAIL_THICKNESS = 0.3
 private const val RAIL_THICKNESS = 0.14
+private const val GRAVITY_RAIL_THICKNESS = 0.12
 private const val NARROW_GAP = 0.76
 private const val STANDARD_GAP = 1.0
 private const val WIDE_GAP = 2.0
 
-private fun besideAGap(gap: Double): List<Double> {
+private fun besideAGap(gap: Double): List<RailSpot> {
     val middle = gap / 2 + RAIL_THICKNESS / 2
-    return listOf(-middle, middle)
+    return listOf(RailSpot(-middle), RailSpot(middle))
+}
+
+/**
+ * A ball's cradle, each rail touching the ball resting on the line: one either side at its middle's height, one beneath it
+ * with its top on the line, and perhaps one over it.
+ */
+private fun aboutABall(hasATopRail: Boolean): List<RailSpot> {
+    val radius = Gauge.BALL_DIAMETER / 2
+    val halfRail = GRAVITY_RAIL_THICKNESS / 2
+    val cradle = listOf(RailSpot(-(radius + halfRail), radius), RailSpot(0.0, -halfRail), RailSpot(radius + halfRail, radius))
+    return if (hasATopRail) cradle + RailSpot(0.0, Gauge.BALL_DIAMETER + halfRail) else cradle
 }
 
 /** Which side of its track a car's bogeys hold it: hung beneath, standing on it, or beside track that runs up its side. */
@@ -87,7 +117,7 @@ data class Mounting(val gauge: Gauge, val rail: Direction) {
 
     companion object {
         /** Every mounting a car is laid on by a command: hanging or standing, at each gauge. */
-        val ALL: List<Mounting> = Gauge.entries.flatMap { gauge -> listOf(Hold.HANGING, Hold.STANDING).map { hold -> Mounting(gauge, hold) } }
+        val ALL: List<Mounting> = Gauge.CAR_GAUGES.flatMap { gauge -> listOf(Hold.HANGING, Hold.STANDING).map { hold -> Mounting(gauge, hold) } }
 
         private fun railOf(hold: Hold): Direction = when (hold) {
             Hold.HANGING -> Direction.UP

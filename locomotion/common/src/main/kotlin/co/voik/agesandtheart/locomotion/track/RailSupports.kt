@@ -36,7 +36,8 @@ data class SupportPlace(val cell: BlockPos, val grip: SupportGrip, val at: Vec3,
 object RailSupports {
     private const val SAMPLED_EVERY = 1.0 / 16
 
-    fun placesAlong(track: Track): List<SupportPlace> {
+    /** Where supports gripping as [grips] allows may go along [track]. */
+    fun placesAlong(track: Track, grips: List<SupportGrip> = SupportGrip.entries): List<SupportPlace> {
         val count = ceil(track.length / SAMPLED_EVERY).toInt().coerceAtLeast(1)
         val samples = (0..count).map { track.length * it / count }.map { along -> along to track.pointAt(along) }
         val passedThrough = samples.mapTo(HashSet()) { (_, at) -> BlockPos.containing(at) }
@@ -47,7 +48,7 @@ object RailSupports {
         }
         val candidates = samples.flatMap { (along, at) ->
             val holding = BlockPos.containing(at)
-            SupportGrip.entries.map { grip -> SupportPlace(cellFor(holding, grip), grip, at, along) }
+            grips.map { grip -> SupportPlace(cellFor(holding, grip), grip, at, along) }
         }
         return candidates.filter { it.cell !in passedThrough }
             .groupBy { it.cell to it.grip }
@@ -56,7 +57,10 @@ object RailSupports {
 
     /** Where along [track] a support in [cell] gripping [grip] holds it, if it can stand there. */
     fun placeOf(track: Track, cell: BlockPos, grip: SupportGrip): SupportPlace? =
-        placesAlong(track).firstOrNull { it.cell == cell && it.grip == grip }
+        placesAlong(track, listOf(grip)).firstOrNull { it.cell == cell }
+
+    /** How supports may grip track at [gauge]: beneath or over it, or only beneath a gravity track's ball. */
+    fun gripsOn(gauge: Gauge): List<SupportGrip> = if (gauge.isGravity) listOf(SupportGrip.BOTTOM) else SupportGrip.entries
 
     private fun cellFor(holding: BlockPos, grip: SupportGrip): BlockPos = when (grip) {
         SupportGrip.BOTTOM -> holding.below()

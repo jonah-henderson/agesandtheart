@@ -191,7 +191,7 @@ object CarHints {
                 from.track, holding, body.floorMiddle.subtract(holding.floor), from.besideFacing, index > neighbour,
                 reached.track, reached.mounting.gauge, cellBox, boxMiddle,
             ) ?: return@flatMap emptyList()
-            val bogey = LocomotionContent.bogeyFor(reached.mounting.gauge)
+            val bogey = LocomotionContent.bogeyFor(reached.mounting.gauge) ?: return@flatMap emptyList()
             beyond.cells.map { (cell, partner) ->
                 GhostBlock(body.fromFloor(cell), bogey.mountedState(beyond.rail, DockPlans.along(beyond.runs).axis, partner), isWrong = false)
             }
