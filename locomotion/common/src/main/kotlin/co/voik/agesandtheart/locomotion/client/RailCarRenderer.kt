@@ -2,7 +2,6 @@ package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailCar
-import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
 import co.voik.agesandtheart.locomotion.panel.CarPanels
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
@@ -25,13 +24,12 @@ import net.minecraft.resources.Identifier
 import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.core.BlockPos
 import net.minecraft.world.entity.EntityTypes
+import net.minecraft.world.level.CardinalLighting
 import net.minecraft.world.level.LightLayer
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.Vec3
-import org.joml.Quaterniond
 import org.joml.Quaternionf
-import org.joml.Vector3f
 
 class RailCarRenderState : EntityRenderState() {
     var turned: Quaternionf? = null
@@ -43,8 +41,9 @@ class RailCarRenderState : EntityRenderState() {
 
 /**
  * A car as the blocks its body is built of, the cushions on them and the controls on its panels, each cell submitted as a moving block that sees the rest of the body about it,
- * so faces between blocks are not drawn and shade as they would in the world; lit by the world where each cell is now. A
- * car whose body has not arrived is drawn as the debug car.
+ * so faces between blocks are not drawn and shade as they would in the world; lit as the body would be standing where it is
+ * now ([CarLight]), and each face shaded by where it points in the world now. A car whose body has not arrived is drawn as
+ * the debug car.
  *
  * The car is drawn between its last two ticks exactly as its riders' eyes are, so the cabin is still about them.
  */
@@ -71,25 +70,25 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
             drawsNothing(state)
             return
         }
-        state.cells = cellsOf(body, Vec3(state.x, state.y, state.z), turned, level)
-        val world = CarInTheWorld(body, Vec3(state.x, state.y, state.z), turned, level)
+        val standing = CarInTheWorld(body, Vec3(state.x, state.y, state.z), turned)
+        val lit = CarLit(standing, CarLight.of(entity, standing, level), level)
+        state.cells = cellsOf(lit, standing.shades(level.cardinalLighting()))
         state.byTheirRenderers = DetachedBlockEntities.of(body, level).mapNotNull { (cell, blockEntity) ->
-            val light = LightCoordsUtil.getLightCoords(level, world.worldPositionOf(cell))
-            DetachedBlockEntities.extracted(blockEntity, light, partialTicks)?.let { DrawnByItsRenderer(body.fromFloor(cell), it) }
+            DetachedBlockEntities.extracted(blockEntity, lit.lightCoordsAt(cell), partialTicks)?.let { DrawnByItsRenderer(body.fromFloor(cell), it) }
         }
         val isRiddenHere = Minecraft.getInstance().player?.let { it.vehicle === entity || CarFrame.carOf(it) === entity } == true
         val aimed = CarControlsView.pointedAt.takeIf { isRiddenHere }
         state.panels = body.panels.map { panel ->
             val layout = line.panelAt(panel.cell)
             val pointedAt = aimed?.takeIf { it.cell == panel.cell }?.let { layout.at(it.press.column, it.press.row) }
-            DrawnPanel(body.fromFloor(panel.cell), CarPanels.turnFromNorth(panel.facing).toFloat(), layout, pointedAt)
+            DrawnPanel(body.fromFloor(panel.cell), CarPanels.turnFromNorth(panel.facing).toFloat(), layout, pointedAt, lit.lightCoordsAt(panel.cell))
         }
         state.cushions = body.cushions.map { cushion ->
             val drawn = CushionRenderState()
             drawn.entityType = EntityTypes.CUSHION
             drawn.direction = cushion.facing
             drawn.texture = Identifier.withDefaultNamespace("textures/entity/cushion/${cushion.color.getName()}_cushion.png")
-            drawn.lightCoords = state.lightCoords
+            drawn.lightCoords = lit.lightCoordsAt(BlockPos.containing(cushion.at))
             DrawnCushion(cushion.at.subtract(body.floorMiddle), drawn)
         }
     }
@@ -105,23 +104,22 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
      * Every cell of [body] anything can see, each a block state of its own: `submitMovingBlock` keeps it by reference until
      * the frame is drawn, so none can be shared or kept.
      */
-    private fun cellsOf(body: CarBody, floorAt: Vec3, turned: Quaternionf, level: ClientLevel): List<Drawn> {
-        val world = CarInTheWorld(body, floorAt, turned, level)
-        val biome = level.getBiome(BlockPos.containing(floorAt))
+    private fun cellsOf(lit: CarLit, shades: CardinalLighting): List<Drawn> {
+        val body = lit.standing.body
+        val biome = lit.level.getBiome(BlockPos.containing(lit.standing.floorAt))
         return body.seen.map { cell ->
-            val drawn = CellView(world)
+            val drawn = CellView(lit)
             drawn.blockPos = cell
             drawn.randomSeedPos = cell
             drawn.blockState = body.blocks.getValue(cell)
             drawn.biome = biome
-            drawn.cardinalLighting = level.cardinalLighting()
-            drawn.lightEngine = level.lightEngine
+            drawn.cardinalLighting = shades
+            drawn.lightEngine = lit.level.lightEngine
             Drawn(body.fromFloor(cell), drawn)
         }
     }
 
-    private fun between(before: CarPose, now: CarPose, partialTicks: Float): Quaternionf =
-        Quaternionf(Quaterniond(before.turned).slerp(now.turned, partialTicks.toDouble()))
+    private fun between(before: CarPose, now: CarPose, partialTicks: Float): Quaternionf = CarInTheWorld.turnedBetween(before, now, partialTicks)
 
     override fun submit(state: RailCarRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         val turned = state.turned ?: return
@@ -140,20 +138,20 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
             DetachedBlockEntities.submit(drawn.state, poseStack, collector, camera)
             poseStack.popPose()
         }
-        state.panels.forEach { submitPanel(it, state.lightCoords, poseStack, collector) }
+        state.panels.forEach { submitPanel(it, poseStack, collector) }
         state.cushions.forEach { submitCushion(it, poseStack, collector, camera) }
         poseStack.popPose()
         super.submit(state, poseStack, collector, camera)
     }
 
     /** The controls on a panel's face, turned as its block is, the one a rider points at drawn lighter; its block draws the panel. */
-    private fun submitPanel(panel: DrawnPanel, light: Int, poseStack: PoseStack, collector: SubmitNodeCollector) {
+    private fun submitPanel(panel: DrawnPanel, poseStack: PoseStack, collector: SubmitNodeCollector) {
         if (panel.layout.isBlank) return
         poseStack.pushPose()
         poseStack.translate(panel.corner.x + HALF_A_BLOCK, panel.corner.y, panel.corner.z + HALF_A_BLOCK)
         poseStack.rotateDegrees(Axis.YP, -panel.turnFromNorth)
         poseStack.translate(-HALF_A_BLOCK, 0.0, -HALF_A_BLOCK)
-        PanelDrawing.submit(panel.layout, light, poseStack, collector, drawsThePlate = false, pointedAt = panel.pointedAt)
+        PanelDrawing.submit(panel.layout, panel.light, poseStack, collector, drawsThePlate = false, pointedAt = panel.pointedAt)
         poseStack.popPose()
     }
 
@@ -175,39 +173,36 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
     class DrawnByItsRenderer(val fromFloor: Vec3, val state: BlockEntityRenderState)
 
     /** A panel on a body: its block's corner from the middle of the floor, how its block is turned, and what it carries. */
-    class DrawnPanel(val corner: Vec3, val turnFromNorth: Float, val layout: PanelLayout, val pointedAt: PlacedControl?)
+    class DrawnPanel(val corner: Vec3, val turnFromNorth: Float, val layout: PanelLayout, val pointedAt: PlacedControl?, val light: Int)
 
     /** A cushion on a body: the middle of its bottom from the middle of the floor, and how it is drawn. */
     class DrawnCushion(val fromFloor: Vec3, val state: CushionRenderState)
 
-    /** A body standing in the world, its floor at [floorAt] and [turned] about it, to light its cells by where they are. */
-    private class CarInTheWorld(val body: CarBody, val floorAt: Vec3, val turned: Quaternionf, val level: ClientLevel) {
-        private val lowest = body.blocks.keys.minOf { it.y }
-        private val highest = body.blocks.keys.maxOf { it.y }
+    /** A body standing in the world and lit as it stands: by its own light within its grid, and the world's beyond. */
+    private class CarLit(val standing: CarInTheWorld, val light: CarLight, val level: ClientLevel) {
+        private val lowest = standing.body.blocks.keys.minOf { it.y }
+        private val highest = standing.body.blocks.keys.maxOf { it.y }
 
         val minY: Int get() = lowest - 1
         val height: Int get() = highest - lowest + 3
 
-        /** Where in the world the middle of [cell] is. */
-        fun worldPositionOf(cell: BlockPos): BlockPos {
-            val within = body.fromFloor(cell).add(HALF_A_BLOCK, HALF_A_BLOCK, HALF_A_BLOCK)
-            val offset = turned.transform(Vector3f(within.x.toFloat(), within.y.toFloat(), within.z.toFloat()))
-            return BlockPos.containing(floorAt.x + offset.x, floorAt.y + offset.y, floorAt.z + offset.z)
-        }
+        fun brightness(layer: LightLayer, cell: BlockPos): Int = light.brightness(layer, cell) ?: level.getBrightness(layer, standing.worldPositionOf(cell))
+
+        fun lightCoordsAt(cell: BlockPos): Int = LightCoordsUtil.pack(brightness(LightLayer.BLOCK, cell), brightness(LightLayer.SKY, cell))
     }
 
     /**
      * A cell that sees the rest of its body as its neighbours, so vanilla culls the faces between them and shades them
-     * together; and that takes its light from where it is in the world rather than from its place in the body.
+     * together; and that takes its light from the car's, as the body would be lit standing where it is.
      */
-    private class CellView(val world: CarInTheWorld) : MovingBlockRenderState() {
-        override fun getBlockState(pos: BlockPos): BlockState = world.body.blocks[pos] ?: Blocks.AIR.defaultBlockState()
+    private class CellView(val lit: CarLit) : MovingBlockRenderState() {
+        override fun getBlockState(pos: BlockPos): BlockState = lit.standing.body.blocks[pos] ?: Blocks.AIR.defaultBlockState()
 
-        override fun getMinY(): Int = world.minY
+        override fun getMinY(): Int = lit.minY
 
-        override fun getHeight(): Int = world.height
+        override fun getHeight(): Int = lit.height
 
-        override fun getBrightness(layer: LightLayer, pos: BlockPos): Int = world.level.getBrightness(layer, world.worldPositionOf(pos))
+        override fun getBrightness(layer: LightLayer, pos: BlockPos): Int = lit.brightness(layer, pos)
     }
 
     private companion object {

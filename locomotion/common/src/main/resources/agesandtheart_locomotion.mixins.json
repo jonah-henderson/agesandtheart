@@ -11,6 +11,7 @@
   ],
   "client": [
     "client.CameraMixin",
+    "client.EntityRendererLightMixin",
     "client.LevelRendererMixin",
     "client.LocalPlayerMixin",
     "client.MouseHandlerMixin"
