@@ -228,16 +228,22 @@ object TrackLaying {
      */
     fun attached(player: ServerPlayer, hand: InteractionHand, deckEnd: DeckEnd, gauge: Gauge, level: ServerLevel) {
         val tracks = Tracks.of(level)
-        val isASpinner = tracks.network.spinnerAt(deckEnd.pivot) != null
-        val deckGauge = if (isASpinner) Gauge.GRAVITY else tracks.network.turntableAt(deckEnd.pivot)?.gauge ?: return
-        if (deckGauge != gauge) return player.sendOverlayMessage(TrackItem.message(if (isASpinner) "spinner_gauge" else "turntable_gauge"))
+        val refusal = when (deckEnd.kind) {
+            DeckEndKind.DECK -> "turntable_gauge".takeIf { tracks.network.turntableAt(deckEnd.pivot)?.gauge != gauge }
+            DeckEndKind.SPINNER_EXIT -> "spinner_gauge".takeIf { gauge != Gauge.GRAVITY }
+            DeckEndKind.SPINNER_ENTRY -> "spinner_entry_gauge".takeIf { !gauge.isGravity }
+        }
+        if (refusal != null) return player.sendOverlayMessage(TrackItem.message(refusal))
         if (!level.getBlockState(deckEnd.anchor).canBeReplaced()) return player.sendOverlayMessage(TrackItem.message("cannot_place"))
         val known = laying[player.uuid]
         val from = known?.anchor?.takeIf { known.dimension == level.dimension() && known.gauge == gauge }
         val hit = BlockHitResult(deckEnd.at, Direction.UP, deckEnd.anchor, false)
         if (!placeAnchor(player, hand, hit, deckEnd.anchor, level)) return player.sendOverlayMessage(TrackItem.message("no_anchors"))
-        if (isASpinner) tracks.attachSpinnerExit(deckEnd.pivot, deckEnd.heading, deckEnd.anchor, level)
-        else tracks.attachToDeck(deckEnd.pivot, deckEnd.heading, deckEnd.anchor, level)
+        when (deckEnd.kind) {
+            DeckEndKind.DECK -> tracks.attachToDeck(deckEnd.pivot, deckEnd.heading, deckEnd.anchor, level)
+            DeckEndKind.SPINNER_EXIT -> tracks.attachSpinnerExit(deckEnd.pivot, deckEnd.heading, deckEnd.anchor, level)
+            DeckEndKind.SPINNER_ENTRY -> tracks.attachSpinnerEntry(deckEnd.pivot, deckEnd.heading, deckEnd.anchor, level)
+        }
         if (from == null) return layFrom(player, deckEnd.anchor, gauge, level, "laying_from")
         layTo(player, from, deckEnd.anchor, gauge, level, AnchorTurn.NONE, known.leaving)
     }

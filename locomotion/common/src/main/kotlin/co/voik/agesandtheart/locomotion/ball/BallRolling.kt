@@ -47,11 +47,14 @@ sealed interface BallStep {
     /** Off the track and through the air, its middle at [where] and moving by [velocity] a tick. */
     data class Flying(val where: Vec3, val velocity: Vec3) : BallStep
 
-    /** Come to the spinner at [spinner], at the end of its track at [at]. */
-    data class Caught(val at: BallAt, val spinner: BlockPos) : BallStep
+    /** Come to the spinner at [spinner] by its entry toward [entry], at the end of its track at [at]. */
+    data class Caught(val at: BallAt, val spinner: BlockPos, val entry: Int) : BallStep
 
-    /** Held in a spinner with its middle at [where], turned [turned] radians about the upright since it was caught. */
-    data class Spinning(val where: Vec3, val turned: Double) : BallStep
+    /**
+     * Held in a hoop of the spinner at [spinner], its middle at [where], turned [turned] radians about the upright since it was
+     * caught, and the spider turned to [spiderTurn], the angle round from east of the hoop holding it as the spider was drawn at rest.
+     */
+    data class Spinning(val where: Vec3, val turned: Double, val spinner: BlockPos, val spiderTurn: Double) : BallStep
 }
 
 /**
@@ -245,11 +248,13 @@ object BallRolling {
             }
             val past = if (now.along > length) now.along - length else -now.along
             val leaving = End(reached.anchor, reached.side.opposite)
-            val spinner = network.spinnerAt(reached.anchor)
-            if (spinner != null) {
+            val caughtBy = network.spinnerEntryOf(reached.anchor)
+            val spinner = caughtBy?.let { (pivot, _) -> network.spinnerAt(pivot) }
+            if (caughtBy != null && spinner != null) {
+                val (pivot, entry) = caughtBy
                 val setting = spinner.settingAt(time)
-                passed(SpinnerPassed(reached.anchor, setting, network.spinnerExitSpan(reached.anchor, setting.exit)))
-                return BallStep.Caught(now.copy(along = now.along.coerceIn(0.0, length), speed = 0.0), reached.anchor)
+                passed(SpinnerPassed(pivot, setting, network.spinnerExitSpan(pivot, setting.exit)))
+                return BallStep.Caught(now.copy(along = now.along.coerceIn(0.0, length), speed = 0.0), pivot, entry)
             }
             val onward = network.gravitySpanLeaving(leaving, now.link, time)
             val isASwitch = network.switchAt(reached.anchor) != null
@@ -394,37 +399,77 @@ object BallRolling {
     }
 
     /**
-     * A ball caught at [since] by a spinner, held spinning about its [hub] the way [isClockwise] says, then thrown at
-     * [velocity] to come down at [landsAt] on its exit's track at [landing]; with no track there, it flies on.
+     * A ball caught at [since] by the spinner at [spinner], from [caughtAt]: eased into the hoop facing its entry, at [fromAngle],
+     * while the spider turns from [restingTurn] to bring a hoop there; carried round with the spider through [turn] radians,
+     * clockwise where positive; then thrown from [hub], the hoop facing its exit, at [velocity], to come down at [landsAt] on its
+     * exit's track at [landing]. With no track there, it flies on.
      */
-    private class Thrown(val since: Long, val hub: Vec3, val isClockwise: Boolean, val velocity: Vec3, val landing: BallAt?) {
+    private class Thrown(
+        val since: Long,
+        val spinner: BlockPos,
+        val caughtAt: Vec3,
+        val hoopAt: (Double) -> Vec3,
+        val fromAngle: Double,
+        val turn: Double,
+        val restingTurn: Double,
+        val velocity: Vec3,
+        val landing: BallAt?,
+    ) {
         val throwsAt: Long get() = since + SPINS_FOR
         val landsAt: Long get() = if (landing != null) throwsAt + FLIES_FOR else throwsAt
+        val hub: Vec3 get() = hoopAt(fromAngle + turn)
 
         fun at(time: Long): BallStep {
             if (time >= throwsAt) return Flight(hub, velocity, throwsAt).at(time)
-            val turned = (time - since) * SPIN_RATE
-            return BallStep.Spinning(hub, if (isClockwise) turned else -turned)
+            val ticks = (time - since).toDouble()
+            if (ticks < SETTLES_FOR) {
+                val settled = eased(ticks / SETTLES_FOR)
+                val where = caughtAt.lerp(hoopAt(fromAngle), settled)
+                return BallStep.Spinning(where, 0.0, spinner, restingTurn + (fromAngle - restingTurn) * settled)
+            }
+            val turned = turn * eased((ticks - SETTLES_FOR) / (SPINS_FOR - SETTLES_FOR))
+            return BallStep.Spinning(hoopAt(fromAngle + turned), turned, spinner, fromAngle + turned)
         }
 
         companion object {
             fun of(network: TrackNetwork, caught: BallStep.Caught, since: Long, setAt: Long): Thrown {
-                val hub = middleOf(network, caught.at)
-                val setting = network.spinnerAt(caught.spinner)?.settingAt(setAt) ?: SpinnerSetting()
-                val exitSpan = network.spinnerExitSpan(caught.spinner, setting.exit)
+                val pivot = caught.spinner
+                val setting = network.spinnerAt(pivot)?.settingAt(setAt) ?: SpinnerSetting()
+                val fromAngle = angleOf(caught.entry)
+                val exitAngle = angleOf(setting.exit)
+                val sign = if (setting.isClockwise) 1.0 else -1.0
+                val turn = sign * (FULL_TURN * TURNS_BEFORE_THROWING + Math.floorMod(sign.toInt() * (setting.exit - caught.entry), TrackNetwork.HEADINGS) * angleOf(1))
+                val exitSpan = network.spinnerExitSpan(pivot, setting.exit)
                 val landing = exitSpan?.let { (link, startsThere) ->
                     if (startsThere) BallAt(link, 0.0, THROWN_SPEED) else BallAt(link, network.lengthOf(link), -THROWN_SPEED)
                 }
-                val toward = landing?.let { middleOf(network, it) } ?: network.spinnerExitAt(caught.spinner, setting.exit).add(hub.subtract(network.pointOf(caught.spinner)))
+                val hub = network.spinnerHoopAt(pivot, exitAngle)
+                val toward = landing?.let { middleOf(network, it) } ?: network.spinnerExitAt(pivot, setting.exit).add(0.0, Gauge.BALL_DIAMETER / 2, 0.0)
                 val velocity = toward.subtract(hub).scale(1.0 / FLIES_FOR).add(0.0, PULL * FLIES_FOR / 2, 0.0)
-                return Thrown(since, hub, setting.isClockwise, velocity, landing)
+                val restingTurn = nearestHoopTurn(exitAngle, fromAngle)
+                return Thrown(since, pivot, middleOf(network, caught.at), { network.spinnerHoopAt(pivot, it) }, fromAngle, turn, restingTurn, velocity, landing)
             }
+
+            private fun angleOf(heading: Int): Double = heading * FULL_TURN / TrackNetwork.HEADINGS
+
+            /** The spider at rest with a hoop at [restingAt], turned by a whole number of hoops to as near [toward] as it comes. */
+            private fun nearestHoopTurn(restingAt: Double, toward: Double): Double {
+                val apart = FULL_TURN / SpinnerHoops.COUNT
+                return restingAt + Math.round((toward - restingAt) / apart) * apart
+            }
+
+            private fun eased(share: Double): Double = share * share * (3 - 2 * share)
         }
     }
 
-    /** How long a spinner spins a ball before it throws it, how fast, how long the throw takes, and how fast it rolls on. */
-    private const val SPINS_FOR = 30L
-    private const val SPIN_RATE = 0.5
+    /**
+     * How long a spinner holds a ball before it throws it, the first of it easing the ball into its hoop; how many whole turns
+     * it carries it before coming round to its exit; how long the throw takes, and how fast the ball rolls on.
+     */
+    private const val SPINS_FOR = 40L
+    private const val SETTLES_FOR = 8L
+    private const val TURNS_BEFORE_THROWING = 1
+    private const val FULL_TURN = 2 * Math.PI
     private const val FLIES_FOR = 20L
     private const val THROWN_SPEED = 0.5
 

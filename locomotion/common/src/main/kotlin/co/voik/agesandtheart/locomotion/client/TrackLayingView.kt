@@ -155,7 +155,7 @@ object TrackLayingView {
         val deckEnd = if (hand != null) DeckEnds.aimed(Aim.of(player), seen, reachedABlockAt(minecraft, player)) else null
         aimedDeckEnd = deckEnd
         val target = deckEnd?.anchor ?: if (hand != null) targetOf(minecraft, player, hand, level) else null
-        val network = deckEnd?.let { seen.withDeckEnd(it.pivot, it.heading, it.anchor) } ?: seen
+        val network = deckEnd?.let { DeckEnds.networkWith(seen, it) } ?: seen
         val from = layingFrom
         val isLayingSomewhere = gauge != null && from != null && target != null && target != from
         val preview = if (isLayingSomewhere) previewOf(from, target, gauge, startingTurnAt(minecraft, player, gauge, target, level), level, network) else null

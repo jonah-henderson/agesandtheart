@@ -102,6 +102,11 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         if (heading in network.freeSpinnerExitsOf(pivot)) change(network.withSpinnerExit(pivot, heading, anchor), level)
     }
 
+    /** Records the anchor just placed at [anchor] as where track toward the spinner at [pivot] from [heading] ends, to be caught. */
+    fun attachSpinnerEntry(pivot: BlockPos, heading: Int, anchor: BlockPos, level: ServerLevel) {
+        if (heading in network.freeSpinnerEntriesOf(pivot)) change(network.withSpinnerEntry(pivot, heading, anchor), level)
+    }
+
     /**
      * Sets the spinner at [pivot] as [setting], from now: a ball it has caught already is thrown as it was set then, and one
      * yet to come to it as it is set now ([BallRolling.Replay]).

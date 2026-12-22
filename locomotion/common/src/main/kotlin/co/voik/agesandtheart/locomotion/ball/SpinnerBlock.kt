@@ -188,3 +188,8 @@ class SpinnerRemoteItem(block: Block, properties: Properties) : BlockItem(block,
         lines.accept(line)
     }
 }
+
+/** How many hoops a spinner's spider carries. */
+object SpinnerHoops {
+    const val COUNT = 6
+}

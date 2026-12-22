@@ -68,6 +68,14 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
     var spinBefore = Quaternionf()
         private set
 
+    /** The spinner holding it, if one is, and how its spider is turned now and was a tick ago: what a client draws the spider by. */
+    var spunBy: BlockPos? = null
+        private set
+    var spiderTurn = 0.0
+        private set
+    var spiderTurnBefore = 0.0
+        private set
+
     /** Whether it has shattered as this side knows, and is drawn no more. */
     var hasShattered = false
         private set
@@ -185,6 +193,12 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         }
         val now = rolling.at(network, time)
         if (level !is ServerLevel) hasShattered = now is BallStep.Shattered
+        val wasSpunBy = spunBy
+        spunBy = (now as? BallStep.Spinning)?.spinner
+        if (now is BallStep.Spinning) {
+            spiderTurnBefore = if (wasSpunBy == now.spinner) spiderTurn else now.spiderTurn
+            spiderTurn = now.spiderTurn
+        }
         when (now) {
             is BallStep.Rolled -> {
                 rollOn(now.at, network)

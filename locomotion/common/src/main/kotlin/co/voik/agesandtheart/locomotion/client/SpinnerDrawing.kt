@@ -1,51 +1,90 @@
 package co.voik.agesandtheart.locomotion.client
 
+import co.voik.agesandtheart.locomotion.ball.GravityBall
+import co.voik.agesandtheart.locomotion.ball.SpinnerHoops
+import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.rendertype.RenderTypes
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
+import net.minecraft.util.Mth
+import net.minecraft.world.level.Level
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
-/** A spinner as drawn, from its block's corner: its hub, the legs splayed about it, and the arm pointing at the exit it is set to. */
-class SpinnerShown(val hub: Vec3, val legFeet: List<Vec3>, val armTip: Vec3, val light: Int)
+/** A length of a spinner as drawn, from its block's corner, square to [across]. */
+class SpinnerBar(val from: Vec3, val to: Vec3, val across: Vec3)
 
-/** A spider spinner: eight legs splayed down from its hub, and a longer arm raised toward the exit it throws to. */
+/** A spinner as drawn, from its block's corner: its mast and the spider's arms in iron, its hoops and the pointer at its exit in copper. */
+class SpinnerShown(val iron: List<SpinnerBar>, val copper: List<SpinnerBar>, val collar: Vec3, val light: Int)
+
+/**
+ * A spider spinner: a mast with a spider of upright hoops about it, each big enough to hold a ball and facing straight out,
+ * held by an arm from a collar at the ball's height and a leg from the mast's top. The spider turns with a ball it holds; at
+ * rest a hoop faces the exit it is set to, and a pointer over the mast shows that way.
+ */
 object SpinnerDrawing {
 
-    private const val HUB_HALF = 0.18
-    private const val LEG_REACH = 0.7
-    private const val LEG_DROP = 0.45
-    private const val LEG_THICK = 0.07
-    private const val ARM_REACH = 1.3
-    private const val ARM_RISE = 0.35
-    private const val ARM_THICK = 0.1
-    private const val TIP_HALF = 0.1
+    private const val HOOP_RADIUS = GravityBall.RADIUS + 0.2
+    private const val HOOP_PIECES = 20
+    private const val BAR_THICK = 0.12
+    private const val MAST_BELOW = 0.5
+    private const val MAST_TOP = 3.0
+    private const val COLLAR_HALF = 0.3
+    private const val POINTER_REACH = 1.2
 
     private val IRON: Identifier = Identifier.withDefaultNamespace("textures/block/iron_block.png")
     private val COPPER: Identifier = Identifier.withDefaultNamespace("textures/block/copper_block.png")
 
-    fun shownAt(pivot: BlockPos, network: TrackNetwork, origin: Vec3, light: Int): SpinnerShown? {
+    /** The spinner at [pivot], drawn from [origin], its block's corner, its spider turned as any ball it holds turns it at [partialTicks]. */
+    fun shownAt(pivot: BlockPos, network: TrackNetwork, level: Level, origin: Vec3, partialTicks: Float, light: Int): SpinnerShown? {
         val spinner = network.spinnerAt(pivot) ?: return null
-        val hub = network.pointOf(pivot).subtract(origin)
-        val legFeet = (0..<TrackNetwork.HEADINGS).map { hub.add(TrackNetwork.headingOf(it).scale(LEG_REACH)).subtract(0.0, LEG_DROP, 0.0) }
-        val armTip = hub.add(TrackNetwork.headingOf(spinner.setting.exit).scale(ARM_REACH)).add(0.0, ARM_RISE, 0.0)
-        return SpinnerShown(hub, legFeet, armTip, light)
+        val exitAngle = spinner.setting.exit * 2 * PI / TrackNetwork.HEADINGS
+        val point = network.pointOf(pivot)
+        val turn = spiderTurnOf(pivot, point, level, partialTicks) ?: exitAngle
+        val up = Vec3(0.0, 1.0, 0.0)
+        val collar = point.add(0.0, Gauge.BALL_DIAMETER / 2, 0.0).subtract(origin)
+        val mastTop = point.add(0.0, MAST_TOP, 0.0).subtract(origin)
+        val iron = mutableListOf(SpinnerBar(point.subtract(0.0, MAST_BELOW, 0.0).subtract(origin), mastTop, Vec3(1.0, 0.0, 0.0)))
+        val copper = mutableListOf<SpinnerBar>()
+        for (hoop in 0..<SpinnerHoops.COUNT) {
+            val angle = turn + hoop * 2 * PI / SpinnerHoops.COUNT
+            val out = Vec3(cos(angle), 0.0, sin(angle))
+            val round = Vec3(-sin(angle), 0.0, cos(angle))
+            val middle = network.spinnerHoopAt(pivot, angle).subtract(origin)
+            val ring = (0..HOOP_PIECES).map { piece ->
+                val about = 2 * PI * piece / HOOP_PIECES
+                middle.add(round.scale(cos(about) * HOOP_RADIUS)).add(up.scale(sin(about) * HOOP_RADIUS))
+            }
+            ring.zipWithNext().forEach { (from, to) -> copper += SpinnerBar(from, to, out) }
+            iron += SpinnerBar(collar, middle.subtract(out.scale(HOOP_RADIUS)), up)
+            iron += SpinnerBar(mastTop, middle.add(up.scale(HOOP_RADIUS)), round)
+        }
+        val pointing = Vec3(cos(exitAngle), 0.0, sin(exitAngle))
+        copper += SpinnerBar(mastTop, mastTop.add(pointing.scale(POINTER_REACH)), up)
+        return SpinnerShown(iron, copper, collar, light)
+    }
+
+    /** How the spider of the spinner at [pivot], whose middle is [point], is turned by a ball it holds, if it holds one. */
+    private fun spiderTurnOf(pivot: BlockPos, point: Vec3, level: Level, partialTicks: Float): Double? {
+        val reach = TrackNetwork.SPINNER_ENTRY_REACH + GravityBall.RADIUS
+        val held = level.getEntitiesOfClass(GravityBall::class.java, AABB(point, point).inflate(reach)).firstOrNull { it.spunBy == pivot } ?: return null
+        return Mth.lerp(partialTicks.toDouble(), held.spiderTurnBefore, held.spiderTurn)
     }
 
     fun submit(shown: SpinnerShown, poseStack: PoseStack, collector: SubmitNodeCollector) {
         val light = shown.light
         collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(IRON)) { pose, buffer ->
-            Boxes.box(pose, buffer, light, AABB(shown.hub, shown.hub).inflate(HUB_HALF))
-            for (foot in shown.legFeet) Boxes.beam(pose, buffer, shown.hub, foot, UP, LEG_THICK, light, light)
+            Boxes.box(pose, buffer, light, AABB(shown.collar, shown.collar).inflate(COLLAR_HALF))
+            for (bar in shown.iron) Boxes.beam(pose, buffer, bar.from, bar.to, bar.across, BAR_THICK, light, light)
         }
         collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(COPPER)) { pose, buffer ->
-            Boxes.beam(pose, buffer, shown.hub, shown.armTip, UP, ARM_THICK, light, light)
-            Boxes.box(pose, buffer, light, AABB(shown.armTip, shown.armTip).inflate(TIP_HALF))
+            for (bar in shown.copper) Boxes.beam(pose, buffer, bar.from, bar.to, bar.across, BAR_THICK, light, light)
         }
     }
-
-    private val UP = Vec3(0.0, 1.0, 0.0)
 }

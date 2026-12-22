@@ -435,13 +435,15 @@ class BallRollingCheck : FunSpec({
     val eastFar = BlockPos(26, 78, 0)
     val westFar = BlockPos(-26, 78, 0)
 
-    /** A spinner fed from the north, with track begun at its east and west exits; and those exits' anchors. */
+    val northEntry = BlockPos.containing(TrackNetwork(setOf(spinnerAt), emptyList()).withSpinner(spinnerAt).spinnerEntryAt(spinnerAt, 6))
+
+    /** A spinner fed from the north through its entry there, with track begun at its east and west exits; and those exits' anchors. */
     fun spun(): Pair<TrackNetwork, Pair<BlockPos, BlockPos>> {
         val placed = TrackNetwork(setOf(spinnerAt, spinnerIn, eastFar, westFar), emptyList()).withSpinner(spinnerAt)
         val east = BlockPos.containing(placed.spinnerExitAt(spinnerAt, 0))
         val west = BlockPos.containing(placed.spinnerExitAt(spinnerAt, 4))
-        val withExits = placed.withSpinnerExit(spinnerAt, 0, east).withSpinnerExit(spinnerAt, 4, west)
-        val laid = listOf(spinnerIn to spinnerAt, east to eastFar, west to westFar).fold(withExits) { network, (from, to) ->
+        val withExits = placed.withSpinnerExit(spinnerAt, 0, east).withSpinnerExit(spinnerAt, 4, west).withSpinnerEntry(spinnerAt, 6, northEntry)
+        val laid = listOf(spinnerIn to northEntry, east to eastFar, west to westFar).fold(withExits) { network, (from, to) ->
             when (val linked = network.linked(from, to, Gauge.GRAVITY)) {
                 is TrackNetwork.Result.Done -> linked.value
                 is TrackNetwork.Result.Refused -> error("${linked.why} laying $from to $to")
@@ -468,6 +470,10 @@ class BallRollingCheck : FunSpec({
         val run = runOf(network)
         val firstSpun = run.indexOfFirst { it is BallStep.Spinning }
         check(firstSpun > 0) { "caught" }
+        val spun = run.filterIsInstance<BallStep.Spinning>()
+        val northHoop = network.spinnerHoopAt(spinnerAt, 6 * Math.PI / 4)
+        check(spun.any { it.where.distanceTo(northHoop) < 1.0e-6 }) { "eased into the hoop facing its entry" }
+        check(spun.zipWithNext().all { (before, after) -> after.where.distanceTo(before.where) < 1.5 }) { "carried round without a jump" }
         val firstFlown = run.indexOfFirst { it is BallStep.Flying }
         check(firstFlown > firstSpun) { "spun, then thrown" }
         check(run.landedBy(east) && !run.landedBy(west)) { "onto the east exit" }
@@ -476,7 +482,8 @@ class BallRollingCheck : FunSpec({
         val landedAt = BallRolling.middleOf(network, landed.at)
         val lastInFlight = run.subList(firstFlown, run.indexOf(landed)).last { it is BallStep.Flying } as BallStep.Flying
         check(lastInFlight.where.distanceTo(landedAt) < 0.6) { "comes down where its track begins" }
-        check(thrownFrom.distanceTo(landedAt) > 4) { "through the air" }
+        check(thrownFrom.distanceTo(network.spinnerHoopAt(spinnerAt, 0.0)) < 0.1) { "thrown from the hoop facing its exit" }
+        check(thrownFrom.distanceTo(landedAt) > 2) { "through the air" }
         val westward = network.withSpinnerSet(spinnerAt, SpinnerSetting(exit = 4), 0)
         check(runOf(westward).landedBy(west)) { "set west, onto the west exit" }
         val nowhere = network.withSpinnerSet(spinnerAt, SpinnerSetting(exit = 2), 0)
@@ -497,8 +504,12 @@ class BallRollingCheck : FunSpec({
         val saved = TrackNetwork.CODEC.encodeStart(JsonOps.INSTANCE, setAfter).getOrThrow()
         check(TrackNetwork.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow().spinners == setAfter.spinners)
         check(network.withoutAnchor(exits.first).spinnerAt(spinnerAt)?.exits?.keys == setOf(4)) { "an exit goes with its anchor" }
+        check(network.withoutAnchor(northEntry).spinnerAt(spinnerAt)?.entries?.isEmpty() == true) { "and an entry" }
+        check(6 !in network.freeSpinnerExitsOf(spinnerAt) && 6 !in network.freeSpinnerEntriesOf(spinnerAt)) { "a heading holds one or the other" }
         val bare = TrackNetwork(setOf(spinnerAt, spinnerIn), emptyList()).withSpinner(spinnerAt)
-        check((bare.linked(spinnerIn, spinnerAt, Gauge.STANDARD) as? TrackNetwork.Result.Refused)?.why == LinkRefusal.SPINNER_TAKES_ONLY_GRAVITY_TRACK)
+        for (gauge in listOf(Gauge.GRAVITY, Gauge.STANDARD)) {
+            check((bare.linked(spinnerIn, spinnerAt, gauge) as? TrackNetwork.Result.Refused)?.why == LinkRefusal.SPINNER_TAKES_TRACK_ABOUT_IT) { "no track into the spinner itself" }
+        }
     }
 
     test("gravity track joins two spans at an anchor at most, and never car track") {

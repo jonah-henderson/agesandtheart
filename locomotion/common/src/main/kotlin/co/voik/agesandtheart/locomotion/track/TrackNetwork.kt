@@ -113,7 +113,7 @@ enum class LinkRefusal(val key: String) {
     TRANSFER_ON_GRAVITY_TRACK("transfer_on_gravity_track"),
     GRAVITY_TRACK_BRANCHING("gravity_track_branching"),
     SWITCH_TAKES_ONLY_GRAVITY_TRACK("switch_takes_only_gravity_track"),
-    SPINNER_TAKES_ONLY_GRAVITY_TRACK("spinner_takes_only_gravity_track"),
+    SPINNER_TAKES_TRACK_ABOUT_IT("spinner_takes_track_about_it"),
     GRAVITY_TRACK_MEETS_CAR_TRACK("gravity_track_meets_car_track"),
 }
 
@@ -293,7 +293,9 @@ class TrackNetwork(
         orientationBoundaries = orientationBoundaries - anchor,
         dismountStations = dismountStations - anchor,
         switches = switches - anchor,
-        spinners = (spinners - anchor).mapValues { (_, spinner) -> spinner.copy(exits = spinner.exits.filterValues { it != anchor }) },
+        spinners = (spinners - anchor).mapValues { (_, spinner) ->
+            spinner.copy(exits = spinner.exits.filterValues { it != anchor }, entries = spinner.entries.filterValues { it != anchor })
+        },
     )
 
     /** The side of the anchor at [anchor] on which a car's orientation is locked, where it bounds one; and unlocked on the other. */
@@ -334,10 +336,36 @@ class TrackNetwork(
     /** Where the spinner at [pivot] throws a ball toward [heading]: where an exit's track there begins. */
     fun spinnerExitAt(pivot: BlockPos, heading: Int): Vec3 = pointOf(pivot).add(headingOf(heading).scale(SPINNER_REACH))
 
-    /** The headings about the spinner at [pivot] with no exit yet: where track may be begun for it to throw onto. */
+    /** The headings about the spinner at [pivot] with neither exit nor entry yet: where track may be begun for it to throw onto. */
     fun freeSpinnerExitsOf(pivot: BlockPos): List<Int> {
         val spinner = spinnerAt(pivot) ?: return emptyList()
-        return (0..<HEADINGS).filter { it !in spinner.exits }
+        return (0..<HEADINGS).filter { it !in spinner.exits && it !in spinner.entries }
+    }
+
+    /** The headings about the spinner at [pivot] where track may end for it to catch a ball: the same as its free exits. */
+    fun freeSpinnerEntriesOf(pivot: BlockPos): List<Int> = freeSpinnerExitsOf(pivot)
+
+    /** Where track toward [heading] ends for the spinner at [pivot] to catch a ball from it: just outside the hoop facing it. */
+    fun spinnerEntryAt(pivot: BlockPos, heading: Int): Vec3 = pointOf(pivot).add(headingOf(heading).scale(SPINNER_ENTRY_REACH))
+
+    /** Where the middle of the hoop facing [angle] stands about the spinner at [pivot], the spider turned so a hoop faces it. */
+    fun spinnerHoopAt(pivot: BlockPos, angle: Double): Vec3 =
+        pointOf(pivot).add(cos(angle) * SPINNER_HOOP_REACH, Gauge.BALL_DIAMETER / 2, sin(angle) * SPINNER_HOOP_REACH)
+
+    /**
+     * The network with the anchor at [anchor], new and with no spans, ending track toward the spinner at [pivot] from [heading]:
+     * moved where the spinner catches from, its aim left to the track laid to it, from the side, above or below.
+     */
+    fun withSpinnerEntry(pivot: BlockPos, heading: Int, anchor: BlockPos): TrackNetwork {
+        val spinner = spinnerAt(pivot) ?: return this
+        val end = spinnerEntryAt(pivot, heading)
+        val turn = turnOf(anchor).movedTo(end.subtract(centreOf(anchor)))
+        return withAnchor(anchor).withTurn(anchor, turn).with(spinners = spinners + (pivot to spinner.copy(entries = spinner.entries + (heading to anchor))))
+    }
+
+    /** The spinner [anchor] is an entry of, and the heading it is at; null where it is none's. */
+    fun spinnerEntryOf(anchor: BlockPos): Pair<BlockPos, Int>? = spinners.firstNotNullOfOrNull { (pivot, spinner) ->
+        spinner.entries.entries.firstOrNull { it.value == anchor }?.let { pivot to it.key }
     }
 
     /**
@@ -697,7 +725,7 @@ class TrackNetwork(
         fun meetsTheOtherKind(anchor: BlockPos) = linksAt(anchor).any { it.gauge.isGravity != gauge.isGravity }
         val wouldMeetTheOtherKind = meetsTheOtherKind(from) || meetsTheOtherKind(to)
         val isCarTrackToASwitch = !gauge.isGravity && (from in switches || to in switches)
-        val isCarTrackToASpinner = !gauge.isGravity && (from in spinners || to in spinners)
+        val isTrackIntoASpinner = from in spinners || to in spinners
         val refusal = when {
             from !in anchors || to !in anchors -> LinkRefusal.NOT_AN_ANCHOR
             from == to -> LinkRefusal.SAME_ANCHOR
@@ -707,7 +735,7 @@ class TrackNetwork(
             sideIsFull -> LinkRefusal.SIDE_FULL
             wouldMeetTheOtherKind -> LinkRefusal.GRAVITY_TRACK_MEETS_CAR_TRACK
             isCarTrackToASwitch -> LinkRefusal.SWITCH_TAKES_ONLY_GRAVITY_TRACK
-            isCarTrackToASpinner -> LinkRefusal.SPINNER_TAKES_ONLY_GRAVITY_TRACK
+            isTrackIntoASpinner -> LinkRefusal.SPINNER_TAKES_TRACK_ABOUT_IT
             wouldBranchGravityTrack -> LinkRefusal.GRAVITY_TRACK_BRANCHING
             else -> null
         }
@@ -997,6 +1025,10 @@ class TrackNetwork(
         /** How far from its middle a spinner throws a ball, to where its exits' track begins. */
         const val SPINNER_REACH = 6.0
 
+        /** How far from a spinner's middle its hoops stand, and its entries' track ends, just outside them. */
+        const val SPINNER_HOOP_REACH = 2.75
+        const val SPINNER_ENTRY_REACH = 4.25
+
         /** How far either way of where it meets its track a booster or a detector works it. */
         const val BENEATH_TRACK_REACH = 0.5
 
@@ -1185,11 +1217,16 @@ data class HeldUntil(val until: Long, val setting: SpinnerSetting) {
 }
 
 /**
- * A spinner: an anchor gravity track runs into, which catches a ball, spins it and throws it through the air onto the track
- * begun at one of its [exits], by heading. It is set as [setting] now, and held those [earlier] until each changed, oldest first,
- * so a ball's run worked out across a change comes out alike anywhere.
+ * A spinner: a spider of hoops, which catches a ball from the track ending at one of its [entries], carries it round and throws
+ * it through the air onto the track begun at one of its [exits], both by heading. It is set as [setting] now, and held those
+ * [earlier] until each changed, oldest first, so a ball's run worked out across a change comes out alike anywhere.
  */
-data class Spinner(val setting: SpinnerSetting = SpinnerSetting(), val earlier: List<HeldUntil> = emptyList(), val exits: Map<Int, BlockPos> = emptyMap()) {
+data class Spinner(
+    val setting: SpinnerSetting = SpinnerSetting(),
+    val earlier: List<HeldUntil> = emptyList(),
+    val exits: Map<Int, BlockPos> = emptyMap(),
+    val entries: Map<Int, BlockPos> = emptyMap(),
+) {
     fun settingAt(time: Long): SpinnerSetting = earlier.firstOrNull { time < it.until }?.setting ?: setting
 
     fun setAt(next: SpinnerSetting, time: Long): Spinner =
@@ -1215,7 +1252,10 @@ private data class SpinnerAt(val anchor: BlockPos, val spinner: Spinner) {
                 SpinnerSetting.CODEC.optionalFieldOf("setting", SpinnerSetting()).forGetter { it.spinner.setting },
                 HeldUntil.CODEC.listOf().optionalFieldOf("earlier", emptyList()).forGetter { it.spinner.earlier },
                 SpinnerExit.CODEC.listOf().optionalFieldOf("exits", emptyList()).forGetter { at -> at.spinner.exits.map { (heading, anchor) -> SpinnerExit(heading, anchor) } },
-            ).apply(instance) { anchor, setting, earlier, exits -> SpinnerAt(anchor, Spinner(setting, earlier, exits.associate { it.heading to it.anchor })) }
+                SpinnerExit.CODEC.listOf().optionalFieldOf("entries", emptyList()).forGetter { at -> at.spinner.entries.map { (heading, anchor) -> SpinnerExit(heading, anchor) } },
+            ).apply(instance) { anchor, setting, earlier, exits, entries ->
+                SpinnerAt(anchor, Spinner(setting, earlier, exits.associate { it.heading to it.anchor }, entries.associate { it.heading to it.anchor }))
+            }
         }
     }
 }
