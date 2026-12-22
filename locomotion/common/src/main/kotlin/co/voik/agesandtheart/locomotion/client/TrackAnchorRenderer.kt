@@ -75,6 +75,9 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
     var deckEnds: List<DeckEndShown> = emptyList()
     var supports: List<SupportShown> = emptyList()
 
+    /** The housings of the boosters and detectors on its spans. */
+    var housings: List<HousingShown> = emptyList()
+
     /** The gantry and arm of a dismount station, where the anchor is one. */
     var station: StationShown? = null
 
@@ -150,6 +153,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
             val gripping = network.supports.filterValues { it.spanned == link.spanned }
             RailSupportDrawing.shownOn(track, link.gauge, riddenOn(link)?.mounting?.hold, gripping, level)
         }
+        state.housings = spans.flatMap { (link, track) -> BeneathTrackHousings.shownOn(link, track, network, level) }
         state.spans = spans.map { (link, track) ->
             val drawn = measuredOf(track, level)
             val ridden = riddenOn(link)
@@ -303,6 +307,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.carriedByItsRenderer?.let { DetachedBlockEntities.submit(it, poseStack, collector, camera) }
         for (span in state.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look, span.texture)
         RailSupportDrawing.submit(state.supports, state.origin, poseStack, collector)
+        BeneathTrackHousings.submit(state.housings, state.origin, poseStack, collector)
         state.station?.let { DismountStationDrawing.submit(it, poseStack, collector) }
         state.switch?.let { SwitchDrawing.submit(it, poseStack, collector) }
         state.spinner?.let { SpinnerDrawing.submit(it, poseStack, collector) }

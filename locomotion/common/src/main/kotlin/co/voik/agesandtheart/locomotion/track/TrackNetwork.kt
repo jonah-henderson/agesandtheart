@@ -433,6 +433,12 @@ class TrackNetwork(
         }.groupBy({ it.first }, { it.second })
     }
 
+    /** The stretches of [link] its boosters work. */
+    fun boosterStretchesOn(link: Link): List<BoosterStretch> = boosterStretches[link].orEmpty()
+
+    /** The cell of each detector watching [link], and the stretch of it watched. */
+    fun detectorStretchesOn(link: Link): List<Pair<BlockPos, ClosedFloatingPointRange<Double>>> = detectorStretches[link].orEmpty()
+
     /** The booster working [link] at [along], if any. */
     fun boosterAt(link: Link, along: Double): BoosterStretch? = boosterStretches[link]?.firstOrNull { along in it.from..it.to }
 
