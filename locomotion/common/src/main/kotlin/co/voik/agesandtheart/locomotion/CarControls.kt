@@ -13,6 +13,7 @@ import co.voik.agesandtheart.platform.Services
 import io.netty.buffer.ByteBuf
 import net.minecraft.core.BlockPos
 import java.util.Optional
+import kotlin.math.abs
 import net.minecraft.network.chat.Component
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
@@ -23,7 +24,7 @@ import net.minecraft.sounds.SoundSource
 
 /**
  * A rider working a control on their car's panel. Each issues its command to the line, as anything else that works it does:
- * a stick pushed forward is *go* and pulled back *stop*, until a throttle has notches of its own; the station selector
+ * a stick moves the throttle a notch forward or back, setting off, easing to the notch's speed or braking at stop; the station selector
  * offers the line's stops to choose from; a lift's button sends the car to the stop of its number; compensation turns the
  * pace from one to the other. Displays and lamps work nothing.
  */
@@ -68,7 +69,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
 
     /** Whether [control] did what its [button] asks; null where it works nothing. */
     fun work(control: PanelControl, button: Int): Boolean? = when (control) {
-        PanelControl.SINGLE_STICK_THROTTLE, PanelControl.TWIN_STICK_THROTTLE -> if (button == PanelControl.PUSHED_FORWARD) go() else goBackOrStop()
+        PanelControl.SINGLE_STICK_THROTTLE, PanelControl.TWIN_STICK_THROTTLE -> moveThrottle(if (button == PanelControl.PUSHED_FORWARD) 1 else -1)
         PanelControl.STATION_SELECTOR -> offerStops()
         PanelControl.LIFT_BUTTONS, PanelControl.LIFT_KEYPAD -> goToStop(button)
         PanelControl.GO -> go()
@@ -96,12 +97,16 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
 
     private fun stop(): Boolean = lines.stop(line.id, level)
 
-    /** Backwards to the next dock or turntable behind, where the car is at rest; and otherwise a stop. */
-    private fun goBackOrStop(): Boolean {
-        if (!line.isAtRest(level.gameTime.toDouble())) return stop()
-        val isSent = lines.send(line.id, level, isBackwards = true)
-        if (!isSent && lines.isHeld(line, level)) tell(RailLines.Called.HELD.key)
-        return isSent
+    /** The throttle moved a notch [by] forward or back, the rider told where it now stands. */
+    private fun moveThrottle(by: Int): Boolean {
+        val isMoved = lines.setThrottle(line.id, line.throttle + by, level)
+        val notch = lines[line.id]?.throttle ?: 0
+        when {
+            isMoved && notch == 0 -> tell("throttle_stop")
+            isMoved -> tell(if (notch > 0) "throttle_forward" else "throttle_back", abs(notch), THROTTLE_NOTCHES)
+            lines.isHeld(line, level) -> tell(RailLines.Called.HELD.key)
+        }
+        return isMoved
     }
 
     private fun turnRound(): Boolean {

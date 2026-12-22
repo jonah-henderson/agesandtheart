@@ -19,6 +19,7 @@ data class Journey(
     val brakingFrom: Double? = null,
     val isSteady: Boolean = false,
     val speedLimit: Double? = null,
+    val startingSpeed: Double? = null,
 ) {
 
     /** The run as last worked out, and the track it was worked out on. */
@@ -27,7 +28,7 @@ data class Journey(
     private fun runOn(track: Track): Motion {
         measured?.let { (measuredOn, run) -> if (measuredOn === track) return run }
         val length = abs(to - from)
-        val run = if (brakingFrom != null) Braking(length, brakingFrom) else Run(length, pace, if (isSteady) Climb.LEVEL else climbOn(track), speedLimit)
+        val run = if (brakingFrom != null) Braking(length, brakingFrom) else Run(length, pace, if (isSteady) Climb.LEVEL else climbOn(track), speedLimit, startingSpeed)
         return run.also { measured = track to it }
     }
 
@@ -59,8 +60,9 @@ data class Journey(
                 Codec.DOUBLE.optionalFieldOf("braking_from").forGetter { Optional.ofNullable(it.brakingFrom) },
                 Codec.BOOL.optionalFieldOf("steady", false).forGetter(Journey::isSteady),
                 Codec.DOUBLE.optionalFieldOf("speed_limit").forGetter { Optional.ofNullable(it.speedLimit) },
-            ).apply(instance) { from, to, departed, pace, brakingFrom, isSteady, speedLimit ->
-                Journey(from, to, departed, pace, brakingFrom.orElse(null), isSteady, speedLimit.orElse(null))
+                Codec.DOUBLE.optionalFieldOf("starting_speed").forGetter { Optional.ofNullable(it.startingSpeed) },
+            ).apply(instance) { from, to, departed, pace, brakingFrom, isSteady, speedLimit, startingSpeed ->
+                Journey(from, to, departed, pace, brakingFrom.orElse(null), isSteady, speedLimit.orElse(null), startingSpeed.orElse(null))
             }
         }
     }
@@ -101,6 +103,20 @@ data class CarState(
         val isThereAlready = abs(to - from) < NEAR_ENOUGH
         if (!isAtRest(track, time.toDouble()) || isThereAlready) return null
         return copy(journey = Journey(from, to, time, pace, speedLimit = speedLimit))
+    }
+
+    /**
+     * Carrying on to where it is going from where it is at [time], easing from its speed then to no faster than [speedLimit]
+     * blocks a tick; null where it is not on its way, is braking, or has too little room left to change its speed and stop.
+     */
+    fun carriedOnAt(time: Long, track: Track, pace: Pace, speedLimit: Double?): CarState? {
+        val journey = journey ?: return null
+        val isOnItsWay = journey.brakingFrom == null && !journey.isOverBy(track, time.toDouble())
+        if (!isOnItsWay) return null
+        val here = distanceAt(track, time.toDouble())
+        val speed = speedAt(track, time.toDouble())
+        if (!Run.hasRoomToCarryOn(abs(journey.to - here), pace, speed)) return null
+        return copy(journey = Journey(here, journey.to, time, pace, isSteady = journey.isSteady, speedLimit = speedLimit, startingSpeed = speed))
     }
 
     /** Braking to a halt from where it is at [time], as sharply as [pace] stops; null where it is not moving. */

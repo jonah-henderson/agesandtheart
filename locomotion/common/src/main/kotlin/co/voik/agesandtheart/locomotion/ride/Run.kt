@@ -48,8 +48,8 @@ class Braking(val length: Double, val speed: Double) : Motion {
  * stronger than gravity, so the end of a long fall is braked no harder than the end of a level run.
  * The whole run is worked out at once, the same on every side, from nothing but the pace and the way.
  */
-class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL, speedLimit: Double? = null) : Motion {
-    private val schedule = Schedule(length, pace, speedLimit)
+class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL, speedLimit: Double? = null, startingSpeed: Double? = null) : Motion {
+    private val schedule = Schedule(length, pace, speedLimit, startingSpeed)
 
     /** At each step of time, how far through the schedule the car is, and how fast it is going through it. */
     private val throughSchedule: DoubleArray
@@ -101,7 +101,7 @@ class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL, speedLimit
     }
 
     override fun speedAt(tick: Double): Double = when {
-        tick <= 0 || tick >= ticks -> 0.0
+        tick < 0 || tick >= ticks -> 0.0
         else -> schedule.speedAt(scheduleAt(tick)) * rateAt(tick)
     }
 
@@ -131,25 +131,29 @@ class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL, speedLimit
         return (-rate + sqrt(rate * rate + 4 * halfRateChange * left)) / (2 * halfRateChange)
     }
 
-    private companion object {
+    companion object {
+        /** Whether a car already going [startingSpeed] has room in [length] blocks to carry on at [pace] and stop at the end. */
+        fun hasRoomToCarryOn(length: Double, pace: Pace, startingSpeed: Double): Boolean = Schedule.hasRoomFor(length, pace, startingSpeed)
+
         /** The pull of gravity, in blocks a tick a tick: Earth's. */
         const val GRAVITY = 0.0245
 
         /** How finely a run is worked out, in ticks. */
-        const val STEP = 0.25
+        private const val STEP = 0.25
 
         /** The slowest and fastest a slope can make a car keep to its schedule. */
-        const val SLOWEST_RATE = 0.3
-        const val FASTEST_RATE = 3.0
+        private const val SLOWEST_RATE = 0.3
+        private const val FASTEST_RATE = 3.0
     }
 }
 
 /**
  * A run of [length] blocks at [pace] on the level, its top speed no more than [speedLimit] where there is one, with every
  * change of speed eased at both ends so nothing starts or stops with a jolt. A run too short for the whole pace reaches as
- * much of it as it can.
+ * much of it as it can. One begun already going [startingSpeed] eases from it to its top speed, faster or slower, rather than
+ * setting off.
  */
-private class Schedule(val length: Double, pace: Pace, speedLimit: Double?) {
+private class Schedule(val length: Double, pace: Pace, speedLimit: Double?, startingSpeed: Double? = null) {
 
     /** A stretch of the run over which speed goes from [from] to [to]. */
     private class Stretch(val ticks: Double, val from: Double, val to: Double) {
@@ -165,8 +169,8 @@ private class Schedule(val length: Double, pace: Pace, speedLimit: Double?) {
     }
 
     private val stretches: List<Stretch> = run {
-        val top = minOf(greatestSpeedWithin(length, pace), speedLimit ?: Double.MAX_VALUE)
-        val changes = changesAt(top, pace)
+        val top = minOf(greatestSpeedWithin(length, pace, startingSpeed), speedLimit ?: Double.MAX_VALUE)
+        val changes = changesAt(top, pace, startingSpeed)
         val heldFor = (length - changes.sumOf { it.distance }) / top
         val stop = changes.last()
         changes.dropLast(1) + Stretch(heldFor.coerceAtLeast(0.0), top, top) + stop
@@ -189,7 +193,7 @@ private class Schedule(val length: Double, pace: Pace, speedLimit: Double?) {
     }
 
     fun speedAt(tick: Double): Double {
-        if (tick <= 0) return 0.0
+        if (tick < 0) return 0.0
         var left = tick
         for (stretch in stretches) {
             if (left < stretch.ticks) return stretch.speedAt(left)
@@ -198,11 +202,26 @@ private class Schedule(val length: Double, pace: Pace, speedLimit: Double?) {
         return 0.0
     }
 
-    private companion object {
-        const val HALVINGS = 40
+    companion object {
+        private const val HALVINGS = 40
 
-        /** Every change of speed in a run at [pace] that goes no faster than [top], the stop last. */
-        fun changesAt(top: Double, pace: Pace): List<Stretch> {
+        /** The least time a car already moving takes to change its speed, so a small change is eased too. */
+        private const val SHORTEST_CHANGE = 5.0
+
+        fun hasRoomFor(length: Double, pace: Pace, startingSpeed: Double): Boolean =
+            changesAt(0.0, pace, startingSpeed).sumOf { it.distance } <= length
+
+        /**
+         * Every change of speed in a run at [pace] that goes no faster than [top], the stop last: from rest, setting off,
+         * creeping and pulling up to it; or, already going [startingSpeed], easing to it in as long as the pace takes to
+         * pull through as much speed.
+         */
+        private fun changesAt(top: Double, pace: Pace, startingSpeed: Double? = null): List<Stretch> {
+            if (startingSpeed != null && startingSpeed > 0) {
+                val pullsBy = (pace.topSpeed - pace.creepSpeed).coerceAtLeast(1.0e-6)
+                val changeTicks = (pace.pullTicks * kotlin.math.abs(top - startingSpeed) / pullsBy).coerceAtLeast(SHORTEST_CHANGE)
+                return listOf(Stretch(changeTicks, startingSpeed, top), Stretch(pace.stopTicks, top, 0.0))
+            }
             val creep = minOf(pace.creepSpeed, top)
             return listOf(
                 Stretch(pace.setOffTicks, 0.0, creep),
@@ -212,8 +231,8 @@ private class Schedule(val length: Double, pace: Pace, speedLimit: Double?) {
             )
         }
 
-        fun greatestSpeedWithin(length: Double, pace: Pace): Double {
-            fun isReachedWithin(top: Double) = changesAt(top, pace).sumOf { it.distance } <= length
+        private fun greatestSpeedWithin(length: Double, pace: Pace, startingSpeed: Double?): Double {
+            fun isReachedWithin(top: Double) = changesAt(top, pace, startingSpeed).sumOf { it.distance } <= length
             if (isReachedWithin(pace.topSpeed)) return pace.topSpeed
             var (slow, fast) = 0.0 to pace.topSpeed
             repeat(HALVINGS) {

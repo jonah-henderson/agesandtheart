@@ -100,12 +100,12 @@ class LineForecast private constructor(private val stages: List<Stage>) {
         val departed = time.toLong()
         val isSteady = line.mounting.isBeside
         if (bound.leg == line.onLeg) {
-            return line.copy(car = line.car.copy(journey = Journey(here, bound.at, departed, line.pace, isSteady = isSteady, speedLimit = line.speedLimit?.blocksPerTick)), bound = null)
+            return line.copy(car = line.car.copy(journey = Journey(here, bound.at, departed, line.pace, isSteady = isSteady, speedLimit = line.journeySpeedLimit)), bound = null)
         }
         val isGoingOnward = bound.leg > line.onLeg
         val endOfLeg = if (isGoingOnward) line.track.length else 0.0
         if (abs(here - endOfLeg) < AT_THE_END) return line.copy(crossing = Crossing(line.onLeg + if (isGoingOnward) 1 else -1, departed))
-        return line.copy(car = line.car.copy(journey = Journey(here, endOfLeg, departed, line.pace, isSteady = isSteady, speedLimit = line.speedLimit?.blocksPerTick)))
+        return line.copy(car = line.car.copy(journey = Journey(here, endOfLeg, departed, line.pace, isSteady = isSteady, speedLimit = line.journeySpeedLimit)))
     }
 }
 }

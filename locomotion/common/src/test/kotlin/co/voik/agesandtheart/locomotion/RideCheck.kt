@@ -85,6 +85,26 @@ class RideCheck : FunSpec({
         }
     }
 
+    test("a throttle notch moved on the way eases from the speed the car had, and still ends where it was sent") {
+        val ways = mapOf("level" to Climb.LEVEL, "downhill" to Climb { -0.5 }, "rolling" to Climb { kotlin.math.sin(it / 7) })
+        for (pace in Pace.entries) for ((from, to) in listOf(pace.topSpeed to pace.topSpeed / 4, pace.topSpeed / 4 to pace.topSpeed)) for ((name, climb) in ways) {
+            val run = Run(200.0, pace, climb, speedLimit = to, startingSpeed = from)
+            check(abs(run.speedAt(0.0) - from) < 1e-6) { "$pace $name eased from ${run.speedAt(0.0)}, not $from" }
+            val speeds = (0..run.ticks.toInt() + 2).map { run.distanceAt(it + 1.0) - run.distanceAt(it.toDouble()) }
+            check(speeds.zipWithNext { a, b -> abs(b - a) }.max() < 0.08) { "$pace $name from $from to $to jumped" }
+            val fastestLate = (run.ticks.toInt() / 2..run.ticks.toInt()).maxOf { run.speedAt(it.toDouble()) }
+            check(fastestLate <= to * 1.01) { "$pace $name came down to no more than $to, but went $fastestLate" }
+            check(abs(run.distanceAt(run.ticks - 1e-6) - 200.0) < 1e-3) { "$pace $name missed its end" }
+        }
+        check(!Run.hasRoomToCarryOn(2.0, Pace.ROUGH, Pace.ROUGH.topSpeed)) { "too near the end to carry on at speed" }
+        val level = Track(listOf(TrackPoint(Vec3.ZERO, Vec3(0.0, 0.0, 1.0)), TrackPoint(Vec3(0.0, 0.0, 300.0), Vec3(0.0, 0.0, 1.0))))
+        val sent = checkNotNull(CarState().calledTo(0, level, Pace.ROUGH, 280.0))
+        val carried = checkNotNull(sent.carriedOnAt(120, level, Pace.ROUGH, Pace.ROUGH.topSpeed / 4))
+        check(abs(carried.distanceAt(level, 120.0) - sent.distanceAt(level, 120.0)) < 1e-6) { "carries on from where it was" }
+        check(abs(carried.speedAt(level, 120.0) - sent.speedAt(level, 120.0)) < 1e-6) { "at the speed it had" }
+        check(abs(carried.distanceAt(level, 2000.0) - 280.0) < 1e-6) { "to where it was going" }
+    }
+
     test("a car runs faster downhill and slower uphill") {
         for (pace in Pace.entries) {
             val level = Run(120.0, pace).ticks
