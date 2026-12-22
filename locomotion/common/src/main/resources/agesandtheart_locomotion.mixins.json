@@ -6,6 +6,7 @@
     "EntityCollideMixin",
     "EntityStandsInACarMixin",
     "LevelChunkChangesMixin",
+    "LivingEntityKnockedInACarMixin",
     "PlayerEdgeMixin",
     "ServerGamePacketListenerImplMixin"
   ],

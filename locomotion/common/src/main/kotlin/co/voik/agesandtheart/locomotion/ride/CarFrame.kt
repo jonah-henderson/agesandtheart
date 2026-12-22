@@ -42,6 +42,9 @@ object CarFrame {
     /** The most a rider sunk into a car's blocks is lifted out onto them, in blocks. */
     private const val SETTLES_WITHIN = 0.5
 
+    /** The most a car's own motion is handed to whoever steps off it, in blocks a tick; more is a car put somewhere, not moving. */
+    private const val CARRIED_AT_MOST = 2.0
+
     /** How far beyond a car's box what was in it a tick ago may have got, to be let go of. */
     private const val LEFT_WITHIN_A_TICK = 4.0
 
@@ -126,13 +129,40 @@ object CarFrame {
         }
     }
 
-    /** No longer aboard: its momentum back in the world's axes. */
+    /** No longer aboard: its momentum back in the world's axes, with the car's own motion where it stepped off. */
     private fun leave(entity: Entity) {
         val holder = entity as? StandsInACar ?: return
         val car = holder.locomotionCar ?: return
         holder.locomotionCar = null
         val axesItWasIn = car.solidPoseBefore() ?: car.pose ?: return
-        entity.deltaMovement = axesItWasIn.turned(entity.deltaMovement)
+        entity.deltaMovement = axesItWasIn.turned(entity.deltaMovement).add(carriedBy(car, entity.position()))
+    }
+
+    /** How far [car] carried the place in it at [world] over the last tick: its own motion there, turning included. */
+    private fun carriedBy(car: RailCar, world: Vec3): Vec3 {
+        if (car.isRemoved) return Vec3.ZERO
+        val before = car.solidPoseBefore() ?: return Vec3.ZERO
+        val now = car.solidPose() ?: return Vec3.ZERO
+        val inTheCar = now.fromFloorOf(world)
+        val carried = now.placeFromFloor(inTheCar).subtract(before.placeFromFloor(inTheCar))
+        return if (carried.length() > CARRIED_AT_MOST) Vec3.ZERO else carried
+    }
+
+    /** [push], made in the world's axes, as it is to be added to [entity]'s momentum: in its car's axes while it is aboard. */
+    @JvmStatic
+    fun pushedInItsAxes(entity: Entity, push: Vec3): Vec3 = poseFor(entity)?.turnedBack(push) ?: push
+
+    /** [entity]'s momentum in the world's axes while something works on it there, as a blow does; [backInTheCar] undoes it. */
+    @JvmStatic
+    fun momentumInTheWorld(entity: Entity) {
+        val pose = poseFor(entity) ?: return
+        entity.deltaMovement = pose.turned(entity.deltaMovement)
+    }
+
+    @JvmStatic
+    fun backInTheCar(entity: Entity) {
+        val pose = poseFor(entity) ?: return
+        entity.deltaMovement = pose.turnedBack(entity.deltaMovement)
     }
 
     private fun poseFor(entity: Entity): CarPose? = carOf(entity)?.solidPose()

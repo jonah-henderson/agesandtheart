@@ -11,6 +11,9 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.ModifyArgs;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -18,7 +21,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Whoever stands in a moving car moves in the car's own space ({@link CarFrame}), each hook handing vanilla's own values
  * to it and taking back what it says: the car an entity stands in, kept on the entity; its own moves marked as made in the
  * car; the move stopped by the car's blocks alone; where the move puts it turned back into the world; and the way it walks
- * reckoned from where it looks in the car. Anything not in a car passes through untouched.
+ * reckoned from where it looks in the car. A push from the world (motion a server sends, a boost, a shove) is turned into
+ * the car's axes as it is added. Anything not in a car passes through untouched.
  *
  * <p>Neither loader has an event for any of these: they are the inside of {@code move}, {@code collide} and {@code
  * moveRelative}.
@@ -50,6 +54,25 @@ public abstract class EntityStandsInACarMixin implements StandsInACar {
     @Override
     public void setLocomotionMovingInCar(boolean moving) {
         agesandtheart_locomotion$movingInCar = moving;
+    }
+
+    @ModifyVariable(method = "lerpMotion", at = @At("HEAD"), argsOnly = true)
+    private Vec3 agesandtheart_locomotion$motionSentInCar(Vec3 motion) {
+        return CarFrame.pushedInItsAxes((Entity) (Object) this, motion);
+    }
+
+    @ModifyVariable(method = "addDeltaMovement", at = @At("HEAD"), argsOnly = true)
+    private Vec3 agesandtheart_locomotion$boostInCar(Vec3 boost) {
+        return CarFrame.pushedInItsAxes((Entity) (Object) this, boost);
+    }
+
+    @ModifyArgs(
+        method = "push(DDD)V",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(DDD)Lnet/minecraft/world/phys/Vec3;")
+    )
+    private void agesandtheart_locomotion$shoveInCar(Args shove) {
+        Vec3 inCar = CarFrame.pushedInItsAxes((Entity) (Object) this, new Vec3(shove.<Double>get(0), shove.<Double>get(1), shove.<Double>get(2)));
+        shove.setAll(inCar.x, inCar.y, inCar.z);
     }
 
     @Inject(method = "move", at = @At("HEAD"))
