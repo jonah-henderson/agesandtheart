@@ -20,7 +20,10 @@ object TrackKeys {
     /** Held, the wheel turns the anchor, and the next-axis key goes back an axis. */
     val TURN_WITH_THE_WHEEL = mapping("turn_with_the_wheel", InputConstants.KEY_LALT)
 
-    val ALL: List<KeyMapping> = listOf(NEXT_AXIS, TURN_BACK, TURN_ON, RESET_AXIS, RESET_ALL, SWITCH_SIDE, STEP_SIZE, LAYING_MODE, TURN_WITH_THE_WHEEL)
+    /** Held, both ends of a span laid are squared to the world, and an anchor laid from is squared as it is clicked. */
+    val SQUARE_TO_THE_WORLD = mapping("square_to_the_world", InputConstants.KEY_LCONTROL)
+
+    val ALL: List<KeyMapping> = listOf(NEXT_AXIS, TURN_BACK, TURN_ON, RESET_AXIS, RESET_ALL, SWITCH_SIDE, STEP_SIZE, LAYING_MODE, TURN_WITH_THE_WHEEL, SQUARE_TO_THE_WORLD)
 
     private fun mapping(name: String, key: Int) = KeyMapping("key.${Locomotion.MOD_ID}.$name", key, CATEGORY)
 }

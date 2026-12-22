@@ -79,6 +79,18 @@ data class AnchorTurn(
         return with(axis, turnedTo)
     }
 
+    /**
+     * Squared to the world from [aim], the way the anchor aims now: level and along the nearest of north, south, east and
+     * west, or straight up or down where it aims nearer upright than level, unrolled and its track through its middle.
+     */
+    fun squaredToTheWorld(aim: Vec3): AnchorTurn {
+        val isNearerUpright = abs(aim.y) > sin(PI / 4)
+        if (isNearerUpright) return AnchorTurn(yaw = yaw, pitch = if (aim.y > 0) Axis.PITCH.mostSteps else -Axis.PITCH.mostSteps)
+        val yawDegrees = Math.toDegrees(atan2(-aim.x, aim.z))
+        val squaredDegrees = (yawDegrees / QUARTER_TURN_DEGREES).roundToInt() * QUARTER_TURN_DEGREES
+        return AnchorTurn(yaw = (squaredDegrees / Axis.YAW.stepDegrees).roundToInt(), pitch = 0)
+    }
+
     /** With its yaw the way a player turned [yRotDegrees] faces, to the nearest [strideDegrees], where its yaw was never turned. */
     fun facing(yRotDegrees: Double, strideDegrees: Double): AnchorTurn {
         if (yaw != null) return this
@@ -128,6 +140,7 @@ data class AnchorTurn(
         val NONE = AnchorTurn()
 
         private const val RADIANS = PI / 180
+        private const val QUARTER_TURN_DEGREES = 90.0
         private const val STEPS_ROUND = 24
 
         private fun yawOf(aim: Vec3): Double = atan2(-aim.x, aim.z)

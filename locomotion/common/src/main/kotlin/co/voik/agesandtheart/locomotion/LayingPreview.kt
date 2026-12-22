@@ -49,7 +49,9 @@ class LayingPreview(
          * is yet, to one placed and turned as [newAnchorTurn] says. A car's room is looked for where [car] says how one
          * rides this track, there being one on it already; otherwise there is no car yet to know the room of. The span leaves
          * [from] as [leaving] says. The aims of [lettingGoOf] are left to their neighbours rather than held as laid. Wide
-         * track goes on the edge of the blocks to [side] of the span, where neither end says which.
+         * track goes on the edge of the blocks to [side] of the span, where neither end says which. Where it [squaresEnds], both
+         * ends of the span are squared to the world as it would leave them, unless one is a turntable's pivot, wide track keeping
+         * the offset that sets it on its edge.
          */
         fun of(
             network: TrackNetwork,
@@ -62,6 +64,7 @@ class LayingPreview(
             leaving: Leaving,
             lettingGoOf: Set<BlockPos> = emptySet(),
             side: Int = 1,
+            squaresEnds: Boolean = false,
         ): LayingPreview {
             if (from == to) return LayingPreview(from, to, network, LinkRefusal.SAME_ANCHOR, emptyList())
             val isNewAnchor = to !in network.anchors
@@ -69,7 +72,18 @@ class LayingPreview(
             val before = if (gauge.runsAlongAnEdge) WideEdges.aligned(placed, from, to, side) else placed
             val edgeTurns = listOf(from, to).filter { before.turnOf(it) != placed.turnOf(it) }.associateWith(before::turnOf)
             val refusal = (before.linked(from, to, gauge, leaving = leaving, lettingGoOf = lettingGoOf) as? TrackNetwork.Result.Refused)?.why
-            val (after, laid) = before.withLink(from, to, gauge, leaving = leaving, lettingGoOf = lettingGoOf)
+            val (linked, laid) = before.withLink(from, to, gauge, leaving = leaving, lettingGoOf = lettingGoOf)
+            val squaredTurns = if (squaresEnds && refusal == null) {
+                fun squared(anchor: BlockPos): AnchorTurn {
+                    val turn = linked.turnOf(anchor)
+                    val square = turn.squaredToTheWorld(linked.aimOf(anchor))
+                    return if (gauge.runsAlongAnEdge) square.copy(east = turn.east, up = turn.up, south = turn.south) else square
+                }
+                listOf(from, to).filterNot(linked::isATurntable).associateWith(::squared)
+            } else {
+                emptyMap()
+            }
+            val after = squaredTurns.entries.fold(linked) { network, (anchor, turn) -> network.withTurn(anchor, turn) }
             fun isReshaped(link: Link): Boolean = link == laid || before.pointsOf(link) != after.pointsOf(link)
             val spans = after.links
                 .filter { it.touches(from) || it.touches(to) }
@@ -79,7 +93,7 @@ class LayingPreview(
                     val blocked = car?.takeIf { it.holding.mounting.gauge == link.gauge }?.let { CarRoom.firstBlocked(track, it, level) }
                     ShapedSpan(link, track, SpanFault.of(track), blocked?.pose, car?.takeIf { blocked != null })
                 }
-            return LayingPreview(from, to, after, refusal, spans, edgeTurns = edgeTurns)
+            return LayingPreview(from, to, after, refusal, spans, edgeTurns = edgeTurns + squaredTurns)
         }
     }
 }

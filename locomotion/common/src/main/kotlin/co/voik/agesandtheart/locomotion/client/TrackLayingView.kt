@@ -9,6 +9,7 @@ import co.voik.agesandtheart.locomotion.LayingPayload
 import co.voik.agesandtheart.locomotion.LayingPreview
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.StraightCourses
+import co.voik.agesandtheart.locomotion.SquaringPayload
 import co.voik.agesandtheart.locomotion.SwitchSidePayload
 import co.voik.agesandtheart.locomotion.TrackItem
 import co.voik.agesandtheart.locomotion.TurnAnchorPayload
@@ -111,6 +112,9 @@ object TrackLayingView {
     private var nextAnchorNetwork: TrackNetwork? = null
 
     private var previewed: Pair<PreviewKey, LayingPreview>? = null
+
+    /** Whether the server was last told the squaring key is held. */
+    private var wasSquaring = false
     private var previewedAt = 0L
     private var scrollCarried = 0.0
     private var said: Component? = null
@@ -125,6 +129,7 @@ object TrackLayingView {
         val leaving: Leaving,
         val mode: LayingMode,
         val side: Int,
+        val squaresEnds: Boolean,
     )
 
     fun received(payload: LayingPayload) {
@@ -143,6 +148,7 @@ object TrackLayingView {
         nextAnchorNetwork = null
         aimedDeckEnd = null
         mode = LayingMode.SMOOTH
+        wasSquaring = false
     }
 
     fun tick(minecraft: Minecraft) {
@@ -236,7 +242,8 @@ object TrackLayingView {
     ): LayingPreview {
         val lookedAt = lookedAt(Minecraft.getInstance(), level)?.location
         val side = lookedAt?.let { WideEdges.sideOf(from, to, it) } ?: 1
-        val key = PreviewKey(network, from, to, gauge, turn, leaving, mode, side)
+        val squaresEnds = TrackKeys.SQUARE_TO_THE_WORLD.isDown
+        val key = PreviewKey(network, from, to, gauge, turn, leaving, mode, side, squaresEnds)
         val known = previewed
         val isFresh = known != null && known.first == key && level.gameTime - previewedAt in 0..<LOOKED_AGAIN_EVERY
         if (known != null && isFresh) return known.second
@@ -244,7 +251,7 @@ object TrackLayingView {
         val preview = if (mode.isStraight) {
             StraightCourses.of(key.network, from, to, gauge, mode, nextTurn, level, car, leaving).asPreview(from, to, key.network)
         } else {
-            LayingPreview.of(key.network, from, to, gauge, turn, level, car, leaving, side = side)
+            LayingPreview.of(key.network, from, to, gauge, turn, level, car, leaving, side = side, squaresEnds = squaresEnds)
         }
         previewed = key to preview
         previewedAt = level.gameTime
@@ -279,6 +286,11 @@ object TrackLayingView {
         while (TrackKeys.RESET_AXIS.consumeClick()) turnTo(level) { it.reset(axis) }
         while (TrackKeys.RESET_ALL.consumeClick()) turnTo(level) { AnchorTurn.NONE }
         while (TrackKeys.SWITCH_SIDE.consumeClick()) if (layingFrom != null) sendToServer(SwitchSidePayload)
+        val isSquaring = TrackKeys.SQUARE_TO_THE_WORLD.isDown
+        if (isSquaring != wasSquaring) {
+            wasSquaring = isSquaring
+            sendToServer(SquaringPayload(isSquaring))
+        }
         while (TrackKeys.LAYING_MODE.consumeClick()) {
             mode = mode.next
             sendToServer(LayingModePayload(mode))

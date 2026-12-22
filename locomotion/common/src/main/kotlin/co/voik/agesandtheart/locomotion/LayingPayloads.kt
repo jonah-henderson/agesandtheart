@@ -27,6 +27,18 @@ data class LayingPayload(val from: Optional<BlockPos>, val nextTurn: AnchorTurn,
     }
 }
 
+/** Whether a player holds the key that squares the anchors they lay to the world: sent as it changes. */
+data class SquaringPayload(val isHeld: Boolean) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<SquaringPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<SquaringPayload> = CustomPacketPayload.Type(Locomotion.id("squaring"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, SquaringPayload> = ByteBufCodecs.BOOL.map(::SquaringPayload, SquaringPayload::isHeld)
+
+        fun handle(player: ServerPlayer, payload: SquaringPayload) = TrackLaying.setSquaring(player, payload.isHeld)
+    }
+}
+
 /** A player laying track switching the side of its anchor their next span leaves by. */
 data object SwitchSidePayload : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<SwitchSidePayload> = TYPE

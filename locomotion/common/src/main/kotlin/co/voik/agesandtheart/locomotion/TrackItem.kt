@@ -182,9 +182,18 @@ object TrackLaying {
     /** How each player's clicks lay track, where they chose other than smoothly. */
     private val modes = mutableMapOf<UUID, LayingMode>()
 
+    /** The players holding the key that squares the ends of what they lay to the world. */
+    private val squaring = mutableSetOf<UUID>()
+
     fun setMode(player: ServerPlayer, mode: LayingMode) {
         modes[player.uuid] = mode
     }
+
+    fun setSquaring(player: ServerPlayer, isHeld: Boolean) {
+        if (isHeld) squaring += player.uuid else squaring -= player.uuid
+    }
+
+    private fun isSquaring(player: ServerPlayer): Boolean = player.uuid in squaring
 
     fun used(player: ServerPlayer, hand: InteractionHand, hit: BlockHitResult, gauge: Gauge, level: ServerLevel) {
         val known = laying[player.uuid]
@@ -203,7 +212,10 @@ object TrackLaying {
         if (TrackItem.isAnAnchor(level, clicked)) {
             when {
                 Tracks.of(level).network.isATurntable(clicked) -> player.sendOverlayMessage(TrackItem.message(LinkRefusal.TURNTABLE_DECK.key))
-                from == null -> layFrom(player, clicked, gauge, level, "laying_from")
+                from == null -> {
+                    if (isSquaring(player)) squareToTheWorld(clicked, gauge, level)
+                    layFrom(player, clicked, gauge, level, "laying_from")
+                }
                 from == clicked -> stopWith(player, "stopped")
                 else -> layTo(player, from, clicked, gauge, level, turnSet, known.leaving, WideEdges.sideOf(from, clicked, hit.location))
             }
@@ -214,7 +226,7 @@ object TrackLaying {
         val target = placement.clickedPos
         val startingTurn = TrackItem.startingTurn(gauge, player, hit, target, turnSet, isLone = from == null)
         val side = from?.let { WideEdges.sideOf(it, target, hit.location) } ?: 1
-        val preview = from?.let { previewOf(it, target, gauge, startingTurn, level, known.leaving, side) }
+        val preview = from?.let { previewOf(it, target, gauge, startingTurn, level, known.leaving, side, isSquaring(player)) }
         preview?.problem?.let { return player.sendOverlayMessage(TrackItem.message(it)) }
         val turn = preview?.edgeTurns?.get(target) ?: startingTurn
         if (!placeAnchor(player, hand, hit, target, level)) return player.sendOverlayMessage(TrackItem.message("no_anchors"))
@@ -248,10 +260,32 @@ object TrackLaying {
         layTo(player, from, deckEnd.anchor, gauge, level, AnchorTurn.NONE, known.leaving)
     }
 
-    private fun previewOf(from: BlockPos, to: BlockPos, gauge: Gauge, turn: AnchorTurn, level: ServerLevel, leaving: Leaving, side: Int = 1): LayingPreview {
+    private fun previewOf(
+        from: BlockPos,
+        to: BlockPos,
+        gauge: Gauge,
+        turn: AnchorTurn,
+        level: ServerLevel,
+        leaving: Leaving,
+        side: Int = 1,
+        squaresEnds: Boolean = false,
+    ): LayingPreview {
         val lines = RailLines.of(level)
         val car = TrackItem.carThrough(lines.all, from) { lines.bodyOf(it, level) }
-        return LayingPreview.of(Tracks.of(level).network, from, to, gauge, turn, level, car, leaving, side = side)
+        return LayingPreview.of(Tracks.of(level).network, from, to, gauge, turn, level, car, leaving, side = side, squaresEnds = squaresEnds)
+    }
+
+    /**
+     * The anchor at [anchor] squared to the world from the way it aims now, unless it is a turntable's pivot; one laid from
+     * with track at [gauge] that runs along an edge keeps the offset that sets it there.
+     */
+    private fun squareToTheWorld(anchor: BlockPos, gauge: Gauge, level: ServerLevel) {
+        val tracks = Tracks.of(level)
+        val network = tracks.network
+        if (network.isATurntable(anchor)) return
+        val turn = network.turnOf(anchor)
+        val square = turn.squaredToTheWorld(network.aimOf(anchor))
+        tracks.turn(anchor, if (gauge.runsAlongAnEdge) square.copy(east = turn.east, up = turn.up, south = turn.south) else square, level)
     }
 
     /**
@@ -302,7 +336,8 @@ object TrackLaying {
     /** Lays a span from [from] to [to], wide track on the edge of the blocks to [side] of it where neither end says which. */
     private fun layTo(player: ServerPlayer, from: BlockPos, to: BlockPos, gauge: Gauge, level: ServerLevel, turn: AnchorTurn, leaving: Leaving, side: Int = 1) {
         val tracks = Tracks.of(level)
-        val preview = previewOf(from, to, gauge, turn, level, leaving, side)
+        val squares = isSquaring(player)
+        val preview = previewOf(from, to, gauge, turn, level, leaving, side, squares)
         preview.problem?.let { return player.sendOverlayMessage(TrackItem.message(it)) }
         for ((anchor, edgeTurn) in preview.edgeTurns) tracks.turn(anchor, edgeTurn, level)
         val refusal = tracks.link(from, to, gauge, level, leaving = leaving)
@@ -364,5 +399,6 @@ object TrackLaying {
     fun forget() {
         laying.clear()
         modes.clear()
+        squaring.clear()
     }
 }

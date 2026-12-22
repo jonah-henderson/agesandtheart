@@ -190,6 +190,7 @@
   "key.agesandtheart_locomotion.turn_back": "[AI] Turn Anchor: Back",
   "key.agesandtheart_locomotion.turn_on": "[AI] Turn Anchor: On",
   "key.agesandtheart_locomotion.turn_with_the_wheel": "[AI] Turn Anchor: Hold to Turn with the Wheel",
+  "key.agesandtheart_locomotion.square_to_the_world": "[AI] Lay Track: Hold to Square Ends to the World",
   "key.category.agesandtheart_locomotion.track": "[AI] Laying Track",
   "panel.agesandtheart_locomotion.clear": "[AI] Clear",
   "panel.agesandtheart_locomotion.does_not_apply.swing_lock": "[AI] This car cannot swing: it is held by two rails, or stands on its track",
