@@ -60,6 +60,17 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         if (isAChange) change(network.withHoldingDock(anchor), level)
     }
 
+    /** Makes the anchor at [anchor] a dismount station, where it was not one. */
+    fun addDismountStation(anchor: BlockPos, level: ServerLevel) {
+        val isAChange = anchor in network.anchors && !network.isADismountStation(anchor)
+        if (isAChange) change(network.withDismountStation(anchor), level)
+    }
+
+    /** Forgets the dismount station at [anchor], which is an anchor of another kind now. */
+    fun removeDismountStation(anchor: BlockPos, level: ServerLevel) {
+        if (network.isADismountStation(anchor)) change(network.withoutDismountStation(anchor), level)
+    }
+
     /** Forgets the holding dock at [anchor], which is an anchor of another kind now. */
     fun removeHoldingDock(anchor: BlockPos, level: ServerLevel) {
         if (network.isAHoldingDock(anchor)) change(network.withoutHoldingDock(anchor), level)

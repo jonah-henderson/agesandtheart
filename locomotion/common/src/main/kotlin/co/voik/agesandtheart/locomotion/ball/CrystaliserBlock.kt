@@ -16,6 +16,8 @@ import net.minecraft.world.entity.EntitySpawnReason
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.EntityBlock
+import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
@@ -24,12 +26,18 @@ import net.minecraft.world.level.redstone.Orientation
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.Vec3
+import kotlin.math.ceil
+import kotlin.math.sqrt
 
 /**
  * Makes a crystal ball and drops it onto the gravity track beneath, at rest, when used or when a signal arrives: one at a time,
- * so none is made while the last still sits under it.
+ * so none is made while the last still sits under it. One [isMounted] has a harness beneath it: used, it seats its user there,
+ * and used again or powered, it forms the ball about them.
  */
-class CrystaliserBlock(properties: Properties) : Block(properties) {
+class CrystaliserBlock(properties: Properties, val isMounted: Boolean) : Block(properties), EntityBlock {
+
+    override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = CrystaliserBlockEntity(pos, state)
+
 
     init {
         registerDefaultState(defaultBlockState().setValue(TRIGGERED, false))
@@ -41,7 +49,9 @@ class CrystaliserBlock(properties: Properties) : Block(properties) {
 
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
         if (level is ServerLevel) {
-            val refusal = makeABall(level, pos)
+            val harness = harnessOf(level, pos)
+            val seatsTheUser = isMounted && harness == null && player.vehicle == null
+            val refusal = if (seatsTheUser) seat(level, pos, player) else makeABall(level, pos)
             if (refusal != null) player.sendOverlayMessage(message(refusal))
         }
         return InteractionResult.SUCCESS
@@ -56,23 +66,53 @@ class CrystaliserBlock(properties: Properties) : Block(properties) {
         if (isPowered) makeABall(level, pos)
     }
 
-    /** Makes a ball on the track beneath [pos], or says why it cannot. */
+    /** Seats [player] in the harness beneath [pos], or says why it cannot. */
+    private fun seat(level: ServerLevel, pos: BlockPos, player: Player): String? {
+        val harness = LocomotionContent.GRAVITY_BALL.create(level, EntitySpawnReason.TRIGGERED) ?: return "no_room"
+        harness.holdBeneath(pos)
+        if (!level.noCollision(harness.boundingBox)) return "no_room"
+        level.addFreshEntity(harness)
+        if (!player.startRiding(harness)) {
+            harness.discard()
+            return "no_room"
+        }
+        level.playSound(null, pos, SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.BLOCKS, 1.0f, 1.0f)
+        return null
+    }
+
+    /** The harness beneath [pos] holding its rider, if any. */
+    private fun harnessOf(level: ServerLevel, pos: BlockPos): GravityBall? =
+        level.getEntitiesOfClass(GravityBall::class.java, AABB(pos).expandTowards(0.0, -Gauge.BALL_DIAMETER - 1, 0.0)).firstOrNull { it.heldBy == pos }
+
+    /** Forms a ball on the track beneath [pos], about the rider in its harness if there is one, or says why it cannot. */
     private fun makeABall(level: ServerLevel, pos: BlockPos): String? {
         val network = Tracks.of(level).network
         val wanted = Vec3.atBottomCenterOf(pos).subtract(0.0, Gauge.BALL_DIAMETER, 0.0)
         val at = trackNear(network, wanted) ?: return "no_track_beneath"
         val middle = BallRolling.middleOf(network, at)
-        val isOneThereStill = level.getEntitiesOfClass(GravityBall::class.java, AABB.ofSize(middle, ROOM, ROOM, ROOM)).isNotEmpty()
+        val harness = harnessOf(level, pos)
+        val isOneThereStill = level.getEntitiesOfClass(GravityBall::class.java, AABB.ofSize(middle, ROOM, ROOM, ROOM)).any { it !== harness }
         if (isOneThereStill) return "ball_beneath"
-        val ball = LocomotionContent.GRAVITY_BALL.create(level, EntitySpawnReason.TRIGGERED) ?: return "ball_beneath"
-        ball.setRolling(at)
-        level.addFreshEntity(ball)
-        level.playSound(null, middle.x, middle.y, middle.z, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 1.0f, 1.0f)
+        val ball = harness ?: LocomotionContent.GRAVITY_BALL.create(level, EntitySpawnReason.TRIGGERED) ?: return "ball_beneath"
+        val formedAt = formedBeneath(pos)
+        val drop = (formedAt.y - middle.y).coerceAtLeast(0.0)
+        ball.setRolling(at, formedAt, FORMS_FOR, dropsFor = ceil(sqrt(2 * drop / FALLS_BY)).toInt())
+        if (harness == null) level.addFreshEntity(ball)
+        level.playSound(null, formedAt.x, formedAt.y, formedAt.z, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 1.0f, 1.0f)
         return null
     }
 
     companion object {
         val TRIGGERED: BooleanProperty = BlockStateProperties.TRIGGERED
+
+        /** How long its arm takes to form a ball, going once round it. */
+        const val FORMS_FOR = 40
+
+        /** How fast a ball falls from where it formed onto the track, in blocks a tick each tick. */
+        private const val FALLS_BY = 0.08
+
+        /** Where a ball beneath the crystaliser at [pos] forms: its top against the crystaliser's underside. */
+        fun formedBeneath(pos: BlockPos): Vec3 = Vec3.atBottomCenterOf(pos).subtract(0.0, Gauge.BALL_DIAMETER / 2, 0.0)
 
         /** How far from just under a crystaliser the track may run for a ball to be dropped onto it, in blocks. */
         private const val REACH = 2.0
@@ -99,3 +139,6 @@ class CrystaliserBlock(properties: Properties) : Block(properties) {
         }
     }
 }
+
+/** There for its arm to be drawn by. */
+class CrystaliserBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(LocomotionContent.CRYSTALISER_ENTITY, pos, state)

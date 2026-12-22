@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.ball.Roll
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
+import com.mojang.serialization.JsonOps
 import io.kotest.core.spec.style.FunSpec
 import net.minecraft.SharedConstants
 import net.minecraft.core.BlockPos
@@ -79,6 +80,43 @@ class BallRollingCheck : FunSpec({
         val replay = BallRolling.Replay(Roll(BallAt(dip.links.first(), 0.0, 0.0), since = 1_000))
         check(replay.at(dip, 1_499) == stepped[499])
         check(replay.at(dip, 1_200) == stepped[200]) { "asked for an earlier time it starts again" }
+    }
+
+    test("a ball rolling into a dismount station is brought to rest at its anchor and held there") {
+        val stationAt = BlockPos(0, 80, 24)
+        val withStation = laid(Gauge.GRAVITY, top, bottom, stationAt).withDismountStation(stationAt)
+        val station = withStation.links.first { it.touches(stationAt) }
+        val steps = rolled(withStation, 2_000)
+        val arrival = steps.indexOfFirst { it is BallStep.Arrived }
+        check(arrival > 0) { "it arrived" }
+        val arrived = steps[arrival] as BallStep.Arrived
+        val stationEnd = if (station.to.anchor == stationAt) withStation.lengthOf(station) else 0.0
+        check(arrived.at.link == station && arrived.at.along == stationEnd) { "at the station's anchor" }
+        check(steps.drop(arrival).all { it == arrived }) { "and held there" }
+        val onTheWayIn = steps.take(arrival).mapNotNull { (it as? BallStep.Rolled)?.at }.filter { it.link == station }
+        check(onTheWayIn.zipWithNext().all { (before, after) -> abs(after.speed) <= abs(before.speed) + 1.0e-9 }) { "braking all the way in" }
+        val replay = BallRolling.Replay(Roll(BallAt(withStation.links.first(), 0.0, 0.0), since = 0))
+        replay.at(withStation, 2_000)
+        check(replay.endedAt == arrival.toLong()) { "the replay knows when it arrived" }
+    }
+
+    test("a dismount station is kept through the codec, and let go of with its anchor") {
+        val withStation = laid(Gauge.GRAVITY, top, bottom).withDismountStation(bottom)
+        val saved = TrackNetwork.CODEC.encodeStart(JsonOps.INSTANCE, withStation).getOrThrow()
+        val loaded = TrackNetwork.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow()
+        check(loaded.isADismountStation(bottom))
+        check(withStation.withoutAnchor(bottom).dismountStations.isEmpty()) { "it went with the anchor" }
+    }
+
+    test("a ball still forming waits where its roll starts until it is sent") {
+        val dip = laid(Gauge.GRAVITY, top, bottom, otherTop)
+        val start = BallAt(dip.links.first(), 0.0, 0.0)
+        val replay = BallRolling.Replay(Roll(start, since = 100, formedAt = BallRolling.middleOf(dip, start), formsFor = 40, dropsFor = 5))
+        check(replay.roll.formingFrom == 55L)
+        check(replay.at(dip, 80) == BallStep.Rolled(start)) { "it has not set off" }
+        check(replay.at(dip, 101) == BallRolling.step(dip, start)) { "and sets off once sent" }
+        val saved = Roll.CODEC.encodeStart(JsonOps.INSTANCE, replay.roll).getOrThrow()
+        check(Roll.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow() == replay.roll) { "its forming is kept through the codec" }
     }
 
     test("gravity track joins two spans at an anchor at most, and never car track") {

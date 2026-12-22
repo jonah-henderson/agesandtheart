@@ -222,6 +222,7 @@ class TrackNetwork(
     val orientationBoundaries: Map<BlockPos, Side> = emptyMap(),
     val spanLooks: Map<Set<BlockPos>, Block> = emptyMap(),
     val supports: Map<BlockPos, RailSupport> = emptyMap(),
+    val dismountStations: Set<BlockPos> = emptySet(),
 ) {
     /** A span's look is let go of with the span, and a support with the span it grips, or where the span no longer passes it. */
     private fun with(
@@ -236,14 +237,15 @@ class TrackNetwork(
         orientationBoundaries: Map<BlockPos, Side> = this.orientationBoundaries,
         spanLooks: Map<Set<BlockPos>, Block> = this.spanLooks,
         supports: Map<BlockPos, RailSupport> = this.supports,
+        dismountStations: Set<BlockPos> = this.dismountStations,
     ): TrackNetwork {
         val stillSpanned = if (links === this.links) spanLooks else links.mapTo(HashSet()) { it.spanned }.let { spanned -> spanLooks.filterKeys { it in spanned } }
-        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports)
+        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations)
         val trackMayHaveMoved = links !== this.links || turns !== this.turns || heldAims !== this.heldAims || anchors !== this.anchors || turntables !== this.turntables
         if (supports.isEmpty() || !trackMayHaveMoved) return changed
         val stillGripped = supports.filter { (cell, support) -> changed.supportPlaceOf(cell, support) != null }
         if (stillGripped.size == supports.size) return changed
-        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped)
+        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations)
     }
 
     /** Its track divided into sections between places to wait, found as they are asked for. */
@@ -275,6 +277,7 @@ class TrackNetwork(
         turntables = turntables - anchor,
         holdingDocks = holdingDocks - anchor,
         orientationBoundaries = orientationBoundaries - anchor,
+        dismountStations = dismountStations - anchor,
     )
 
     /** The side of the anchor at [anchor] on which a car's orientation is locked, where it bounds one; and unlocked on the other. */
@@ -289,6 +292,13 @@ class TrackNetwork(
         linksAt(anchor).firstOrNull { it.touches(toward) && it.gauge == gauge }?.endAt(anchor)?.side
 
     fun isAHoldingDock(anchor: BlockPos): Boolean = anchor in holdingDocks
+
+    /** Whether the anchor at [anchor] is a dismount station, where a ball comes to rest and is broken. */
+    fun isADismountStation(anchor: BlockPos): Boolean = anchor in dismountStations
+
+    fun withDismountStation(anchor: BlockPos): TrackNetwork = with(dismountStations = dismountStations + anchor)
+
+    fun withoutDismountStation(anchor: BlockPos): TrackNetwork = with(dismountStations = dismountStations - anchor)
 
     fun withHoldingDock(anchor: BlockPos): TrackNetwork = with(holdingDocks = holdingDocks + anchor)
 
@@ -818,12 +828,14 @@ class TrackNetwork(
                 RailSupports.SupportAt.CODEC.listOf().optionalFieldOf("supports", emptyList()).forGetter { network ->
                     network.supports.map { (cell, support) -> RailSupports.SupportAt(cell, support.spanned.toList(), support.grip, Optional.ofNullable(support.look)) }
                 },
-            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries, looks, supports ->
+                BlockPos.CODEC.listOf().optionalFieldOf("dismount_stations", emptyList()).forGetter { it.dismountStations.toList() },
+            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries, looks, supports, stations ->
                 TrackNetwork(
                     anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
                     held.associate { it.anchor to it.aim }, turntables.associate { it.pivot to it.turntable }, holdingDocks.toSet(),
                     boundaries.associate { it.anchor to it.locksOn }, looks.associate { it.spanned.toSet() to it.block },
                     supports.associate { it.cell to RailSupport(it.spanned.toSet(), it.grip, it.look.orElse(null)) },
+                    stations.toSet(),
                 )
             }
         }

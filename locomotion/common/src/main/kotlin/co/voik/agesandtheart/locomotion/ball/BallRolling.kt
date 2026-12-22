@@ -9,10 +9,12 @@ import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.world.phys.Vec3
+import java.util.Optional
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sign
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Where a ball is on gravity track: on [link], [along] it from its first end, rolling at [speed] blocks a tick, toward the
@@ -30,20 +32,35 @@ data class BallAt(val link: Link, val along: Double, val speed: Double) {
     }
 }
 
-/** What a tick did to a ball: it rolled on to somewhere, or it shattered at a point in the world. */
+/**
+ * What a tick did to a ball: it rolled on to somewhere, it shattered at a point in the world, or it came to the middle of a
+ * dismount station and is held there.
+ */
 sealed interface BallStep {
     data class Rolled(val at: BallAt) : BallStep
     data class Shattered(val where: Vec3) : BallStep
+    data class Arrived(val at: BallAt) : BallStep
 }
 
-/** A ball set rolling from [start] at [since], a level's game time; where it is at any later tick follows from the track. */
-data class Roll(val start: BallAt, val since: Long) {
+/**
+ * A ball set rolling from [start] at [since], a level's game time; where it is at any later tick follows from the track. One
+ * made by a crystaliser is first formed with its middle at [formedAt] for [formsFor] ticks and then drops onto the track for
+ * [dropsFor], before it rolls.
+ */
+data class Roll(val start: BallAt, val since: Long, val formedAt: Vec3? = null, val formsFor: Int = 0, val dropsFor: Int = 0) {
+
+    /** When it began forming, a level's game time. */
+    val formingFrom: Long get() = since - dropsFor - formsFor
+
     companion object {
         val CODEC: Codec<Roll> = RecordCodecBuilder.create { instance ->
             instance.group(
                 BallAt.CODEC.fieldOf("start").forGetter(Roll::start),
                 Codec.LONG.fieldOf("since").forGetter(Roll::since),
-            ).apply(instance, ::Roll)
+                Vec3.CODEC.optionalFieldOf("formed_at").forGetter { Optional.ofNullable(it.formedAt) },
+                Codec.INT.optionalFieldOf("forms_for", 0).forGetter(Roll::formsFor),
+                Codec.INT.optionalFieldOf("drops_for", 0).forGetter(Roll::dropsFor),
+            ).apply(instance) { start, since, formedAt, formsFor, dropsFor -> Roll(start, since, formedAt.orElse(null), formsFor, dropsFor) }
         }
     }
 }
@@ -85,14 +102,41 @@ object BallRolling {
         if (at.link !in network.links) return BallStep.Shattered(lastKnown(network, at))
         var now = at
         repeat(STEPS_A_TICK) {
+            when (val stopping = stoppingAtAStation(network, now)) {
+                null -> Unit
+                is BallStep.Rolled -> {
+                    now = stopping.at
+                    return@repeat
+                }
+                is BallStep.Shattered, is BallStep.Arrived -> return stopping
+            }
             val track = trackOf(network, now.link)
             val speed = sped(now.speed, track.towardAt(now.along).y)
             now = when (val onward = carriedOn(network, now.copy(along = now.along + speed / STEPS_A_TICK, speed = speed))) {
                 is BallStep.Rolled -> onward.at
-                is BallStep.Shattered -> return onward
+                is BallStep.Shattered, is BallStep.Arrived -> return onward
             }
         }
         return BallStep.Rolled(now)
+    }
+
+    /**
+     * A step of a ball rolling toward a dismount station at the end of its span, braking as hard as [STATION_BRAKE] and never
+     * slower than [STATION_CREEP], whatever the slope, and held there once it reaches it; null where no station lies ahead.
+     */
+    private fun stoppingAtAStation(network: TrackNetwork, at: BallAt): BallStep? {
+        if (at.speed == 0.0) return null
+        val length = network.lengthOf(at.link)
+        val isOnward = at.speed > 0
+        val ahead = if (isOnward) at.link.to.anchor else at.link.from.anchor
+        if (!network.isADismountStation(ahead)) return null
+        val stopAt = if (isOnward) length else 0.0
+        val toTheStation = stopAt - at.along
+        val brakedTo = sqrt(2 * STATION_BRAKE * abs(toTheStation))
+        val speed = abs(at.speed).coerceAtMost(brakedTo).coerceAtLeast(STATION_CREEP) * sign(at.speed)
+        val reachesIt = abs(toTheStation) <= abs(speed) / STEPS_A_TICK
+        if (reachesIt) return BallStep.Arrived(at.copy(along = stopAt, speed = 0.0))
+        return BallStep.Rolled(at.copy(along = at.along + speed / STEPS_A_TICK, speed = speed))
     }
 
     /** The speed a ball at [speed] has a step later on track climbing by [climb] the way its link runs. */
@@ -133,20 +177,28 @@ object BallRolling {
         return middleOf(network, at.copy(link = stillThere, along = at.along.coerceIn(0.0, network.lengthOf(stillThere))))
     }
 
-    /** Where a ball set rolling as [roll] says is at [time], or how it shattered; asked again for a later time, it goes on from there. */
+    /**
+     * Where a ball set rolling as [roll] says is at [time], or how its roll ended; asked again for a later time, it goes on from
+     * there. [endedAt] is the time its roll ended, once it has.
+     */
     class Replay(val roll: Roll) {
         private var at: BallStep = BallStep.Rolled(roll.start)
         private var reached = roll.since
+
+        var endedAt: Long? = null
+            private set
 
         fun at(network: TrackNetwork, time: Long): BallStep {
             if (time < reached) {
                 at = BallStep.Rolled(roll.start)
                 reached = roll.since
+                endedAt = null
             }
             while (reached < time) {
                 val rolling = at as? BallStep.Rolled ?: return at
                 at = step(network, rolling.at)
                 reached++
+                if (at !is BallStep.Rolled) endedAt = reached
             }
             return at
         }
@@ -164,6 +216,10 @@ object BallRolling {
 
     /** How gentle a slope holds a stopped ball still. */
     private const val HELD_BELOW = FRICTION * 2
+
+    /** How hard a dismount station brakes a ball, in blocks a tick each tick, and the slowest it brings one in. */
+    const val STATION_BRAKE = 0.06
+    const val STATION_CREEP = 0.05
 
     /** The fastest a ball rolls, in blocks a tick. */
     const val FASTEST = 2.0

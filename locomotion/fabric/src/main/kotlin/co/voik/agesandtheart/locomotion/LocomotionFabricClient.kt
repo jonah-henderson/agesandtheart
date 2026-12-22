@@ -10,6 +10,7 @@ import co.voik.agesandtheart.locomotion.client.DecksSeen
 import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.GravityBallRenderer
+import co.voik.agesandtheart.locomotion.client.CrystaliserRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
 import co.voik.agesandtheart.locomotion.client.CarControlsView
 import co.voik.agesandtheart.locomotion.client.DockScreen
@@ -46,6 +47,7 @@ fun initClient() {
     BlockEntityRendererRegistry.register(LocomotionContent.TRACK_ANCHOR_ENTITY) { TrackAnchorRenderer(it) }
     BlockEntityRendererRegistry.register(LocomotionContent.INSTRUMENT_PANEL_ENTITY) { InstrumentPanelRenderer(it) }
     BlockEntityRendererRegistry.register(LocomotionContent.GUY_WIRE_HOOK_ENTITY) { GuyWireRenderer(it) }
+    BlockEntityRendererRegistry.register(LocomotionContent.CRYSTALISER_ENTITY) { CrystaliserRenderer(it) }
     MenuScreens.register(LocomotionContent.CARGO_PORT_MENU) { menu, inventory, title -> CargoPortScreen(menu, inventory, title) }
     ClientTickEvents.END_CLIENT_TICK.register(ViewInCar::tick)
     ClientTickEvents.END_CLIENT_TICK.register(CarSounds::tick)

@@ -6,6 +6,7 @@ import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import com.google.gson.JsonParser
 import com.mojang.serialization.JsonOps
+import net.minecraft.core.BlockPos
 import net.minecraft.core.particles.BlockParticleOption
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.network.syncher.EntityDataAccessor
@@ -18,7 +19,9 @@ import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.InterpolationHandler
+import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.PositionPath
+import net.minecraft.world.entity.vehicle.DismountHelper
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.storage.ValueInput
@@ -26,11 +29,17 @@ import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
 import org.joml.Vector3f
+import java.util.Optional
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sign
+import kotlin.math.sin
 
 /**
- * A crystal ball rolling on gravity track ([BallRolling]). The server and each client work out where it is for themselves
- * from the roll it was last set on, so nothing follows positions sent over the network; the server sets it on a fresh roll
- * from where it is now and then, so a client arriving late has little to catch up on.
+ * A crystal ball on gravity track ([BallRolling]), or the harness beneath a mounted crystaliser it will form about, holding its
+ * rider until it is sent. The server and each client work out where a rolling one is for themselves from the roll it was last
+ * set on, so nothing follows positions sent over the network; the server sets it on a fresh roll from where it is now and
+ * then, so a client arriving late has little to catch up on.
  */
 class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type, level) {
 
@@ -46,6 +55,9 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
     /** The game time it last ticked at, on the server, so a ball whose chunk stopped ticking rolls on from where it stopped. */
     private var lastTicked = level.gameTime
 
+    /** Whether it is breaking, so that letting its rider go does not break it again. */
+    private var isShattering = false
+
     /** How it is turned by rolling, and was a tick ago: what a client draws. */
     var spin = Quaternionf()
         private set
@@ -56,29 +68,92 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
     var hasShattered = false
         private set
 
+    /** The crystaliser whose harness it is, before it is formed; null once it rolls. */
+    val heldBy: BlockPos? get() = entityData.get(HELD_BY).orElse(null)
+
+    /** Whether it holds a harness, formed about a rider. */
+    val hasHarness: Boolean get() = entityData.get(HAS_HARNESS)
+
+    /** Which way its harness faces, as an angle round from east toward south, and did a tick ago: the way it last rolled. */
+    var harnessFacing = 0.0
+        private set
+    var harnessFacingBefore = 0.0
+        private set
+
+    /** The roll it is on, once it has one. */
+    val roll: Roll? get() = replay?.roll
+
+    /** How far it is formed by its crystaliser's arm, from nothing to wholly, at [partialTicks] into this tick; null once it is. */
+    fun formedAt(partialTicks: Float): Double? {
+        val roll = replay?.roll?.takeIf { it.formedAt != null && it.formsFor > 0 } ?: return null
+        val formed = (level().gameTime - roll.formingFrom + partialTicks.toDouble()) / roll.formsFor
+        return if (formed >= 1) null else formed.coerceAtLeast(0.0)
+    }
+
+    /** The anchor of the dismount station it has come to rest at, if it has. */
+    fun stationReached(): BlockPos? {
+        val arrived = replay?.at(networkHere(), level().gameTime) as? BallStep.Arrived ?: return null
+        return if (arrived.at.along == 0.0) arrived.at.link.from.anchor else arrived.at.link.to.anchor
+    }
+
+    /** How far it has dissolved at a dismount station, from nothing to wholly, at [partialTicks] into this tick; null short of one. */
+    fun dissolvedAt(partialTicks: Float): Double? {
+        val arrived = replay?.endedAt?.takeIf { replay?.at(networkHere(), level().gameTime) is BallStep.Arrived } ?: return null
+        return ((level().gameTime - arrived + partialTicks.toDouble()) / DISSOLVE_TICKS).coerceIn(0.0, 1.0)
+    }
+
     override fun defineSynchedData(builder: SynchedEntityData.Builder) {
         builder.define(ROLL, "")
+        builder.define(HELD_BY, Optional.empty())
+        builder.define(HAS_HARNESS, false)
     }
 
     override fun onSyncedDataUpdated(accessor: EntityDataAccessor<*>) {
         super.onSyncedDataUpdated(accessor)
-        if (accessor == ROLL) replay = decoded(entityData.get(ROLL))?.let(BallRolling::Replay)
+        if (accessor == ROLL) replay = decoded(entityData.get(ROLL))?.let(BallRolling::Replay)?.also(::faceAlongItsStart)
     }
 
-    /** Sets it rolling from [at], now. */
-    fun setRolling(at: BallAt) {
-        val roll = Roll(at, level().gameTime)
-        replay = BallRolling.Replay(roll)
+    /** Holds it as the harness beneath the crystaliser at [crystaliser], where its ball will form. */
+    fun holdBeneath(crystaliser: BlockPos) {
+        entityData.set(HELD_BY, Optional.of(crystaliser))
+        val middle = Vec3.atBottomCenterOf(crystaliser).subtract(0.0, RADIUS, 0.0)
+        setPos(middle.x, middle.y - RADIUS, middle.z)
+    }
+
+    /**
+     * Sets it rolling from [at], formed about any rider in its harness: now, or where it is [formedAt] by a crystaliser, once
+     * it has formed there for [formsFor] ticks and dropped onto the track for [dropsFor].
+     */
+    fun setRolling(at: BallAt, formedAt: Vec3? = null, formsFor: Int = 0, dropsFor: Int = 0) {
+        if (heldBy != null) entityData.set(HAS_HARNESS, passengers.isNotEmpty())
+        val roll = Roll(at, level().gameTime + formsFor + dropsFor, formedAt, formsFor, dropsFor)
+        replay = BallRolling.Replay(roll).also(::faceAlongItsStart)
         entityData.set(ROLL, encoded(roll))
-        placeAt(at, networkHere())
+        entityData.set(HELD_BY, Optional.empty())
+        val middle = formedAt ?: BallRolling.middleOf(networkHere(), at)
+        setPos(middle.x, middle.y - RADIUS, middle.z)
+    }
+
+    /** Its harness turned to face down the track where its roll starts, the way it will set off. */
+    private fun faceAlongItsStart(replay: BallRolling.Replay) {
+        val track = BallRolling.trackOf(networkHere(), replay.roll.start.link)
+        val toward = track.towardAt(replay.roll.start.along)
+        val down = if (toward.y > 0) toward.reverse() else toward
+        harnessFacing = atan2(down.z, down.x)
+        harnessFacingBefore = harnessFacing
     }
 
     override fun tick() {
         super.tick()
+        val level = level()
+        val held = heldBy
+        if (held != null) {
+            if (level is ServerLevel) keepHarness(level, held) else faceTheRider()
+            return
+        }
         val replay = replay ?: return discardOnTheServer()
         val network = networkHere()
-        val time = level().gameTime
-        val level = level()
+        val time = level.gameTime
         if (level is ServerLevel) {
             val wasNotTicked = time - lastTicked > NOT_TICKED_AFTER
             val resetFrom = if (wasNotTicked) lastTicked else time
@@ -86,15 +161,55 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
             if (isDueAFreshStart) (replay.at(network, resetFrom) as? BallStep.Rolled)?.let { setRolling(it.at) }
             lastTicked = time
         }
-        when (val now = this.replay?.at(network, time) ?: return) {
+        val rolling = this.replay ?: return
+        spinBefore = Quaternionf(spin)
+        harnessFacingBefore = harnessFacing
+        val roll = rolling.roll
+        val formedAt = roll.formedAt
+        if (formedAt != null && time < roll.since) {
+            placeWhileForming(roll, formedAt, network, time)
+            stillFor = 0
+            return
+        }
+        when (val now = rolling.at(network, time)) {
             is BallStep.Rolled -> {
-                spinBefore = Quaternionf(spin)
                 rollOn(now.at, network)
                 placeAt(now.at, network)
                 if (level is ServerLevel) countStillness(now.at, level)
             }
+            is BallStep.Arrived -> {
+                placeAt(now.at, network)
+                val arrived = rolling.endedAt ?: time
+                if (level is ServerLevel) dissolve(level, time - arrived)
+            }
             is BallStep.Shattered -> if (level is ServerLevel) shatter(level, now.where) else hasShattered = true
         }
+    }
+
+    /** A harness waiting beneath its crystaliser faces the way its rider looks. */
+    private fun faceTheRider() {
+        val rider = firstPassenger ?: return
+        val yaw = Math.toRadians(rider.yRot.toDouble())
+        harnessFacingBefore = harnessFacing
+        harnessFacing = turnedToward(harnessFacing, atan2(cos(yaw), -sin(yaw)))
+    }
+
+    /** An empty harness, or one whose crystaliser is gone, is let go of. */
+    private fun keepHarness(level: ServerLevel, crystaliser: BlockPos) {
+        val isStillThere = level.getBlockState(crystaliser).block is CrystaliserBlock
+        if (passengers.isEmpty() || !isStillThere) {
+            isShattering = true
+            ejectPassengers()
+            discard()
+        }
+    }
+
+    /** Held where it forms, and then falling onto the track, faster as it falls. */
+    private fun placeWhileForming(roll: Roll, formedAt: Vec3, network: TrackNetwork, time: Long) {
+        val dropping = time - (roll.since - roll.dropsFor)
+        val fallen = if (roll.dropsFor > 0 && dropping > 0) (dropping.toDouble() / roll.dropsFor).let { it * it } else 0.0
+        val middle = formedAt.lerp(BallRolling.middleOf(network, roll.start), fallen)
+        setPos(middle.x, middle.y - RADIUS, middle.z)
     }
 
     private fun discardOnTheServer() {
@@ -114,6 +229,9 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
     /** Turns it as far as it rolled this tick, about the line square to the way it rolls and up from the track. */
     private fun rollOn(at: BallAt, network: TrackNetwork) {
         if (!level().isClientSide || at.speed == 0.0) return
+        val way = BallRolling.trackOf(network, at.link).towardAt(at.along).scale(sign(at.speed))
+        val isLevelEnough = way.horizontalDistanceSqr() > FACING_NEEDS
+        if (isLevelEnough) harnessFacing = turnedToward(harnessFacing, atan2(way.z, way.x))
         val axis = BallRolling.rightAt(network, at).reverse()
         val turned = Quaternionf().rotationAxis((at.speed / RADIUS).toFloat(), Vector3f(axis.x.toFloat(), axis.y.toFloat(), axis.z.toFloat()))
         spin = turned.mul(spin).normalize()
@@ -121,31 +239,87 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
 
     private fun countStillness(at: BallAt, level: ServerLevel) {
         stillFor = if (at.speed == 0.0) stillFor + 1 else 0
-        if (stillFor >= STILL_TICKS) shatter(level, position().add(0.0, RADIUS, 0.0))
+        if (stillFor >= STILL_TICKS) shatter(level, middle())
     }
 
-    /** Breaks it into shards at [where], its middle. */
+    /** Chimes as it comes to rest at a dismount station, and bursts once it has dissolved, its rider stepping off. */
+    private fun dissolve(level: ServerLevel, ticksSinceArriving: Long) {
+        val middle = middle()
+        if (ticksSinceArriving == 0L) {
+            level.playSound(null, middle.x, middle.y, middle.z, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 1.0f, ARRIVING_PITCH)
+        }
+        if (ticksSinceArriving % GLINT_EVERY == 0L) {
+            level.sendParticles(ParticleTypes.END_ROD, middle.x, middle.y, middle.z, GLINTS, RADIUS * 0.6, RADIUS * 0.6, RADIUS * 0.6, 0.01)
+        }
+        if (ticksSinceArriving < DISSOLVE_TICKS) return
+        isShattering = true
+        ejectPassengers()
+        level.sendParticles(ParticleTypes.SNOWFLAKE, middle.x, middle.y, middle.z, BURST_COUNT, SPREAD, SPREAD, SPREAD, BURST_SPEED)
+        level.sendParticles(ParticleTypes.END_ROD, middle.x, middle.y, middle.z, GLINTS * 4, SPREAD, SPREAD, SPREAD, BURST_SPEED)
+        level.playSound(null, middle.x, middle.y, middle.z, SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.BLOCKS, 1.0f, 1.0f)
+        level.playSound(null, middle.x, middle.y, middle.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 1.0f, BURST_PITCH)
+        discard()
+    }
+
+    private fun middle(): Vec3 = position().add(0.0, RADIUS, 0.0)
+
+    /** Breaks it into shards at [where], its middle, setting down its rider. */
     fun shatter(level: ServerLevel, where: Vec3) {
-        if (isRemoved) return
+        if (isRemoved || isShattering) return
+        isShattering = true
+        ejectPassengers()
         level.sendParticles(SHARDS, where.x, where.y, where.z, SHARD_COUNT, SPREAD, SPREAD, SPREAD, SHARD_SPEED)
         level.playSound(null, where.x, where.y, where.z, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 1.0f, SHATTER_PITCH)
         discard()
     }
 
-    /** Struck, it shatters. */
+    /** A rider getting out of a rolling ball breaks it; out of the harness, it is let go of. */
+    override fun removePassenger(passenger: Entity) {
+        super.removePassenger(passenger)
+        val level = level() as? ServerLevel ?: return
+        if (isShattering || isRemoved) return
+        if (heldBy != null) discard() else shatter(level, middle())
+    }
+
+    override fun canAddPassenger(passenger: Entity): Boolean = passengers.isEmpty() && heldBy != null
+
+    /** Its rider sits in its middle, upright however it rolls. */
+    override fun positionRider(passenger: Entity, moveFunction: MoveFunction) {
+        moveFunction.accept(passenger, x, y + RIDER_FEET, z)
+    }
+
+    /** Set down at the nearest place to stand about it, nearer the ground first; where there is none, where it was. */
+    override fun getDismountLocationForPassenger(passenger: LivingEntity): Vec3 {
+        val middle = BlockPos.containing(middle())
+        val places = SET_DOWN_AT.map(middle::offset)
+        for (place in places) {
+            val standing = DismountHelper.findSafeDismountLocation(passenger.type, level(), place, true)
+            if (standing != null) return standing
+        }
+        return position()
+    }
+
+    /** Struck, it shatters; not by its own rider. */
     override fun hurtServer(level: ServerLevel, source: DamageSource, amount: Float): Boolean {
-        shatter(level, position().add(0.0, RADIUS, 0.0))
+        if (source.entity?.vehicle === this || heldBy != null) return false
+        shatter(level, middle())
         return true
     }
 
-    override fun isPickable(): Boolean = !isRemoved
+    override fun isPickable(): Boolean = !isRemoved && heldBy == null
 
     override fun canUsePortal(ignorePassenger: Boolean): Boolean = false
+
+    /** A rider logging out gets out, as they would by sneaking. */
+    override fun hasExactlyOnePlayerPassenger(): Boolean = false
 
     /** Where the server has it is nothing to a client that works it out. */
     override fun createInterpolationHandler(): InterpolationHandler = object : InterpolationHandler.NoOpInterpolationHandler() {
         override fun interpolateTo(position: PositionPath?, yRot: Float, xRot: Float, hasRotation: Boolean): Boolean = replay != null
     }
+
+    /** A harness is not kept: its crystaliser makes another. */
+    override fun shouldBeSaved(): Boolean = heldBy == null && super.shouldBeSaved()
 
     override fun addAdditionalSaveData(output: ValueOutput) {
         val now = replay?.at(networkHere(), level().gameTime) as? BallStep.Rolled ?: return
@@ -159,10 +333,27 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
 
     companion object {
         private val ROLL: EntityDataAccessor<String> = SynchedEntityData.defineId(GravityBall::class.java, EntityDataSerializers.STRING)
+        private val HELD_BY: EntityDataAccessor<Optional<BlockPos>> = SynchedEntityData.defineId(GravityBall::class.java, EntityDataSerializers.OPTIONAL_BLOCK_POS)
+        private val HAS_HARNESS: EntityDataAccessor<Boolean> = SynchedEntityData.defineId(GravityBall::class.java, EntityDataSerializers.BOOLEAN)
+
+        /** How level the way it rolls must be for its harness to turn along it, as the square of its level part. */
+        private const val FACING_NEEDS = 0.04
+
+        /** How much of the way to where it rolls its harness turns each tick. */
+        private const val FACING_EASES_BY = 0.25
+
+        /** [from] turned [FACING_EASES_BY] of the shorter way round toward [to], both angles in radians. */
+        fun turnedToward(from: Double, to: Double): Double {
+            val apart = Math.IEEEremainder(to - from, 2 * Math.PI)
+            return from + apart * FACING_EASES_BY
+        }
 
         private const val AT_KEY = "rolling"
 
         const val RADIUS = Gauge.BALL_DIAMETER / 2
+
+        /** How far above its bottom a rider's feet are, so they sit in its middle. */
+        private const val RIDER_FEET = 0.2
 
         /** How long it is rolling from one start before the server sets it on a fresh one from where it is. */
         private const val RESET_AFTER = 100L
@@ -173,11 +364,24 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         /** How long it may stand still before it shatters. */
         private const val STILL_TICKS = 100
 
+        /** How long it dissolves at a dismount station before it bursts, glinting every few ticks. */
+        const val DISSOLVE_TICKS = 30L
+        private const val GLINT_EVERY = 4L
+        private const val GLINTS = 6
+        private const val BURST_COUNT = 60
+        private const val BURST_SPEED = 0.08
+        private const val ARRIVING_PITCH = 1.2f
+        private const val BURST_PITCH = 1.5f
+
         private val SHARDS = BlockParticleOption(ParticleTypes.BLOCK, Blocks.ICE.defaultBlockState())
         private const val SHARD_COUNT = 80
         private const val SPREAD = 0.6
         private const val SHARD_SPEED = 0.15
         private const val SHATTER_PITCH = 0.8f
+
+        /** Where about its middle a rider may be set down, as offsets in blocks, nearest and lowest first. */
+        private val SET_DOWN_AT: List<BlockPos> = (-2..2).flatMap { x -> (-2..2).flatMap { z -> (-2..1).map { y -> BlockPos(x, y, z) } } }
+            .sortedWith(compareBy({ it.x * it.x + it.z * it.z }, { it.y }))
 
         private fun encoded(roll: Roll): String = Roll.CODEC.encodeStart(JsonOps.INSTANCE, roll).getOrThrow().toString()
 

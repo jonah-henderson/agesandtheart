@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "minecraft:block/dropper_vertical"
+    "model": "agesandtheart_locomotion:block/unmanned_crystaliser"
   }
 }
