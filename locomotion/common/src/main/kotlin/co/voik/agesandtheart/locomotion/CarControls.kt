@@ -84,7 +84,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
     fun work(control: PanelControl, button: Int): Boolean? = when (control) {
         PanelControl.SINGLE_STICK_THROTTLE, PanelControl.TWIN_STICK_THROTTLE -> moveThrottle(if (button == PanelControl.PUSHED_FORWARD) 1 else -1)
         PanelControl.STATION_SELECTOR -> offerStops()
-        PanelControl.LIFT_BUTTONS, PanelControl.LIFT_KEYPAD -> goToStop(button)
+        PanelControl.LIFT_BUTTONS, PanelControl.LIFT_KEYPAD -> pressLiftButton(button)
         PanelControl.GO -> go()
         PanelControl.STOP -> stop()
         PanelControl.TURN_ROUND -> turnRound()
@@ -175,6 +175,12 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         }
         Services.NETWORK.sendToPlayer(rider, ChooseStopPayload(line.id, stops.map { it.name.orEmpty() }, stops.map(Stop::isReachable)))
         return true
+    }
+
+    /** A lift's button numbered [number], and nothing at all where there are fewer stops, as its button is not shown. */
+    private fun pressLiftButton(number: Int): Boolean? {
+        val isShown = number <= lines.stopsOn(line, level).size
+        return if (isShown) goToStop(number) else null
     }
 
     private fun goToStop(number: Int): Boolean {

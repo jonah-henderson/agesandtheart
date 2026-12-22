@@ -2,7 +2,6 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.Seat
-import co.voik.agesandtheart.locomotion.panel.PanelCategory
 import co.voik.agesandtheart.locomotion.panel.PanelControl
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.track.Steering
@@ -66,7 +65,7 @@ class SeatedDriving {
                 .sortedBy { middleOf(it.cell).distanceToSqr(seat.at) }
                 .firstNotNullOfOrNull { panel ->
                     val controls = layoutOf(panel.cell).placed.map { it.control }
-                    val throttle = controls.firstOrNull { it.category == PanelCategory.THROTTLES }
+                    val throttle = controls.firstOrNull { it.isAThrottle }
                     throttle?.takeIf { PanelControl.STEERING in controls }
                 }
         }

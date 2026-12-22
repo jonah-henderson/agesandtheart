@@ -9,10 +9,11 @@ import net.minecraft.util.StringRepresentable
 
 /** The kinds the editor's catalogue sorts controls into, in the order it shows them. */
 enum class PanelCategory(private val key: String) : StringRepresentable {
-    THROTTLES("throttles"),
-    STOP_SELECTION("stop_selection"),
-    MISCELLANEOUS("miscellaneous"),
-    DISPLAYS("displays"),
+    CONTROLS("controls"),
+    ROUTING("routing"),
+    CONFIGURATION("configuration"),
+    INFORMATION("information"),
+    DECORATION("decoration"),
     ;
 
     override fun getSerializedName(): String = key
@@ -55,34 +56,36 @@ enum class PanelControl(
     val rows: Int,
     val parts: List<ControlPart>,
 ) : StringRepresentable {
-    SINGLE_STICK_THROTTLE("single_stick_throttle", PanelCategory.THROTTLES, 1, 2, ControlLooks.singleStick()),
-    TWIN_STICK_THROTTLE("twin_stick_throttle", PanelCategory.THROTTLES, 2, 2, ControlLooks.twinStick()),
-    STATION_SELECTOR("station_selector", PanelCategory.STOP_SELECTION, 3, 2, ControlLooks.stationSelector()),
-    LIFT_BUTTONS("lift_buttons", PanelCategory.STOP_SELECTION, 1, 3, ControlLooks.liftButtons(columns = 1)),
-    LIFT_KEYPAD("lift_keypad", PanelCategory.STOP_SELECTION, 2, 3, ControlLooks.liftButtons(columns = 2)),
-    GO("go", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.pushButton(ControlLooks.GREEN)),
-    STOP("stop", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.mushroomButton()),
-    TURN_ROUND("turn_round", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.rotaryKnob(ControlLooks.COPPER)),
-    STEERING("steering", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.steering()),
-    PRIORITY("priority", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.prioritySetter()),
-    LOCK_ORIENTATION("lock_orientation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.orientationSelector()),
-    SWING_LOCK("swing_lock", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.AMBER, guarded = true)),
-    COMPENSATION("compensation", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.dial()),
-    SPEED_LIMIT("speed_limit", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.rotaryKnob(ControlLooks.YELLOW)),
-    DOORS_AT_DOCKS("doors_at_docks", PanelCategory.MISCELLANEOUS, 1, 1, ControlLooks.toggle(ControlLooks.WHITE, guarded = false)),
-    DOOR_BUTTONS("door_buttons", PanelCategory.MISCELLANEOUS, 2, 2, ControlLooks.doorButtons()),
-    NEXT_STOP("next_stop", PanelCategory.DISPLAYS, 2, 1, ControlLooks.nextStop()),
-    SPEED_GAUGE("speed_gauge", PanelCategory.DISPLAYS, 1, 1, ControlLooks.speedGauge()),
-    RED_LAMP("red_lamp", PanelCategory.DISPLAYS, 1, 1, ControlLooks.lamp(ControlLooks.RED)),
-    AMBER_LAMP("amber_lamp", PanelCategory.DISPLAYS, 1, 1, ControlLooks.lamp(ControlLooks.AMBER)),
-    GREEN_LAMP("green_lamp", PanelCategory.DISPLAYS, 1, 1, ControlLooks.lamp(ControlLooks.GREEN)),
-    BLUE_LAMP("blue_lamp", PanelCategory.DISPLAYS, 1, 1, ControlLooks.lamp(ControlLooks.BLUE)),
-    WHITE_LAMP("white_lamp", PanelCategory.DISPLAYS, 1, 1, ControlLooks.lamp(ControlLooks.WHITE)),
+    SINGLE_STICK_THROTTLE("single_stick_throttle", PanelCategory.CONTROLS, 1, 2, ControlLooks.singleStick()),
+    TWIN_STICK_THROTTLE("twin_stick_throttle", PanelCategory.CONTROLS, 2, 2, ControlLooks.twinStick()),
+    STATION_SELECTOR("station_selector", PanelCategory.ROUTING, 3, 2, ControlLooks.stationSelector()),
+    LIFT_BUTTONS("lift_buttons", PanelCategory.ROUTING, 1, 3, ControlLooks.liftButtons(columns = 1)),
+    LIFT_KEYPAD("lift_keypad", PanelCategory.ROUTING, 2, 3, ControlLooks.liftButtons(columns = 2)),
+    GO("go", PanelCategory.CONTROLS, 1, 1, ControlLooks.pushButton(ControlLooks.GREEN)),
+    STOP("stop", PanelCategory.CONTROLS, 1, 1, ControlLooks.mushroomButton()),
+    TURN_ROUND("turn_round", PanelCategory.CONTROLS, 1, 1, ControlLooks.rotaryKnob(ControlLooks.COPPER)),
+    STEERING("steering", PanelCategory.CONTROLS, 1, 1, ControlLooks.steering()),
+    PRIORITY("priority", PanelCategory.CONFIGURATION, 1, 1, ControlLooks.prioritySetter()),
+    LOCK_ORIENTATION("lock_orientation", PanelCategory.CONFIGURATION, 1, 1, ControlLooks.orientationSelector()),
+    SWING_LOCK("swing_lock", PanelCategory.CONFIGURATION, 1, 1, ControlLooks.toggle(ControlLooks.AMBER, guarded = true)),
+    COMPENSATION("compensation", PanelCategory.CONFIGURATION, 1, 1, ControlLooks.dial()),
+    SPEED_LIMIT("speed_limit", PanelCategory.CONFIGURATION, 1, 1, ControlLooks.rotaryKnob(ControlLooks.YELLOW)),
+    DOORS_AT_DOCKS("doors_at_docks", PanelCategory.CONFIGURATION, 1, 1, ControlLooks.toggle(ControlLooks.WHITE, guarded = false)),
+    DOOR_BUTTONS("door_buttons", PanelCategory.CONTROLS, 2, 2, ControlLooks.doorButtons()),
+    NEXT_STOP("next_stop", PanelCategory.INFORMATION, 2, 1, ControlLooks.nextStop()),
+    SPEED_GAUGE("speed_gauge", PanelCategory.INFORMATION, 1, 1, ControlLooks.speedGauge()),
+    RED_LAMP("red_lamp", PanelCategory.DECORATION, 1, 1, ControlLooks.lamp(ControlLooks.RED)),
+    AMBER_LAMP("amber_lamp", PanelCategory.DECORATION, 1, 1, ControlLooks.lamp(ControlLooks.AMBER)),
+    GREEN_LAMP("green_lamp", PanelCategory.DECORATION, 1, 1, ControlLooks.lamp(ControlLooks.GREEN)),
+    BLUE_LAMP("blue_lamp", PanelCategory.DECORATION, 1, 1, ControlLooks.lamp(ControlLooks.BLUE)),
+    WHITE_LAMP("white_lamp", PanelCategory.DECORATION, 1, 1, ControlLooks.lamp(ControlLooks.WHITE)),
     ;
 
     override fun getSerializedName(): String = key
 
     val isALamp: Boolean get() = this in LAMPS
+
+    val isAThrottle: Boolean get() = this in THROTTLES
 
     /** How it looks showing [readings]: as it does in the editor where there are none, as a panel on no car has. */
     fun partsShowing(readings: PanelReadings?): List<ControlPart> = readings?.let { ControlLooks.showing(this, it) } ?: parts
@@ -101,8 +104,8 @@ enum class PanelControl(
         -> true
     }
 
-    fun buttonPressed(part: ControlPart, down: Double): Int = when (category) {
-        PanelCategory.THROTTLES -> if (down < rows / 2.0) PUSHED_FORWARD else PULLED_BACK
+    fun buttonPressed(part: ControlPart, down: Double): Int = when (this) {
+        in THROTTLES -> if (down < rows / 2.0) PUSHED_FORWARD else PULLED_BACK
         else -> part.button ?: ONLY_BUTTON
     }
 
@@ -113,6 +116,7 @@ enum class PanelControl(
 
         val CODEC: Codec<PanelControl> = StringRepresentable.fromEnum(PanelControl::values)
 
+        private val THROTTLES = setOf(SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE)
         private val LAMPS = setOf(RED_LAMP, AMBER_LAMP, GREEN_LAMP, BLUE_LAMP, WHITE_LAMP)
     }
 }
@@ -201,8 +205,11 @@ internal object ControlLooks {
             ControlPart(2.25, 1.38, 2.75, 1.7, PLATE_HIGH, 1.0, GREEN),
         )
 
-    /** Numbered as a lift's are, from one at the bottom left, along each row and up; each lit, or only [lit]'s where it is given. */
-    fun liftButtons(columns: Int, lit: Int? = null, isLive: Boolean = false): List<ControlPart> {
+    /**
+     * Numbered as a lift's are, from one at the bottom left, along each row and up, and none past [stops]; each lit, or only
+     * [lit]'s where it is given.
+     */
+    fun liftButtons(columns: Int, lit: Int? = null, isLive: Boolean = false, stops: Int = Int.MAX_VALUE): List<ControlPart> {
         val rows = 3
         val perColumn = 4
         val step = (rows - 2 * INSET) / perColumn
@@ -212,6 +219,7 @@ internal object ControlLooks {
                 val middleY = INSET + step * (row + 0.5)
                 val stop = (perColumn - 1 - row) * columns + column + 1
                 val isLit = !isLive || stop == lit
+                if (stop > stops) return@flatMap emptyList()
                 listOf(
                     square(middleX, middleY, 0.24, PLATE_HIGH, 0.9, SILVER, button = stop),
                     square(middleX + 0.32, middleY - 0.18, 0.05, PLATE_HIGH, 0.5, if (isLit) AMBER else UNLIT, glows = isLit, button = stop),
@@ -342,8 +350,8 @@ internal object ControlLooks {
     fun showing(control: PanelControl, readings: PanelReadings): List<ControlPart> = when (control) {
         PanelControl.SINGLE_STICK_THROTTLE -> singleStick(readings.throttleShare)
         PanelControl.TWIN_STICK_THROTTLE -> twinStick(readings.throttleShare)
-        PanelControl.LIFT_BUTTONS -> liftButtons(columns = 1, lit = readings.numberOfStopHeadedFor, isLive = true)
-        PanelControl.LIFT_KEYPAD -> liftButtons(columns = 2, lit = readings.numberOfStopHeadedFor, isLive = true)
+        PanelControl.LIFT_BUTTONS -> liftButtons(1, readings.numberOfStopHeadedFor, isLive = true, stops = readings.numberOfStops)
+        PanelControl.LIFT_KEYPAD -> liftButtons(2, readings.numberOfStopHeadedFor, isLive = true, stops = readings.numberOfStops)
         PanelControl.TURN_ROUND -> rotaryKnob(COPPER, turned = PI * readings.turnedRound)
         PanelControl.STEERING -> steering(chosen = readings.steering.ordinal)
         PanelControl.PRIORITY -> prioritySetter(isLive = true)

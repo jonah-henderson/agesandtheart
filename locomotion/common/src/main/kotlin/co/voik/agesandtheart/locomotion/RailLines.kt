@@ -726,8 +726,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val from = line.route.firstOrNull() ?: return emptyList()
         val here = line.car.distanceAt(line.track, level.gameTime.toDouble())
         val reachable = LineRoutes.reachable(line, network, bodyOf(line, level), here)
-        return Routes.reachedInOrder(network, from)
-            .filter { it in network.stops }
+        return network.stopsInOrderFrom(from)
             .map { Stop(it, network.nameOf(it), isReachable = it in reachable) }
     }
 

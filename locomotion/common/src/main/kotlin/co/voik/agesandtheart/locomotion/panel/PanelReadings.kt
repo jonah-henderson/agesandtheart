@@ -4,10 +4,8 @@ import co.voik.agesandtheart.locomotion.RailLine
 import co.voik.agesandtheart.locomotion.THROTTLE_NOTCHES
 import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.ride.SpeedLimit
-import co.voik.agesandtheart.locomotion.track.Routes
 import co.voik.agesandtheart.locomotion.track.Steering
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
-import net.minecraft.core.BlockPos
 import kotlin.math.floor
 
 /**
@@ -27,6 +25,7 @@ data class PanelReadings(
     val turnedRound: Double,
     val nextStop: String?,
     val numberOfStopHeadedFor: Int?,
+    val numberOfStops: Int,
     val isMoving: Boolean,
     val isAccelerating: Boolean,
     val isDecelerating: Boolean,
@@ -47,12 +46,8 @@ data class PanelReadings(
         fun of(line: RailLine, network: TrackNetwork, time: Double): PanelReadings {
             val isAtRest = line.car.isAtRest(line.track, time)
             val headedFor = line.legs.lastOrNull()?.route?.lastOrNull()?.takeIf { !isAtRest && it in network.stops }
-            fun numberOf(stop: BlockPos): Int? {
-                val from = line.route.firstOrNull() ?: return null
-                val stopsInOrder = Routes.reachedInOrder(network, from).filter { it in network.stops }
-                return stopsInOrder.indexOf(stop).takeIf { it >= 0 }?.plus(1)
-            }
-            val numberOfStop = headedFor?.let(::numberOf)
+            val stopsInOrder = line.route.firstOrNull()?.let(network::stopsInOrderFrom).orEmpty()
+            val numberOfStop = headedFor?.let { stop -> stopsInOrder.indexOf(stop).takeIf { it >= 0 }?.plus(1) }
             val speed = line.car.speedAt(line.track, time)
             val speedChange = if (isAtRest) 0.0 else speed - line.car.speedAt(line.track, time - SPEED_CHANGE_OVER)
             val limitShare = line.speedLimit?.let { it.halfBlocksPerSecond.toDouble() / SpeedLimit.FASTEST } ?: 1.0
@@ -69,6 +64,7 @@ data class PanelReadings(
                 turnedRound = line.car.turnedRoundAt(time),
                 nextStop = headedFor?.let { network.nameOf(it) ?: numberOfStop?.toString() },
                 numberOfStopHeadedFor = numberOfStop,
+                numberOfStops = stopsInOrder.size,
                 isMoving = !isAtRest,
                 isAccelerating = speedChange > LEAST_SPEED_CHANGE,
                 isDecelerating = speedChange < -LEAST_SPEED_CHANGE,

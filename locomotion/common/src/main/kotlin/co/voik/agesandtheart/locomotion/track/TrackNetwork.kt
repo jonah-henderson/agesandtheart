@@ -276,6 +276,11 @@ class TrackNetwork(
     private val tracksMade = ConcurrentHashMap<Chain, Track>()
     private val spanTracksMade = ConcurrentHashMap<Link, Track>()
     private val lengthsMade = ConcurrentHashMap<Link, Double>()
+    private val stopsInOrderMade = ConcurrentHashMap<BlockPos, List<BlockPos>>()
+
+    /** The stops on the track [from] stands on, numbered from one in the lasting order [Routes.reachedInOrder] gives. */
+    fun stopsInOrderFrom(from: BlockPos): List<BlockPos> =
+        stopsInOrderMade.getOrPut(from) { Routes.reachedInOrder(this, from).filter { it in stops } }
 
     private val linksByEnd: Map<End, List<Link>> by lazy {
         links.flatMap { link -> listOf(link.from to link, link.to to link) }.groupBy({ it.first }, { it.second })
