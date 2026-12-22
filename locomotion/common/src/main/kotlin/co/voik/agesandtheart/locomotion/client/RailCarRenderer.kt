@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.client
 
+import co.voik.agesandtheart.locomotion.panel.PanelReadings
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailCar
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
@@ -78,10 +79,11 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         }
         val isRiddenHere = Minecraft.getInstance().player?.let { it.vehicle === entity || CarFrame.carOf(it) === entity } == true
         val aimed = CarControlsView.pointedAt.takeIf { isRiddenHere }
+        val readings = PanelReadings.of(line, LinesSeen.networkIn(level), LinesSeen.clock.timeAt(partialTicks))
         state.panels = body.panels.map { panel ->
             val layout = line.panelAt(panel.cell)
             val pointedAt = aimed?.takeIf { it.cell == panel.cell }?.let { layout.at(it.press.column, it.press.row) }
-            DrawnPanel(body.fromFloor(panel.cell), CarPanels.turnFromNorth(panel.facing).toFloat(), layout, pointedAt, lit.lightCoordsAt(panel.cell))
+            DrawnPanel(body.fromFloor(panel.cell), CarPanels.turnFromNorth(panel.facing).toFloat(), layout, pointedAt, lit.lightCoordsAt(panel.cell), readings)
         }
         state.cushions = body.cushions.map { cushion ->
             val drawn = CushionRenderState()
@@ -151,7 +153,7 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         poseStack.translate(panel.corner.x + HALF_A_BLOCK, panel.corner.y, panel.corner.z + HALF_A_BLOCK)
         poseStack.rotateDegrees(Axis.YP, -panel.turnFromNorth)
         poseStack.translate(-HALF_A_BLOCK, 0.0, -HALF_A_BLOCK)
-        PanelDrawing.submit(panel.layout, panel.light, poseStack, collector, drawsThePlate = false, pointedAt = panel.pointedAt)
+        PanelDrawing.submit(panel.layout, panel.light, poseStack, collector, drawsThePlate = false, pointedAt = panel.pointedAt, readings = panel.readings)
         poseStack.popPose()
     }
 
@@ -172,8 +174,8 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
     /** A cell of a body whose block is drawn by its own renderer too: its corner from the middle of the floor, and what it draws. */
     class DrawnByItsRenderer(val fromFloor: Vec3, val state: BlockEntityRenderState)
 
-    /** A panel on a body: its block's corner from the middle of the floor, how its block is turned, and what it carries. */
-    class DrawnPanel(val corner: Vec3, val turnFromNorth: Float, val layout: PanelLayout, val pointedAt: PlacedControl?, val light: Int)
+    /** A panel on a body: its block's corner from the middle of the floor, how its block is turned, what it carries, and what it shows. */
+    class DrawnPanel(val corner: Vec3, val turnFromNorth: Float, val layout: PanelLayout, val pointedAt: PlacedControl?, val light: Int, val readings: PanelReadings)
 
     /** A cushion on a body: the middle of its bottom from the middle of the floor, and how it is drawn. */
     class DrawnCushion(val fromFloor: Vec3, val state: CushionRenderState)

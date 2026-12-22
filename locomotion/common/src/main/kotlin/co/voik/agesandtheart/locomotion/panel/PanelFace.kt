@@ -41,6 +41,35 @@ object PanelFace {
         FAR_Z - (placed.row + part.bottom) * CELL_DEPTH,
     )
 
+    /**
+     * The eight corners of [part] of the control placed at [placed], on the face before it is tilted, turned as the part is:
+     * its bottom four, then its top four, each going round alike.
+     */
+    fun cornersOf(placed: PlacedControl, part: ControlPart): List<Vec3> {
+        val box = boxOf(placed, part)
+        val corners = listOf(box.minY, box.maxY).flatMap { y ->
+            listOf(Vec3(box.minX, y, box.minZ), Vec3(box.maxX, y, box.minZ), Vec3(box.maxX, y, box.maxZ), Vec3(box.minX, y, box.maxZ))
+        }
+        val pivot = part.pivot ?: return corners
+        val about = pointOf(placed, pivot.across, pivot.down, 0.0)
+        // The user faces the far edge, toward greater z, with their right toward smaller x: clockwise turns +z toward -x.
+        val turn = part.turned
+        return corners.map { corner ->
+            val x = corner.x - about.x
+            val z = corner.z - about.z
+            Vec3(about.x + x * cos(turn) - z * sin(turn), corner.y, about.z + x * sin(turn) + z * cos(turn))
+        }
+    }
+
+    /** The point [across] cells from the left and [down] from the far edge of the control placed at [placed], [high] sixteenths off the face, before it is tilted. */
+    fun pointOf(placed: PlacedControl, across: Double, down: Double, high: Double): Vec3 =
+        Vec3(LEFT_X - (placed.column + across) * CELL_WIDTH, TOP + high * PIXEL, FAR_Z - (placed.row + down) * CELL_DEPTH)
+
+    /** How far [cells] across the face reach, and down it, in blocks. */
+    fun widthOf(cells: Double): Double = cells * CELL_WIDTH
+
+    fun depthOf(cells: Double): Double = cells * CELL_DEPTH
+
     private const val HALF_A_BLOCK = 0.5
     private const val QUARTER_TURN = 90.0
 

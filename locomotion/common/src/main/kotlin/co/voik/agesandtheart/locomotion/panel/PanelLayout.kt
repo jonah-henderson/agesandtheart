@@ -3,10 +3,17 @@ package co.voik.agesandtheart.locomotion.panel
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 
-/** A control on a panel's face, its far left cell at [column] and [row]. */
-data class PlacedControl(val control: PanelControl, val column: Int, val row: Int) {
+/** A control on a panel's face, its far left cell at [column] and [row]; a lamp lit as its [lamp] setting says. */
+data class PlacedControl(val control: PanelControl, val column: Int, val row: Int, val lamp: LampSetting = LampSetting.STEADY) {
     val right: Int get() = column + control.columns
     val bottom: Int get() = row + control.rows
+
+    /** How it looks showing [readings], as [PanelControl.partsShowing] has it and a lamp lit as it is set. */
+    fun partsShowing(readings: PanelReadings?): List<ControlPart> =
+        if (readings != null && control.isALamp) ControlLooks.lampShowing(control, lamp.isLitBy(readings)) else control.partsShowing(readings)
+
+    /** A lamp with its setting moved on a click. */
+    fun withLampMovedOn(): PlacedControl = copy(lamp = lamp.next)
 
     fun covers(cellColumn: Int, cellRow: Int): Boolean = cellColumn in column..<right && cellRow in row..<bottom
 
@@ -19,6 +26,7 @@ data class PlacedControl(val control: PanelControl, val column: Int, val row: In
                 PanelControl.CODEC.fieldOf("control").forGetter(PlacedControl::control),
                 Codec.INT.fieldOf("column").forGetter(PlacedControl::column),
                 Codec.INT.fieldOf("row").forGetter(PlacedControl::row),
+                LampSetting.CODEC.optionalFieldOf("lamp", LampSetting.STEADY).forGetter(PlacedControl::lamp),
             ).apply(instance, ::PlacedControl)
         }
     }
@@ -44,6 +52,10 @@ data class PanelLayout(val placed: List<PlacedControl> = emptyList()) {
     fun with(control: PanelControl, column: Int, row: Int): PanelLayout = PanelLayout(placed + PlacedControl(control, column, row))
 
     fun without(removed: PlacedControl): PanelLayout = PanelLayout(placed - removed)
+
+    /** This with [changed] put in the place of the control at the same cells. */
+    fun replacing(changed: PlacedControl): PanelLayout =
+        PanelLayout(placed.map { if (it.column == changed.column && it.row == changed.row && it.control == changed.control) changed else it })
 
     /**
      * This, less any control off the face, on cells another already took, or that does not apply where it is: what a client

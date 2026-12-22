@@ -15,6 +15,9 @@ class RideClock {
         private set
     private var isSet = false
 
+    /** The time [partialTicks] of the way from [before] to [time]. */
+    fun timeAt(partialTicks: Float): Double = before + (time - before) * partialTicks
+
     /** A client tick on, the level's game time now [gameTime]. */
     fun tick(gameTime: Long) {
         before = time

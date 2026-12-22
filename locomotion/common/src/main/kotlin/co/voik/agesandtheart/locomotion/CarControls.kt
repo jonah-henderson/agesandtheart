@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.panel.PanelAbilities
 import co.voik.agesandtheart.locomotion.panel.PanelControl
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.panel.PanelPress
+import co.voik.agesandtheart.locomotion.panel.PlacedControl
 import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.ride.SpeedLimit
@@ -26,7 +27,7 @@ import net.minecraft.sounds.SoundSource
  * A rider working a control on their car's panel. Each issues its command to the line, as anything else that works it does:
  * a stick moves the throttle a notch forward or back, setting off, easing to the notch's speed or braking at stop; the station selector
  * offers the line's stops to choose from; a lift's button sends the car to the stop of its number; compensation turns the
- * pace from one to the other. Displays and lamps work nothing.
+ * pace from one to the other. Displays work nothing, and a lamp clicked moves on to when it is next lit.
  */
 data class WorkPanelPayload(val cell: BlockPos, val press: PanelPress) : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<WorkPanelPayload> = TYPE
@@ -48,7 +49,19 @@ data class WorkPanelPayload(val cell: BlockPos, val press: PanelPress) : CustomP
             val placed = line.panelAt(payload.cell).at(press.column, press.row) ?: return
             val isWhereItWasPressed = placed.column == press.column && placed.row == press.row
             if (!isWhereItWasPressed) return
+            if (placed.control.isALamp) {
+                val movedOn = placed.withLampMovedOn()
+                lines.setPanel(line.id, payload.cell, line.panelAt(payload.cell).replacing(movedOn))
+                lampMovedOn(player, movedOn, car.blockPosition())
+                return
+            }
             work(player, lines, line, placed.control, press.button, car.blockPosition())
+        }
+
+        /** [player] told what a lamp they clicked is set to now, heard at [heardAt]. */
+        fun lampMovedOn(player: ServerPlayer, lamp: PlacedControl, heardAt: BlockPos) {
+            player.sendOverlayMessage(CallButtonBlock.message(lamp.lamp.key))
+            player.level().playSound(null, heardAt, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, CLICK_VOLUME, WORKED)
         }
 
         /** [player] working [control] on a panel of [line]'s car, by its [button], heard at [heardAt]. */

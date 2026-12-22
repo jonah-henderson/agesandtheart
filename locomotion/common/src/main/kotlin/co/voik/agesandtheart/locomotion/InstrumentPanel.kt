@@ -71,13 +71,22 @@ class InstrumentPanelBlock(properties: Properties) : BaseEntityBlock(properties)
         }
         if (level !is ServerLevel || player !is ServerPlayer) return InteractionResult.SUCCESS
         val lines = RailLines.of(level)
-        val line = lines.lineStandingAround(pos, level) ?: return InteractionResult.PASS
         val facing = state.getValue(FACING)
         val corner = Vec3.atLowerCornerOf(pos)
         val eye = PanelFace.asFacingNorth(facing, player.eyePosition.subtract(corner))
         val reached = PanelFace.asFacingNorth(facing, player.eyePosition.add(player.lookAngle.scale(player.blockInteractionRange())).subtract(corner))
         val press = PanelFace.pressFrom(layout, eye, reached) ?: return InteractionResult.PASS
         val placed = layout.at(press.column, press.row) ?: return InteractionResult.PASS
+        val line = lines.lineStandingAround(pos, level)
+        if (placed.control.isALamp) {
+            val movedOn = placed.withLampMovedOn()
+            val changed = layout.replacing(movedOn)
+            (level.getBlockEntity(pos) as? InstrumentPanelBlockEntity)?.carry(changed)
+            line?.let { lines.cellStoodAt(it, pos, level)?.let { cell -> lines.setPanel(it.id, cell, changed) } }
+            WorkPanelPayload.lampMovedOn(player, movedOn, pos)
+            return InteractionResult.SUCCESS
+        }
+        if (line == null) return InteractionResult.PASS
         WorkPanelPayload.work(player, lines, line, placed.control, press.button, pos)
         return InteractionResult.SUCCESS
     }

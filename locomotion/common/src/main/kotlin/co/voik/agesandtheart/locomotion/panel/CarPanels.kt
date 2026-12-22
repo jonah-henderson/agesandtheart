@@ -44,8 +44,8 @@ object CarPanels {
             PlacedControl(PanelControl.SWING_LOCK, 1, 3),
             PlacedControl(PanelControl.COMPENSATION, 2, 3),
             PlacedControl(PanelControl.SPEED_GAUGE, 3, 3),
-            PlacedControl(PanelControl.GREEN_LAMP, 4, 3),
-            PlacedControl(PanelControl.RED_LAMP, 5, 3),
+            PlacedControl(PanelControl.GREEN_LAMP, 4, 3, LampSetting(LampLitWhen.TRAVELLING)),
+            PlacedControl(PanelControl.RED_LAMP, 5, 3, LampSetting(LampLitWhen.STOPPED)),
         ),
     )
 

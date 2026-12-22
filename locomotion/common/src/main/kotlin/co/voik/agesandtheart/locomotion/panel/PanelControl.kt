@@ -4,6 +4,7 @@ import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.Steering
 import com.mojang.serialization.Codec
+import kotlin.math.PI
 import net.minecraft.util.StringRepresentable
 
 /** The kinds the editor's catalogue sorts controls into, in the order it shows them. */
@@ -21,7 +22,7 @@ enum class PanelCategory(private val key: String) : StringRepresentable {
  * A piece of a control as it is drawn: a box over cells of the panel's face, [left] to [right] across and [top] to [bottom]
  * from its far edge, in cells, standing [low] to [high] off the face in sixteenths of a block. The editor draws it from
  * above; the panel in the world draws it standing. One that [glows] is lit whatever the light, and one that is a [button]
- * of several says which.
+ * of several says which. One [turned] is turned that far, in radians clockwise seen from above, about [pivot].
  */
 data class ControlPart(
     val left: Double,
@@ -33,7 +34,15 @@ data class ControlPart(
     val colour: Int,
     val glows: Boolean = false,
     val button: Int? = null,
+    val turned: Double = 0.0,
+    val pivot: CellPoint? = null,
 )
+
+/** A point on a control, [across] cells from its left and [down] from its far edge. */
+data class CellPoint(val across: Double, val down: Double)
+
+/** Words a display shows, fitted between [left] and [right] and centred between [top] and [bottom], in cells, [high] off the face. */
+data class ControlText(val left: Double, val top: Double, val right: Double, val bottom: Double, val high: Double, val text: String, val colour: Int)
 
 /**
  * A control a panel may carry, [columns] cells across and [rows] deep, drawn as its [parts]. Every one is free to place:
@@ -73,6 +82,14 @@ enum class PanelControl(
 
     override fun getSerializedName(): String = key
 
+    val isALamp: Boolean get() = this in LAMPS
+
+    /** How it looks showing [readings]: as it does in the editor where there are none, as a panel on no car has. */
+    fun partsShowing(readings: PanelReadings?): List<ControlPart> = readings?.let { ControlLooks.showing(this, it) } ?: parts
+
+    /** What a display among them writes showing [readings]. */
+    fun textsShowing(readings: PanelReadings?): List<ControlText> = readings?.let { ControlLooks.writing(this, it) }.orEmpty()
+
     /**
      * Which of its buttons a press on [part] at [down] cells from its far edge is: a stick pushed forward from its far half
      * and pulled back from its near half, a lift's button its stop's number, and anything else its only button.
@@ -95,6 +112,8 @@ enum class PanelControl(
         const val PULLED_BACK = 1
 
         val CODEC: Codec<PanelControl> = StringRepresentable.fromEnum(PanelControl::values)
+
+        private val LAMPS = setOf(RED_LAMP, AMBER_LAMP, GREEN_LAMP, BLUE_LAMP, WHITE_LAMP)
     }
 }
 
@@ -147,21 +166,31 @@ internal object ControlLooks {
         button: Int? = null,
     ) = ControlPart(middleX - half, middleY - half, middleX + half, middleY + half, low, high, colour, glows, button)
 
-    fun singleStick() = listOf(
-        plate(1, 2),
-        ControlPart(0.42, 0.25, 0.58, 1.75, PLATE_HIGH, 0.4, SLOT),
-        ControlPart(0.46, 0.9, 0.54, 1.1, 0.4, 2.4, SILVER),
-        ControlPart(0.24, 0.82, 0.76, 1.18, 2.4, 3.2, RED),
-    )
+    /** How far along its slot a stick moves from stop to its last notch, in cells. */
+    private const val STICK_TRAVEL = 0.6
 
-    fun twinStick() = listOf(
-        plate(2, 2),
-        ControlPart(0.5, 0.25, 0.66, 1.75, PLATE_HIGH, 0.4, SLOT),
-        ControlPart(1.34, 0.25, 1.5, 1.75, PLATE_HIGH, 0.4, SLOT),
-        ControlPart(0.54, 0.9, 0.62, 1.1, 0.4, 2.4, SILVER),
-        ControlPart(1.38, 0.9, 1.46, 1.1, 0.4, 2.4, SILVER),
-        ControlPart(0.4, 0.84, 1.6, 1.16, 2.4, 3.0, RED),
-    )
+    /** A stick pushed [forward], a share of the way to its last notch, back of stop where it is less than nothing. */
+    fun singleStick(forward: Double = 0.0): List<ControlPart> {
+        val moved = -forward * STICK_TRAVEL
+        return listOf(
+            plate(1, 2),
+            ControlPart(0.42, 0.25, 0.58, 1.75, PLATE_HIGH, 0.4, SLOT),
+            ControlPart(0.46, 0.9 + moved, 0.54, 1.1 + moved, 0.4, 2.4, SILVER),
+            ControlPart(0.24, 0.82 + moved, 0.76, 1.18 + moved, 2.4, 3.2, RED),
+        )
+    }
+
+    fun twinStick(forward: Double = 0.0): List<ControlPart> {
+        val moved = -forward * STICK_TRAVEL
+        return listOf(
+            plate(2, 2),
+            ControlPart(0.5, 0.25, 0.66, 1.75, PLATE_HIGH, 0.4, SLOT),
+            ControlPart(1.34, 0.25, 1.5, 1.75, PLATE_HIGH, 0.4, SLOT),
+            ControlPart(0.54, 0.9 + moved, 0.62, 1.1 + moved, 0.4, 2.4, SILVER),
+            ControlPart(1.38, 0.9 + moved, 1.46, 1.1 + moved, 0.4, 2.4, SILVER),
+            ControlPart(0.4, 0.84 + moved, 1.6, 1.16 + moved, 2.4, 3.0, RED),
+        )
+    }
 
     fun stationSelector() = listOf(plate(3, 2), ControlPart(0.22, 0.22, 2.05, 1.78, PLATE_HIGH, 0.45, SCREEN, glows = true)) +
         ControlPart(0.34, 0.34, 1.93, 0.56, 0.45, 0.5, WHITE, glows = true) +
@@ -172,8 +201,8 @@ internal object ControlLooks {
             ControlPart(2.25, 1.38, 2.75, 1.7, PLATE_HIGH, 1.0, GREEN),
         )
 
-    /** Numbered as a lift's are, from one at the bottom left, along each row and up. */
-    fun liftButtons(columns: Int): List<ControlPart> {
+    /** Numbered as a lift's are, from one at the bottom left, along each row and up; each lit, or only [lit]'s where it is given. */
+    fun liftButtons(columns: Int, lit: Int? = null, isLive: Boolean = false): List<ControlPart> {
         val rows = 3
         val perColumn = 4
         val step = (rows - 2 * INSET) / perColumn
@@ -182,9 +211,10 @@ internal object ControlLooks {
                 val middleX = column + 0.5
                 val middleY = INSET + step * (row + 0.5)
                 val stop = (perColumn - 1 - row) * columns + column + 1
+                val isLit = !isLive || stop == lit
                 listOf(
                     square(middleX, middleY, 0.24, PLATE_HIGH, 0.9, SILVER, button = stop),
-                    square(middleX + 0.32, middleY - 0.18, 0.05, PLATE_HIGH, 0.5, AMBER, glows = true, button = stop),
+                    square(middleX + 0.32, middleY - 0.18, 0.05, PLATE_HIGH, 0.5, if (isLit) AMBER else UNLIT, glows = isLit, button = stop),
                 )
             }
         }
@@ -209,27 +239,34 @@ internal object ControlLooks {
         return listOf(plate(2, 2)) + sides + every
     }
 
-    /** Three buttons across, left, straight on and right, numbered as [Steering] is. */
-    fun steering(): List<ControlPart> {
-        val across = listOf(0.24 to SILVER, 0.5 to AMBER, 0.76 to SILVER)
-        val buttons = across.mapIndexed { index, (middle, colour) -> square(middle, 0.5, 0.1, PLATE_HIGH, 1.0, colour, button = Steering.entries[index].ordinal) }
-        return listOf(plate(1, 1)) + buttons
-    }
+    /** How low a button set in stands, its top off the face, in sixteenths. */
+    private const val SET_IN_HIGH = 0.55
 
-    /** Three buttons, one for each way a car's orientation is set: by the anchors, locked and unlocked. */
-    fun orientationSelector(): List<ControlPart> {
-        val across = listOf(0.24 to WHITE, 0.5 to BLUE, 0.76 to SILVER)
+    /** Three buttons across, left, straight on and right, numbered as [Steering] is; [chosen]'s set in. */
+    fun steering(chosen: Int? = null): List<ControlPart> {
+        val across = listOf(0.24 to SILVER, 0.5 to AMBER, 0.76 to SILVER)
         val buttons = across.mapIndexed { index, (middle, colour) ->
-            square(middle, 0.5, 0.1, PLATE_HIGH, 1.0, colour, button = OrientationMode.entries[index].ordinal)
+            val number = Steering.entries[index].ordinal
+            square(middle, 0.5, 0.1, PLATE_HIGH, if (number == chosen) SET_IN_HIGH else 1.0, colour, button = number)
         }
         return listOf(plate(1, 1)) + buttons
     }
 
-    /** A small amber screen showing the priority, and a knob under it. */
-    fun prioritySetter() = listOf(
+    /** Three buttons, one for each way a car's orientation is set: by the anchors, locked and unlocked; [chosen]'s set in. */
+    fun orientationSelector(chosen: Int? = null): List<ControlPart> {
+        val across = listOf(0.24 to WHITE, 0.5 to BLUE, 0.76 to SILVER)
+        val buttons = across.mapIndexed { index, (middle, colour) ->
+            val number = OrientationMode.entries[index].ordinal
+            square(middle, 0.5, 0.1, PLATE_HIGH, if (number == chosen) SET_IN_HIGH else 1.0, colour, button = number)
+        }
+        return listOf(plate(1, 1)) + buttons
+    }
+
+    /** A small amber screen showing the priority, and a knob under it; its writing a bar where it shows nothing yet. */
+    fun prioritySetter(isLive: Boolean = false) = listOfNotNull(
         plate(1, 1),
         ControlPart(0.18, 0.18, 0.82, 0.46, PLATE_HIGH, 0.45, AMBER_SCREEN, glows = true),
-        ControlPart(0.28, 0.27, 0.72, 0.37, 0.45, 0.5, AMBER, glows = true),
+        ControlPart(0.28, 0.27, 0.72, 0.37, 0.45, 0.5, AMBER, glows = true).takeUnless { isLive },
         square(0.5, 0.7, 0.16, PLATE_HIGH, 1.2, SILVER),
     )
 
@@ -237,40 +274,105 @@ internal object ControlLooks {
 
     fun mushroomButton() = listOf(plate(1, 1), square(0.5, 0.5, 0.4, PLATE_HIGH, 0.5, YELLOW), square(0.5, 0.5, 0.12, 0.5, 1.6, SILVER), square(0.5, 0.5, 0.3, 1.6, 2.4, RED))
 
-    fun rotaryKnob(colour: Int) = listOf(
+    /** A knob, its mark turned [turned] from pointing at the far edge. */
+    fun rotaryKnob(colour: Int, turned: Double = 0.0) = listOf(
         plate(1, 1),
         square(0.5, 0.5, 0.3, PLATE_HIGH, 1.6, colour),
-        ControlPart(0.46, 0.2, 0.54, 0.5, 1.6, 1.8, WHITE),
+        ControlPart(0.46, 0.2, 0.54, 0.5, 1.6, 1.8, WHITE, turned = turned, pivot = CellPoint(0.5, 0.5)),
     )
 
-    fun toggle(colour: Int, guarded: Boolean) = listOf(
+    /** How far a toggle's lever moves between on, toward the far edge, and off, in cells. */
+    private const val TOGGLE_THROW = 0.24
+
+    fun toggle(colour: Int, guarded: Boolean, isOn: Boolean = true) = listOf(
         plate(1, 1),
         square(0.5, 0.5, 0.2, PLATE_HIGH, 0.6, SLOT),
-        ControlPart(0.44, 0.32, 0.56, 0.56, 0.6, 2.2, colour),
+        (if (isOn) 0.0 else TOGGLE_THROW).let { thrown -> ControlPart(0.44, 0.32 + thrown, 0.56, 0.56 + thrown, 0.6, 2.2, colour) },
     ) + if (guarded) {
         listOf(ControlPart(0.18, 0.2, 0.28, 0.8, PLATE_HIGH, 2.4, SILVER), ControlPart(0.72, 0.2, 0.82, 0.8, PLATE_HIGH, 2.4, SILVER))
     } else {
         emptyList()
     }
 
-    fun dial() = listOf(plate(1, 1)) +
+    /** A dial with its pointer turned [turned] from straight at the far edge, toward a mark either side. */
+    fun dial(turned: Double = 0.0) = listOf(plate(1, 1)) +
         listOf(0.2 to 0.3, 0.5 to 0.16, 0.8 to 0.3).map { (x, y) -> square(x, y, 0.04, PLATE_HIGH, 0.4, WHITE) } +
-        listOf(square(0.5, 0.58, 0.26, PLATE_HIGH, 1.4, SILVER), ControlPart(0.47, 0.34, 0.53, 0.58, 1.4, 1.6, SLOT))
+        listOf(square(0.5, 0.58, 0.26, PLATE_HIGH, 1.4, SILVER), ControlPart(0.47, 0.34, 0.53, 0.58, 1.4, 1.6, SLOT, turned = turned, pivot = CellPoint(0.5, 0.58)))
 
-    fun nextStop() = listOf(
+    /** An amber screen; its writing bars where it shows nothing yet. */
+    fun nextStop(isLive: Boolean = false) = listOf(
         plate(2, 1),
         ControlPart(0.2, 0.22, 1.8, 0.78, PLATE_HIGH, 0.45, AMBER_SCREEN, glows = true),
-        ControlPart(0.32, 0.42, 1.4, 0.58, 0.45, 0.5, AMBER, glows = true),
-        ControlPart(1.5, 0.42, 1.68, 0.58, 0.45, 0.5, AMBER, glows = true),
-    )
+    ) + if (isLive) {
+        emptyList()
+    } else {
+        listOf(ControlPart(0.32, 0.42, 1.4, 0.58, 0.45, 0.5, AMBER, glows = true), ControlPart(1.5, 0.42, 1.68, 0.58, 0.45, 0.5, AMBER, glows = true))
+    }
 
-    fun speedGauge() = listOf(
+    /** A gauge, its needle turned [turned] from pointing left, at nothing. */
+    fun speedGauge(turned: Double = 0.0) = listOf(
         plate(1, 1),
         square(0.5, 0.5, 0.36, PLATE_HIGH, 0.6, SILVER),
         square(0.5, 0.5, 0.3, 0.6, 0.7, WHITE),
-        ControlPart(0.3, 0.46, 0.5, 0.54, 0.7, 0.8, RED),
+        ControlPart(0.3, 0.46, 0.5, 0.54, 0.7, 0.8, RED, turned = turned, pivot = CellPoint(0.5, 0.5)),
         square(0.5, 0.5, 0.05, 0.7, 0.9, SLOT),
     )
 
-    fun lamp(colour: Int) = listOf(plate(1, 1), square(0.5, 0.5, 0.3, PLATE_HIGH, 0.8, SILVER), square(0.5, 0.5, 0.22, 0.8, 1.3, colour, glows = true))
+    fun lamp(colour: Int, isLit: Boolean = true) =
+        listOf(plate(1, 1), square(0.5, 0.5, 0.3, PLATE_HIGH, 0.8, SILVER), square(0.5, 0.5, 0.22, 0.8, 1.3, if (isLit) colour else dimmed(colour), glows = isLit))
+
+    private const val UNLIT = 0xFF4A3A22.toInt()
+    private const val DIMMED_TO = 0.35
+
+    private fun dimmed(colour: Int): Int {
+        fun channel(shift: Int) = (((colour shr shift) and 0xFF) * DIMMED_TO).toInt() shl shift
+        return (colour and 0xFF000000.toInt()) or channel(16) or channel(8) or channel(0)
+    }
+
+    /** A knob's turn either way from the far edge at its ends: three eighths of a turn. */
+    private const val KNOB_REACH = PI * 0.75
+
+    /** A dial's turn toward the mark either side. */
+    private const val DIAL_REACH = PI / 3
+
+    /** A gauge's needle sweeps from left, at nothing, round over the top to right, at full. */
+    private const val GAUGE_SWEEP = PI
+
+    /** [control] as it looks showing [readings]. */
+    fun showing(control: PanelControl, readings: PanelReadings): List<ControlPart> = when (control) {
+        PanelControl.SINGLE_STICK_THROTTLE -> singleStick(readings.throttleShare)
+        PanelControl.TWIN_STICK_THROTTLE -> twinStick(readings.throttleShare)
+        PanelControl.LIFT_BUTTONS -> liftButtons(columns = 1, lit = readings.numberOfStopHeadedFor, isLive = true)
+        PanelControl.LIFT_KEYPAD -> liftButtons(columns = 2, lit = readings.numberOfStopHeadedFor, isLive = true)
+        PanelControl.TURN_ROUND -> rotaryKnob(COPPER, turned = PI * readings.turnedRound)
+        PanelControl.STEERING -> steering(chosen = readings.steering.ordinal)
+        PanelControl.PRIORITY -> prioritySetter(isLive = true)
+        PanelControl.LOCK_ORIENTATION -> orientationSelector(chosen = readings.orientation.ordinal)
+        PanelControl.SWING_LOCK -> toggle(AMBER, guarded = true, isOn = readings.isHeldRigid)
+        PanelControl.COMPENSATION -> dial(turned = if (readings.isRough) DIAL_REACH else -DIAL_REACH)
+        PanelControl.SPEED_LIMIT -> rotaryKnob(YELLOW, turned = -KNOB_REACH + 2 * KNOB_REACH * readings.speedLimitShare)
+        PanelControl.DOORS_AT_DOCKS -> toggle(WHITE, guarded = false, isOn = readings.opensDoorsAtDocks)
+        PanelControl.NEXT_STOP -> nextStop(isLive = true)
+        PanelControl.SPEED_GAUGE -> speedGauge(turned = GAUGE_SWEEP * readings.speedShare)
+        PanelControl.RED_LAMP, PanelControl.AMBER_LAMP, PanelControl.GREEN_LAMP, PanelControl.BLUE_LAMP, PanelControl.WHITE_LAMP -> lampShowing(control, isLit = true)
+        PanelControl.STATION_SELECTOR, PanelControl.GO, PanelControl.STOP, PanelControl.DOOR_BUTTONS -> control.parts
+    }
+
+    /** A lamp in its own colour, lit or not. */
+    fun lampShowing(control: PanelControl, isLit: Boolean): List<ControlPart> = lamp(lampColourOf(control), isLit)
+
+    private fun lampColourOf(control: PanelControl): Int = when (control) {
+        PanelControl.RED_LAMP -> RED
+        PanelControl.AMBER_LAMP -> AMBER
+        PanelControl.GREEN_LAMP -> GREEN
+        PanelControl.BLUE_LAMP -> BLUE
+        else -> WHITE
+    }
+
+    /** What [control] writes on its screen showing [readings]. */
+    fun writing(control: PanelControl, readings: PanelReadings): List<ControlText> = when (control) {
+        PanelControl.NEXT_STOP -> listOf(ControlText(0.3, 0.22, 1.7, 0.78, 0.46, readings.nextStop ?: "", AMBER))
+        PanelControl.PRIORITY -> listOf(ControlText(0.22, 0.18, 0.78, 0.46, 0.46, readings.priorityNumber.toString(), AMBER))
+        else -> emptyList()
+    }
 }
