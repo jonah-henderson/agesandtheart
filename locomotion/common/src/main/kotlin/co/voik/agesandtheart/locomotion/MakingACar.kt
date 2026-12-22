@@ -108,7 +108,7 @@ object MakingACar {
         val network = Tracks.of(level).network
         val mounted = mountedLegs(plan, ready.found.body)
         val legs = Legs(mounted.map { plan.legsThrough.chains[it] }, plan.legsThrough.startedFrom - mounted.first)
-        val pace = replacing?.pace ?: Pace.ROUGH
+        val pace = replacing?.pace ?: Pace.SMOOTH
         val besideFacings = mounted.map { plan.legs[it].besideFacing }
         val mountings = mounted.map { plan.legs[it].mounting }
         val line = lines.place(legs, network, mountings, dock, pace, ready.found.body, level, ready.along, ready.found.panels, besideFacings)

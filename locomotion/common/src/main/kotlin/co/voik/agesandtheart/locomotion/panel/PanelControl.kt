@@ -332,7 +332,7 @@ internal object ControlLooks {
     /** A knob's turn either way from the far edge at its ends: three eighths of a turn. */
     private const val KNOB_REACH = PI * 0.75
 
-    /** A dial's turn toward the mark either side. */
+    /** A dial's turn toward the mark either side, at either end of its scale. */
     private const val DIAL_REACH = PI / 3
 
     /** A gauge's needle sweeps from left, at nothing, round over the top to right, at full. */
@@ -349,7 +349,7 @@ internal object ControlLooks {
         PanelControl.PRIORITY -> prioritySetter(isLive = true)
         PanelControl.LOCK_ORIENTATION -> orientationSelector(chosen = readings.orientation.ordinal)
         PanelControl.SWING_LOCK -> toggle(AMBER, guarded = true, isOn = readings.isHeldRigid)
-        PanelControl.COMPENSATION -> dial(turned = if (readings.isRough) DIAL_REACH else -DIAL_REACH)
+        PanelControl.COMPENSATION -> dial(turned = -DIAL_REACH + 2 * DIAL_REACH * readings.compensation)
         PanelControl.SPEED_LIMIT -> rotaryKnob(YELLOW, turned = -KNOB_REACH + 2 * KNOB_REACH * readings.speedLimitShare)
         PanelControl.DOORS_AT_DOCKS -> toggle(WHITE, guarded = false, isOn = readings.opensDoorsAtDocks)
         PanelControl.NEXT_STOP -> nextStop(isLive = true)

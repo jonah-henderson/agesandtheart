@@ -122,7 +122,7 @@ object LocomotionInstruments {
             for (carIndex in 0..<carsPerLine) {
                 val at = anchors[carIndex]
                 val legs = tracks.network.legsThrough(at, mounting.gauge) ?: continue
-                val line = lines.place(legs, tracks.network, legs.chains.map { mounting }, at, Pace.ROUGH, CarBody.debug(listOf(mounting)), level) ?: continue
+                val line = lines.place(legs, tracks.network, legs.chains.map { mounting }, at, Pace.SMOOTH, CarBody.debug(listOf(mounting)), level) ?: continue
                 val runsEast = line.route.indexOf(anchors.last()) > line.route.indexOf(anchors.first())
                 isBackwards[line.id] = !runsEast
             }
@@ -147,7 +147,7 @@ object LocomotionInstruments {
         val body = CarBody.debug(listOf(mounting))
         val ids = laid.docks.shuffled(java.util.Random(OVERWORLD_SEED)).take(carCount).mapNotNull { dock ->
             val legs = network.legsThrough(dock, mounting.gauge) ?: return@mapNotNull null
-            lines.place(legs, network, legs.chains.map { mounting }, dock, Pace.ROUGH, body, level)?.id
+            lines.place(legs, network, legs.chains.map { mounting }, dock, Pace.SMOOTH, body, level)?.id
         }
         val docks = laid.docks
         var takenAt = -1L

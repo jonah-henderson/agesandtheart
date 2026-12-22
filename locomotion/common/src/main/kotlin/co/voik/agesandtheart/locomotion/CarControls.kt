@@ -92,7 +92,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         PanelControl.PRIORITY -> offerPriority()
         PanelControl.LOCK_ORIENTATION -> setOrientation(button)
         PanelControl.SWING_LOCK -> toggleHeldRigid()
-        PanelControl.COMPENSATION -> changePace()
+        PanelControl.COMPENSATION -> offerCompensation()
         PanelControl.SPEED_LIMIT -> offerSpeedLimit()
         PanelControl.DOORS_AT_DOCKS -> toggleDoorsAtDocks()
         PanelControl.DOOR_BUTTONS -> workDoors(button)
@@ -195,10 +195,8 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         return isToggled
     }
 
-    private fun changePace(): Boolean {
-        val next = Pace.entries[(line.pace.ordinal + 1) % Pace.entries.size]
-        lines.setPace(line.id, next)
-        tell("paced_${next.serializedName}")
+    private fun offerCompensation(): Boolean {
+        Services.NETWORK.sendToPlayer(rider, ChooseCompensationPayload(line.id, line.pace))
         return true
     }
 
@@ -282,6 +280,52 @@ data class SetPriorityPayload(val lineId: Int, val priority: Priority) : CustomP
             val set = lines[payload.lineId]?.priority ?: return
             player.sendOverlayMessage(CallButtonBlock.message("priority_set", PriorityNames.of(set.yieldsTo), set.number))
         }
+    }
+}
+
+/** How rough the rides of the car on line [lineId] are, for a rider to change. */
+data class ChooseCompensationPayload(val lineId: Int, val pace: Pace) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<ChooseCompensationPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<ChooseCompensationPayload> = CustomPacketPayload.Type(Locomotion.id("choose_compensation"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, ChooseCompensationPayload> = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, ChooseCompensationPayload::lineId,
+            Pace.STREAM_CODEC, ChooseCompensationPayload::pace,
+            ::ChooseCompensationPayload,
+        )
+    }
+}
+
+/** A rider setting how rough the rides of the car on line [lineId] are, from the compensation control. */
+data class SetCompensationPayload(val lineId: Int, val pace: Pace) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<SetCompensationPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<SetCompensationPayload> = CustomPacketPayload.Type(Locomotion.id("set_compensation"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, SetCompensationPayload> = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, SetCompensationPayload::lineId,
+            Pace.STREAM_CODEC, SetCompensationPayload::pace,
+            ::SetCompensationPayload,
+        )
+
+        /** Only from someone in that line's car, seated or standing. */
+        fun handle(player: ServerPlayer, payload: SetCompensationPayload) {
+            val car = player.vehicle as? RailCar ?: MovingCarCollision.carAboard(player) ?: return
+            if (car.lineId != payload.lineId) return
+            if (!RailLines.of(player.level()).setPace(payload.lineId, payload.pace)) return
+            player.sendOverlayMessage(CallButtonBlock.message("compensation_set", CompensationNames.of(payload.pace)))
+        }
+    }
+}
+
+/** How rough a pace is, in words for a player, by fifths from perfectly smooth to rough. */
+object CompensationNames {
+    private val BANDS = listOf("perfectly_smooth", "smooth", "steady", "lively", "rough")
+
+    fun of(pace: Pace): Component {
+        val band = (pace.compensation * BANDS.size).toInt().coerceAtMost(BANDS.size - 1)
+        return Component.translatable("compensation.${Locomotion.MOD_ID}.${BANDS[band]}")
     }
 }
 

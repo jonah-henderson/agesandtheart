@@ -139,8 +139,55 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
             val turnedBy = state.turnedRoundAt(time) * PI
             val facing = onward.scale(cos(turnedBy)).add(trackRight.scale(sin(turnedBy)))
             val right = trackRight.scale(cos(turnedBy)).subtract(onward.scale(sin(turnedBy)))
-            val lean = if (holding.mounting.swings && !isHeldRigid) leanOf(track, holding, state, time, right) else rollOf(track, along, facing)
-            return CarPose(before.add(behind).scale(0.5), facing, turnedTo(facing, right, lean), holding.floor)
+            val swings = holding.mounting.swings && !isHeldRigid
+            val lean = if (swings) leanOf(track, holding, state, time, right) else rollOf(track, along, facing)
+            val roughness = Roughness.of(track, holding, state, time, right, leansOut = !swings)
+            val up = right.cross(facing)
+            val heldAt = before.add(behind).scale(0.5).add(up.scale(roughness.lift))
+            return CarPose(heldAt, facing, turnedTo(facing, right, lean + roughness.lean), holding.floor)
+        }
+
+        /**
+         * What a rough ride adds to a car's pose at a moment: a [lean] to its right, out on a bend where it does not swing and
+         * shaking as it goes, and a [lift] off its track as it shakes. Nothing at all on a perfectly smooth one, or at rest.
+         */
+        private class Roughness(val lean: Double, val lift: Double) {
+            companion object {
+                private val NONE = Roughness(0.0, 0.0)
+
+                fun of(track: Track, holding: Holding, state: CarState, time: Double, right: Vec3, leansOut: Boolean): Roughness {
+                    val pace = state.journey?.pace ?: return NONE
+                    val speed = state.speedAt(track, time)
+                    if (pace.compensation <= 0.0 || speed <= 0.0) return NONE
+                    val along = state.distanceAt(track, time)
+                    val isFacingBack = right.dot(track.rightAt(along)) < 0
+                    val outward = if (leansOut) {
+                        val pull = pullToTheRight(track, holding.reach, state, time)
+                        -pace.leansOutBy * LEANS_OUT_AT_MOST * tanh(pull / SWINGS_BY) * if (isFacingBack) -1 else 1
+                    } else {
+                        0.0
+                    }
+                    val shaking = pace.shakesBy * (speed / SHAKES_FULLY_AT).coerceAtMost(1.0)
+                    return Roughness(outward + SHAKES_ROLL * shaking * wobbleAt(along, ROLL_PHASE), SHAKES_HEIGHT * shaking * wobbleAt(along, LIFT_PHASE))
+                }
+
+                /** A wobble from -1 to 1 that is the same at each place along the track, as rail joints and rough ground are. */
+                private fun wobbleAt(along: Double, phase: Double): Double =
+                    WOBBLE_WAVES.sumOf { (blocksPerWave, weight) -> weight * sin(2 * PI * along / blocksPerWave + phase) } / WOBBLE_WAVES.sumOf { it.second }
+
+                /** The most a rough car leans out on a bend, in radians. */
+                private const val LEANS_OUT_AT_MOST = 0.14
+
+                /** How far a car shaking its hardest rolls and lifts, in radians and blocks, and the speed at which it does, in blocks a tick. */
+                private const val SHAKES_ROLL = 0.025
+                private const val SHAKES_HEIGHT = 0.035
+                private const val SHAKES_FULLY_AT = 0.5
+                private const val ROLL_PHASE = 0.0
+                private const val LIFT_PHASE = 1.7
+
+                /** The waves a wobble is made of: how many blocks each takes, and its weight. */
+                private val WOBBLE_WAVES = listOf(0.73 to 1.0, 1.37 to 0.7, 2.9 to 0.5)
+            }
         }
 
         /** A car held beside its track at [heldAt], its up along the track the way nearer upward, facing as near [besideFacing] as that lets it. */

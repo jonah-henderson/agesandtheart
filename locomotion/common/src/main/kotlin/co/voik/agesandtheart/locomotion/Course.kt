@@ -23,7 +23,7 @@ enum class Course(val key: String, val pace: Pace, val mounting: Mounting, priva
 
     /** Long easy bends, down and then up again. */
     GONDOLA(
-        "gondola", Pace.GENTLE, Mounting(Gauge.ONE_RAIL, Hold.HANGING),
+        "gondola", Pace.SMOOTH, Mounting(Gauge.ONE_RAIL, Hold.HANGING),
         listOf(Stop(0, 0, 0), Stop(50, 0, -6), Stop(110, 40, -8), Stop(180, 60, 6), Stop(210, 60, 6)),
     ),
 

@@ -148,23 +148,32 @@ class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL, speedLimit
 }
 
 /**
- * A run of [length] blocks at [pace] on the level, its top speed no more than [speedLimit] where there is one, with every
- * change of speed eased at both ends so nothing starts or stops with a jolt. A run too short for the whole pace reaches as
- * much of it as it can. One begun already going [startingSpeed] eases from it to its top speed, faster or slower, rather than
- * setting off.
+ * A run of [length] blocks at [pace] on the level, its top speed no more than [speedLimit] where there is one, every change of
+ * speed eased at both ends so nothing starts or stops with a jolt, as far as the pace's suddenness lets it: a sudden one
+ * changes at a steady rate, begun and ended at once. A run too short for the whole pace reaches as much of it as it can. One
+ * begun already going [startingSpeed] eases from it to its top speed, faster or slower, rather than setting off.
  */
 private class Schedule(val length: Double, pace: Pace, speedLimit: Double?, startingSpeed: Double? = null) {
 
-    /** A stretch of the run over which speed goes from [from] to [to]. */
-    private class Stretch(val ticks: Double, val from: Double, val to: Double) {
+    /**
+     * A stretch of the run over which speed goes from [from] to [to], eased at both ends, or as [suddenness] says at a steady
+     * rate instead; covering as much ground either way.
+     */
+    private class Stretch(val ticks: Double, val from: Double, val to: Double, val suddenness: Double) {
         val distance = ticks * (from + to) / 2
 
-        fun speedAt(tick: Double): Double = eased(tick / ticks).let { from + (to - from) * it }
+        fun speedAt(tick: Double): Double {
+            val share = (tick / ticks).coerceIn(0.0, 1.0)
+            val changed = eased(share) * (1 - suddenness) + share * suddenness
+            return from + (to - from) * changed
+        }
 
         /** [speedAt] summed from the stretch's beginning. */
         fun distanceAt(tick: Double): Double {
             val share = tick / ticks
-            return ticks * (from * share + (to - from) * share * share * share * (1 - share / 2))
+            val easedSum = share * share * share * (1 - share / 2)
+            val steadySum = share * share / 2
+            return ticks * (from * share + (to - from) * (easedSum * (1 - suddenness) + steadySum * suddenness))
         }
     }
 
@@ -173,7 +182,7 @@ private class Schedule(val length: Double, pace: Pace, speedLimit: Double?, star
         val changes = changesAt(top, pace, startingSpeed)
         val heldFor = (length - changes.sumOf { it.distance }) / top
         val stop = changes.last()
-        changes.dropLast(1) + Stretch(heldFor.coerceAtLeast(0.0), top, top) + stop
+        changes.dropLast(1) + Stretch(heldFor.coerceAtLeast(0.0), top, top, pace.suddenness) + stop
     }.filter { it.ticks > 0 }
 
     val ticks: Double = stretches.sumOf { it.ticks }
@@ -220,14 +229,14 @@ private class Schedule(val length: Double, pace: Pace, speedLimit: Double?, star
             if (startingSpeed != null && startingSpeed > 0) {
                 val pullsBy = (pace.topSpeed - pace.creepSpeed).coerceAtLeast(1.0e-6)
                 val changeTicks = (pace.pullTicks * kotlin.math.abs(top - startingSpeed) / pullsBy).coerceAtLeast(SHORTEST_CHANGE)
-                return listOf(Stretch(changeTicks, startingSpeed, top), Stretch(pace.stopTicks, top, 0.0))
+                return listOf(Stretch(changeTicks, startingSpeed, top, pace.suddenness), Stretch(pace.stopTicks, top, 0.0, pace.suddenness))
             }
             val creep = minOf(pace.creepSpeed, top)
             return listOf(
-                Stretch(pace.setOffTicks, 0.0, creep),
-                Stretch(pace.creepTicks, creep, creep),
-                Stretch(pace.pullTicks, creep, top),
-                Stretch(pace.stopTicks, top, 0.0),
+                Stretch(pace.setOffTicks, 0.0, creep, pace.suddenness),
+                Stretch(pace.creepTicks, creep, creep, pace.suddenness),
+                Stretch(pace.pullTicks, creep, top, pace.suddenness),
+                Stretch(pace.stopTicks, top, 0.0, pace.suddenness),
             )
         }
 

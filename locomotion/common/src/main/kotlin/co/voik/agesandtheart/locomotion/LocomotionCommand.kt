@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import com.mojang.brigadier.arguments.DoubleArgumentType
 import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.platform.Services
@@ -52,6 +53,7 @@ object LocomotionCommand {
     private const val TRANSFER_FROM = "from"
     private const val TRANSFER_TO = "to"
     private const val NUMBER = "number"
+    private const val COMPENSATION = "compensation"
 
     fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
         val root = Commands.literal("locomotion")
@@ -143,7 +145,7 @@ object LocomotionCommand {
             val blocked = CarRoom.firstBlocked(track, car, level, isLoaded = level::isLoaded) ?: continue
             return source.refuse("no_room_for_car", BlockPos.containing(blocked.pose.placeFromFloor()).toShortString())
         }
-        lines.place(legs, network, mountings, anchor, Pace.ROUGH, body, level) ?: return source.refuse("no_anchor_near")
+        lines.place(legs, network, mountings, anchor, Pace.SMOOTH, body, level) ?: return source.refuse("no_anchor_near")
         return source.say("car_put")
     }
 
@@ -176,12 +178,15 @@ object LocomotionCommand {
         return Commands.literal("name").then(anchor)
     }
 
+    /** `pace <compensation>`: how rough the nearest car's rides are, from nothing, perfectly smooth, to one. */
     private fun paceSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
-        val paces = Commands.literal("pace")
-        for (pace in Pace.entries) {
-            paces.then(worksTheNearest(pace.serializedName, "paced") { lines, line, _ -> lines.setPace(line.id, pace) })
+        val compensation = Commands.argument(COMPENSATION, DoubleArgumentType.doubleArg(0.0, 1.0)).executes { context ->
+            val source = context.source
+            val line = nearest(source) ?: return@executes source.refuse("no_lines")
+            RailLines.of(source.level).setPace(line.id, Pace.of(DoubleArgumentType.getDouble(context, COMPENSATION)))
+            source.say("paced")
         }
-        return paces
+        return Commands.literal("pace").then(compensation)
     }
 
     /** `priority <yields to> [<number>]`: what the nearest car gives way to, and its number where one is given. */

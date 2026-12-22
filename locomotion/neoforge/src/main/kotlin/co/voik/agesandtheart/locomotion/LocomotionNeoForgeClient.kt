@@ -17,6 +17,7 @@ import co.voik.agesandtheart.locomotion.client.PanelScreen
 import co.voik.agesandtheart.locomotion.client.CarRescueScreen
 import co.voik.agesandtheart.locomotion.client.PriorityScreen
 import co.voik.agesandtheart.locomotion.client.SpeedLimitScreen
+import co.voik.agesandtheart.locomotion.client.CompensationScreen
 import co.voik.agesandtheart.locomotion.client.StopChoiceScreen
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.GravityBallRenderer
@@ -70,6 +71,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             event.register(CargoStationsPayload.TYPE) { payload, _ -> CargoPortScreen.received(payload) }
             event.register(ChoosePriorityPayload.TYPE) { payload, _ -> PriorityScreen.received(payload) }
             event.register(ChooseSpeedLimitPayload.TYPE) { payload, _ -> SpeedLimitScreen.received(payload) }
+            event.register(ChooseCompensationPayload.TYPE) { payload, _ -> CompensationScreen.received(payload) }
             event.register(OfferRescuePayload.TYPE) { payload, _ -> CarRescueScreen.received(payload) }
             event.register(CarBodyPiecePayload.TYPE) { payload, _ -> BodiesSeen.received(payload) }
         }

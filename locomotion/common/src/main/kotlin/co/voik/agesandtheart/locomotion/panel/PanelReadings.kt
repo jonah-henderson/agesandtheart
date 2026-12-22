@@ -3,7 +3,6 @@ package co.voik.agesandtheart.locomotion.panel
 import co.voik.agesandtheart.locomotion.RailLine
 import co.voik.agesandtheart.locomotion.THROTTLE_NOTCHES
 import co.voik.agesandtheart.locomotion.ride.OrientationMode
-import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.ride.SpeedLimit
 import co.voik.agesandtheart.locomotion.track.Routes
 import co.voik.agesandtheart.locomotion.track.Steering
@@ -20,7 +19,7 @@ data class PanelReadings(
     val steering: Steering,
     val orientation: OrientationMode,
     val isHeldRigid: Boolean,
-    val isRough: Boolean,
+    val compensation: Double,
     val speedLimitShare: Double,
     val opensDoorsAtDocks: Boolean,
     val priorityNumber: Int,
@@ -62,7 +61,7 @@ data class PanelReadings(
                 steering = line.steering,
                 orientation = line.orientationMode,
                 isHeldRigid = line.isHeldRigid,
-                isRough = line.pace == Pace.ROUGH,
+                compensation = line.pace.compensation,
                 speedLimitShare = limitShare,
                 opensDoorsAtDocks = line.body?.opensDoorsAtDocks ?: true,
                 priorityNumber = line.priority.number,

@@ -44,8 +44,8 @@ class OrientationBoundariesCheck : FunSpec({
     fun line(from: Double, to: Double, mode: OrientationMode = OrientationMode.AUTO) = RailLine(
         id = 1,
         legs = listOf(Leg(route, track, mounting)),
-        pace = Pace.entries.first(),
-        car = CarState(journey = Journey(from, to, 0L, Pace.entries.first()), standingAt = from),
+        pace = Pace.ROUGH,
+        car = CarState(journey = Journey(from, to, 0L, Pace.ROUGH), standingAt = from),
         orientationMode = mode,
     )
 
