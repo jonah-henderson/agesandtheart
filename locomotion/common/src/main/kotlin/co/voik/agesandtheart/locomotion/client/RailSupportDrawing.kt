@@ -70,7 +70,7 @@ object RailSupportDrawing {
         val capFace = RailSupportBlock.capFaceOf(place.cell, place.grip)
         val drop = TrackDrawing.railDropOf(gauge, hold)
         val halfRail = gauge.thickness / 2
-        val gripped = if (gauge.isGravity) gauge.rails.filter { it.across == 0.0 && it.up < 0 } else gauge.rails
+        val gripped = if (gauge.isGravity) gauge.rails.filter { it.up < Gauge.BALL_DIAMETER / 2 } else gauge.rails
         val parts = gripped.flatMap { rail ->
             val railMiddle = piece.at.add(piece.right.scale(rail.across)).subtract(piece.up.scale(drop - rail.up))
             val towardTheSupport = if (piece.up.dot(capFace.subtract(railMiddle)) < 0) piece.up.reverse() else piece.up

@@ -127,32 +127,44 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
     }
 
     /**
-     * The harness, from the ball's bottom: a seat with a back, its pan [SEAT_TOP] up, in a level ring that meets the sphere
-     * about its middle, braced to it at either side and behind; and while it waits beneath its crystaliser, the rod it hangs by.
+     * The harness, from the ball's bottom: a small disc low in the sphere with a chair on it, its pan [SEAT_TOP] up, held by two
+     * upright hoops just inside the sphere, crossing over the top and under the bottom and turned 45° either side of the way
+     * it faces, so the view ahead is clear; and while it waits beneath its crystaliser, the rod it hangs by.
      */
     private fun submitHarness(state: GravityBallRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, light: Int) {
         val forward = Vec3(cos(state.harnessFacing), 0.0, sin(state.harnessFacing))
         val side = Vec3(-forward.z, 0.0, forward.x)
-        val upright = Vec3(0.0, 1.0, 0.0)
         val middle = Vec3(0.0, GravityBall.RADIUS, 0.0)
         fun at(ahead: Double, across: Double, up: Double) = forward.scale(ahead).add(side.scale(across)).add(0.0, up, 0.0)
-        val ring = (0..RING_PIECES).map { piece ->
-            val angle = 2 * PI * piece / RING_PIECES
-            middle.add(forward.scale(RING_RADIUS * cos(angle))).add(side.scale(RING_RADIUS * sin(angle)))
+        val hoopFacings = listOf(forward.add(side).normalize(), forward.subtract(side).normalize())
+        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(RING_TEXTURE)) { pose, buffer ->
+            for (facing in hoopFacings) {
+                val hoop = (0..HOOP_PIECES).map { piece ->
+                    val angle = 2 * PI * piece / HOOP_PIECES
+                    middle.add(facing.scale(HOOP_RADIUS * cos(angle))).add(0.0, HOOP_RADIUS * sin(angle), 0.0)
+                }
+                val across = facing.cross(Vec3(0.0, 1.0, 0.0)).normalize()
+                for ((from, to) in hoop.zipWithNext()) Boxes.beam(pose, buffer, from, to, across, HOOP_THICK, light, light)
+                val discHeightOnTheHoop = DISC_TOP - DISC_THICK / 2
+                val reach = kotlin.math.sqrt(HOOP_RADIUS * HOOP_RADIUS - (GravityBall.RADIUS - discHeightOnTheHoop).let { it * it })
+                for (way in listOf(facing, facing.reverse())) {
+                    val onTheHoop = Vec3(0.0, discHeightOnTheHoop, 0.0).add(way.scale(reach))
+                    Boxes.beam(pose, buffer, Vec3(0.0, discHeightOnTheHoop, 0.0).add(way.scale(DISC_HALF)), onTheHoop, across, HOOP_THICK, light, light)
+                }
+            }
+            val diagonalForward = forward.add(side).normalize()
+            val diagonalSide = side.subtract(forward).normalize()
+            for ((ahead, across) in listOf(forward to side, diagonalForward to diagonalSide)) {
+                Boxes.solid(pose, buffer, light, light, plate(Vec3(0.0, DISC_TOP - DISC_THICK / 2, 0.0), ahead, across, DISC_HALF, DISC_HALF, DISC_THICK / 2))
+            }
+            Boxes.beam(pose, buffer, Vec3(0.0, DISC_TOP, 0.0), Vec3(0.0, SEAT_TOP - SEAT_THICK, 0.0), forward, POST_THICK, light, light)
+            if (state.isHeld) {
+                val top = Vec3(0.0, GravityBall.RADIUS + HOOP_RADIUS, 0.0)
+                val hub = Vec3(0.0, 2 * GravityBall.RADIUS + HANGS_INTO_THE_HUB, 0.0)
+                Boxes.beam(pose, buffer, top, hub, side, HOOP_THICK, light, light)
+            }
         }
         val seatBack = -SEAT_DEPTH / 2
-        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(RING_TEXTURE)) { pose, buffer ->
-            for ((from, to) in ring.zipWithNext()) Boxes.beam(pose, buffer, from, to, upright.cross(to.subtract(from)).normalize(), BRACE_THICK, light, light)
-            for (outward in listOf(side, side.reverse())) {
-                val underTheSeat = at(0.0, 0.0, SEAT_TOP - SEAT_THICK).add(outward.scale(SEAT_WIDTH / 2))
-                Boxes.beam(pose, buffer, underTheSeat, middle.add(outward.scale(RING_RADIUS)), forward, BRACE_THICK, light, light)
-            }
-            Boxes.beam(pose, buffer, at(seatBack, 0.0, GravityBall.RADIUS), middle.subtract(forward.scale(RING_RADIUS)), side, BRACE_THICK, light, light)
-            if (state.isHeld) {
-                val hub = Vec3(0.0, 2 * GravityBall.RADIUS + HANGS_INTO_THE_HUB, 0.0)
-                Boxes.beam(pose, buffer, at(seatBack, 0.0, SEAT_TOP + BACK_HEIGHT), hub, side, BRACE_THICK, light, light)
-            }
-        }
         collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(SEAT_TEXTURE)) { pose, buffer ->
             Boxes.solid(pose, buffer, light, light, plate(at(0.0, 0.0, SEAT_TOP - SEAT_THICK / 2), forward, side, SEAT_DEPTH / 2, SEAT_WIDTH / 2, SEAT_THICK / 2))
             Boxes.solid(pose, buffer, light, light, plate(at(seatBack, 0.0, SEAT_TOP + BACK_HEIGHT / 2), forward, side, SEAT_THICK / 2, SEAT_WIDTH / 2, BACK_HEIGHT / 2))
@@ -198,11 +210,18 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
         /** Where a crystaliser's arm begins forming a ball, as [CrystaliserRenderer] rests it: east. */
         const val FORMED_FROM = 0.0
 
-        /** The harness's ring, just inside the sphere, its braces, and its seat, sized for a rider sitting with their feet just off the bottom. */
-        const val RING_RADIUS = GravityBall.RADIUS - 0.06
-        const val RING_PIECES = 32
-        const val BRACE_THICK = 0.08
-        const val SEAT_TOP = 0.65
+        /**
+         * The harness's hoops, just inside the sphere; its disc, low in it, and the post from the disc to the chair; and the
+         * chair, sized for a rider sitting with their feet just off the bottom.
+         */
+        const val HOOP_RADIUS = GravityBall.RADIUS - 0.06
+        const val HOOP_PIECES = 32
+        const val HOOP_THICK = 0.08
+        const val DISC_TOP = 0.28
+        const val DISC_HALF = 0.42
+        const val DISC_THICK = 0.06
+        const val POST_THICK = 0.12
+        const val SEAT_TOP = 0.62
         const val SEAT_WIDTH = 0.6
         const val SEAT_DEPTH = 0.5
         const val SEAT_THICK = 0.08

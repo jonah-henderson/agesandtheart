@@ -10,10 +10,10 @@ import java.util.Optional
 data class RailSpot(val across: Double, val up: Double = 0.0)
 
 /**
- * The rails a track has: one, or two at one of three gauges, which cars ride; or the gravity track's cradle about a
- * rolling ball, which only the sphere does, with a top rail as well on [CLOSED_GRAVITY]. Each rail lies at one of [rails],
+ * The rails a track has: one, or two at one of three gauges, which cars ride; or the gravity track's two rails beneath a
+ * rolling ball, which only the sphere does, with two over it as well on [CLOSED_GRAVITY]. Each rail lies at one of [rails],
  * [thickness] thick. Narrow keeps both within one block; standard leaves a clear block between them, and wide two, each rail
- * lying against the clear blocks' edges. The ball rests on the gravity track's line, on its bottom rail.
+ * lying against the clear blocks' edges. The ball rests on the gravity track's line, between its two lower rails.
  */
 enum class Gauge(private val key: String, val thickness: Double, val rails: List<RailSpot>) : StringRepresentable {
     ONE_RAIL("one_rail", MONORAIL_THICKNESS, listOf(RailSpot(0.0))),
@@ -64,14 +64,15 @@ private fun besideAGap(gap: Double): List<RailSpot> {
 }
 
 /**
- * A ball's cradle, each rail touching the ball resting on the line: one either side at its middle's height, one beneath it
- * with its top on the line, and perhaps one over it.
+ * A ball's cradle, each rail touching the ball resting on the line at a corner of the square about it: two beneath it, 45°
+ * either side of its bottom, and on closed track two more over it, 45° either side of its top.
  */
 private fun aboutABall(hasATopRail: Boolean): List<RailSpot> {
     val radius = Gauge.BALL_DIAMETER / 2
-    val halfRail = GRAVITY_RAIL_THICKNESS / 2
-    val cradle = listOf(RailSpot(-(radius + halfRail), radius), RailSpot(0.0, -halfRail), RailSpot(radius + halfRail, radius))
-    return if (hasATopRail) cradle + RailSpot(0.0, Gauge.BALL_DIAMETER + halfRail) else cradle
+    val outToARail = (radius + GRAVITY_RAIL_THICKNESS / 2) * kotlin.math.sqrt(0.5)
+    val cradle = listOf(RailSpot(-outToARail, radius - outToARail), RailSpot(outToARail, radius - outToARail))
+    val over = listOf(RailSpot(-outToARail, radius + outToARail), RailSpot(outToARail, radius + outToARail))
+    return if (hasATopRail) cradle + over else cradle
 }
 
 /** Which side of its track a car's bogeys hold it: hung beneath, standing on it, or beside track that runs up its side. */

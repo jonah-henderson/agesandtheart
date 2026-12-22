@@ -428,8 +428,8 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
 
         const val RADIUS = Gauge.BALL_DIAMETER / 2
 
-        /** How far above its bottom a rider's feet are, so they sit in its middle. */
-        private const val RIDER_FEET = 0.05
+        /** Where a rider stands as an entity, from its bottom: so they sit on the harness's chair with their head inside the sphere. */
+        private const val RIDER_FEET = -0.05
 
         /** How long it is rolling from one start before the server sets it on a fresh one from where it is. */
         private const val RESET_AFTER = 100L

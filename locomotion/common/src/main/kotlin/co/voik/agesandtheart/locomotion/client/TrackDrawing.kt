@@ -103,7 +103,7 @@ object TrackDrawing {
         fun at(piece: TrackPiece, across: Double, down: Double) =
             piece.at.add(piece.right.scale(across)).subtract(piece.up.scale(down)).subtract(origin)
         fun at(piece: TrackPiece, rail: RailSpot) = at(piece, rail.across, rails.drop - rail.up)
-        val renderType = if (texture != null && !look.isGhost) RenderTypes.entitySolid(texture) else renderTypeFor(look)
+        val renderType = if (texture != null && !look.isGhost) RenderTypes.entitySolid(texture) else renderTypeFor(look, gauge)
         collector.submitCustomGeometry(poseStack, renderType) { pose, buffer ->
             pieces.zipWithNext().forEachIndexed { index, (from, to) ->
                 for (rail in gauge.rails) {
@@ -133,23 +133,27 @@ object TrackDrawing {
     }
 
     /**
-     * The points of a gravity track's rib, a round hoop just outside its rails about the ball's middle: from beside the ball
-     * on one side, under the bottom rail and up the other, and on over the top where there is a top rail.
+     * The points of a gravity track's rib, a round hoop just outside its rails about the ball's middle: under the ball from
+     * a little past one lower rail to a little past the other, or the whole way round where there are rails over it too.
      */
     private fun ribAbout(gauge: Gauge): List<RailSpot> {
         val ballMiddle = Gauge.BALL_DIAMETER / 2
         val radius = ballMiddle + gauge.thickness + TIE_THICKNESS / 2
-        val hasATopRail = gauge.rails.maxOf(RailSpot::up) > ballMiddle
-        val turn = if (hasATopRail) 2 * PI else PI
-        val pieces = if (hasATopRail) RIB_PIECES * 2 else RIB_PIECES
-        return (0..pieces).map { piece ->
-            // Round from the side, through the bottom.
-            val angle = -PI / 2 + turn * piece / pieces
+        val hasRailsOver = gauge.rails.maxOf(RailSpot::up) > ballMiddle
+        val from = if (hasRailsOver) -PI else -OPEN_RIB_REACH
+        val to = if (hasRailsOver) PI else OPEN_RIB_REACH
+        return (0..RIB_PIECES).map { piece ->
+            // Round from the bottom, as an angle off straight down.
+            val angle = from + (to - from) * piece / RIB_PIECES
             RailSpot(radius * sin(angle), ballMiddle - radius * cos(angle))
         }
     }
 
-    fun renderTypeFor(look: TrackLook): RenderType = if (look.isGhost) RenderTypes.entityTranslucent(TRACK) else RenderTypes.entitySolid(TRACK)
+    /** How track at [gauge] is drawn where it has no look of its own: gravity track in cinnabar, car track in deepslate. */
+    fun renderTypeFor(look: TrackLook, gauge: Gauge? = null): RenderType {
+        val texture = if (gauge?.isGravity == true) GRAVITY_TRACK else TRACK
+        return if (look.isGhost) RenderTypes.entityTranslucent(texture) else RenderTypes.entitySolid(texture)
+    }
 
     /** How far below the track's line rails at a gauge are drawn, and their ties, for a car held as [hold] or none. */
     private class RailsDrawn(val drop: Double, val tieDrop: Double, val tieHalfLength: Double) {
@@ -171,14 +175,16 @@ object TrackDrawing {
     }
 
     private val TRACK: Identifier = Identifier.withDefaultNamespace("textures/block/polished_deepslate.png")
+    private val GRAVITY_TRACK: Identifier = Identifier.withDefaultNamespace("textures/block/polished_cinnabar.png")
 
     private const val PIECE_LENGTH = 1.0
     private const val TIE_THICKNESS = 0.1
     private const val SLEEPER_OVERHANG = 0.3
     private const val PIECES_TO_A_TIE = 3
 
-    /** How many straight pieces a half hoop of gravity track's rib is drawn in. */
-    private const val RIB_PIECES = 12
+    /** How many straight pieces a gravity track's rib is drawn in, and how far round from the bottom an open track's reaches. */
+    private const val RIB_PIECES = 24
+    private const val OPEN_RIB_REACH = PI / 3
 
     /** How far a clamp reaches along its track from the anchor, each way, and how much thicker it is than the rail. */
     private const val CLAMP_HALF_LENGTH = 0.2
