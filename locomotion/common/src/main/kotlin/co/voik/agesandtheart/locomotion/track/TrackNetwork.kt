@@ -252,6 +252,7 @@ class TrackNetwork(
     val sections: TrackSections by lazy { TrackSections(this) }
 
     private val tracksMade = ConcurrentHashMap<Chain, Track>()
+    private val spanTracksMade = ConcurrentHashMap<Link, Track>()
     private val lengthsMade = ConcurrentHashMap<Link, Double>()
 
     private val linksByEnd: Map<End, List<Link>> by lazy {
@@ -425,7 +426,7 @@ class TrackNetwork(
     fun supportPlaceOf(cell: BlockPos, support: RailSupport): SupportPlace? {
         val link = linkSpanning(support.spanned) ?: return null
         if (support.grip !in RailSupports.gripsOn(link.gauge)) return null
-        return RailSupports.placeOf(Track(pointsOf(link)), cell, support.grip)
+        return RailSupports.placeOf(spanTrackOf(link), cell, support.grip)
     }
 
     fun withSupport(cell: BlockPos, support: RailSupport): TrackNetwork = with(supports = supports + (cell to support))
@@ -610,11 +611,26 @@ class TrackNetwork(
         }
     }
 
-    /** The side of [anchor] that faces [point]: the front of one with no spans yet, which then aims that way. */
+    /** The side of [anchor] that faces [point], whichever way round track was laid to it. */
     private fun sideToward(anchor: BlockPos, point: Vec3): Side {
-        if (linksAt(anchor).isEmpty() || isATurntable(anchor)) return Side.FRONT
-        val isAhead = aimOf(anchor).dot(point.subtract(pointOf(anchor))) >= 0
+        if (isATurntable(anchor)) return Side.FRONT
+        val toPoint = point.subtract(pointOf(anchor))
+        if (linksAt(anchor).isEmpty()) return firstSideToward(anchor, toPoint)
+        val isAhead = aimOf(anchor).dot(toPoint) >= 0
         return if (isAhead) Side.FRONT else Side.BACK
+    }
+
+    /**
+     * The side of [anchor], with no spans yet, that a first span [toPoint] would leave facing it by once laid, as the anchor
+     * is turned and its aim then follows that span: the front, where how it is turned leaves both sides facing it alike.
+     */
+    private fun firstSideToward(anchor: BlockPos, toPoint: Vec3): Side {
+        if (toPoint.lengthSqr() < TOO_SHORT) return Side.FRONT
+        val toward = toPoint.normalize()
+        fun aimLeftToTheAnchor(side: Side): Vec3 = heldAims[anchor] ?: if (side == Side.FRONT) toward else toward.reverse()
+        fun leavingBy(side: Side): Vec3 = turnOf(anchor).aimed(aimLeftToTheAnchor(side)).let { if (side == Side.FRONT) it else it.reverse() }
+        val backFacesItBetter = leavingBy(Side.BACK).dot(toPoint) > leavingBy(Side.FRONT).dot(toPoint) + FACES_ALIKE_WITHIN
+        return if (backFacesItBetter) Side.BACK else Side.FRONT
     }
 
     /** Where [link] runs from and to, and the way it runs at each. */
@@ -722,6 +738,34 @@ class TrackNetwork(
     /** The track laid along [chain], made once for this network, since a track works out its own lean as it is first asked. */
     fun trackOf(chain: Chain): Track = tracksMade.computeIfAbsent(chain, ::trackLaidAlong)
 
+    /**
+     * The track of [link] alone, run from its first end to its second, carrying on the way up the span before it in its run
+     * of track left off: so that up carries on through anchors past upright, as over the top of a loop, where a span worked
+     * out alone would turn the right way up again.
+     */
+    fun spanTrackOf(link: Link): Track {
+        spanTracksMade[link]?.let { return it }
+        spanTracksMade.putAll(framedRunThrough(link))
+        return spanTracksMade[link] ?: Track(pointsOf(link))
+    }
+
+    /** Each span of the run of track [link] lies in, from its beginning, each starting with right as the one before ended it. */
+    private fun framedRunThrough(link: Link): Map<Link, Track> {
+        val run = chainThrough(link.from.anchor, link.gauge) ?: return emptyMap()
+        val start = emptyMap<Link, Track>() to null as Vec3?
+        return run.anchors.zipWithNext().fold(start) { (framed, rightArriving), (here, next) ->
+            val span = linksAt(here).first { it.touches(next) && it.gauge == run.gauge }
+            val onward = trackStartingRightAs(listOf(pointAt(here, outwardOf(span, here)), pointAt(next, outwardOf(span, next).reverse())), rightArriving)
+            val rightAtNext = onward.rightAt(onward.length)
+            val runsWithTheRun = span.from.anchor == here
+            val track = if (runsWithTheRun) onward else trackStartingRightAs(pointsOf(span), rightAtNext.reverse())
+            framed + (span to track) to rightAtNext
+        }.first
+    }
+
+    private fun trackStartingRightAs(points: List<TrackPoint>, right: Vec3?): Track =
+        if (right == null) Track(points) else Track(listOf(points.first().copy(rightWhereUpright = right)) + points.drop(1))
+
     /** How long the track of [link] is, worked out once for this network. */
     fun lengthOf(link: Link): Double = lengthsMade.computeIfAbsent(link) { Track(pointsOf(it)).length }
 
@@ -777,6 +821,9 @@ class TrackNetwork(
 
         private const val TOO_SHORT = 1.0e-6
         private val UNAIMED = Vec3(0.0, 0.0, 1.0)
+
+        /** How much nearer the back of an anchor must face a first span than its front before the span takes the back. */
+        private const val FACES_ALIKE_WITHIN = 1.0e-6
         private val UPRIGHT = Vec3(0.0, 1.0, 0.0)
 
         val EMPTY = TrackNetwork(emptySet(), emptyList())

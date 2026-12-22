@@ -142,8 +142,8 @@ object LinesSeen {
         networks[payload.dimension] = payload.network
         val knownSpans = spans[payload.dimension].orEmpty()
         spans[payload.dimension] = payload.network.links.associateWith { link ->
-            val points = payload.network.pointsOf(link)
-            knownSpans[link]?.takeIf { it.points == points } ?: Track(points)
+            val track = payload.network.spanTrackOf(link)
+            knownSpans[link]?.takeIf { it.points == track.points } ?: track
         }
     }
 

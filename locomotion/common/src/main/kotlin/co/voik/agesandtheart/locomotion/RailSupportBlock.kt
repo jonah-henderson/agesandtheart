@@ -209,7 +209,7 @@ object SupportPlacing {
         fun isNear(place: SupportPlace) = place.cell.distToCenterSqr(aim.eye) < (aim.reach + 1) * (aim.reach + 1)
         fun isFree(place: SupportPlace) = place.cell !in network.supports && level.getBlockState(place.cell).canBeReplaced()
         return network.links.filter { !network.isASpoke(it) && isWithinReach(it) }.flatMap { link ->
-            RailSupports.placesAlong(Track(network.pointsOf(link)), RailSupports.gripsOn(link.gauge)).filter { isNear(it) && isFree(it) }.map { Free(link, it) }
+            RailSupports.placesAlong(network.spanTrackOf(link), RailSupports.gripsOn(link.gauge)).filter { isNear(it) && isFree(it) }.map { Free(link, it) }
         }
     }
 

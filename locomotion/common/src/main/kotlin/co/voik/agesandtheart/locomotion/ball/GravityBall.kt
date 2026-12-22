@@ -183,7 +183,20 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
                 if (level is ServerLevel) dissolve(level, time - arrived)
             }
             is BallStep.Shattered -> if (level is ServerLevel) shatter(level, now.where) else hasShattered = true
+            is BallStep.Flying -> {
+                setPos(now.where.x, now.where.y - RADIUS, now.where.z)
+                if (level is ServerLevel) endFlightIfItStruck(level, rolling, now, time)
+            }
         }
+    }
+
+    /** Shatters a flying ball where it meets a block, falls out of the world, or has flown too long. */
+    private fun endFlightIfItStruck(level: ServerLevel, rolling: BallRolling.Replay, now: BallStep.Flying, time: Long) {
+        val flight = rolling.flight ?: return
+        val hasFlownTooLong = time - flight.since > LONGEST_FLIGHT
+        val isOutOfTheWorld = now.where.y < level.minY
+        val meetsABlock = !level.noCollision(boundingBox.deflate(MISSES_BY))
+        if (hasFlownTooLong || isOutOfTheWorld || meetsABlock) shatter(level, now.where)
     }
 
     /** A harness waiting beneath its crystaliser faces the way its rider looks. */
@@ -360,6 +373,10 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
 
         /** How long a gap between its ticks means it was not ticked, and stood where it was. */
         private const val NOT_TICKED_AFTER = 20L
+
+        /** How long a ball may fly off its track before it shatters regardless, and how far inside its box a block must reach to stop it. */
+        private const val LONGEST_FLIGHT = 200L
+        private const val MISSES_BY = 0.3
 
         /** How long it may stand still before it shatters. */
         private const val STILL_TICKS = 100

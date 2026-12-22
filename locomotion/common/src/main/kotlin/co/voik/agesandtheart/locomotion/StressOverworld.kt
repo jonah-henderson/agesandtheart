@@ -325,7 +325,7 @@ object StressOverworld {
             val anchors = network.anchors
             for ((from, to) in linked) {
                 val link = network.linksAt(from).firstOrNull { it.touches(to) } ?: continue
-                val track = Track(network.pointsOf(link))
+                val track = network.spanTrackOf(link)
                 var distance = 0.0
                 while (distance <= track.length) {
                     val point = track.pointAt(distance)

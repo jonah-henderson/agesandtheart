@@ -1,6 +1,5 @@
 package co.voik.agesandtheart.locomotion.ball
 
-import co.voik.agesandtheart.locomotion.track.Chain
 import co.voik.agesandtheart.locomotion.track.End
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Link
@@ -40,6 +39,9 @@ sealed interface BallStep {
     data class Rolled(val at: BallAt) : BallStep
     data class Shattered(val where: Vec3) : BallStep
     data class Arrived(val at: BallAt) : BallStep
+
+    /** Off the track and through the air, its middle at [where] and moving by [velocity] a tick. */
+    data class Flying(val where: Vec3, val velocity: Vec3) : BallStep
 }
 
 /**
@@ -73,7 +75,7 @@ data class Roll(val start: BallAt, val since: Long, val formedAt: Vec3? = null, 
 object BallRolling {
 
     /** The track of [link] alone, run from its first end to its second. */
-    fun trackOf(network: TrackNetwork, link: Link): Track = network.trackOf(Chain(listOf(link.from.anchor, link.to.anchor), link.gauge))
+    fun trackOf(network: TrackNetwork, link: Link): Track = network.spanTrackOf(link)
 
     /** Where a ball at [at] has its middle, and which way is up from the track there. */
     fun middleOf(network: TrackNetwork, at: BallAt): Vec3 {
@@ -108,16 +110,54 @@ object BallRolling {
                     now = stopping.at
                     return@repeat
                 }
-                is BallStep.Shattered, is BallStep.Arrived -> return stopping
+                is BallStep.Shattered, is BallStep.Arrived, is BallStep.Flying -> return stopping
             }
             val track = trackOf(network, now.link)
             val speed = sped(now.speed, track.towardAt(now.along).y)
             now = when (val onward = carriedOn(network, now.copy(along = now.along + speed / STEPS_A_TICK, speed = speed))) {
                 is BallStep.Rolled -> onward.at
-                is BallStep.Shattered, is BallStep.Arrived -> return onward
+                is BallStep.Shattered, is BallStep.Arrived, is BallStep.Flying -> return onward
             }
+            if (leavesTheTrack(network, now)) return leaving(network, now)
         }
         return BallStep.Rolled(now)
+    }
+
+    /**
+     * Whether a ball at [at] leaves its track: on track with no top rail, where the bottom rail would have to pull it rather
+     * than push, over a crest taken too fast or upside down too slowly. Track facing up grips it the harder the more it
+     * faces up, so that a sag in a curve taken fast does not throw it; upside down, nothing but its speed holds it on.
+     */
+    fun leavesTheTrack(network: TrackNetwork, at: BallAt): Boolean {
+        if (at.link.gauge != Gauge.GRAVITY) return false
+        val track = trackOf(network, at.link)
+        val up = upAt(track, at.along)
+        val pushedBy = at.speed * at.speed * bendTowardTheTop(track, at.along, up) + PULL * up.y
+        val grip = PULL * GRIP * up.y.coerceAtLeast(0.0)
+        return pushedBy < -grip
+    }
+
+    /** How sharply [track] bends toward [up], its top, at [along]: one over the radius of the bend, less where it bends away. */
+    private fun bendTowardTheTop(track: Track, along: Double, up: Vec3): Double {
+        val before = (along - BEND_MEASURED_OVER).coerceAtLeast(0.0)
+        val after = (along + BEND_MEASURED_OVER).coerceAtMost(track.length)
+        if (after - before < BEND_MEASURED_OVER) return 0.0
+        return track.towardAt(after).subtract(track.towardAt(before)).scale(1 / (after - before)).dot(up)
+    }
+
+    /** A ball leaving its track from [at], flying on the way it rolled. */
+    private fun leaving(network: TrackNetwork, at: BallAt): BallStep.Flying {
+        val way = trackOf(network, at.link).towardAt(at.along)
+        return BallStep.Flying(middleOf(network, at), way.scale(at.speed))
+    }
+
+    /** A ball flying from [from] with [velocity] a tick, at [since], under gravity alone. */
+    data class Flight(val from: Vec3, val velocity: Vec3, val since: Long) {
+        fun at(time: Long): BallStep.Flying {
+            val ticks = (time - since).toDouble()
+            val where = from.add(velocity.scale(ticks)).subtract(0.0, PULL * ticks * ticks / 2, 0.0)
+            return BallStep.Flying(where, velocity.subtract(0.0, PULL * ticks, 0.0))
+        }
     }
 
     /**
@@ -188,19 +228,26 @@ object BallRolling {
         var endedAt: Long? = null
             private set
 
+        /** Its flight, once it has left the track. */
+        var flight: Flight? = null
+            private set
+
         fun at(network: TrackNetwork, time: Long): BallStep {
             if (time < reached) {
                 at = BallStep.Rolled(roll.start)
                 reached = roll.since
                 endedAt = null
+                flight = null
             }
             while (reached < time) {
-                val rolling = at as? BallStep.Rolled ?: return at
-                at = step(network, rolling.at)
+                val rolling = at as? BallStep.Rolled ?: break
+                val next = step(network, rolling.at)
                 reached++
-                if (at !is BallStep.Rolled) endedAt = reached
+                at = next
+                if (next !is BallStep.Rolled) endedAt = reached
+                if (next is BallStep.Flying) flight = Flight(next.where, next.velocity, reached)
             }
-            return at
+            return flight?.at(maxOf(time, reached)) ?: at
         }
     }
 
@@ -216,6 +263,10 @@ object BallRolling {
 
     /** How gentle a slope holds a stopped ball still. */
     private const val HELD_BELOW = FRICTION * 2
+
+    /** How hard track facing straight up grips a ball, against gravity's pull; and how far either way a bend is measured over. */
+    private const val GRIP = 1.0
+    private const val BEND_MEASURED_OVER = 0.25
 
     /** How hard a dismount station brakes a ball, in blocks a tick each tick, and the slowest it brings one in. */
     const val STATION_BRAKE = 0.06

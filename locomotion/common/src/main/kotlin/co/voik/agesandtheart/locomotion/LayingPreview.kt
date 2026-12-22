@@ -75,7 +75,7 @@ class LayingPreview(
                 .filter { it.touches(from) || it.touches(to) }
                 .filter(::isReshaped)
                 .map { link ->
-                    val track = Track(after.pointsOf(link))
+                    val track = after.spanTrackOf(link)
                     val blocked = car?.takeIf { it.holding.mounting.gauge == link.gauge }?.let { CarRoom.firstBlocked(track, it, level) }
                     ShapedSpan(link, track, SpanFault.of(track), blocked?.pose, car?.takeIf { blocked != null })
                 }

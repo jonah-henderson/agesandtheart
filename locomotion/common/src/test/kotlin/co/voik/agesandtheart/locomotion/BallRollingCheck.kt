@@ -4,6 +4,7 @@ import co.voik.agesandtheart.locomotion.ball.BallAt
 import co.voik.agesandtheart.locomotion.ball.BallRolling
 import co.voik.agesandtheart.locomotion.ball.BallStep
 import co.voik.agesandtheart.locomotion.ball.Roll
+import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
@@ -11,6 +12,7 @@ import com.mojang.serialization.JsonOps
 import io.kotest.core.spec.style.FunSpec
 import net.minecraft.SharedConstants
 import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.Vec3
 import net.minecraft.server.Bootstrap
 import kotlin.math.abs
 
@@ -117,6 +119,97 @@ class BallRollingCheck : FunSpec({
         check(replay.at(dip, 101) == BallRolling.step(dip, start)) { "and sets off once sent" }
         val saved = Roll.CODEC.encodeStart(JsonOps.INSTANCE, replay.roll).getOrThrow()
         check(Roll.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow() == replay.roll) { "its forming is kept through the codec" }
+    }
+
+    /** Every tick of a ball sent up from the first anchor of [network] at [speed], until its roll ends or [ticks] pass. */
+    fun sentUp(network: TrackNetwork, speed: Double, ticks: Int): List<BallStep> =
+        generateSequence<BallStep>(BallStep.Rolled(BallAt(network.links.first(), 0.0, speed))) { step ->
+            (step as? BallStep.Rolled)?.let { BallRolling.step(network, it.at) }
+        }.take(ticks).toList()
+
+    val crestFoot = BlockPos(0, 80, 0)
+    val crest = BlockPos(0, 83, 10)
+    val farFoot = BlockPos(0, 80, 20)
+
+    val loopAnchors = listOf(BlockPos(0, 80, -10), BlockPos(0, 80, 6), BlockPos(0, 86, 12), BlockPos(0, 92, 6), BlockPos(1, 86, 0), BlockPos(1, 80, 6), BlockPos(1, 80, 22))
+
+    /**
+     * A loop of [gauge] climbing from the south, over the top heading back, and out a block east of where it came in, its
+     * sides' anchors turned straight up and its top's level, laid in the order [anchors] gives.
+     */
+    fun loopOf(gauge: Gauge, anchors: List<BlockPos> = loopAnchors, holdsLaidTrack: Boolean = false): TrackNetwork {
+        val turned = TrackNetwork(anchors.toSet(), emptyList())
+            .withTurn(loopAnchors[2], AnchorTurn(yaw = 0, pitch = 18))
+            .withTurn(loopAnchors[3], AnchorTurn(yaw = 0, pitch = 0))
+            .withTurn(loopAnchors[4], AnchorTurn(yaw = 0, pitch = 18))
+        return anchors.zipWithNext().fold(turned) { network, (from, to) ->
+            when (val linked = network.linked(from, to, gauge, holdsLaidTrack = holdsLaidTrack)) {
+                is TrackNetwork.Result.Done -> linked.value
+                is TrackNetwork.Result.Refused -> error("${linked.why} laying $from to $to")
+            }
+        }
+    }
+
+    val loopTop = BlockPos(0, 92, 6)
+    val loopExit = BlockPos(1, 80, 22)
+
+    test("up runs on through a loop's anchors, and points down at its top") {
+        val loop = loopOf(Gauge.GRAVITY)
+        val ups = loop.links.map { link -> BallRolling.trackOf(loop, link).let { BallRolling.upAt(it, 0.0) to BallRolling.upAt(it, it.length) } }
+        ups.zipWithNext().forEach { (before, after) -> check(before.second.distanceTo(after.first) < 0.05) { "unbroken through an anchor" } }
+        val atTheTop = loop.links.first { it.to.anchor == loopTop }.let { link -> BallRolling.trackOf(loop, link).let { BallRolling.upAt(it, it.length) } }
+        check(atTheTop.y < -0.99)
+    }
+
+    test("track laid either way round comes out the same, through anchors turned before it was laid") {
+        val forward = loopOf(Gauge.GRAVITY, holdsLaidTrack = true)
+        val backward = loopOf(Gauge.GRAVITY, loopAnchors.reversed(), holdsLaidTrack = true)
+        for ((here, next) in loopAnchors.zipWithNext()) {
+            fun spanIn(network: TrackNetwork) = network.links.first { it.touches(here) && it.touches(next) }
+            fun pointsAlong(network: TrackNetwork): List<Vec3> {
+                val span = spanIn(network)
+                val track = BallRolling.trackOf(network, span)
+                val shares = (0..8).map { it / 8.0 }.let { if (span.from.anchor == here) it else it.reversed() }
+                return shares.map { track.pointAt(track.length * it) }
+            }
+            val apart = pointsAlong(forward).zip(pointsAlong(backward)).maxOf { (one, other) -> one.distanceTo(other) }
+            check(apart < 1.0e-6) { "the span from $here to $next lies the same" }
+        }
+        check(sentUp(backward, 1.5, 400).any { (it as? BallStep.Rolled)?.at?.link?.touches(loopExit) == true }) { "and a ball goes round it" }
+    }
+
+    test("a ball takes a loop fast enough to hold on at the top, and falls from it too slow") {
+        val loop = loopOf(Gauge.GRAVITY)
+        val fast = sentUp(loop, 1.5, 400)
+        check(fast.none { it is BallStep.Flying } && fast.any { (it as? BallStep.Rolled)?.at?.link?.touches(loopExit) == true }) { "round and out" }
+        val slow = sentUp(loop, 1.1, 400)
+        val fellFrom = slow.zipWithNext().firstOrNull { (_, after) -> after is BallStep.Flying }?.first as? BallStep.Rolled
+        check(fellFrom?.at?.link?.touches(loopTop) == true) { "it fell near the top" }
+        check(sentUp(loopOf(Gauge.CLOSED_GRAVITY), 1.1, 400).none { it is BallStep.Flying }) { "closed track holds it" }
+    }
+
+    test("a ball takes a crest of open track slowly enough to hold on, and leaves it too fast") {
+        val open = laid(Gauge.GRAVITY, crestFoot, crest, farFoot)
+        check(sentUp(open, 1.5, 200).any { it is BallStep.Flying }) { "the fast one flew off" }
+        val slow = sentUp(open, 0.8, 200)
+        check(slow.none { it is BallStep.Flying }) { "the slow one held on" }
+        check(slow.any { (it as? BallStep.Rolled)?.at?.link?.touches(farFoot) == true }) { "and went over the top" }
+    }
+
+    test("closed track holds a ball on however fast it takes a crest") {
+        val closed = laid(Gauge.CLOSED_GRAVITY, crestFoot, crest, farFoot)
+        check(sentUp(closed, 1.5, 200).none { it is BallStep.Flying })
+    }
+
+    test("a ball off its track flies on under gravity alone") {
+        val open = laid(Gauge.GRAVITY, crestFoot, crest, farFoot)
+        val replay = BallRolling.Replay(Roll(BallAt(open.links.first(), 0.0, 1.5), since = 0))
+        val left = (0L..200L).first { replay.at(open, it) is BallStep.Flying }
+        val flown = (left..left + 10).map { replay.at(open, it) as BallStep.Flying }
+        flown.zipWithNext().forEach { (before, after) ->
+            check(after.where.subtract(before.where).distanceTo(before.velocity.subtract(0.0, BallRolling.PULL / 2, 0.0)) < 1.0e-9) { "it moved as it was flying" }
+            check(abs(before.velocity.y - after.velocity.y - BallRolling.PULL) < 1.0e-9) { "falling faster each tick" }
+        }
     }
 
     test("gravity track joins two spans at an anchor at most, and never car track") {

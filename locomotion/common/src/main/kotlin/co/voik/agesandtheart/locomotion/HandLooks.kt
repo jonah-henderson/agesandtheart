@@ -122,7 +122,7 @@ object HandLooks {
             return from.distanceTo(aim.eye) < span + aim.reach + 1 || to.distanceTo(aim.eye) < span + aim.reach + 1
         }
         fun pointsAlong(link: Link): List<Vec3> {
-            val track = Track(network.pointsOf(link))
+            val track = network.spanTrackOf(link)
             val count = (track.length / LOOKED_AT_EVERY).toInt().coerceAtLeast(1)
             return (0..count).map { track.pointAt(track.length * it / count) }
         }
