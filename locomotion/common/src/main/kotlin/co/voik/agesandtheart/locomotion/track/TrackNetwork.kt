@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion.track
 
 import com.mojang.serialization.Codec
+import com.mojang.serialization.MapCodec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import kotlin.math.abs
 import kotlin.math.cos
@@ -229,6 +230,7 @@ class TrackNetwork(
     val boosters: Map<BlockPos, Booster> = emptyMap(),
     val detectors: Map<BlockPos, Set<BlockPos>> = emptyMap(),
     val spinners: Map<BlockPos, Spinner> = emptyMap(),
+    val oneWays: Map<Set<BlockPos>, BlockPos> = emptyMap(),
 ) {
     /** A span's look is let go of with the span, and a support with the span it grips, or where the span no longer passes it. */
     private fun with(
@@ -248,17 +250,19 @@ class TrackNetwork(
         boosters: Map<BlockPos, Booster> = this.boosters,
         detectors: Map<BlockPos, Set<BlockPos>> = this.detectors,
         spinners: Map<BlockPos, Spinner> = this.spinners,
+        oneWays: Map<Set<BlockPos>, BlockPos> = this.oneWays,
     ): TrackNetwork {
         val spannedNow by lazy { links.mapTo(HashSet()) { it.spanned } }
         val stillSpanned = if (links === this.links) spanLooks else spanLooks.filterKeys { it in spannedNow }
         val boostersStillBy = if (links === this.links) boosters else boosters.filterValues { it.spanned in spannedNow }
         val detectorsStillBy = if (links === this.links) detectors else detectors.filterValues { it in spannedNow }
-        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations, switches, boostersStillBy, detectorsStillBy, spinners)
+        val oneWaysStillSpanned = if (links === this.links) oneWays else oneWays.filterKeys { it in spannedNow }
+        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations, switches, boostersStillBy, detectorsStillBy, spinners, oneWaysStillSpanned)
         val trackMayHaveMoved = links !== this.links || turns !== this.turns || heldAims !== this.heldAims || anchors !== this.anchors || turntables !== this.turntables
         if (supports.isEmpty() || !trackMayHaveMoved) return changed
         val stillGripped = supports.filter { (cell, support) -> changed.supportPlaceOf(cell, support) != null }
         if (stillGripped.size == supports.size) return changed
-        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations, switches, boostersStillBy, detectorsStillBy, spinners)
+        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations, switches, boostersStillBy, detectorsStillBy, spinners, oneWaysStillSpanned)
     }
 
     /** Its track divided into sections between places to wait, found as they are asked for. */
@@ -627,6 +631,19 @@ class TrackNetwork(
         val support = supports[cell] ?: return this
         return with(supports = supports + (cell to support.copy(look = block)))
     }
+
+    /** The anchor a one-way [link] runs toward; null where cars may run it either way. */
+    fun oneWayTowardOf(link: Link): BlockPos? = oneWays[link.spanned]
+
+    /** Whether a car may run [link] leaving [from]: any way, unless it is one-way toward [from]. */
+    fun mayRunAlong(link: Link, from: BlockPos): Boolean {
+        val toward = oneWayTowardOf(link) ?: return true
+        return toward != from
+    }
+
+    /** The network with [link] one-way toward the anchor [toward], or either way where null. */
+    fun withOneWay(link: Link, toward: BlockPos?): TrackNetwork =
+        with(oneWays = if (toward == null) oneWays.filterKeys { it != link.spanned } else oneWays + (link.spanned to toward))
 
     fun withSpanLook(link: Link, block: Block?): TrackNetwork =
         with(spanLooks = if (block == null) spanLooks.filterKeys { it != link.spanned } else spanLooks + (link.spanned to block))
@@ -1067,7 +1084,17 @@ class TrackNetwork(
 
         fun centreOf(anchor: BlockPos): Vec3 = Vec3.atCenterOf(anchor)
 
-        val CODEC: Codec<TrackNetwork> = RecordCodecBuilder.create { instance ->
+        private data class OneWay(val spanned: List<BlockPos>, val toward: BlockPos)
+
+        private val ONE_WAY_CODEC: Codec<OneWay> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.listOf().fieldOf("span").forGetter(OneWay::spanned),
+                BlockPos.CODEC.fieldOf("toward").forGetter(OneWay::toward),
+            ).apply(instance, ::OneWay)
+        }
+
+        /** Everything but its one-way spans: a record codec holds sixteen fields at most, so those are kept beside it, in the same map. */
+        private val ALL_BUT_ONE_WAYS: MapCodec<TrackNetwork> = RecordCodecBuilder.mapCodec { instance ->
             instance.group(
                 BlockPos.CODEC.listOf().fieldOf("anchors").forGetter { it.anchors.toList() },
                 Link.CODEC.listOf().fieldOf("links").forGetter(TrackNetwork::links),
@@ -1119,6 +1146,15 @@ class TrackNetwork(
                     spinners.associate { it.anchor to it.spinner },
                 )
             }
+        }
+
+        val CODEC: Codec<TrackNetwork> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                ALL_BUT_ONE_WAYS.forGetter { it },
+                ONE_WAY_CODEC.listOf().optionalFieldOf("one_ways", emptyList()).forGetter { network ->
+                    network.oneWays.map { (spanned, toward) -> OneWay(spanned.toList(), toward) }
+                },
+            ).apply(instance) { network, oneWays -> network.with(oneWays = oneWays.associate { it.spanned.toSet() to it.toward }) }
         }
     }
 }

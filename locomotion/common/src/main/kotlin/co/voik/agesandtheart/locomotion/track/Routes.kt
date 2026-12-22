@@ -118,7 +118,7 @@ object Routes {
         val costs = HashMap<Step, Double>()
         val cameFrom = HashMap<Step, Step?>()
         val waiting = PriorityQueue<Pair<Step, Double>>(compareBy { it.second })
-        for (setting in settings) {
+        for (setting in settings.filter { runsWithItsSpan(network, it) }) {
             val first = firstStepOf(setting)
             if (setting.distance >= (costs[first] ?: Double.MAX_VALUE)) continue
             costs[first] = setting.distance
@@ -142,9 +142,11 @@ object Routes {
 
     /**
      * The way a car goes from [setting] with nowhere to go: on through each switch the way [steering] says, across transfers
-     * as [rider] can go, until it reaches an anchor that [isStop], or the end of its track.
+     * as [rider] can go, until it reaches an anchor that [isStop], or the end of its track. None where it stands on a one-way
+     * span facing against its way.
      */
     fun onward(network: TrackNetwork, setting: Setting, steering: Steering, rider: RouteRider, isStop: (BlockPos) -> Boolean): List<RouteRun> {
+        if (!runsWithItsSpan(network, setting)) return emptyList()
         val first = firstStepOf(setting)
         val cameFrom = HashMap<Step, Step?>()
         cameFrom[first] = null
@@ -160,15 +162,22 @@ object Routes {
         return runsOf(step, cameFrom)
     }
 
-    /** The steps a car can take on from [step], each with how long it is. */
+    /** Whether the span [setting] is on runs the way it heads, or either way. */
+    private fun runsWithItsSpan(network: TrackNetwork, setting: Setting): Boolean {
+        val span = network.linksAt(setting.entered.anchor).firstOrNull { it.touches(setting.behind) } ?: return true
+        return network.mayRunAlong(span, from = setting.behind)
+    }
+
+    /** The steps a car can take on from [step], each with how long it is: never along a one-way span against its way. */
     private fun stepsOn(network: TrackNetwork, step: Step, rider: RouteRider, isPassable: (Link) -> Boolean = { true }): List<Pair<Step, Double>> {
         val here = step.entered.anchor
         if (network.isATurntable(here)) return stepsAcrossATurntable(network, step, rider, isPassable)
         val gauge = step.held.mounting.gauge
         val leaving = End(here, step.entered.side.opposite)
         val laid = network.linksAt(leaving).filter { it.gauge == gauge }
-        if (laid.isNotEmpty() && laid.none(isPassable)) return emptyList()
-        val spans = laid.filter(isPassable).map { link ->
+        fun mayTake(link: Link) = isPassable(link) && network.mayRunAlong(link, from = here)
+        if (laid.isNotEmpty() && laid.none(::mayTake)) return emptyList()
+        val spans = laid.filter(::mayTake).map { link ->
             step.copy(from = here, entered = link.endAcrossFrom(here), isAcrossATransfer = false, turnsOnATurntable = false) to network.lengthOf(link)
         }
         if (spans.isNotEmpty()) return spans
@@ -191,7 +200,8 @@ object Routes {
         val cameAlong = network.linksAt(pivot).firstOrNull { it.touches(step.from) && it.gauge == gauge } ?: return emptyList()
         val cameIn = network.outwardOf(cameAlong, pivot)
         val turns = turntable.carries(step.held.mounting.hold) && rider.fitsOnADeck(step.held, turntable.reach)
-        return network.linksAt(pivot).filter { it != cameAlong && it.gauge == gauge && isPassable(it) }.mapNotNull { link ->
+        fun mayTake(link: Link) = link != cameAlong && link.gauge == gauge && isPassable(link) && network.mayRunAlong(link, from = pivot)
+        return network.linksAt(pivot).filter(::mayTake).mapNotNull { link ->
             val isStraightOn = network.outwardOf(link, pivot).dot(cameIn) < -STRAIGHT_ON
             if (!isStraightOn && !turns) return@mapNotNull null
             val next = step.copy(from = pivot, entered = link.endAcrossFrom(pivot), isAcrossATransfer = false, turnsOnATurntable = !isStraightOn)

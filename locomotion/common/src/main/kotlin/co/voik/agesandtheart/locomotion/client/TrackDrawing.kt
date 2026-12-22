@@ -133,6 +133,45 @@ object TrackDrawing {
     }
 
     /**
+     * Chevrons painted along [pieces] of a one-way span with rails at [gauge], ridden by a car held as [hold] if any is,
+     * pointing the way it runs: toward the pieces' end where [toItsEnd], else back toward their start. They lie on the
+     * sleepers between two rails, or along the top of a single rail.
+     */
+    fun submitOneWayMarks(
+        pieces: List<TrackPiece>,
+        gauge: Gauge,
+        hold: Hold?,
+        toItsEnd: Boolean,
+        origin: Vec3,
+        poseStack: PoseStack,
+        collector: SubmitNodeCollector,
+    ) {
+        if (pieces.size < 2) return
+        val rails = RailsDrawn.of(gauge, hold)
+        val down = if (gauge.hasTwoRails) {
+            rails.tieDrop - TIE_THICKNESS / 2 - MARK_THICKNESS / 2
+        } else {
+            rails.drop - gauge.rails.maxOf(RailSpot::up) - gauge.thickness / 2 - MARK_THICKNESS / 2
+        }
+        val halfWide = if (gauge.hasTwoRails) gauge.railsApart / 2 * MARK_SHARE_BETWEEN_RAILS else MARK_HALF_WIDE_ON_ONE_RAIL
+        val segments = pieces.size - 1
+        val marked = (0..<segments).filter { it % PIECES_TO_A_MARK == 1 }.ifEmpty { listOf(segments / 2) }
+        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(ONE_WAY_PAINT)) { pose, buffer ->
+            for (index in marked) {
+                val from = pieces[index]
+                val to = pieces[index + 1]
+                val onward = to.at.subtract(from.at).normalize().scale(if (toItsEnd) 1.0 else -1.0)
+                val middle = from.at.add(to.at).scale(0.5).subtract(from.up.scale(down)).subtract(origin)
+                val tip = middle.add(onward.scale(MARK_LENGTH / 2))
+                for (side in listOf(-1.0, 1.0)) {
+                    val tail = middle.subtract(onward.scale(MARK_LENGTH / 2)).add(from.right.scale(side * halfWide))
+                    Boxes.beam(pose, buffer, tail, tip, from.up, MARK_THICKNESS, from.light, to.light, TrackLook.LAID.colour)
+                }
+            }
+        }
+    }
+
+    /**
      * The points of a gravity track's rib, a round hoop just outside its rails about the ball's middle: under the ball from
      * a little past one lower rail to a little past the other, or the whole way round where there are rails over it too.
      */
@@ -176,6 +215,15 @@ object TrackDrawing {
 
     private val TRACK: Identifier = Identifier.withDefaultNamespace("textures/block/polished_deepslate.png")
     private val GRAVITY_TRACK: Identifier = Identifier.withDefaultNamespace("textures/block/polished_cinnabar.png")
+
+    private val ONE_WAY_PAINT: Identifier = Identifier.withDefaultNamespace("textures/block/calcite.png")
+
+    /** A one-way span's chevrons: one to so many pieces, how long and thick each is, and how wide, between two rails or on one. */
+    private const val PIECES_TO_A_MARK = 3
+    private const val MARK_LENGTH = 0.3
+    private const val MARK_THICKNESS = 0.03
+    private const val MARK_SHARE_BETWEEN_RAILS = 0.5
+    private const val MARK_HALF_WIDE_ON_ONE_RAIL = 0.12
 
     private const val PIECE_LENGTH = 1.0
     private const val TIE_THICKNESS = 0.1

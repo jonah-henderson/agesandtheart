@@ -158,7 +158,11 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
             val drawn = measuredOf(track, level)
             val ridden = riddenOn(link)
             val pieces = ridden?.takeIf { it.mounting.isBeside }?.let { TrackDrawing.facingACarBeside(drawn.pieces, it.mounting, it.besideFacing) } ?: drawn.pieces
-            GhostSpan(link.gauge, ridden?.mounting?.hold, pieces, TrackLook.of(isGhost = false, isWrong = drawn.isWrong), network.lookOf(link)?.let(BlockTextures::of))
+            val oneWayToItsEnd = network.oneWayTowardOf(link)?.let { toward ->
+                val towardPoint = network.pointOf(toward)
+                pieces.last().at.distanceTo(towardPoint) < pieces.first().at.distanceTo(towardPoint)
+            }
+            GhostSpan(link.gauge, ridden?.mounting?.hold, pieces, TrackLook.of(isGhost = false, isWrong = drawn.isWrong), network.lookOf(link)?.let(BlockTextures::of), oneWayToItsEnd)
         } + transfers.map { across ->
             GhostSpan(Gauge.ONE_RAIL, null, TrackDrawing.piecesOf(across, level), TrackLook.of(isGhost = false, isWrong = false))
         }
@@ -305,7 +309,10 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
     override fun submit(state: TrackAnchorRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
         state.carried?.let { collector.submitMovingBlock(poseStack, it, NO_OUTLINE) }
         state.carriedByItsRenderer?.let { DetachedBlockEntities.submit(it, poseStack, collector, camera) }
-        for (span in state.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look, span.texture)
+        for (span in state.spans) {
+            TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look, span.texture)
+            span.oneWayToItsEnd?.let { TrackDrawing.submitOneWayMarks(span.pieces, span.gauge, span.hold, it, state.origin, poseStack, collector) }
+        }
         RailSupportDrawing.submit(state.supports, state.origin, poseStack, collector)
         BeneathTrackHousings.submit(state.housings, state.origin, poseStack, collector)
         state.station?.let { DismountStationDrawing.submit(it, poseStack, collector) }

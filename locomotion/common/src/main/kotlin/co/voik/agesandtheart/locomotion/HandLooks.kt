@@ -114,6 +114,10 @@ object HandLooks {
         return candidates.minByOrNull { it.at.distanceTo(aim.eye) }
     }
 
+    /** The span [aim] meets first, not behind a block it reached [reachedABlockAt] away, and where it meets it. */
+    fun spanAimed(aim: Aim, network: TrackNetwork, reachedABlockAt: Double?): LookTarget.OfASpan? =
+        spanAimedAt(aim, network, reachedABlockAt?.plus(BEHIND_A_BLOCK) ?: aim.reach)
+
     private fun spanAimedAt(aim: Aim, network: TrackNetwork, nearerThan: Double): LookTarget.OfASpan? {
         fun isWithinReach(link: Link): Boolean {
             val from = network.pointOf(link.from.anchor)

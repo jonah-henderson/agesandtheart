@@ -224,6 +224,14 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
     }
 
     /** Draws [link] in [block]'s texture, or its own where null. */
+    /** Makes [link] one-way toward the anchor [toward], or runs it either way again where null. */
+    fun setOneWay(link: Link, toward: BlockPos?) {
+        if (network.oneWayTowardOf(link) == toward) return
+        network = network.withOneWay(link, toward)
+        revision++
+        setDirty()
+    }
+
     fun setSpanLook(link: Link, block: Block?) {
         if (network.lookOf(link) == block) return
         network = network.withSpanLook(link, block)

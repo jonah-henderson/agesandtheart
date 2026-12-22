@@ -41,7 +41,15 @@ import kotlin.math.roundToInt
 
 /** A span as it is drawn: its rails, the hold of the car that rides it if one does, and its joints. */
 /** A span as drawn; laid, in [texture] where a look was set on it by hand. */
-class GhostSpan(val gauge: Gauge, val hold: Hold?, val pieces: List<TrackPiece>, val look: TrackLook, val texture: Identifier? = null)
+/** A span as drawn; [oneWayToItsEnd] says which way a one-way span's marks point, along its pieces or back, and is null on one run either way. */
+class GhostSpan(
+    val gauge: Gauge,
+    val hold: Hold?,
+    val pieces: List<TrackPiece>,
+    val look: TrackLook,
+    val texture: Identifier? = null,
+    val oneWayToItsEnd: Boolean? = null,
+)
 
 /** What laying where the player looks would do, as drawn: the spans, the anchor it would place, and the car's room where it is blocked. */
 class Ghost(

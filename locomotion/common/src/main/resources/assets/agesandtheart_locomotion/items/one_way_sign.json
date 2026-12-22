@@ -1,0 +1,7 @@
+{
+  "_comment": "minecraft:item/oak_hanging_sign stands in until the model pass.",
+  "model": {
+    "type": "minecraft:model",
+    "model": "minecraft:item/oak_hanging_sign"
+  }
+}
