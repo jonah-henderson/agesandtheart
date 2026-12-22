@@ -177,7 +177,7 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
             is BallStep.Rolled -> {
                 rollOn(now.at, network)
                 placeAt(now.at, network)
-                if (level is ServerLevel) countStillness(now.at, level)
+                if (level is ServerLevel) countStillness(now.at, network, level)
             }
             is BallStep.Arrived -> {
                 placeAt(now.at, network)
@@ -252,8 +252,10 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         spin = turned.mul(spin).normalize()
     }
 
-    private fun countStillness(at: BallAt, level: ServerLevel) {
-        stillFor = if (at.speed == 0.0) stillFor + 1 else 0
+    /** Counts how long it has stood still, shattering it at last; a booster holding it is waited on. */
+    private fun countStillness(at: BallAt, network: TrackNetwork, level: ServerLevel) {
+        val isHeldByABooster = network.boosterAt(at.link, at.along) != null
+        stillFor = if (at.speed == 0.0 && !isHeldByABooster) stillFor + 1 else 0
         if (stillFor >= STILL_TICKS) shatter(level, middle())
     }
 

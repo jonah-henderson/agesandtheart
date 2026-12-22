@@ -5,6 +5,10 @@ import co.voik.agesandtheart.locomotion.ball.BallRolling
 import co.voik.agesandtheart.locomotion.ball.BallStep
 import co.voik.agesandtheart.locomotion.ball.Roll
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
+import co.voik.agesandtheart.locomotion.track.Booster
+import co.voik.agesandtheart.locomotion.track.BoosterPower
+import co.voik.agesandtheart.locomotion.track.RailSupports
+import co.voik.agesandtheart.locomotion.track.SupportGrip
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
 import co.voik.agesandtheart.locomotion.track.SwitchSetting
@@ -297,6 +301,63 @@ class BallRollingCheck : FunSpec({
         check(wentRight(throughBoth)) { "the first throw sent it right, the second came after" }
         val saved = TrackNetwork.CODEC.encodeStart(JsonOps.INSTANCE, network.withSwitchThrown(switchAt, 42)).getOrThrow()
         check(TrackNetwork.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow().switchAt(switchAt) == SwitchSetting(isThrown = true, thrownOver = listOf(42)))
+    }
+
+    /** [network] with a booster in every cell beneath its first span, powered as [isPowered] says, pushing toward [toward]. */
+    fun boostedAll(network: TrackNetwork, isPowered: Boolean, toward: BlockPos): TrackNetwork {
+        val link = network.links.first()
+        return RailSupports.placesAlong(network.spanTrackOf(link), listOf(SupportGrip.BOTTOM)).fold(network) { boosted, place ->
+            boosted.withBooster(place.cell, Booster(link.spanned, toward, BoosterPower(isPowered)))
+        }
+    }
+
+    fun restingAt(network: TrackNetwork, anchor: BlockPos): BallAt {
+        val link = network.links.first()
+        return BallAt(link, if (link.from.anchor == anchor) 0.5 else network.lengthOf(link) - 0.5, 0.0)
+    }
+
+    fun stepsFrom(network: TrackNetwork, start: BallAt, ticks: Int) =
+        generateSequence<BallStep>(BallStep.Rolled(start)) { step -> (step as? BallStep.Rolled)?.let { BallRolling.step(network, it.at) } }.take(ticks).toList()
+
+    val levelStart = BlockPos(0, 80, 0)
+    val levelEnd = BlockPos(0, 80, 20)
+
+    test("powered boosters set a ball at rest off the way they face, however the span was laid") {
+        for (laid in listOf(laid(Gauge.GRAVITY, levelStart, levelEnd), laid(Gauge.GRAVITY, levelEnd, levelStart))) {
+            val unboosted = stepsFrom(laid, restingAt(laid, levelStart), 100)
+            check(unboosted.all { it == unboosted.first() }) { "level track holds a ball still" }
+            val boosted = boostedAll(laid, isPowered = true, toward = levelEnd)
+            val steps = stepsFrom(boosted, restingAt(boosted, levelStart), 400)
+            val speeds = steps.mapNotNull { (it as? BallStep.Rolled)?.at?.speed?.let(::abs) }
+            check(speeds.zipWithNext().take(20).all { (before, after) -> after > before }) { "speeding up all the while" }
+            check(steps.last() is BallStep.Shattered) { "off the far end" }
+            val pushedBack = stepsFrom(boostedAll(laid, isPowered = true, toward = levelStart), restingAt(laid, levelEnd), 400)
+            check(pushedBack.last() is BallStep.Shattered && pushedBack.reached(levelStart)) { "and back the other way" }
+        }
+    }
+
+    test("unpowered boosters bring a ball coming down onto them to a stop, and hold it") {
+        val slope = laid(Gauge.GRAVITY, BlockPos(0, 84, 0), BlockPos(0, 80, 20))
+        val start = restingAt(slope, BlockPos(0, 84, 0))
+        check(stepsFrom(slope, start, 400).last() is BallStep.Shattered) { "unbraked, it runs off the end" }
+        val braked = stepsFrom(boostedAll(slope, isPowered = false, toward = BlockPos(0, 80, 20)), start, 400)
+        check(braked.none { it is BallStep.Shattered }) { "braked, it never reaches the end" }
+        check(braked.takeLast(50).all { it == braked.last() }) { "and is held still" }
+    }
+
+    test("boosters powered once a ball is on them push it from then, a late hearing worked out alike") {
+        val unpowered = boostedAll(laid(Gauge.GRAVITY, levelStart, levelEnd), isPowered = false, toward = levelEnd)
+        val start = restingAt(unpowered, levelStart)
+        val poweredAt20 = unpowered.boosters.keys.fold(unpowered) { network, cell -> network.withBoosterPowered(cell, true, 20) }
+        val heardLate = BallRolling.Replay(Roll(start, since = 0)).also { it.at(unpowered, 60) }.at(poweredAt20, 60)
+        val heardInTime = BallRolling.Replay(Roll(start, since = 0)).at(poweredAt20, 60)
+        check(heardLate == heardInTime) { "worked out alike" }
+        val atTwenty = BallRolling.Replay(Roll(start, since = 0)).at(poweredAt20, 20)
+        check(atTwenty == BallStep.Rolled(start)) { "still until it was powered" }
+        check(((heardLate as BallStep.Rolled).at.speed) != 0.0) { "and rolling after" }
+        val saved = TrackNetwork.CODEC.encodeStart(JsonOps.INSTANCE, poweredAt20).getOrThrow()
+        check(TrackNetwork.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow().boosters == poweredAt20.boosters)
+        check(poweredAt20.withoutAnchor(levelEnd).boosters.isEmpty()) { "gone with their span" }
     }
 
     test("gravity track joins two spans at an anchor at most, and never car track") {

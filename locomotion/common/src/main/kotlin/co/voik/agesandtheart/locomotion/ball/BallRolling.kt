@@ -1,5 +1,7 @@
 package co.voik.agesandtheart.locomotion.ball
 
+import co.voik.agesandtheart.locomotion.track.Booster
+import co.voik.agesandtheart.locomotion.track.BoosterStretch
 import co.voik.agesandtheart.locomotion.track.End
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Link
@@ -7,6 +9,7 @@ import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
+import net.minecraft.core.BlockPos
 import net.minecraft.world.phys.Vec3
 import java.util.Optional
 import kotlin.math.abs
@@ -99,11 +102,20 @@ object BallRolling {
         return toward.cross(upAt(track, at.along))
     }
 
-    /** A switch passed: the side of it left by, the span come in by, and the span taken on, none where there was none to take. */
-    data class SwitchPassed(val leaving: End, val arrivedBy: Link, val tookOnward: Link?)
+    /** Something on its way a ball's run depends on as it was set when the ball came to it. */
+    sealed interface Passed
 
-    /** A ball at [at] a tick later, through any switch as it was set at [time], telling [passedASwitch] of each it comes to. */
-    fun step(network: TrackNetwork, at: BallAt, time: Long = Long.MAX_VALUE, passedASwitch: (SwitchPassed) -> Unit = {}): BallStep {
+    /** A switch passed: the side of it left by, the span come in by, and the span taken on, none where there was none to take. */
+    data class SwitchPassed(val leaving: End, val arrivedBy: Link, val tookOnward: Link?) : Passed
+
+    /** A booster's stretch rolled over, the booster in [cell] as it then was. */
+    data class BoosterPassed(val cell: BlockPos, val booster: Booster) : Passed
+
+    /**
+     * A ball at [at] a tick later, through any switch and over any booster as each was set at [time], telling [passed] of each
+     * it comes to.
+     */
+    fun step(network: TrackNetwork, at: BallAt, time: Long = Long.MAX_VALUE, passed: (Passed) -> Unit = {}): BallStep {
         if (at.link !in network.links) return BallStep.Shattered(lastKnown(network, at))
         var now = at
         repeat(STEPS_A_TICK) {
@@ -116,8 +128,11 @@ object BallRolling {
                 is BallStep.Shattered, is BallStep.Arrived, is BallStep.Flying -> return stopping
             }
             val track = trackOf(network, now.link)
-            val speed = sped(now.speed, track.towardAt(now.along).y)
-            now = when (val onward = carriedOn(network, now.copy(along = now.along + speed / STEPS_A_TICK, speed = speed), time, passedASwitch)) {
+            val rolled = sped(now.speed, track.towardAt(now.along).y)
+            val booster = network.boosterAt(now.link, now.along)
+            booster?.let { passed(BoosterPassed(it.cell, it.booster)) }
+            val speed = booster?.let { boosted(rolled, it, time) } ?: rolled
+            now = when (val onward = carriedOn(network, now.copy(along = now.along + speed / STEPS_A_TICK, speed = speed), time, passed)) {
                 is BallStep.Rolled -> onward.at
                 is BallStep.Shattered, is BallStep.Arrived, is BallStep.Flying -> return onward
             }
@@ -183,6 +198,19 @@ object BallRolling {
     }
 
     /** The speed a ball at [speed] has a step later on track climbing by [climb] the way its link runs. */
+    /**
+     * [speed] over [stretch] for a step: powered at [time], pushed on the way it rolls, or from rest the way the booster faces;
+     * unpowered, braked toward a stop.
+     */
+    private fun boosted(speed: Double, stretch: BoosterStretch, time: Long): Double {
+        if (stretch.booster.power.isPoweredAt(time)) {
+            val way = if (abs(speed) > AT_REST) sign(speed) else stretch.forward
+            return (speed + way * BOOST / STEPS_A_TICK).coerceIn(-FASTEST, FASTEST)
+        }
+        val braked = abs(speed) - BRAKE / STEPS_A_TICK
+        return if (braked > 0) braked * sign(speed) else 0.0
+    }
+
     private fun sped(speed: Double, climb: Double): Double {
         val pull = -PULL * climb
         val isHeldStill = abs(speed) < FRICTION / STEPS_A_TICK && abs(pull) < HELD_BELOW
@@ -192,7 +220,7 @@ object BallRolling {
     }
 
     /** [at], where it has run past either end of its link, carried on to the next span through that anchor; shattered where there is none. */
-    private fun carriedOn(network: TrackNetwork, at: BallAt, time: Long, passedASwitch: (SwitchPassed) -> Unit): BallStep {
+    private fun carriedOn(network: TrackNetwork, at: BallAt, time: Long, passed: (Passed) -> Unit): BallStep {
         var now = at
         while (true) {
             val length = network.lengthOf(now.link)
@@ -204,7 +232,7 @@ object BallRolling {
             val past = if (now.along > length) now.along - length else -now.along
             val leaving = End(reached.anchor, reached.side.opposite)
             val onward = network.gravitySpanLeaving(leaving, now.link, time)
-            if (network.switchAt(reached.anchor) != null) passedASwitch(SwitchPassed(leaving, now.link, onward))
+            if (network.switchAt(reached.anchor) != null) passed(SwitchPassed(leaving, now.link, onward))
             if (onward == null) return BallStep.Shattered(middleOf(network, now.copy(along = now.along.coerceIn(0.0, length))))
             val leavesFromItsStart = onward.from == leaving
             val speed = abs(now.speed)
@@ -226,16 +254,17 @@ object BallRolling {
      * there. [endedAt] is the time its roll ended, once it has.
      */
     /**
-     * A ball's run from [roll], worked out a tick at a time as it is asked for and kept. Each switch it passes is a checkpoint:
-     * where it was the tick it came to it, and the way it went on. When the network it is asked about changes, the run goes
-     * back to the first checkpoint whose switch now sends it another way at that time, keeping all before it, and is worked
-     * out again from there.
+     * A ball's run from [roll], worked out a tick at a time as it is asked for and kept. Each switch it passes, and each booster
+     * it comes onto, is a checkpoint: where it was the tick it came to it, and how it was set. When the network it is asked
+     * about changes, the run goes back to the first checkpoint set otherwise now, keeping all before it, and is worked out
+     * again from there.
      */
     class Replay(val roll: Roll) {
         private var at: BallStep = BallStep.Rolled(roll.start)
         private var reached = roll.since
         private var workedOutOn: TrackNetwork? = null
         private val checkpoints = ArrayList<Checkpoint>()
+        private var boostersLastTick = emptySet<BlockPos>()
 
         var endedAt: Long? = null
             private set
@@ -253,7 +282,12 @@ object BallRolling {
             while (reached < time) {
                 val rolling = at as? BallStep.Rolled ?: break
                 val stepFrom = reached
-                val next = step(network, rolling.at, stepFrom) { passed -> checkpoints += Checkpoint(stepFrom, rolling.at, passed) }
+                val boostersThisTick = HashSet<BlockPos>()
+                val next = step(network, rolling.at, stepFrom) { passed ->
+                    val isNewlyOnABooster = passed is BoosterPassed && boostersThisTick.add(passed.cell) && passed.cell !in boostersLastTick
+                    if (passed is SwitchPassed || isNewlyOnABooster) checkpoints += Checkpoint(stepFrom, rolling.at, passed)
+                }
+                boostersLastTick = boostersThisTick
                 reached++
                 at = next
                 if (next !is BallStep.Rolled) endedAt = reached
@@ -268,17 +302,25 @@ object BallRolling {
             endedAt = null
             flight = null
             checkpoints.removeAll { it.time >= time }
+            boostersLastTick = emptySet()
         }
     }
 
-    /** Where a run was the tick it came to a switch, at [time], and how it passed it. */
-    private class Checkpoint(val time: Long, val at: BallAt, val passed: SwitchPassed) {
-        fun goesAnotherWayOn(network: TrackNetwork): Boolean =
-            network.gravitySpanLeaving(passed.leaving, passed.arrivedBy, time) != passed.tookOnward
+    /** Where a run was the tick it came to a switch or onto a booster, at [time], and how that was set. */
+    private class Checkpoint(val time: Long, val at: BallAt, val passed: Passed) {
+        fun goesAnotherWayOn(network: TrackNetwork): Boolean = when (passed) {
+            is SwitchPassed -> network.gravitySpanLeaving(passed.leaving, passed.arrivedBy, time) != passed.tookOnward
+            is BoosterPassed -> network.boosters[passed.cell] != passed.booster
+        }
     }
 
     /** How many steps a tick is worked out in, so a fast ball meets each bend. */
     private const val STEPS_A_TICK = 4
+
+    /** How hard a powered booster pushes a ball, and an unpowered one brakes it, in blocks a tick each tick; and how slow is at rest. */
+    private const val BOOST = 0.02
+    private const val BRAKE = 0.03
+    private const val AT_REST = 1.0e-4
 
     /** How hard the slope pulls a ball along, in blocks a tick each tick, where the track runs straight down. */
     const val PULL = 0.04

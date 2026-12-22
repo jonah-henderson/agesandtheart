@@ -297,6 +297,7 @@
   "block.agesandtheart_locomotion.mounted_crystaliser": "[AI] Mounted Crystaliser",
   "block.agesandtheart_locomotion.dismount_station": "[AI] Dismount Station",
   "block.agesandtheart_locomotion.gravity_track_switch": "[AI] Gravity Track Switch",
+  "block.agesandtheart_locomotion.booster": "[AI] Booster",
   "container.agesandtheart_locomotion.cargo_port": "[AI] Cargo Transfer Port",
   "container.agesandtheart_locomotion.cargo_port.puts_in": "[AI] Puts into a car",
   "container.agesandtheart_locomotion.cargo_port.takes_out": "[AI] Takes out of a car",

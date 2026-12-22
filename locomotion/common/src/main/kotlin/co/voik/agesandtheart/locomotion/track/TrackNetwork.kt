@@ -225,6 +225,7 @@ class TrackNetwork(
     val supports: Map<BlockPos, RailSupport> = emptyMap(),
     val dismountStations: Set<BlockPos> = emptySet(),
     val switches: Map<BlockPos, SwitchSetting> = emptyMap(),
+    val boosters: Map<BlockPos, Booster> = emptyMap(),
 ) {
     /** A span's look is let go of with the span, and a support with the span it grips, or where the span no longer passes it. */
     private fun with(
@@ -241,14 +242,17 @@ class TrackNetwork(
         supports: Map<BlockPos, RailSupport> = this.supports,
         dismountStations: Set<BlockPos> = this.dismountStations,
         switches: Map<BlockPos, SwitchSetting> = this.switches,
+        boosters: Map<BlockPos, Booster> = this.boosters,
     ): TrackNetwork {
-        val stillSpanned = if (links === this.links) spanLooks else links.mapTo(HashSet()) { it.spanned }.let { spanned -> spanLooks.filterKeys { it in spanned } }
-        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations, switches)
+        val spannedNow by lazy { links.mapTo(HashSet()) { it.spanned } }
+        val stillSpanned = if (links === this.links) spanLooks else spanLooks.filterKeys { it in spannedNow }
+        val boostersStillBy = if (links === this.links) boosters else boosters.filterValues { it.spanned in spannedNow }
+        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations, switches, boostersStillBy)
         val trackMayHaveMoved = links !== this.links || turns !== this.turns || heldAims !== this.heldAims || anchors !== this.anchors || turntables !== this.turntables
         if (supports.isEmpty() || !trackMayHaveMoved) return changed
         val stillGripped = supports.filter { (cell, support) -> changed.supportPlaceOf(cell, support) != null }
         if (stillGripped.size == supports.size) return changed
-        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations, switches)
+        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations, switches, boostersStillBy)
     }
 
     /** Its track divided into sections between places to wait, found as they are asked for. */
@@ -302,6 +306,30 @@ class TrackNetwork(
     fun isADismountStation(anchor: BlockPos): Boolean = anchor in dismountStations
 
     fun withDismountStation(anchor: BlockPos): TrackNetwork = with(dismountStations = dismountStations + anchor)
+
+    fun withBooster(cell: BlockPos, booster: Booster): TrackNetwork = with(boosters = boosters + (cell to booster))
+
+    fun withoutBooster(cell: BlockPos): TrackNetwork = with(boosters = boosters - cell)
+
+    /** The network with the booster in [cell] powered or not as [isPowered] says, from [time]. */
+    fun withBoosterPowered(cell: BlockPos, isPowered: Boolean, time: Long): TrackNetwork {
+        val booster = boosters[cell] ?: return this
+        if (booster.power.isPowered == isPowered) return this
+        return with(boosters = boosters + (cell to booster.copy(power = booster.power.switchedAt(time))))
+    }
+
+    /** The stretch of each span a booster works, by span: half a block either way of where it meets the track. */
+    private val boosterStretches: Map<Link, List<BoosterStretch>> by lazy {
+        boosters.entries.mapNotNull { (cell, booster) ->
+            val link = links.firstOrNull { it.spanned == booster.spanned } ?: return@mapNotNull null
+            val place = RailSupports.placeOf(spanTrackOf(link), cell, SupportGrip.BOTTOM) ?: return@mapNotNull null
+            val pushesForward = link.to.anchor == booster.pushesToward
+            link to BoosterStretch(cell, booster, place.along - BOOSTER_REACH, place.along + BOOSTER_REACH, if (pushesForward) 1.0 else -1.0)
+        }.groupBy({ it.first }, { it.second })
+    }
+
+    /** The booster working [link] at [along], if any. */
+    fun boosterAt(link: Link, along: Double): BoosterStretch? = boosterStretches[link]?.firstOrNull { along in it.from..it.to }
 
     /** How the switch at [anchor] is set, where it is one: where gravity track branches, one span on one side and two on the other. */
     fun switchAt(anchor: BlockPos): SwitchSetting? = switches[anchor]
@@ -877,6 +905,9 @@ class TrackNetwork(
         private val UNAIMED = Vec3(0.0, 0.0, 1.0)
         private val EASTWARD = Vec3(1.0, 0.0, 0.0)
 
+        /** How far either way of where it meets its track a booster works it. */
+        const val BOOSTER_REACH = 0.5
+
         /** How many spans of gravity track a switch takes on its branching side. */
         const val SWITCH_BRANCHES = 2
 
@@ -937,13 +968,17 @@ class TrackNetwork(
                 SwitchAt.CODEC.listOf().optionalFieldOf("switches", emptyList()).forGetter { network ->
                     network.switches.map { (anchor, setting) -> SwitchAt(anchor, setting) }
                 },
-            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries, looks, supports, stations, switches ->
+                BoosterAt.CODEC.listOf().optionalFieldOf("boosters", emptyList()).forGetter { network ->
+                    network.boosters.map { (cell, booster) -> BoosterAt(cell, booster.spanned.toList(), booster.pushesToward, booster.power) }
+                },
+            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries, looks, supports, stations, switches, boosters ->
                 TrackNetwork(
                     anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
                     held.associate { it.anchor to it.aim }, turntables.associate { it.pivot to it.turntable }, holdingDocks.toSet(),
                     boundaries.associate { it.anchor to it.locksOn }, looks.associate { it.spanned.toSet() to it.block },
                     supports.associate { it.cell to RailSupport(it.spanned.toSet(), it.grip, it.look.orElse(null)) },
                     stations.toSet(), switches.associate { it.anchor to it.setting },
+                    boosters.associate { it.cell to Booster(it.spanned.toSet(), it.pushesToward, it.power) },
                 )
             }
         }
@@ -960,20 +995,67 @@ data class Legs(val chains: List<Chain>, val startedFrom: Int)
 data class SwitchSetting(val isThrown: Boolean = false, val thrownOver: List<Long> = emptyList()) {
 
     /** How it was set for a ball passing at [time]: as it is now, turned back once for each time it was thrown since. */
-    fun isThrownAt(time: Long): Boolean = isThrown != (thrownOver.count { it > time } % 2 == 1)
+    fun isThrownAt(time: Long): Boolean = RecentChanges.wasAt(isThrown, thrownOver, time)
 
     /** Thrown over at [time], forgetting throws too long before to matter to any run still being worked out. */
-    fun thrownOverAt(time: Long): SwitchSetting = SwitchSetting(!isThrown, thrownOver.filter { it > time - REMEMBERED_FOR } + time)
+    fun thrownOverAt(time: Long): SwitchSetting = SwitchSetting(!isThrown, RecentChanges.with(thrownOver, time))
 
     companion object {
-        /** How long a throw is remembered: well past how long a ball's run is worked out from one start. */
-        const val REMEMBERED_FOR = 600L
-
         val CODEC: Codec<SwitchSetting> = RecordCodecBuilder.create { instance ->
             instance.group(
                 Codec.BOOL.optionalFieldOf("thrown", false).forGetter(SwitchSetting::isThrown),
                 Codec.LONG.listOf().optionalFieldOf("thrown_over", emptyList()).forGetter(SwitchSetting::thrownOver),
             ).apply(instance, ::SwitchSetting)
+        }
+    }
+}
+
+/** What a switch or a booster keeps of the times it changed lately, so a ball's run worked out across them comes out alike anywhere. */
+object RecentChanges {
+    /** How long a change is remembered: well past how long a ball's run is worked out from one start. */
+    const val REMEMBERED_FOR = 600L
+
+    /** Whether something that is [isNow], and changed at [changes], was so at [time]: turned back once for each change since. */
+    fun wasAt(isNow: Boolean, changes: List<Long>, time: Long): Boolean = isNow != (changes.count { it > time } % 2 == 1)
+
+    /** [changes] with one more at [time], forgetting those too long before to matter. */
+    fun with(changes: List<Long>, time: Long): List<Long> = changes.filter { it > time - REMEMBERED_FOR } + time
+}
+
+/** Whether a booster is powered, and when that changed lately. */
+data class BoosterPower(val isPowered: Boolean = false, val changedAt: List<Long> = emptyList()) {
+    fun isPoweredAt(time: Long): Boolean = RecentChanges.wasAt(isPowered, changedAt, time)
+
+    fun switchedAt(time: Long): BoosterPower = BoosterPower(!isPowered, RecentChanges.with(changedAt, time))
+
+    companion object {
+        val CODEC: Codec<BoosterPower> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.BOOL.optionalFieldOf("powered", false).forGetter(BoosterPower::isPowered),
+                Codec.LONG.listOf().optionalFieldOf("changed_at", emptyList()).forGetter(BoosterPower::changedAt),
+            ).apply(instance, ::BoosterPower)
+        }
+    }
+}
+
+/**
+ * A booster beneath the span between the anchors [spanned]: powered, it pushes a ball the way it rolls, or from rest toward
+ * the anchor [pushesToward]; unpowered, it brakes it.
+ */
+data class Booster(val spanned: Set<BlockPos>, val pushesToward: BlockPos, val power: BoosterPower = BoosterPower())
+
+/** The stretch of a span from [from] to [to] along it that the booster in [cell] works, [forward] being the way it pushes from rest along the span. */
+data class BoosterStretch(val cell: BlockPos, val booster: Booster, val from: Double, val to: Double, val forward: Double)
+
+private data class BoosterAt(val cell: BlockPos, val spanned: List<BlockPos>, val pushesToward: BlockPos, val power: BoosterPower) {
+    companion object {
+        val CODEC: Codec<BoosterAt> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.fieldOf("cell").forGetter(BoosterAt::cell),
+                BlockPos.CODEC.listOf().fieldOf("span").forGetter(BoosterAt::spanned),
+                BlockPos.CODEC.fieldOf("pushes_toward").forGetter(BoosterAt::pushesToward),
+                BoosterPower.CODEC.optionalFieldOf("power", BoosterPower()).forGetter(BoosterAt::power),
+            ).apply(instance, ::BoosterAt)
         }
     }
 }

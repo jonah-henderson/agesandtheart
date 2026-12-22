@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "powered=false": {
+      "model": "agesandtheart_locomotion:block/booster"
+    },
+    "powered=true": {
+      "model": "agesandtheart_locomotion:block/booster_on"
+    }
+  }
+}

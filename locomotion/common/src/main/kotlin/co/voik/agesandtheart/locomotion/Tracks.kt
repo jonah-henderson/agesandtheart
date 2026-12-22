@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.ball.BallRolling
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
+import co.voik.agesandtheart.locomotion.track.Booster
 import co.voik.agesandtheart.locomotion.track.Leaving
 import co.voik.agesandtheart.locomotion.track.Side
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
@@ -67,6 +68,22 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
     fun addDismountStation(anchor: BlockPos, level: ServerLevel) {
         val isAChange = anchor in network.anchors && !network.isADismountStation(anchor)
         if (isAChange) change(network.withDismountStation(anchor), level)
+    }
+
+    /** Records the booster just placed in [cell]. */
+    fun addBooster(cell: BlockPos, booster: Booster, level: ServerLevel) {
+        change(network.withBooster(cell, booster), level)
+    }
+
+    /** Forgets the booster that was in [cell]. */
+    fun removeBooster(cell: BlockPos, level: ServerLevel) {
+        if (cell in network.boosters) change(network.withoutBooster(cell), level)
+    }
+
+    /** Powers the booster in [cell] or not, from now: a ball already over it is worked out again only from where it came onto it. */
+    fun powerBooster(cell: BlockPos, isPowered: Boolean, level: ServerLevel) {
+        val powered = network.withBoosterPowered(cell, isPowered, level.gameTime)
+        if (powered !== network) change(powered, level)
     }
 
     /** Makes the anchor at [anchor] a switch, set to its left branch. */
