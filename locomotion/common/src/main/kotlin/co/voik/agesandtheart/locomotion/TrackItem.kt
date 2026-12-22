@@ -49,14 +49,17 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
         val level = context.level as? ServerLevel ?: return InteractionResult.SUCCESS
         val player = context.player as? ServerPlayer ?: return InteractionResult.PASS
         val reachedABlockAt = context.clickLocation.distanceTo(player.eyePosition)
-        if (regaugedTheSpanAimedAt(player, level, reachedABlockAt)) return InteractionResult.SUCCESS
         val deckEnd = DeckEnds.aimed(Aim.of(player), Tracks.of(level).network, reachedABlockAt)
         if (deckEnd != null) {
             TrackLaying.attached(player, context.hand, deckEnd, gauge, level)
             return InteractionResult.SUCCESS
         }
         val clicked = BlockHitResult(context.clickLocation, context.clickedFace, context.clickedPos, context.isInside)
-        TrackLaying.used(player, context.hand, snappedBeneathACrystaliser(clicked, gauge, level), gauge, level)
+        val snapped = snappedBeneathACrystaliser(clicked, gauge, level)
+        // Snapping to an anchor, a deck end or a crystaliser comes before regauging a span the aim passes on the way.
+        val snapsToSomething = isAnAnchor(level, context.clickedPos) || snapped !== clicked
+        if (!snapsToSomething && regaugedTheSpanAimedAt(player, level, reachedABlockAt)) return InteractionResult.SUCCESS
+        TrackLaying.used(player, context.hand, snapped, gauge, level)
         return InteractionResult.SUCCESS
     }
 
@@ -64,12 +67,13 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
     override fun use(level: Level, player: Player, hand: InteractionHand): InteractionResult {
         if (!player.isSecondaryUseActive) {
             val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
-            if (gravitySpanToRegauge(Aim.of(player), network, reachedABlockAt = null) != null) {
-                if (player is ServerPlayer && level is ServerLevel) regaugedTheSpanAimedAt(player, level, reachedABlockAt = null)
+            val deckEnd = DeckEnds.aimed(Aim.of(player), network, reachedABlockAt = null)
+            if (deckEnd != null) {
+                if (player is ServerPlayer && level is ServerLevel) TrackLaying.attached(player, hand, deckEnd, gauge, level)
                 return InteractionResult.SUCCESS
             }
-            val deckEnd = DeckEnds.aimed(Aim.of(player), network, reachedABlockAt = null) ?: return InteractionResult.PASS
-            if (player is ServerPlayer && level is ServerLevel) TrackLaying.attached(player, hand, deckEnd, gauge, level)
+            if (gravitySpanToRegauge(Aim.of(player), network, reachedABlockAt = null) == null) return InteractionResult.PASS
+            if (player is ServerPlayer && level is ServerLevel) regaugedTheSpanAimedAt(player, level, reachedABlockAt = null)
             return InteractionResult.SUCCESS
         }
         if (player is ServerPlayer && TrackLaying.stop(player)) player.sendOverlayMessage(message("stopped"))

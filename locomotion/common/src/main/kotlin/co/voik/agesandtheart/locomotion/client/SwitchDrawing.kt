@@ -43,7 +43,7 @@ class SwitchShown(
  */
 object SwitchDrawing {
 
-    private const val SPLAY = PI / 9
+    private const val SPLAY = TrackNetwork.SWITCH_SPLAY
     private const val BRANCH_STUB = 3.0
     private const val STEM_STUB = 2.0
     private const val GATE_ALONG = 1.6
@@ -86,15 +86,9 @@ object SwitchDrawing {
             val turned = levelOutward.scale(cos(by)).add(rightLookingOut.scale(sin(by)))
             return turned.add(0.0, outward.y, 0.0).normalize()
         }
-        val branches = links.filter { it.endAt(anchor).side == branchSide }
-        fun isToTheRight(link: Link) = network.pointOf(link.endAcrossFrom(anchor).anchor).subtract(point).dot(rightLookingOut) > 0
-        val (rightLaid, leftLaid) = when (branches.size) {
-            2 -> branches.sortedBy { network.pointOf(it.endAcrossFrom(anchor).anchor).subtract(point).dot(rightLookingOut) }.let { (left, right) -> right to left }
-            1 -> branches.single().let { if (isToTheRight(it)) it to null else null to it }
-            else -> null to null
-        }
-        val left = leftLaid?.let(::leaving) ?: stub(splayed(-SPLAY), BRANCH_STUB)
-        val right = rightLaid?.let(::leaving) ?: stub(splayed(SPLAY), BRANCH_STUB)
+        val ways = network.switchWaysAt(anchor)
+        val left = ways.left?.let(::leaving) ?: stub(splayed(-SPLAY), BRANCH_STUB)
+        val right = ways.right?.let(::leaving) ?: stub(splayed(SPLAY), BRANCH_STUB)
         val stemIsLaid = links.any { it.endAt(anchor).side != branchSide }
         val stem = if (stemIsLaid) null else stub(outward.reverse(), STEM_STUB)
         val stubs = listOfNotNull(left, right, stem).filterNot(Arm::isLaid).map { TrackDrawing.piecesOf(it.track, level) }

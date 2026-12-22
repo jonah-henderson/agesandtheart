@@ -6,6 +6,7 @@ import co.voik.agesandtheart.locomotion.track.End
 import co.voik.agesandtheart.locomotion.track.SpinnerSetting
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Link
+import co.voik.agesandtheart.locomotion.track.Side
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import com.mojang.serialization.Codec
@@ -116,7 +117,7 @@ object BallRolling {
     sealed interface Passed
 
     /** A switch passed: the side of it left by, the span come in by, and the span taken on, none where there was none to take. */
-    data class SwitchPassed(val leaving: End, val arrivedBy: Link, val tookOnward: Link?) : Passed
+    data class SwitchPassed(val leaving: End, val arrivedBy: Link, val tookOnward: Link?, val wasThrown: Boolean) : Passed
 
     /** A booster's stretch rolled over, the booster in [cell] as it then was. */
     data class BoosterPassed(val cell: BlockPos, val booster: Booster) : Passed
@@ -184,6 +185,21 @@ object BallRolling {
     private fun leaving(network: TrackNetwork, at: BallAt): BallStep.Flying {
         val way = trackOf(network, at.link).towardAt(at.along)
         return BallStep.Flying(middleOf(network, at), way.scale(at.speed))
+    }
+
+    /**
+     * A ball leaving a switch at [switch] from [at] out of the branch it is set to, [isThrown], where none is laid: flying on the
+     * way that branch splays out, keeping its climb.
+     */
+    private fun flungDownABranch(network: TrackNetwork, at: BallAt, switch: BlockPos, isThrown: Boolean): BallStep.Flying {
+        val way = trackOf(network, at.link).towardAt(at.along).scale(if (at.speed >= 0) 1.0 else -1.0)
+        val level = Vec3(way.x, 0.0, way.z)
+        val levelLength = level.length()
+        val right = network.switchRightLookingOut(switch)
+        val splay = if (isThrown) TrackNetwork.SWITCH_SPLAY else -TrackNetwork.SWITCH_SPLAY
+        val forward = if (levelLength > 1.0e-6) level.scale(1 / levelLength) else right.cross(Vec3(0.0, 1.0, 0.0))
+        val splayed = forward.scale(cos(splay)).add(right.scale(sin(splay))).scale(levelLength).add(0.0, way.y, 0.0)
+        return BallStep.Flying(middleOf(network, at), splayed.scale(abs(at.speed)))
     }
 
     /** A ball flying from [from] with [velocity] a tick, at [since], under gravity alone. */
@@ -257,10 +273,13 @@ object BallRolling {
                 return BallStep.Caught(now.copy(along = now.along.coerceIn(0.0, length), speed = 0.0), pivot, entry)
             }
             val onward = network.gravitySpanLeaving(leaving, now.link, time)
-            val isASwitch = network.switchAt(reached.anchor) != null
-            if (isASwitch) passed(SwitchPassed(leaving, now.link, onward))
+            val switch = network.switchAt(reached.anchor)
+            val isThrown = switch?.isThrownAt(time) == true
+            if (switch != null) passed(SwitchPassed(leaving, now.link, onward, isThrown))
             val endedAt = now.copy(along = now.along.coerceIn(0.0, length))
-            if (onward == null && isASwitch) return BallStep.Shattered(middleOf(network, endedAt))
+            if (network.meetsAClosedBranch(leaving, now.link, time)) return BallStep.Shattered(middleOf(network, endedAt))
+            val isOutOfAnUnlaidBranch = onward == null && switch != null && leaving.side == Side.FRONT
+            if (isOutOfAnUnlaidBranch) return flungDownABranch(network, endedAt, reached.anchor, isThrown)
             if (onward == null) return leaving(network, endedAt)
             val leavesFromItsStart = onward.from == leaving
             val speed = abs(now.speed)
@@ -388,7 +407,10 @@ object BallRolling {
     /** Where a run was the tick it came to a switch or onto a booster, at [time], and how that was set. */
     private class Checkpoint(val time: Long, val at: BallAt, val passed: Passed) {
         fun goesAnotherWayOn(network: TrackNetwork): Boolean = when (passed) {
-            is SwitchPassed -> network.gravitySpanLeaving(passed.leaving, passed.arrivedBy, time) != passed.tookOnward
+            is SwitchPassed -> {
+                val isThrownNow = network.switchAt(passed.leaving.anchor)?.isThrownAt(time) == true
+                isThrownNow != passed.wasThrown || network.gravitySpanLeaving(passed.leaving, passed.arrivedBy, time) != passed.tookOnward
+            }
             is BoosterPassed -> network.boosters[passed.cell] != passed.booster
             is DetectorPassed -> false
             is SpinnerPassed -> {

@@ -168,6 +168,7 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         val held = heldBy
         if (held != null) {
             if (level is ServerLevel) keepHarness(level, held) else faceTheRider()
+            lastTicked = level.gameTime
             return
         }
         val replay = replay ?: return discardOnTheServer()
@@ -177,7 +178,8 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
             val wasNotTicked = time - lastTicked > NOT_TICKED_AFTER
             if (!wasNotTicked) tellDetectorsPassed(level, replay.also { it.at(network, time) }.detectorsPassedInTickTo(time))
             val resetFrom = if (wasNotTicked) lastTicked else time
-            val isDueAFreshStart = wasNotTicked || time - replay.roll.since > RESET_AFTER
+            val hasBegunRolling = resetFrom >= replay.roll.since
+            val isDueAFreshStart = hasBegunRolling && (wasNotTicked || time - replay.roll.since > RESET_AFTER)
             if (isDueAFreshStart) (replay.at(network, resetFrom) as? BallStep.Rolled)?.let { setRolling(it.at) }
             lastTicked = time
         }

@@ -304,9 +304,30 @@ class BallRollingCheck : FunSpec({
         check(inByItsBack.linksAt(TrackEnd(switchAt, Side.BACK)).isNotEmpty()) { "track from behind it comes in at its back, laid first" }
         val secondIn = BlockPos(3, 85, 0).let { inByItsBack.withAnchor(it).linked(it, switchAt, Gauge.GRAVITY) }
         check((secondIn as? TrackNetwork.Result.Refused)?.why == LinkRefusal.GRAVITY_TRACK_BRANCHING) { "and only one" }
-        val (side, branches) = checkNotNull(network.branchesAt(switchAt))
-        check(branches.map { it.endAcrossFrom(switchAt).anchor } == listOf(leftBranchEnd, rightBranchEnd)) { "left, then right, looking out" }
-        check(network.linksAt(TrackEnd(switchAt, side.opposite)).single().touches(switchIn))
+        val ways = network.switchWaysAt(switchAt)
+        check(ways.left?.touches(leftBranchEnd) == true && ways.right?.touches(rightBranchEnd) == true) { "left, then right, looking out" }
+        check(ways.stem?.touches(switchIn) == true)
+        val loneRight = switched(listOf(switchIn to switchAt, switchAt to rightBranchEnd)).switchWaysAt(switchAt)
+        check(loneRight.left == null && loneRight.right?.touches(rightBranchEnd) == true) { "a lone branch is the side it leaves toward" }
+    }
+
+    test("a ball through a switch whose set branch is not laid is flung out along that branch's line") {
+        val onlyIn = switched(listOf(switchIn to switchAt))
+        val start = BallAt(onlyIn.links.single(), 0.0, 0.0).let { at -> if (at.link.from.anchor == switchIn) at else at.copy(along = onlyIn.lengthOf(at.link)) }
+        fun flungFrom(on: TrackNetwork): BallStep {
+            val steps = generateSequence<BallStep>(BallStep.Rolled(start)) { step -> (step as? BallStep.Rolled)?.let { BallRolling.step(on, it.at) } }.take(600).toList()
+            return steps.last()
+        }
+        val setLeft = flungFrom(onlyIn)
+        check(setLeft is BallStep.Flying) { "flung, not shattered: $setLeft" }
+        val setRight = flungFrom(onlyIn.withSwitchThrown(switchAt, 0))
+        check(setRight is BallStep.Flying) { "flung, not shattered: $setRight" }
+        // Looking south out of the switch, its left is east and its right west.
+        check(setLeft.velocity.x > 0 && setRight.velocity.x < 0) { "out along the set branch: ${setLeft.velocity} then ${setRight.velocity}" }
+        val loneRight = switched(listOf(switchIn to switchAt, switchAt to rightBranchEnd))
+        check(flungFrom(loneRight) is BallStep.Flying) { "set to the unlaid left, flung" }
+        val thrownOntoIt = generateSequence<BallStep>(BallStep.Rolled(start)) { step -> (step as? BallStep.Rolled)?.let { BallRolling.step(loneRight.withSwitchThrown(switchAt, 0), it.at) } }.take(600).toList()
+        check(thrownOntoIt.reached(rightBranchEnd)) { "set to the laid right, down it" }
     }
 
     test("a ball takes the branch its switch is set to, laid in any order") {

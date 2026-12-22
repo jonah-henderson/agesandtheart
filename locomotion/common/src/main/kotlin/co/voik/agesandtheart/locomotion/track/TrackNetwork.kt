@@ -462,18 +462,31 @@ class TrackNetwork(
         return with(switches = switches + (anchor to setting.thrownOverAt(time)))
     }
 
-    /**
-     * The two spans of gravity track leaving one side of the switch at [anchor], the left first, looking out that way, and
-     * the side they leave by; null until it has two on a side.
-     */
-    fun branchesAt(anchor: BlockPos): Pair<Side, List<Link>>? {
-        val side = Side.entries.firstOrNull { side -> linksAt(End(anchor, side)).count { it.gauge.isGravity } == 2 } ?: return null
-        val branches = linksAt(End(anchor, side)).filter { it.gauge.isGravity }
-        val outward = outwardAt(End(anchor, side))
-        val rightLookingOut = outward.cross(UPRIGHT).takeIf { it.lengthSqr() > TOO_SHORT }?.normalize()
-            ?: turnOf(anchor).headingIfTurned?.cross(UPRIGHT) ?: EASTWARD
+    /** The ways through a switch: its one span in at its back, and its branches out of its front, left and right looking out; each null until laid. */
+    data class SwitchWays(val stem: Link?, val left: Link?, val right: Link?) {
+        /** The branch a switch set as [isThrown] sends a ball down: the right where thrown, else the left. */
+        fun setTo(isThrown: Boolean): Link? = if (isThrown) right else left
+    }
+
+    /** Right, looking out of the front of the switch at [anchor], level. */
+    fun switchRightLookingOut(anchor: BlockPos): Vec3 {
+        val outward = outwardAt(End(anchor, Side.FRONT))
+        return outward.cross(UPRIGHT).takeIf { it.lengthSqr() > TOO_SHORT }?.normalize() ?: turnOf(anchor).headingIfTurned?.cross(UPRIGHT) ?: EASTWARD
+    }
+
+    /** The ways through the switch at [anchor], whichever are laid; a lone branch is the left or the right by which side of the switch it leaves toward. */
+    fun switchWaysAt(anchor: BlockPos): SwitchWays {
+        val spans = linksAt(anchor).filter { it.gauge.isGravity }
+        val branches = spans.filter { it.endAt(anchor).side == Side.FRONT }
+        val rightLookingOut = switchRightLookingOut(anchor)
         fun howFarRight(branch: Link) = pointOf(branch.endAcrossFrom(anchor).anchor).subtract(pointOf(anchor)).dot(rightLookingOut)
-        return side to branches.sortedWith(compareBy(::howFarRight).thenBy { it.endAcrossFrom(anchor).anchor })
+        val leftThenRight = branches.sortedWith(compareBy(::howFarRight).thenBy { it.endAcrossFrom(anchor).anchor })
+        val (left, right) = when (leftThenRight.size) {
+            0 -> null to null
+            1 -> leftThenRight.single().let { if (howFarRight(it) > 0) null to it else it to null }
+            else -> leftThenRight.first() to leftThenRight.last()
+        }
+        return SwitchWays(spans.firstOrNull { it.endAt(anchor).side == Side.BACK }, left, right)
     }
 
     /**
@@ -483,13 +496,21 @@ class TrackNetwork(
      */
     fun gravitySpanLeaving(leaving: End, arrivedBy: Link, time: Long): Link? {
         val spans = linksAt(leaving).filter { it.gauge.isGravity }
-        val setting = switches[leaving.anchor]
-        val branches = setting?.let { branchesAt(leaving.anchor) }
-        if (setting == null || branches == null) return spans.singleOrNull()
-        val (branchingSide, leftThenRight) = branches
-        val setTo = if (setting.isThrownAt(time)) leftThenRight.last() else leftThenRight.first()
-        val cameInByItsOneSpan = leaving.side == branchingSide
-        return if (cameInByItsOneSpan) setTo else spans.singleOrNull()?.takeIf { arrivedBy == setTo }
+        val setting = switches[leaving.anchor] ?: return spans.singleOrNull()
+        val ways = switchWaysAt(leaving.anchor)
+        val setTo = ways.setTo(setting.isThrownAt(time))
+        val cameInByItsOneSpan = leaving.side == Side.FRONT
+        return if (cameInByItsOneSpan) setTo else ways.stem?.takeIf { arrivedBy == setTo }
+    }
+
+    /**
+     * Whether a ball that came in by [arrivedBy] meets the closed branch of the switch it leaves through [leaving] at [time]:
+     * coming in by the branch it is not set to.
+     */
+    fun meetsAClosedBranch(leaving: End, arrivedBy: Link, time: Long): Boolean {
+        val setting = switches[leaving.anchor] ?: return false
+        val cameInByABranch = leaving.side == Side.BACK
+        return cameInByABranch && arrivedBy != switchWaysAt(leaving.anchor).setTo(setting.isThrownAt(time))
     }
 
     fun withoutDismountStation(anchor: BlockPos): TrackNetwork = with(dismountStations = dismountStations - anchor)
@@ -1057,6 +1078,9 @@ class TrackNetwork(
 
         /** How many spans of gravity track a switch takes on its branching side. */
         const val SWITCH_BRANCHES = 2
+
+        /** How far a switch's branches splay from straight out of its front, each way, in radians. */
+        const val SWITCH_SPLAY = Math.PI / 9
 
         /** How much nearer the back of an anchor must face a first span than its front before the span takes the back. */
         private const val FACES_ALIKE_WITHIN = 1.0e-6
