@@ -35,8 +35,12 @@ enum class Axis(private val key: String, val stepDegrees: Double, val mostSteps:
 
     override fun getSerializedName(): String = key
 
-    val next: Axis get() = entries[(ordinal + 1) % entries.size]
-    val previous: Axis get() = entries[(ordinal + entries.size - 1) % entries.size]
+    /** The axes of its own kind, those turning or those moving the track, in their order. */
+    private val ofItsKind: List<Axis> get() = entries.filter { it.isOffset == isOffset }
+
+    /** The next or the one before of its own kind, round again past the last or the first. */
+    val nextOfItsKind: Axis get() = ofItsKind.let { kind -> kind[(kind.indexOf(this) + 1) % kind.size] }
+    val previousOfItsKind: Axis get() = ofItsKind.let { kind -> kind[(kind.indexOf(this) + kind.size - 1) % kind.size] }
 }
 
 /**

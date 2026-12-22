@@ -30,6 +30,7 @@ import co.voik.agesandtheart.locomotion.track.WideEdges
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
+import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.level.Level
@@ -97,6 +98,10 @@ object TrackLayingView {
     private var leaving = Leaving.FREE_SIDE
 
     var axis = Axis.YAW
+
+    /** The axis each key last left worked, turning and moving, to come back to from the other. */
+    private var lastTurningAxis = Axis.YAW
+    private var lastMovingAxis = Axis.EAST
         private set
 
     /** How this client's clicks lay track, told to the server as it changes. */
@@ -147,6 +152,15 @@ object TrackLayingView {
         leaving = if (payload.leavesByTheOtherSide) Leaving.OTHER_SIDE else Leaving.FREE_SIDE
     }
 
+    /** Where the anchor being laid from is gone, laying from nothing, as the server will on the next click. */
+    private fun letGoOfAGoneAnchor(level: Level) {
+        val from = layingFrom ?: return
+        if (!level.isLoaded(from) || TrackItem.isAnAnchor(level, from)) return
+        layingFrom = null
+        nextTurn = AnchorTurn.NONE
+        leaving = Leaving.FREE_SIDE
+    }
+
     fun forget() {
         layingFrom = null
         nextTurn = AnchorTurn.NONE
@@ -171,6 +185,7 @@ object TrackLayingView {
         aimedDeckEnd = deckEnd
         val target = deckEnd?.anchor ?: if (hand != null) targetOf(minecraft, player, hand, level) else null
         val network = deckEnd?.let { DeckEnds.networkWith(seen, it) } ?: seen
+        letGoOfAGoneAnchor(level)
         val from = layingFrom
         val isLayingSomewhere = gauge != null && from != null && target != null && target != from
         val preview = if (isLayingSomewhere) previewOf(from, target, gauge, startingTurnAt(minecraft, player, gauge, target, level), level, network) else null
@@ -286,7 +301,8 @@ object TrackLayingView {
     }
 
     private fun pressKeys(player: LocalPlayer, level: Level) {
-        while (TrackKeys.NEXT_AXIS.consumeClick()) axis = if (TrackKeys.TURN_WITH_THE_WHEEL.isDown) axis.previous else axis.next
+        while (TrackKeys.NEXT_AXIS.consumeClick()) workAxis(isMoving = false)
+        while (TrackKeys.NEXT_NUDGE.consumeClick()) workAxis(isMoving = true)
         while (TrackKeys.STEP_SIZE.consumeClick()) {
             if (axis.isOffset) moveStep = (moveStep + 1) % MOVE_STEPS.size else turnStep = (turnStep + 1) % TURN_STEPS.size
         }
@@ -309,6 +325,20 @@ object TrackLayingView {
             sendToServer(LayingModePayload(mode))
             player.sendOverlayMessage(TrackItem.message("laying_mode.${mode.serializedName}"))
         }
+    }
+
+    /**
+     * The next axis of those that move the track, where [isMoving], or else of those that turn the anchor; the one before
+     * while the wheel's key is held. Coming from the other kind, the one of this kind last worked.
+     */
+    private fun workAxis(isMoving: Boolean) {
+        val isGoingBack = TrackKeys.TURN_WITH_THE_WHEEL.isDown
+        axis = when {
+            axis.isOffset != isMoving -> if (isMoving) lastMovingAxis else lastTurningAxis
+            isGoingBack -> axis.previousOfItsKind
+            else -> axis.nextOfItsKind
+        }
+        if (axis.isOffset) lastMovingAxis = axis else lastTurningAxis = axis
     }
 
     /** The wheel, turned while the wheel's key is held with track in hand and an anchor to turn; true where it turned it, and so is spent. */
@@ -361,8 +391,45 @@ object TrackLayingView {
         val turn = turnOfTarget(level)
         val aim = aimOfTarget(level)
         val steps = turn.standingOn(axis, aim)
-        val lines = listOf(readingOf(turn, steps), stepLine())
+        val movedLine = if (axis.isOffset) listOf(readingOf(turn, steps)) else emptyList()
+        val lines = bearingLines(level, target, turn, aim) + movedLine + stepLine()
         return TurningMarker(target.anchor, pointOfTarget(level), aim, turn.rollRadians, axis, strideOn(axis), steps, lines)
+    }
+
+    /**
+     * The anchor's pitch, roll and yaw, each in its axis's colour, the one worked in bold: as it stands, and beside it, darker,
+     * how far that is from the anchor being laid from. Both are taken facing the way the track runs from that anchor to this.
+     */
+    private fun bearingLines(level: Level, target: TurnTarget, turn: AnchorTurn, aim: Vec3): List<Component> {
+        val network = (if (target is TurnTarget.Next) nextAnchorNetwork else null) ?: LinesSeen.networkIn(level)
+        val from = layingFrom?.takeIf { it != target.anchor && it in network.anchors }
+        val travel = from?.let { pointOfTarget(level).subtract(network.pointOf(it)) }
+        fun bearingTheWayItRuns(aim: Vec3, rollRadians: Double): Bearing {
+            val facesBack = travel != null && aim.dot(travel) < 0
+            return if (facesBack) Bearing.of(aim.reverse(), -rollRadians) else Bearing.of(aim, rollRadians)
+        }
+        val own = bearingTheWayItRuns(aim, turn.rollRadians)
+        val last = from?.let { bearingTheWayItRuns(network.aimOf(it), network.turnOf(it).rollRadians) }
+        return listOf(
+            bearingLine(Axis.PITCH, own.pitch, last?.let { own.pitch - it.pitch }),
+            bearingLine(Axis.ROLL, own.roll, last?.let { own.roll - it.roll }),
+            bearingLine(Axis.YAW, own.yaw, last?.let { Bearing.turnBetween(it.yaw, own.yaw) }),
+        )
+    }
+
+    private fun bearingLine(lineAxis: Axis, degrees: Double, fromTheLast: Double?): Component {
+        val colours = CompassColours.of(lineAxis)
+        val label = TrackItem.message("axis.${lineAxis.serializedName}")
+        val standing = Component.literal("${degrees.roundToInt()}°")
+        val line = if (fromTheLast == null) {
+            TrackItem.message("compass.bearing", label, standing)
+        } else {
+            val turned = fromTheLast.roundToInt()
+            val signed = if (turned > 0) "+$turned" else "$turned"
+            TrackItem.message("compass.bearing_from_the_last", label, standing, Component.literal("$signed°").withColor(colours.darker))
+        }
+        val coloured = line.copy().withColor(colours.bright)
+        return if (lineAxis == axis) coloured.withStyle(ChatFormatting.BOLD) else coloured
     }
 
     /** The axis worked and where it stands: its degrees, said to be the anchor's own where never turned, or how far its track is moved. */

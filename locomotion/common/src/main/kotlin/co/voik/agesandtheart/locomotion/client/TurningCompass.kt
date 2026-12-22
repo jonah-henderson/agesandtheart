@@ -13,6 +13,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * The axis an anchor's keys work, drawn about it: a ring marked at every step a press takes, for its yaw (level about it), its
@@ -24,48 +25,56 @@ object TurningCompass {
 
     fun submit(marker: TurningMarker, origin: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
         val centre = marker.at.subtract(origin)
+        val paint = Paint(CompassColours.of(marker.axis))
         collector.submitCustomGeometry(poseStack, TrackDrawing.renderTypeFor(TrackLook.LAID)) { pose, buffer ->
             when (marker.axis) {
-                Axis.YAW -> yawRing(marker, centre, pose, buffer)
-                Axis.PITCH -> pitchArc(marker, centre, pose, buffer)
-                Axis.ROLL -> rollRing(marker, centre, pose, buffer)
-                Axis.EAST, Axis.UP, Axis.SOUTH -> ruler(marker, centre, pose, buffer)
+                Axis.YAW -> yawRing(marker, centre, paint, pose, buffer)
+                Axis.PITCH -> pitchArc(marker, centre, paint, pose, buffer)
+                Axis.ROLL -> rollRing(marker, centre, paint, pose, buffer)
+                Axis.EAST, Axis.UP, Axis.SOUTH -> ruler(marker, centre, paint, pose, buffer)
             }
         }
-        submitText(marker.lines, centre.add(0.0, TEXT_ABOVE, 0.0), poseStack, collector)
+        submitText(marker.lines, marker.at, centre, poseStack, collector)
     }
 
-    private fun yawRing(marker: TurningMarker, centre: Vec3, pose: PoseStack.Pose, buffer: VertexConsumer) {
-        ring(centre, SOUTH, EAST, WHOLE_RING, marker, UPRIGHT, pose, buffer)
+    /** The colours a compass for one axis is drawn in: its rim darker, its ticks and pointer bright. */
+    private class Paint(colours: CompassColours) {
+        val rim = OPAQUE or colours.darker
+        val ticks = OPAQUE or colours.bright
+        val pointer = OPAQUE or colours.bright
+    }
+
+    private fun yawRing(marker: TurningMarker, centre: Vec3, paint: Paint, pose: PoseStack.Pose, buffer: VertexConsumer) {
+        ring(centre, SOUTH, EAST, WHOLE_RING, marker, UPRIGHT, paint, pose, buffer)
         val level = Vec3(marker.aim.x, 0.0, marker.aim.z)
-        if (level.lengthSqr() > NONE) pointer(centre, level.normalize(), UPRIGHT, pose, buffer)
+        if (level.lengthSqr() > NONE) pointer(centre, level.normalize(), UPRIGHT, paint, pose, buffer)
     }
 
-    private fun pitchArc(marker: TurningMarker, centre: Vec3, pose: PoseStack.Pose, buffer: VertexConsumer) {
+    private fun pitchArc(marker: TurningMarker, centre: Vec3, paint: Paint, pose: PoseStack.Pose, buffer: VertexConsumer) {
         val level = Vec3(marker.aim.x, 0.0, marker.aim.z).takeIf { it.lengthSqr() > NONE }?.normalize() ?: SOUTH
         val across = level.cross(UPRIGHT)
-        ring(centre, level, UPRIGHT, HALF_RING, marker, across, pose, buffer)
-        pointer(centre, marker.aim, across, pose, buffer)
+        ring(centre, level, UPRIGHT, HALF_RING, marker, across, paint, pose, buffer)
+        pointer(centre, marker.aim, across, paint, pose, buffer)
     }
 
-    private fun rollRing(marker: TurningMarker, centre: Vec3, pose: PoseStack.Pose, buffer: VertexConsumer) {
+    private fun rollRing(marker: TurningMarker, centre: Vec3, paint: Paint, pose: PoseStack.Pose, buffer: VertexConsumer) {
         val aim = marker.aim
         val levelRight = (if (abs(aim.y) > NEARLY_UPRIGHT) NORTH else aim.cross(UPRIGHT)).normalize()
         val levelUp = levelRight.cross(aim)
-        ring(centre, levelUp, levelRight, WHOLE_RING, marker, aim, pose, buffer)
+        ring(centre, levelUp, levelRight, WHOLE_RING, marker, aim, paint, pose, buffer)
         val rolledUp = levelUp.scale(cos(marker.roll)).add(levelRight.scale(sin(marker.roll)))
-        pointer(centre, rolledUp, aim, pose, buffer)
+        pointer(centre, rolledUp, aim, paint, pose, buffer)
     }
 
     /**
      * A ring about [centre] in the plane of [zero] and [quarter], a tick at [zero] and every step a press takes either way,
      * as far as [reach] radians each way; [facing] is square to its plane.
      */
-    private fun ring(centre: Vec3, zero: Vec3, quarter: Vec3, reach: Double, marker: TurningMarker, facing: Vec3, pose: PoseStack.Pose, buffer: VertexConsumer) {
+    private fun ring(centre: Vec3, zero: Vec3, quarter: Vec3, reach: Double, marker: TurningMarker, facing: Vec3, paint: Paint, pose: PoseStack.Pose, buffer: VertexConsumer) {
         fun towards(angle: Double): Vec3 = zero.scale(cos(angle)).add(quarter.scale(sin(angle)))
         val sides = (RING_SIDES * reach / WHOLE_RING).toInt().coerceAtLeast(1)
         val rim = (0..sides).map { side -> centre.add(towards(-reach + 2 * reach * side / sides).scale(RADIUS)) }
-        for ((from, to) in rim.zipWithNext()) Boxes.beam(pose, buffer, from, to, facing, RIM_THICKNESS, LIGHT, LIGHT, RIM)
+        for ((from, to) in rim.zipWithNext()) Boxes.beam(pose, buffer, from, to, facing, RIM_THICKNESS, LIGHT, LIGHT, paint.rim)
         val tickRadians = Math.toRadians(marker.stride * marker.axis.stepDegrees)
         val ticks = floor(reach / tickRadians + NONE).toInt()
         for (tick in -ticks..ticks) {
@@ -73,17 +82,17 @@ object TurningCompass {
             val isAQuarter = abs(Math.toDegrees(angle) % QUARTER_DEGREES) < NONE
             val outward = towards(angle)
             val length = if (isAQuarter) LONG_TICK else TICK
-            Boxes.beam(pose, buffer, centre.add(outward.scale(RADIUS)), centre.add(outward.scale(RADIUS + length)), facing, TICK_THICKNESS, LIGHT, LIGHT, TICKS)
+            Boxes.beam(pose, buffer, centre.add(outward.scale(RADIUS)), centre.add(outward.scale(RADIUS + length)), facing, TICK_THICKNESS, LIGHT, LIGHT, paint.ticks)
         }
     }
 
-    private fun pointer(centre: Vec3, toward: Vec3, facing: Vec3, pose: PoseStack.Pose, buffer: VertexConsumer) {
+    private fun pointer(centre: Vec3, toward: Vec3, facing: Vec3, paint: Paint, pose: PoseStack.Pose, buffer: VertexConsumer) {
         val tip = centre.add(toward.normalize().scale(RADIUS + LONG_TICK))
-        Boxes.beam(pose, buffer, centre, tip, facing, POINTER_THICKNESS, LIGHT, LIGHT, POINTER)
+        Boxes.beam(pose, buffer, centre, tip, facing, POINTER_THICKNESS, LIGHT, LIGHT, paint.pointer)
     }
 
     /** A rule a block either side of where the anchor holds its track unmoved, along the axis moved, a tick at every step a press takes. */
-    private fun ruler(marker: TurningMarker, centre: Vec3, pose: PoseStack.Pose, buffer: VertexConsumer) {
+    private fun ruler(marker: TurningMarker, centre: Vec3, paint: Paint, pose: PoseStack.Pose, buffer: VertexConsumer) {
         val along = when (marker.axis) {
             Axis.EAST -> EAST
             Axis.UP -> UPRIGHT
@@ -91,7 +100,7 @@ object TurningCompass {
         }
         val sideways = if (marker.axis == Axis.UP) EAST else UPRIGHT
         val unmoved = centre.subtract(along.scale(marker.steps / SIXTEENTHS))
-        Boxes.beam(pose, buffer, unmoved.subtract(along), unmoved.add(along), sideways, RIM_THICKNESS, LIGHT, LIGHT, RIM)
+        Boxes.beam(pose, buffer, unmoved.subtract(along), unmoved.add(along), sideways, RIM_THICKNESS, LIGHT, LIGHT, paint.rim)
         val ticks = marker.axis.mostSteps / marker.stride
         for (tick in -ticks..ticks) {
             val sixteenths = tick * marker.stride
@@ -101,25 +110,37 @@ object TurningCompass {
                 else -> TICK / 2
             }
             val at = unmoved.add(along.scale(sixteenths / SIXTEENTHS))
-            Boxes.beam(pose, buffer, at, at.add(sideways.scale(length)), along.cross(sideways), TICK_THICKNESS, LIGHT, LIGHT, TICKS)
+            Boxes.beam(pose, buffer, at, at.add(sideways.scale(length)), along.cross(sideways), TICK_THICKNESS, LIGHT, LIGHT, paint.ticks)
         }
-        Boxes.beam(pose, buffer, centre.subtract(sideways.scale(LONG_TICK)), centre.add(sideways.scale(LONG_TICK)), along.cross(sideways), POINTER_THICKNESS, LIGHT, LIGHT, POINTER)
+        Boxes.beam(pose, buffer, centre.subtract(sideways.scale(LONG_TICK)), centre.add(sideways.scale(LONG_TICK)), along.cross(sideways), POINTER_THICKNESS, LIGHT, LIGHT, paint.pointer)
     }
 
-    /** [lines] floating at [at], turned to face the camera, each centred, seen through what stands before them. */
-    private fun submitText(lines: List<Component>, at: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
+    /**
+     * [lines] round the outside of the compass's sphere as the camera sees it, centred at [worldCentre] and drawn at [centre]:
+     * the first a [FIRST_LINE_DEGREES] turn clockwise from straight up the screen and each after it [LINE_STEP_DEGREES] on,
+     * running outward from the sphere, facing the camera and seen through what stands before them.
+     */
+    private fun submitText(lines: List<Component>, worldCentre: Vec3, centre: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
         val minecraft = Minecraft.getInstance()
         val font = minecraft.font
+        val camera = minecraft.gameRenderer.mainCamera()
+        val reach = SPHERE_RADIUS + TEXT_CLEARANCE
+        val away = camera.position().distanceTo(worldCentre)
+        // A sphere seen from nearby looks wider than it is, in the plane through its middle.
+        val seenRadius = if (away > reach) reach * away / sqrt(away * away - reach * reach) else reach
         poseStack.pushPose()
-        poseStack.translate(at.x, at.y, at.z)
-        poseStack.rotate(minecraft.gameRenderer.mainCamera().rotation())
-        poseStack.scale(TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE)
+        poseStack.translate(centre.x, centre.y, centre.z)
+        poseStack.rotate(camera.rotation())
         for ((index, line) in lines.withIndex()) {
-            val x = -font.width(line) / 2f
-            val y = index * LINE_HEIGHT
+            val clockwise = Math.toRadians(FIRST_LINE_DEGREES + index * LINE_STEP_DEGREES)
+            poseStack.pushPose()
+            poseStack.translate(seenRadius * sin(clockwise), seenRadius * cos(clockwise), 0.0)
+            poseStack.scale(TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE)
+            val y = -font.lineHeight / 2f
             val text = line.visualOrderText
-            collector.submitText(poseStack, x, y, text, false, Font.DisplayMode.SEE_THROUGH, LightCoordsUtil.FULL_BRIGHT, SEEN_THROUGH, BACKGROUND, NO_OUTLINE)
-            collector.submitText(poseStack, x, y, text, false, Font.DisplayMode.NORMAL, LightCoordsUtil.FULL_BRIGHT, TEXT, NO_BACKGROUND, NO_OUTLINE)
+            collector.submitText(poseStack, 0f, y, text, false, Font.DisplayMode.SEE_THROUGH, LightCoordsUtil.FULL_BRIGHT, SEEN_THROUGH, BACKGROUND, NO_OUTLINE)
+            collector.submitText(poseStack, 0f, y, text, false, Font.DisplayMode.NORMAL, LightCoordsUtil.FULL_BRIGHT, TEXT, NO_BACKGROUND, NO_OUTLINE)
+            poseStack.popPose()
         }
         poseStack.popPose()
     }
@@ -147,13 +168,14 @@ object TurningCompass {
     private const val POINTER_THICKNESS = 0.05
 
     private val LIGHT = LightCoordsUtil.FULL_BRIGHT
-    private val RIM = 0xFF8A7430.toInt()
-    private val TICKS = 0xFFC9A94A.toInt()
-    private val POINTER = 0xFFFFD24A.toInt()
+    private val OPAQUE = 0xFF000000.toInt()
 
-    private const val TEXT_ABOVE = 1.6
+    /** The sphere the text stands round: the rings with their longest ticks; how far beyond it the text begins, and where each line sits. */
+    private const val SPHERE_RADIUS = RADIUS + LONG_TICK
+    private const val TEXT_CLEARANCE = 0.1
+    private const val FIRST_LINE_DEGREES = 45.0
+    private const val LINE_STEP_DEGREES = 15.0
     private const val TEXT_SCALE = 0.025f
-    private const val LINE_HEIGHT = 10f
     private val TEXT = 0xFFFFFFFF.toInt()
     private val SEEN_THROUGH = 0x60FFFFFF
     private val BACKGROUND = 0x40000000

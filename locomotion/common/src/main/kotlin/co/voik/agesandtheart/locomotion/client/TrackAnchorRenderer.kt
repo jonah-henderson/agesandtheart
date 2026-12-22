@@ -175,7 +175,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
             }
             GhostSpan(link.gauge, ridden?.mounting?.hold, pieces, TrackLook.of(isGhost = false, isWrong = drawn.isWrong), network.lookOf(link)?.let(BlockTextures::of), oneWayToItsEnd)
         } + transfers.map { across ->
-            GhostSpan(Gauge.ONE_RAIL, null, TrackDrawing.piecesOf(across, level), TrackLook.of(isGhost = false, isWrong = false))
+            GhostSpan(Gauge.ONE_RAIL, null, TrackDrawing.piecesOf(across, level), TrackLook.TRANSFER)
         }
         val isAStation = anchor.blockState.block is DismountStationBlock
         state.switch = if (anchor.blockState.block is SwitchBlock) SwitchDrawing.shownAt(anchor.blockPos, network, level, state.origin, state.lightCoords) else null

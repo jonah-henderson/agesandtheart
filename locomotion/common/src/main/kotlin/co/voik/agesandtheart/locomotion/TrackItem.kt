@@ -196,6 +196,7 @@ object TrackLaying {
     private fun isSquaring(player: ServerPlayer): Boolean = player.uuid in squaring
 
     fun used(player: ServerPlayer, hand: InteractionHand, hit: BlockHitResult, gauge: Gauge, level: ServerLevel) {
+        letGoOfAGoneAnchor(player, level)
         val known = laying[player.uuid]
         val from = known?.anchor?.takeIf { known.dimension == level.dimension() && known.gauge == gauge }
         val turnSet = known?.turn ?: AnchorTurn.NONE
@@ -247,6 +248,7 @@ object TrackLaying {
         }
         if (refusal != null) return player.sendOverlayMessage(TrackItem.message(refusal))
         if (!level.getBlockState(deckEnd.anchor).canBeReplaced()) return player.sendOverlayMessage(TrackItem.message("cannot_place"))
+        letGoOfAGoneAnchor(player, level)
         val known = laying[player.uuid]
         val from = known?.anchor?.takeIf { known.dimension == level.dimension() && known.gauge == gauge }
         val hit = BlockHitResult(deckEnd.at, Direction.UP, deckEnd.anchor, false)
@@ -382,6 +384,14 @@ object TrackLaying {
         val leaving = if (known.leaving == Leaving.FREE_SIDE) Leaving.OTHER_SIDE else Leaving.FREE_SIDE
         tell(player, known.copy(leaving = leaving))
         player.sendOverlayMessage(TrackItem.message(if (leaving == Leaving.OTHER_SIDE) "leaving_other_side" else "leaving_free_side"))
+    }
+
+    /** Where the anchor [player] was laying from is gone, leaves them laying from nothing, as though they had never begun. */
+    private fun letGoOfAGoneAnchor(player: ServerPlayer, level: ServerLevel) {
+        val known = laying[player.uuid] ?: return
+        val anchor = known.anchor ?: return
+        val isGone = known.dimension == level.dimension() && !TrackItem.isAnAnchor(level, anchor)
+        if (isGone) tell(player, Laying(level.dimension(), null, null, AnchorTurn.NONE))
     }
 
     /** Stops [player] laying; false where they were not. */

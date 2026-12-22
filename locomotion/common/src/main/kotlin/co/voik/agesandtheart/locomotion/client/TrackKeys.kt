@@ -8,7 +8,11 @@ import net.minecraft.client.KeyMapping
 object TrackKeys {
     val CATEGORY = KeyMapping.Category(Locomotion.id("track"))
 
+    /** Goes through the axes that turn the anchor: yaw, pitch and roll. */
     val NEXT_AXIS = mapping("next_axis", InputConstants.KEY_R)
+
+    /** Goes through the axes that move its track: east, up and south. */
+    val NEXT_NUDGE = mapping("next_nudge", InputConstants.KEY_G)
     val TURN_BACK = mapping("turn_back", InputConstants.KEY_COMMA)
     val TURN_ON = mapping("turn_on", InputConstants.KEY_PERIOD)
     val RESET_AXIS = mapping("reset_axis", InputConstants.KEY_BACKSPACE)
@@ -17,7 +21,7 @@ object TrackKeys {
     val STEP_SIZE = mapping("step_size", InputConstants.KEY_M)
     val LAYING_MODE = mapping("laying_mode", InputConstants.KEY_N)
 
-    /** Held, the wheel turns the anchor, and the next-axis key goes back an axis. */
+    /** Held, the wheel turns the anchor, and the next-axis and next-nudge keys go back one. */
     val TURN_WITH_THE_WHEEL = mapping("turn_with_the_wheel", InputConstants.KEY_LALT)
 
     /** Held, both ends of a span laid are squared to the world, and an anchor laid from is squared as it is clicked. */
@@ -26,7 +30,7 @@ object TrackKeys {
     /** Toggles the track view, with or without anything in hand. */
     val TRACK_VIEW = mapping("track_view", InputConstants.KEY_J)
 
-    val ALL: List<KeyMapping> = listOf(NEXT_AXIS, TURN_BACK, TURN_ON, RESET_AXIS, RESET_ALL, SWITCH_SIDE, STEP_SIZE, LAYING_MODE, TURN_WITH_THE_WHEEL, SQUARE_TO_THE_WORLD, TRACK_VIEW)
+    val ALL: List<KeyMapping> = listOf(NEXT_AXIS, NEXT_NUDGE, TURN_BACK, TURN_ON, RESET_AXIS, RESET_ALL, SWITCH_SIDE, STEP_SIZE, LAYING_MODE, TURN_WITH_THE_WHEEL, SQUARE_TO_THE_WORLD, TRACK_VIEW)
 
     private fun mapping(name: String, key: Int) = KeyMapping("key.${Locomotion.MOD_ID}.$name", key, CATEGORY)
 }
