@@ -42,6 +42,9 @@ import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlers
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent
 import co.voik.agesandtheart.locomotion.client.DetectorTint
+import co.voik.agesandtheart.locomotion.client.WireBeingStrung
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers
 
 /** The companion's client entrypoint on NeoForge: a second `@Mod` of the same id, loaded only on a client. */
 @Mod(value = Locomotion.MOD_ID, dist = [Dist.CLIENT])
@@ -74,6 +77,9 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             event.register(ChooseCompensationPayload.TYPE) { payload, _ -> CompensationScreen.received(payload) }
             event.register(OfferRescuePayload.TYPE) { payload, _ -> CarRescueScreen.received(payload) }
             event.register(CarBodyPiecePayload.TYPE) { payload, _ -> BodiesSeen.received(payload) }
+        }
+        eventBus.addListener { event: RegisterGuiLayersEvent ->
+            event.registerAbove(VanillaGuiLayers.CROSSHAIR, WireBeingStrung.HUD_LAYER, WireBeingStrung::draw)
         }
         eventBus.addListener { event: RegisterKeyMappingsEvent ->
             event.registerCategory(TrackKeys.CATEGORY)

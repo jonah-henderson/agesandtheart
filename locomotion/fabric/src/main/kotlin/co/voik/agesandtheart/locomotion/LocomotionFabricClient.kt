@@ -39,6 +39,9 @@ import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry
 import co.voik.agesandtheart.locomotion.client.DetectorTint
 import net.minecraft.client.gui.screens.MenuScreens
+import co.voik.agesandtheart.locomotion.client.WireBeingStrung
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 
 fun initClient() {
     // Fabric's own registry rather than vanilla's, which is private and widened only by a widener this project leaves
@@ -53,6 +56,7 @@ fun initClient() {
     BlockEntityRendererRegistry.register(LocomotionContent.CRYSTALISER_ENTITY) { CrystaliserRenderer(it) }
     DetectorTint.register { sources, block -> BlockColorRegistry.register(sources, block) }
     MenuScreens.register(LocomotionContent.CARGO_PORT_MENU) { menu, inventory, title -> CargoPortScreen(menu, inventory, title) }
+    HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, WireBeingStrung.HUD_LAYER, WireBeingStrung::draw)
     ClientTickEvents.END_CLIENT_TICK.register(ViewInCar::tick)
     ClientTickEvents.END_CLIENT_TICK.register(CarSounds::tick)
     ClientTickEvents.END_CLIENT_TICK.register(TrackLayingView::tick)

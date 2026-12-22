@@ -111,8 +111,10 @@ object GuyWires {
     }
 
     /** How many spools a wire from [from] to [to] takes: one for each [BLOCKS_A_SPOOL_COVERS] of its length, rounded up. */
-    fun spoolsFor(from: Hook, to: Hook): Int {
-        val length = ceil(from.point.distanceTo(to.point)).toInt()
+    fun spoolsFor(from: Hook, to: Hook): Int = spoolsFor(from.point, to.point)
+
+    fun spoolsFor(from: Vec3, to: Vec3): Int {
+        val length = ceil(from.distanceTo(to)).toInt()
         return max(1, (length + BLOCKS_A_SPOOL_COVERS - 1) / BLOCKS_A_SPOOL_COVERS)
     }
 

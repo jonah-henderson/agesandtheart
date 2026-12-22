@@ -4,7 +4,6 @@ import co.voik.agesandtheart.locomotion.GuyWireHookBlock
 import co.voik.agesandtheart.locomotion.GuyWireHookBlockEntity
 import co.voik.agesandtheart.locomotion.GuyWires
 import com.mojang.blaze3d.vertex.PoseStack
-import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider
@@ -13,9 +12,6 @@ import net.minecraft.client.renderer.feature.ModelFeatureRenderer
 import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.core.BlockPos
 import net.minecraft.util.LightCoordsUtil
-import net.minecraft.world.InteractionHand
-import net.minecraft.world.phys.BlockHitResult
-import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 
 /** A wire as drawn from one of its hooks: where it starts and ends, from that hook's block's corner, its colour, and how lit its far end is. */
@@ -66,23 +62,5 @@ class GuyWireRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRenderer
     companion object {
         const val WIRE_THICK = 0.04
         private const val VIEW_DISTANCE = 256
-
-        /** The wire the next use of a spool in hand would string to the hook looked at, drawn over the level about [camera]. */
-        fun submitGhost(poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {
-            val minecraft = Minecraft.getInstance()
-            val level = minecraft.level ?: return
-            val player = minecraft.player ?: return
-            val stack = InteractionHand.entries.map(player::getItemInHand).firstOrNull(GuyWires::isASpool) ?: return
-            val from = GuyWires.startedFrom(stack, level) ?: return
-            val hit = (minecraft.hitResult as? BlockHitResult)?.takeIf { it.type == HitResult.Type.BLOCK } ?: return
-            val to = GuyWires.hookAt(level, hit.blockPos)?.takeIf { it.at != from.at } ?: return
-            val look = if (GuyWires.problemOf(level, player, stack, from, to) != null) TrackLook.GHOST_WRONG else TrackLook.GHOST
-            val start = from.point.subtract(camera)
-            val end = to.point.subtract(camera)
-            collector.submitCustomGeometry(poseStack, TrackDrawing.renderTypeFor(look)) { pose, buffer ->
-                val light = LightCoordsUtil.FULL_BRIGHT
-                Boxes.beam(pose, buffer, start, end, GuyWires.acrossOf(end.subtract(start)), WIRE_THICK, light, light, look.colour)
-            }
-        }
     }
 }
