@@ -13,12 +13,19 @@ import co.voik.agesandtheart.locomotion.track.Mounting
 import net.minecraft.core.BlockPos
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import io.kotest.core.spec.style.FunSpec
+import net.minecraft.SharedConstants
+import net.minecraft.server.Bootstrap
 import net.minecraft.world.phys.Vec3
 import kotlin.math.PI
 import kotlin.math.abs
 
 /** What makes a ride smooth: even steps along the track, speed without jumps, and time that never lurches; and gravity felt. */
 class RideCheck : FunSpec({
+    SharedConstants.tryDetectVersion()
+    Bootstrap.bootStrap()
+
+    /** A car held by [mounting] as the debug car is, without it: its blocks are ours, which cannot be made once the registries are frozen. */
+    fun heldBy(mounting: Mounting) = Holding(mounting, Vec3.ZERO, HALF_A_CAR)
 
     fun laid(course: Course): Track {
         val anchors = course.anchorsFrom(Vec3(100.0, 80.0, -40.0), Vec3(0.0, 0.0, 1.0)).map(BlockPos::containing)
@@ -41,7 +48,7 @@ class RideCheck : FunSpec({
             val track = laid(course)
             val sent = checkNotNull(CarState().sent(0, track, course.pace))
             val ticks = checkNotNull(sent.journey).let { journey -> (0..20_000).first { journey.isOverBy(track, it.toDouble()) } }
-            val poses = (0..ticks + 1).map { CarPose.of(track, Holding.of(course.mounting), sent, it.toDouble()) }
+            val poses = (0..ticks + 1).map { CarPose.of(track, heldBy(course.mounting), sent, it.toDouble()) }
             fun turnedBetween(a: CarPose, b: CarPose) = 2 * kotlin.math.acos(abs(a.turned.dot(b.turned)).coerceAtMost(1.0)) * 180 / PI
             val turns = poses.zipWithNext(::turnedBetween)
             val fastest = turns.max()
@@ -92,14 +99,15 @@ class RideCheck : FunSpec({
         val track = laid(Course.MAGLEV)
         val sent = checkNotNull(CarState().sent(0, track, Course.MAGLEV.pace))
         fun leansAtMost(mounting: Mounting) = (0..400).maxOf { time ->
-            val pose = CarPose.of(track, Holding.of(mounting), sent, time.toDouble())
+            val pose = CarPose.of(track, heldBy(mounting), sent, time.toDouble())
             val up = pose.turned.transform(org.joml.Vector3d(0.0, 1.0, 0.0))
             val right = pose.facing.cross(Vec3(0.0, 1.0, 0.0)).normalize()
             abs(up.x * right.x + up.y * right.y + up.z * right.z)
         }
         for (mounting in Mounting.ALL) {
             val lean = leansAtMost(mounting)
-            if (mounting.swings) check(lean > 0.1) { "${mounting.key} leaned at most $lean" } else check(lean < 1e-9) { "${mounting.key} leaned $lean" }
+            // A car that does not swing still tilts a hair on a sloping bend, its right squared to the chord between where it is held.
+            if (mounting.swings) check(lean > 0.1) { "${mounting.key} leaned at most $lean" } else check(lean < NO_VISIBLE_LEAN) { "${mounting.key} leaned $lean" }
         }
     }
 
@@ -122,8 +130,11 @@ class RideCheck : FunSpec({
     test("turning round leaves a car facing back the way it came") {
         val track = laid(Course.STRAIGHT)
         val turned = checkNotNull(CarState().turnedRound(0, track))
-        val before = CarPose.of(track, Holding.of(Course.STRAIGHT.mounting), turned, 0.0)
-        val after = CarPose.of(track, Holding.of(Course.STRAIGHT.mounting), turned, CarState.TURN_TICKS)
+        val before = CarPose.of(track, heldBy(Course.STRAIGHT.mounting), turned, 0.0)
+        val after = CarPose.of(track, heldBy(Course.STRAIGHT.mounting), turned, CarState.TURN_TICKS)
         check(before.facing.dot(after.facing) < -0.999) { "it faced ${before.facing} and then ${after.facing}" }
     }
 })
+
+private const val HALF_A_CAR = 1.5
+private const val NO_VISIBLE_LEAN = 0.01

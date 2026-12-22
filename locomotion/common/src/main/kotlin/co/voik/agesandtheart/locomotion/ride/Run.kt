@@ -43,6 +43,8 @@ class Braking(val length: Double, val speed: Double) : Motion {
  *
  * On the level it keeps to the pace's [Schedule]. On a slope gravity speeds the schedule up or holds it back, and the
  * motor wins it back as the pace says, so a car runs faster downhill and slower uphill and still stops exactly at the end.
+ * Coming up to the stop it eases back onto the schedule, and the stop keeps the schedule's own time, the brakes being so much
+ * stronger than gravity, so the end of a long fall is braked no harder than the end of a level run.
  * The whole run is worked out at once, the same on every side, from nothing but the pace and the way.
  */
 class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL) : Motion {
@@ -66,7 +68,7 @@ class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL) : Motion {
                 val regained = -aheadOfSchedule / pace.regainsSpeedIn
                 aheadOfSchedule += (pulled + regained) * STEP
             }
-            val rate = (1 + aheadOfSchedule).coerceIn(SLOWEST_RATE, FASTEST_RATE)
+            val rate = (1 + aheadOfSchedule * offScheduleKept(through.last(), pace)).coerceIn(SLOWEST_RATE, FASTEST_RATE)
             through += through.last() + (rates.last() + rate) / 2 * STEP
             rates += rate
         }
@@ -79,6 +81,12 @@ class Run(val length: Double, pace: Pace, climb: Climb = Climb.LEVEL) : Motion {
         tick <= 0 -> 0.0
         tick >= ticks -> length
         else -> schedule.distanceAt(scheduleAt(tick))
+    }
+
+    /** How much of its lead or lag on the schedule a car [through] it keeps: all of it, easing to none by the stop. */
+    private fun offScheduleKept(through: Double, pace: Pace): Double {
+        val easingFrom = schedule.stopBeginsAt - pace.stopTicks
+        return 1 - eased((through - easingFrom) / pace.stopTicks)
     }
 
     override fun speedAt(tick: Double): Double = when {
@@ -153,6 +161,9 @@ private class Schedule(val length: Double, pace: Pace) {
     }.filter { it.ticks > 0 }
 
     val ticks: Double = stretches.sumOf { it.ticks }
+
+    /** When in the schedule its stop begins. */
+    val stopBeginsAt: Double = ticks - stretches.last().ticks
 
     fun distanceAt(tick: Double): Double {
         if (tick <= 0) return 0.0
