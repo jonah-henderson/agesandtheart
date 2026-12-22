@@ -1,6 +1,6 @@
 """
-Releases Ages and the Art and its companion, Ages and the Art: Imaging, for the beta: tests and builds a commit in
-throwaway worktrees, tags it, and puts the jars, the pack and the three bundles under dist/<version>/.
+Releases Ages and the Art and its companions, Ages and the Art: Imaging and Ages and the Art: Locomotion, for the beta:
+tests and builds a commit in throwaway worktrees, tags it, and puts the jars, the pack and the three bundles under dist/<version>/.
 notes/release-process.md is the design.
 
     scripts/release.sh [<version>] [<commit>]   release; the commit defaults to HEAD
@@ -66,16 +66,25 @@ ASSET_URL = "https://github.com/{slug}/releases/download/{tag}/{name}"
 JAR_ENTRIES = {
     "agesandtheart": "Ages and the Art",
     "agesandtheart_imaging": "Ages and the Art: Imaging",
+    "agesandtheart_locomotion": "Ages and the Art: Locomotion",
     "ephemeris": "Ephemeris",
 }
 
+# The companions this repository builds beside Ages and the Art, by their prefix, each with the Gradle project it is in.
+COMPANIONS = {
+    "agesandtheart_imaging": "imaging",
+    "agesandtheart_locomotion": "locomotion",
+}
+
 # The jars this repository builds and publishes on each release, by that prefix.
-OUR_JARS = ("agesandtheart", "agesandtheart_imaging")
+OUR_JARS = ("agesandtheart", *COMPANIONS)
 
 # What the installer offers to leave out, on by default; a server without it refuses a player whose game has it.
 OPTIONAL_ENTRIES = {
     "agesandtheart_imaging": "The image recorder: take pictures, hang them and project them. "
                              "A server and the players on it must all have it or all go without.",
+    "agesandtheart_locomotion": "[AI] The rail cars: track, docks and cars built of blocks, and the gravity track's crystal "
+                                "spheres. A server and the players on it must all have it or all go without.",
 }
 
 STEPS = ["tag", "worktrees", "checks", "build", "pack", "bundles", "smoke", "publish"]
@@ -433,16 +442,18 @@ class Release:
             shutil.copy2(ROOT / "fabric/runs/server" / name, server_run / name)
 
     def run_checks(self) -> None:
-        self.gradle(self.codebase, "checks-compile", ":fabric:compileKotlin", ":imaging:fabric:compileKotlin")
-        self.gradle(self.codebase, "checks", ":common:serverTest", ":common:longTest")
+        companions = [f":{project}:fabric:compileKotlin" for project in COMPANIONS.values()]
+        self.gradle(self.codebase, "checks-compile", ":fabric:compileKotlin", *companions)
+        self.gradle(self.codebase, "checks", ":common:serverTest", ":common:longTest", ":locomotion:common:test")
 
     def build_jars(self) -> None:
-        self.gradle(self.codebase, "build", ":fabric:build", ":imaging:fabric:build")
+        self.gradle(self.codebase, "build", ":fabric:build", *[f":{project}:fabric:build" for project in COMPANIONS.values()])
         ours = self.codebase / f"fabric/build/libs/agesandtheart-fabric-{self.minecraft}-{self.build}.jar"
-        imaging = self.codebase / f"imaging/fabric/build/libs/agesandtheart_imaging-fabric-{self.minecraft}-{self.build}.jar"
+        companions = [self.codebase / f"{project}/fabric/build/libs/{prefix}-fabric-{self.minecraft}-{self.build}.jar"
+                      for prefix, project in COMPANIONS.items()]
         ephemeris_build = f"{self.ephemeris_version}+{self.minecraft}"
-        self.expect_jar(ours, self.build)
-        self.expect_jar(imaging, self.build)
+        for jar in (ours, *companions):
+            self.expect_jar(jar, self.build)
         jars = self.dist / "jars"
         jars.mkdir(parents=True, exist_ok=True)
         if self.uses_published_ephemeris:
@@ -460,7 +471,7 @@ class Release:
             build_properties = jar.read("agesandtheart-build.properties").decode()
         if f"build={self.build}" not in build_properties.splitlines():
             fail(f"the jar's build properties do not say build={self.build}")
-        for jar in (ours, imaging, ephemeris):
+        for jar in (ours, *companions, ephemeris):
             if jar.parent != jars:
                 shutil.copy2(jar, jars / jar.name)
 
