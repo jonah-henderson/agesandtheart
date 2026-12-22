@@ -1,0 +1,28 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "ball": "none"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/gravity_track_detector"
+      }
+    },
+    {
+      "when": {
+        "ball": "empty|ridden"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/gravity_track_detector_on"
+      }
+    },
+    {
+      "when": {
+        "crystal": "red|orange|yellow|green|cyan|blue|magenta|white"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/gravity_track_detector_crystal"
+      }
+    }
+  ]
+}

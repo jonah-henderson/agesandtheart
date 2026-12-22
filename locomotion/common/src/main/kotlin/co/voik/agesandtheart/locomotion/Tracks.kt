@@ -86,6 +86,16 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         if (powered !== network) change(powered, level)
     }
 
+    /** Records the detector just placed in [cell], beneath the span between [spanned]. */
+    fun addDetector(cell: BlockPos, spanned: Set<BlockPos>, level: ServerLevel) {
+        change(network.withDetector(cell, spanned), level)
+    }
+
+    /** Forgets the detector that was in [cell]. */
+    fun removeDetector(cell: BlockPos, level: ServerLevel) {
+        if (cell in network.detectors) change(network.withoutDetector(cell), level)
+    }
+
     /** Makes the anchor at [anchor] a switch, set to its left branch. */
     fun addSwitch(anchor: BlockPos, level: ServerLevel) {
         val isAChange = anchor in network.anchors && network.switchAt(anchor) == null

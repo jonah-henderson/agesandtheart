@@ -6,7 +6,13 @@ import co.voik.agesandtheart.locomotion.Tracks
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
+import co.voik.agesandtheart.content.RimeColour
+import co.voik.agesandtheart.optics.CrystalHolder
 import net.minecraft.core.BlockPos
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.level.storage.ValueInput
+import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.sounds.SoundEvents
@@ -47,10 +53,20 @@ class CrystaliserBlock(properties: Properties, val isMounted: Boolean) : Block(p
         builder.add(TRIGGERED)
     }
 
+    /** A rime crystal used on it goes into its slot, colouring the balls it makes. */
+    override fun useItemOn(stack: ItemStack, state: BlockState, level: Level, pos: BlockPos, player: Player, hand: InteractionHand, hit: BlockHitResult): InteractionResult {
+        if (CrystalHolder.colourOf(stack) == null) return InteractionResult.TRY_WITH_EMPTY_HAND
+        val crystaliser = level.getBlockEntity(pos) ?: return InteractionResult.TRY_WITH_EMPTY_HAND
+        return CrystalHolder.use(crystaliser, stack, player, level, pos)
+    }
+
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
         if (level is ServerLevel) {
             val harness = harnessOf(level, pos)
             val seatsTheUser = isMounted && harness == null && player.vehicle == null
+            val crystal = (level.getBlockEntity(pos) as? CrystaliserBlockEntity)?.crystal
+            val takesTheCrystalOut = player.isShiftKeyDown && crystal != null
+            if (takesTheCrystalOut) return CrystalHolder.use(level.getBlockEntity(pos) ?: return InteractionResult.PASS, ItemStack.EMPTY, player, level, pos)
             val refusal = if (seatsTheUser) seat(level, pos, player) else makeABall(level, pos)
             if (refusal != null) player.sendOverlayMessage(message(refusal))
         }
@@ -96,6 +112,7 @@ class CrystaliserBlock(properties: Properties, val isMounted: Boolean) : Block(p
         val ball = harness ?: LocomotionContent.GRAVITY_BALL.create(level, EntitySpawnReason.TRIGGERED) ?: return "ball_beneath"
         val formedAt = formedBeneath(pos)
         val drop = (formedAt.y - middle.y).coerceAtLeast(0.0)
+        ball.colour = (level.getBlockEntity(pos) as? CrystaliserBlockEntity)?.crystal
         ball.setRolling(at, formedAt, FORMS_FOR, dropsFor = ceil(sqrt(2 * drop / FALLS_BY)).toInt())
         if (harness == null) level.addFreshEntity(ball)
         level.playSound(null, formedAt.x, formedAt.y, formedAt.z, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 1.0f, 1.0f)
@@ -140,5 +157,21 @@ class CrystaliserBlock(properties: Properties, val isMounted: Boolean) : Block(p
     }
 }
 
-/** There for its arm to be drawn by. */
-class CrystaliserBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(LocomotionContent.CRYSTALISER_ENTITY, pos, state)
+/** There for its arm to be drawn by, and holding the rime crystal in its slot. */
+class CrystaliserBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(LocomotionContent.CRYSTALISER_ENTITY, pos, state), CrystalHolder {
+    override var crystal: RimeColour? = null
+
+    override fun preRemoveSideEffects(pos: BlockPos, state: BlockState) {
+        level?.let { CrystalHolder.drop(this, it, pos) }
+    }
+
+    override fun loadAdditional(input: ValueInput) {
+        super.loadAdditional(input)
+        crystal = CrystalHolder.load(input)
+    }
+
+    override fun saveAdditional(output: ValueOutput) {
+        super.saveAdditional(output)
+        CrystalHolder.save(this, output)
+    }
+}

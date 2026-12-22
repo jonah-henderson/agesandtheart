@@ -111,6 +111,9 @@ object BallRolling {
     /** A booster's stretch rolled over, the booster in [cell] as it then was. */
     data class BoosterPassed(val cell: BlockPos, val booster: Booster) : Passed
 
+    /** A detector's stretch rolled over, the detector in [cell]; it changes nothing of the run. */
+    data class DetectorPassed(val cell: BlockPos) : Passed
+
     /**
      * A ball at [at] a tick later, through any switch and over any booster as each was set at [time], telling [passed] of each
      * it comes to.
@@ -131,6 +134,7 @@ object BallRolling {
             val rolled = sped(now.speed, track.towardAt(now.along).y)
             val booster = network.boosterAt(now.link, now.along)
             booster?.let { passed(BoosterPassed(it.cell, it.booster)) }
+            network.detectorAt(now.link, now.along)?.let { passed(DetectorPassed(it)) }
             val speed = booster?.let { boosted(rolled, it, time) } ?: rolled
             now = when (val onward = carriedOn(network, now.copy(along = now.along + speed / STEPS_A_TICK, speed = speed), time, passed)) {
                 is BallStep.Rolled -> onward.at
@@ -265,6 +269,7 @@ object BallRolling {
         private var workedOutOn: TrackNetwork? = null
         private val checkpoints = ArrayList<Checkpoint>()
         private var boostersLastTick = emptySet<BlockPos>()
+        private val detectorsPassedBy = HashMap<Long, Set<BlockPos>>()
 
         var endedAt: Long? = null
             private set
@@ -283,18 +288,25 @@ object BallRolling {
                 val rolling = at as? BallStep.Rolled ?: break
                 val stepFrom = reached
                 val boostersThisTick = HashSet<BlockPos>()
+                val detectorsThisTick = HashSet<BlockPos>()
                 val next = step(network, rolling.at, stepFrom) { passed ->
+                    if (passed is DetectorPassed) detectorsThisTick += passed.cell
                     val isNewlyOnABooster = passed is BoosterPassed && boostersThisTick.add(passed.cell) && passed.cell !in boostersLastTick
                     if (passed is SwitchPassed || isNewlyOnABooster) checkpoints += Checkpoint(stepFrom, rolling.at, passed)
                 }
                 boostersLastTick = boostersThisTick
                 reached++
+                if (detectorsThisTick.isNotEmpty()) detectorsPassedBy[reached] = detectorsThisTick
+                detectorsPassedBy.keys.removeAll { it < reached - DETECTORS_KEPT_FOR }
                 at = next
                 if (next !is BallStep.Rolled) endedAt = reached
                 if (next is BallStep.Flying) flight = Flight(next.where, next.velocity, reached)
             }
             return flight?.at(maxOf(time, reached)) ?: at
         }
+
+        /** The detectors it passed over in the tick that ended at [time], once that tick is worked out. */
+        fun detectorsPassedInTickTo(time: Long): Set<BlockPos> = detectorsPassedBy[time].orEmpty()
 
         private fun goBackTo(step: BallStep, time: Long) {
             at = step
@@ -303,6 +315,7 @@ object BallRolling {
             flight = null
             checkpoints.removeAll { it.time >= time }
             boostersLastTick = emptySet()
+            detectorsPassedBy.keys.removeAll { it > time }
         }
     }
 
@@ -311,8 +324,12 @@ object BallRolling {
         fun goesAnotherWayOn(network: TrackNetwork): Boolean = when (passed) {
             is SwitchPassed -> network.gravitySpanLeaving(passed.leaving, passed.arrivedBy, time) != passed.tookOnward
             is BoosterPassed -> network.boosters[passed.cell] != passed.booster
+            is DetectorPassed -> false
         }
     }
+
+    /** How many ticks back a run remembers the detectors it passed. */
+    private const val DETECTORS_KEPT_FOR = 20L
 
     /** How many steps a tick is worked out in, so a fast ball meets each bend. */
     private const val STEPS_A_TICK = 4

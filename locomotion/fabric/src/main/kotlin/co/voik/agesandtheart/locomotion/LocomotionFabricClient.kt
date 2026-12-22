@@ -35,6 +35,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry
+import net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry
+import co.voik.agesandtheart.locomotion.client.DetectorTint
 import net.minecraft.client.gui.screens.MenuScreens
 
 fun initClient() {
@@ -48,6 +50,7 @@ fun initClient() {
     BlockEntityRendererRegistry.register(LocomotionContent.INSTRUMENT_PANEL_ENTITY) { InstrumentPanelRenderer(it) }
     BlockEntityRendererRegistry.register(LocomotionContent.GUY_WIRE_HOOK_ENTITY) { GuyWireRenderer(it) }
     BlockEntityRendererRegistry.register(LocomotionContent.CRYSTALISER_ENTITY) { CrystaliserRenderer(it) }
+    DetectorTint.register { sources, block -> BlockColorRegistry.register(sources, block) }
     MenuScreens.register(LocomotionContent.CARGO_PORT_MENU) { menu, inventory, title -> CargoPortScreen(menu, inventory, title) }
     ClientTickEvents.END_CLIENT_TICK.register(ViewInCar::tick)
     ClientTickEvents.END_CLIENT_TICK.register(CarSounds::tick)

@@ -4,6 +4,7 @@ import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.Tracks
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
+import co.voik.agesandtheart.content.RimeColour
 import com.google.gson.JsonParser
 import com.mojang.serialization.JsonOps
 import net.minecraft.core.BlockPos
@@ -106,12 +107,18 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         builder.define(ROLL, "")
         builder.define(HELD_BY, Optional.empty())
         builder.define(HAS_HARNESS, false)
+        builder.define(COLOUR, "")
     }
 
     override fun onSyncedDataUpdated(accessor: EntityDataAccessor<*>) {
         super.onSyncedDataUpdated(accessor)
         if (accessor == ROLL) replay = decoded(entityData.get(ROLL))?.let(BallRolling::Replay)?.also(::faceAlongItsStart)
     }
+
+    /** The colour of the rime crystal it was formed with, if any. */
+    var colour: RimeColour?
+        get() = entityData.get(COLOUR).let { key -> RimeColour.entries.firstOrNull { it.key == key } }
+        set(value) = entityData.set(COLOUR, value?.key ?: "")
 
     /** Holds it as the harness beneath the crystaliser at [crystaliser], where its ball will form. */
     fun holdBeneath(crystaliser: BlockPos) {
@@ -156,6 +163,7 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         val time = level.gameTime
         if (level is ServerLevel) {
             val wasNotTicked = time - lastTicked > NOT_TICKED_AFTER
+            if (!wasNotTicked) tellDetectorsPassed(level, replay.also { it.at(network, time) }.detectorsPassedInTickTo(time))
             val resetFrom = if (wasNotTicked) lastTicked else time
             val isDueAFreshStart = wasNotTicked || time - replay.roll.since > RESET_AFTER
             if (isDueAFreshStart) (replay.at(network, resetFrom) as? BallStep.Rolled)?.let { setRolling(it.at) }
@@ -190,6 +198,10 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
                 if (level is ServerLevel) endFlightIfItStruck(level, rolling, now, time)
             }
         }
+    }
+
+    private fun tellDetectorsPassed(level: ServerLevel, detectors: Set<BlockPos>) {
+        for (cell in detectors) DetectorBlock.ballPassed(level, cell, colour, isRidden = hasHarness)
     }
 
     /** Shatters a flying ball where it meets a block, falls out of the world, or has flown too long. */
@@ -341,17 +353,21 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
     override fun addAdditionalSaveData(output: ValueOutput) {
         val now = replay?.at(networkHere(), level().gameTime) as? BallStep.Rolled ?: return
         output.store(AT_KEY, BallAt.CODEC, now.at)
+        colour?.let { output.putString(COLOUR_KEY, it.key) }
     }
 
     /** Loaded, it rolls on from where it was saved, from now. */
     override fun readAdditionalSaveData(input: ValueInput) {
         input.read(AT_KEY, BallAt.CODEC).ifPresent(::setRolling)
+        entityData.set(COLOUR, input.getStringOr(COLOUR_KEY, ""))
     }
 
     companion object {
         private val ROLL: EntityDataAccessor<String> = SynchedEntityData.defineId(GravityBall::class.java, EntityDataSerializers.STRING)
         private val HELD_BY: EntityDataAccessor<Optional<BlockPos>> = SynchedEntityData.defineId(GravityBall::class.java, EntityDataSerializers.OPTIONAL_BLOCK_POS)
         private val HAS_HARNESS: EntityDataAccessor<Boolean> = SynchedEntityData.defineId(GravityBall::class.java, EntityDataSerializers.BOOLEAN)
+        private val COLOUR: EntityDataAccessor<String> = SynchedEntityData.defineId(GravityBall::class.java, EntityDataSerializers.STRING)
+        private const val COLOUR_KEY = "colour"
 
         /** How level the way it rolls must be for its harness to turn along it, as the square of its level part. */
         private const val FACING_NEEDS = 0.04

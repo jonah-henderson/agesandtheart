@@ -13,6 +13,6 @@ object LevelOverlays {
         LooseAnchorGhost.submit(poseStack, collector, camera)
         GuyWireRenderer.submitGhost(poseStack, collector, camera)
         RailSupportGhosts.submit(poseStack, collector, camera)
-        BoosterGhosts.submit(poseStack, collector, camera)
+        BeneathTrackGhosts.submit(poseStack, collector, camera)
     }
 }

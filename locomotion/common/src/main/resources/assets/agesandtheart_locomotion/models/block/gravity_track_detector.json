@@ -1,0 +1,9 @@
+{
+  "_comment": "[AI] A stand-in until the model pass: a copper-sided block whose top shows when a ball is passing.",
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "minecraft:block/daylight_detector_top",
+    "side": "minecraft:block/cut_copper",
+    "bottom": "minecraft:block/cut_copper"
+  }
+}

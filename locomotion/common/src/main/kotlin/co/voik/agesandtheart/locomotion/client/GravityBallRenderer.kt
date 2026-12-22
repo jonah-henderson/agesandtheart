@@ -17,6 +17,8 @@ import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
 import kotlin.math.PI
 import kotlin.math.ceil
+import co.voik.agesandtheart.content.RimeColour
+import net.minecraft.util.ARGB
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -33,6 +35,7 @@ class GravityBallRenderState : EntityRenderState() {
     var hasHarness = false
     var isHeld = false
     var harnessFacing = 0.0
+    var tint = 0
 }
 
 /**
@@ -52,6 +55,7 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
         state.isHeld = entity.heldBy != null
         state.hasHarness = entity.hasHarness || state.isHeld
         state.harnessFacing = Mth.lerp(partialTicks.toDouble(), entity.harnessFacingBefore, entity.harnessFacing)
+        state.tint = tintOf(entity.colour)
         val formed = entity.formedAt(partialTicks)
         val dissolved = entity.dissolvedAt(partialTicks)
         val station = entity.stationReached()
@@ -84,14 +88,14 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
             poseStack.pushPose()
             poseStack.translate(0.0, GravityBall.RADIUS, 0.0)
             if (state.isSpun) poseStack.rotate(state.spin)
-            submitSphere(state.wholeFrom, state.wholeTo, light, poseStack, collector)
+            submitSphere(state.wholeFrom, state.wholeTo, light, state.tint, poseStack, collector)
             poseStack.popPose()
         }
         super.submit(state, poseStack, collector, camera)
     }
 
     /** The sphere between [from] and [to] round, in slices no wider than its own. */
-    private fun submitSphere(from: Double, to: Double, light: Int, poseStack: PoseStack, collector: SubmitNodeCollector) {
+    private fun submitSphere(from: Double, to: Double, light: Int, tint: Int, poseStack: PoseStack, collector: SubmitNodeCollector) {
         val slices = ceil(SLICES * (to - from) / (2 * PI)).toInt().coerceAtLeast(1)
         val rounds = (0..slices).map { from + (to - from) * it / slices }
         collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucent(CRYSTAL)) { pose, buffer ->
@@ -99,7 +103,7 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
                 for (band in 0..<BANDS) {
                     for ((first, second) in rounds.zipWithNext()) {
                         val corners = listOf(band to first, band to second, band + 1 to second, band + 1 to first)
-                        for ((down, round) in if (isInside) corners.reversed() else corners) corner(pose, buffer, down, round, light, isInside)
+                        for ((down, round) in if (isInside) corners.reversed() else corners) corner(pose, buffer, down, round, light, tint, isInside)
                     }
                 }
             }
@@ -107,7 +111,7 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
     }
 
     /** The point of the sphere at [band] down from the top and [round] about, with its normal straight out, or in from [isInside]. */
-    private fun corner(pose: PoseStack.Pose, buffer: VertexConsumer, band: Int, round: Double, light: Int, isInside: Boolean) {
+    private fun corner(pose: PoseStack.Pose, buffer: VertexConsumer, band: Int, round: Double, light: Int, tint: Int, isInside: Boolean) {
         val down = PI * band / BANDS
         val x = (sin(down) * cos(round)).toFloat()
         val y = cos(down).toFloat()
@@ -115,7 +119,7 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
         val radius = GravityBall.RADIUS.toFloat()
         val facing = if (isInside) -1f else 1f
         buffer.addVertex(pose, x * radius, y * radius, z * radius)
-            .setColor(TINT)
+            .setColor(tint)
             .setUv((round / (2 * PI) * TEXTURE_REPEATS).toFloat(), band.toFloat() * TEXTURE_REPEATS / BANDS)
             .setOverlay(OverlayTexture.NO_OVERLAY)
             .setLight(light)
@@ -176,6 +180,17 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
         const val TEXTURE_REPEATS = 4f
 
         const val TINT = 0xD0FFFFFF.toInt()
+
+        /** How far toward its crystal's colour a coloured ball is tinted from clear. */
+        private const val COLOURED_BY = 0.6f
+        private const val SEEN_THROUGH = 0xD0
+
+        /** The sphere's tint: clear, or toward the colour of the rime crystal it was formed with. */
+        fun tintOf(colour: RimeColour?): Int {
+            if (colour == null) return TINT
+            val opaque = ARGB.srgbLerp(COLOURED_BY, ARGB.color(0xFF, 0xFFFFFF), ARGB.color(0xFF, colour.tint))
+            return ARGB.color(SEEN_THROUGH, opaque)
+        }
 
         /** Where a crystaliser's arm begins forming a ball, as [CrystaliserRenderer] rests it: east. */
         const val FORMED_FROM = 0.0

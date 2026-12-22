@@ -1,8 +1,8 @@
 package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.locomotion.LinesSeen
-import co.voik.agesandtheart.locomotion.ball.BoosterItem
-import co.voik.agesandtheart.locomotion.ball.BoosterPlacing
+import co.voik.agesandtheart.locomotion.ball.BeneathTrackItem
+import co.voik.agesandtheart.locomotion.ball.BeneathTrackPlacing
 import co.voik.agesandtheart.locomotion.body.Aim
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.Minecraft
@@ -13,22 +13,22 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 
-/** Where a booster could go while a player holds one, a ghost block in each free cell beneath gravity track, the one aimed at solid. */
-object BoosterGhosts {
+/** Where a block set beneath track could go while a player holds one, a ghost block in each free cell beneath gravity track, the one aimed at solid. */
+object BeneathTrackGhosts {
     private var workedOutAt = Long.MIN_VALUE
-    private var shown: Pair<List<BoosterPlacing.Free>, BoosterPlacing.Free?> = emptyList<BoosterPlacing.Free>() to null
+    private var shown: Pair<List<BeneathTrackPlacing.Free>, BeneathTrackPlacing.Free?> = emptyList<BeneathTrackPlacing.Free>() to null
 
-    private fun workedOut(level: Level): Pair<List<BoosterPlacing.Free>, BoosterPlacing.Free?> {
+    private fun workedOut(level: Level): Pair<List<BeneathTrackPlacing.Free>, BeneathTrackPlacing.Free?> {
         if (level.gameTime == workedOutAt) return shown
         workedOutAt = level.gameTime
         val minecraft = Minecraft.getInstance()
         val player = minecraft.player
-        val isHoldingOne = player != null && InteractionHand.entries.any { player.getItemInHand(it).item is BoosterItem }
-        shown = if (player == null || !isHoldingOne) emptyList<BoosterPlacing.Free>() to null else {
+        val isHoldingOne = player != null && InteractionHand.entries.any { player.getItemInHand(it).item is BeneathTrackItem }
+        shown = if (player == null || !isHoldingOne) emptyList<BeneathTrackPlacing.Free>() to null else {
             val aim = Aim.of(player)
-            val free = BoosterPlacing.freeNear(aim, LinesSeen.networkIn(level), level)
+            val free = BeneathTrackPlacing.freeNear(aim, LinesSeen.networkIn(level), level)
             val hit = minecraft.hitResult?.takeIf { it.type == HitResult.Type.BLOCK }
-            free to BoosterPlacing.aimedAmong(free, aim, hit?.location?.distanceTo(player.eyePosition))
+            free to BeneathTrackPlacing.aimedAmong(free, aim, hit?.location?.distanceTo(player.eyePosition))
         }
         return shown
     }

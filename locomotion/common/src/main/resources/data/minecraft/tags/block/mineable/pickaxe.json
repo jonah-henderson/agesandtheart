@@ -17,6 +17,7 @@
     "agesandtheart_locomotion:mounted_crystaliser",
     "agesandtheart_locomotion:dismount_station",
     "agesandtheart_locomotion:gravity_track_switch",
-    "agesandtheart_locomotion:booster"
+    "agesandtheart_locomotion:booster",
+    "agesandtheart_locomotion:gravity_track_detector"
   ]
 }

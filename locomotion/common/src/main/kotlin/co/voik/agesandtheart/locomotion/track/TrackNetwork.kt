@@ -226,6 +226,7 @@ class TrackNetwork(
     val dismountStations: Set<BlockPos> = emptySet(),
     val switches: Map<BlockPos, SwitchSetting> = emptyMap(),
     val boosters: Map<BlockPos, Booster> = emptyMap(),
+    val detectors: Map<BlockPos, Set<BlockPos>> = emptyMap(),
 ) {
     /** A span's look is let go of with the span, and a support with the span it grips, or where the span no longer passes it. */
     private fun with(
@@ -243,16 +244,18 @@ class TrackNetwork(
         dismountStations: Set<BlockPos> = this.dismountStations,
         switches: Map<BlockPos, SwitchSetting> = this.switches,
         boosters: Map<BlockPos, Booster> = this.boosters,
+        detectors: Map<BlockPos, Set<BlockPos>> = this.detectors,
     ): TrackNetwork {
         val spannedNow by lazy { links.mapTo(HashSet()) { it.spanned } }
         val stillSpanned = if (links === this.links) spanLooks else spanLooks.filterKeys { it in spannedNow }
         val boostersStillBy = if (links === this.links) boosters else boosters.filterValues { it.spanned in spannedNow }
-        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations, switches, boostersStillBy)
+        val detectorsStillBy = if (links === this.links) detectors else detectors.filterValues { it in spannedNow }
+        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations, switches, boostersStillBy, detectorsStillBy)
         val trackMayHaveMoved = links !== this.links || turns !== this.turns || heldAims !== this.heldAims || anchors !== this.anchors || turntables !== this.turntables
         if (supports.isEmpty() || !trackMayHaveMoved) return changed
         val stillGripped = supports.filter { (cell, support) -> changed.supportPlaceOf(cell, support) != null }
         if (stillGripped.size == supports.size) return changed
-        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations, switches, boostersStillBy)
+        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations, switches, boostersStillBy, detectorsStillBy)
     }
 
     /** Its track divided into sections between places to wait, found as they are asked for. */
@@ -318,18 +321,40 @@ class TrackNetwork(
         return with(boosters = boosters + (cell to booster.copy(power = booster.power.switchedAt(time))))
     }
 
+    fun withDetector(cell: BlockPos, spanned: Set<BlockPos>): TrackNetwork = with(detectors = detectors + (cell to spanned))
+
+    fun withoutDetector(cell: BlockPos): TrackNetwork = with(detectors = detectors - cell)
+
+    /** Whether [cell] holds anything set beneath track: a support, a booster or a detector. */
+    fun isTakenBeneathTrack(cell: BlockPos): Boolean = cell in supports || cell in boosters || cell in detectors
+
+    /** The stretch of the span between [spanned] that a block in [cell] beneath it works, on the span itself. */
+    private fun stretchBeneath(cell: BlockPos, spanned: Set<BlockPos>): Pair<Link, ClosedFloatingPointRange<Double>>? {
+        val link = links.firstOrNull { it.spanned == spanned } ?: return null
+        val place = RailSupports.placeOf(spanTrackOf(link), cell, SupportGrip.BOTTOM) ?: return null
+        return link to (place.along - BENEATH_TRACK_REACH)..(place.along + BENEATH_TRACK_REACH)
+    }
+
     /** The stretch of each span a booster works, by span: half a block either way of where it meets the track. */
     private val boosterStretches: Map<Link, List<BoosterStretch>> by lazy {
         boosters.entries.mapNotNull { (cell, booster) ->
-            val link = links.firstOrNull { it.spanned == booster.spanned } ?: return@mapNotNull null
-            val place = RailSupports.placeOf(spanTrackOf(link), cell, SupportGrip.BOTTOM) ?: return@mapNotNull null
+            val (link, stretch) = stretchBeneath(cell, booster.spanned) ?: return@mapNotNull null
             val pushesForward = link.to.anchor == booster.pushesToward
-            link to BoosterStretch(cell, booster, place.along - BOOSTER_REACH, place.along + BOOSTER_REACH, if (pushesForward) 1.0 else -1.0)
+            link to BoosterStretch(cell, booster, stretch.start, stretch.endInclusive, if (pushesForward) 1.0 else -1.0)
+        }.groupBy({ it.first }, { it.second })
+    }
+
+    private val detectorStretches: Map<Link, List<Pair<BlockPos, ClosedFloatingPointRange<Double>>>> by lazy {
+        detectors.entries.mapNotNull { (cell, spanned) ->
+            stretchBeneath(cell, spanned)?.let { (link, stretch) -> link to (cell to stretch) }
         }.groupBy({ it.first }, { it.second })
     }
 
     /** The booster working [link] at [along], if any. */
     fun boosterAt(link: Link, along: Double): BoosterStretch? = boosterStretches[link]?.firstOrNull { along in it.from..it.to }
+
+    /** The cell of the detector watching [link] at [along], if any. */
+    fun detectorAt(link: Link, along: Double): BlockPos? = detectorStretches[link]?.firstOrNull { along in it.second }?.first
 
     /** How the switch at [anchor] is set, where it is one: where gravity track branches, one span on one side and two on the other. */
     fun switchAt(anchor: BlockPos): SwitchSetting? = switches[anchor]
@@ -905,8 +930,8 @@ class TrackNetwork(
         private val UNAIMED = Vec3(0.0, 0.0, 1.0)
         private val EASTWARD = Vec3(1.0, 0.0, 0.0)
 
-        /** How far either way of where it meets its track a booster works it. */
-        const val BOOSTER_REACH = 0.5
+        /** How far either way of where it meets its track a booster or a detector works it. */
+        const val BENEATH_TRACK_REACH = 0.5
 
         /** How many spans of gravity track a switch takes on its branching side. */
         const val SWITCH_BRANCHES = 2
@@ -971,7 +996,10 @@ class TrackNetwork(
                 BoosterAt.CODEC.listOf().optionalFieldOf("boosters", emptyList()).forGetter { network ->
                     network.boosters.map { (cell, booster) -> BoosterAt(cell, booster.spanned.toList(), booster.pushesToward, booster.power) }
                 },
-            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries, looks, supports, stations, switches, boosters ->
+                DetectorAt.CODEC.listOf().optionalFieldOf("detectors", emptyList()).forGetter { network ->
+                    network.detectors.map { (cell, spanned) -> DetectorAt(cell, spanned.toList()) }
+                },
+            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries, looks, supports, stations, switches, boosters, detectors ->
                 TrackNetwork(
                     anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
                     held.associate { it.anchor to it.aim }, turntables.associate { it.pivot to it.turntable }, holdingDocks.toSet(),
@@ -979,6 +1007,7 @@ class TrackNetwork(
                     supports.associate { it.cell to RailSupport(it.spanned.toSet(), it.grip, it.look.orElse(null)) },
                     stations.toSet(), switches.associate { it.anchor to it.setting },
                     boosters.associate { it.cell to Booster(it.spanned.toSet(), it.pushesToward, it.power) },
+                    detectors.associate { it.cell to it.spanned.toSet() },
                 )
             }
         }
@@ -1056,6 +1085,17 @@ private data class BoosterAt(val cell: BlockPos, val spanned: List<BlockPos>, va
                 BlockPos.CODEC.fieldOf("pushes_toward").forGetter(BoosterAt::pushesToward),
                 BoosterPower.CODEC.optionalFieldOf("power", BoosterPower()).forGetter(BoosterAt::power),
             ).apply(instance, ::BoosterAt)
+        }
+    }
+}
+
+private data class DetectorAt(val cell: BlockPos, val spanned: List<BlockPos>) {
+    companion object {
+        val CODEC: Codec<DetectorAt> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.fieldOf("cell").forGetter(DetectorAt::cell),
+                BlockPos.CODEC.listOf().fieldOf("span").forGetter(DetectorAt::spanned),
+            ).apply(instance, ::DetectorAt)
         }
     }
 }

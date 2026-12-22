@@ -360,6 +360,24 @@ class BallRollingCheck : FunSpec({
         check(poweredAt20.withoutAnchor(levelEnd).boosters.isEmpty()) { "gone with their span" }
     }
 
+    test("a detector is told of every ball over it, however fast, and kept with its span") {
+        val laid = laid(Gauge.GRAVITY, levelStart, levelEnd)
+        val link = laid.links.first()
+        val places = RailSupports.placesAlong(laid.spanTrackOf(link), listOf(SupportGrip.BOTTOM))
+        val cell = places[places.size / 2].cell
+        val watched = laid.withDetector(cell, link.spanned)
+        for (speed in listOf(0.3, 1.0, 1.9)) {
+            val start = BallAt(link, if (link.from.anchor == levelStart) 0.5 else laid.lengthOf(link) - 0.5, if (link.from.anchor == levelStart) speed else -speed)
+            val replay = BallRolling.Replay(Roll(start, since = 0))
+            val toldOn = (1L..100L).filter { tick -> replay.at(watched, tick); cell in replay.detectorsPassedInTickTo(tick) }
+            check(toldOn.isNotEmpty()) { "told at $speed" }
+            check(toldOn.zipWithNext().all { (before, after) -> after == before + 1 }) { "in one run of ticks at $speed" }
+        }
+        val saved = TrackNetwork.CODEC.encodeStart(JsonOps.INSTANCE, watched).getOrThrow()
+        check(TrackNetwork.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow().detectors == watched.detectors)
+        check(watched.withoutAnchor(levelEnd).detectors.isEmpty()) { "gone with their span" }
+    }
+
     test("gravity track joins two spans at an anchor at most, and never car track") {
         val run = laid(Gauge.GRAVITY, top, bottom, otherTop)
         val aside = BlockPos(12, 80, 12)

@@ -39,11 +39,14 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent
 import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent
+import co.voik.agesandtheart.locomotion.client.DetectorTint
 
 /** The companion's client entrypoint on NeoForge: a second `@Mod` of the same id, loaded only on a client. */
 @Mod(value = Locomotion.MOD_ID, dist = [Dist.CLIENT])
 class LocomotionNeoForgeClient(eventBus: IEventBus) {
     init {
+        eventBus.addListener { event: RegisterColorHandlersEvent.BlockTintSources -> DetectorTint.register { sources, block -> event.register(sources, block) } }
         eventBus.addListener { event: EntityRenderersEvent.RegisterRenderers ->
             event.registerEntityRenderer(LocomotionContent.RAIL_CAR) { RailCarRenderer(it) }
             event.registerEntityRenderer(LocomotionContent.GRAVITY_BALL) { GravityBallRenderer(it) }
