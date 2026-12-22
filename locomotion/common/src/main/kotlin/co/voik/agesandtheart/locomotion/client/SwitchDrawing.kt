@@ -37,8 +37,8 @@ class SwitchShown(
 )
 
 /**
- * A switch of gravity track, drawn as a Y of track: one way in, and two branches splayed from it, each a short section until
- * its span is laid. A hoop with a bar across it closes the branch it is not set to, and a lever beside the way in leans toward
+ * A switch of gravity track, drawn as a Y of track: one way in at its back, and two branches splayed from its front, each a
+ * short section until its span is laid. A hoop with a bar across it closes the branch it is not set to, and a lever beside the way in leans toward
  * the branch it is set to, so which way it is set reads from anywhere about it.
  */
 object SwitchDrawing {
@@ -76,7 +76,7 @@ object SwitchDrawing {
         val point = network.pointOf(anchor)
         val links = network.linksAt(anchor).filter { it.gauge.isGravity }
         val gauge = links.firstOrNull()?.gauge ?: Gauge.GRAVITY
-        val branchSide = branchSideOf(anchor, network, links)
+        val branchSide = Side.FRONT
         val outward = network.outwardAt(End(anchor, branchSide))
         val levelOutward = Vec3(outward.x, 0.0, outward.z).takeIf { it.lengthSqr() > TOO_SHORT }?.normalize() ?: Vec3(1.0, 0.0, 0.0)
         val rightLookingOut = levelOutward.cross(UP)
@@ -113,15 +113,6 @@ object SwitchDrawing {
         val leverFoot = point.subtract(levelOutward.scale(1.0)).add(rightLookingOut.scale(-LEVER_OUT)).subtract(origin)
         val leverHead = leverFoot.add(leanToward.scale(LEVER_LEAN)).add(0.0, LEVER_HEIGHT, 0.0)
         return SwitchShown(stubs, gauge, origin, gate, gateMiddle.subtract(barReach) to gateMiddle.add(barReach), gateToward, leverFoot, leverHead, light)
-    }
-
-    /** The side of [anchor] its branches leave by: the side with two, or else the side away from its one way in, or else its front. */
-    private fun branchSideOf(anchor: BlockPos, network: TrackNetwork, links: List<Link>): Side {
-        network.branchesAt(anchor)?.let { (side, _) -> return side }
-        val onEachSide = Side.entries.associateWith { side -> links.count { it.endAt(anchor).side == side } }
-        val isLaidFromOneSideOnly = onEachSide.values.count { it > 0 } == 1
-        if (!isLaidFromOneSideOnly) return Side.FRONT
-        return onEachSide.entries.first { it.value == 0 }.key
     }
 
     fun submit(shown: SwitchShown, poseStack: PoseStack, collector: SubmitNodeCollector) {

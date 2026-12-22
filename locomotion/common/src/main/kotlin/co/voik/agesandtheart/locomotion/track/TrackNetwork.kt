@@ -718,8 +718,8 @@ class TrackNetwork(
         fun wouldBranchTooFarAt(end: End): Boolean {
             val onThisSide = linksAt(end).size + 1
             if (switches[end.anchor] == null) return onThisSide > 1
-            val onTheOtherSide = linksAt(End(end.anchor, end.side.opposite)).size
-            return onThisSide > SWITCH_BRANCHES || (onThisSide == SWITCH_BRANCHES && onTheOtherSide == SWITCH_BRANCHES)
+            val mostOnThisSide = if (end.side == Side.FRONT) SWITCH_BRANCHES else 1
+            return onThisSide > mostOnThisSide
         }
         val wouldBranchGravityTrack = gauge.isGravity && (wouldBranchTooFarAt(link.from) || wouldBranchTooFarAt(link.to))
         fun meetsTheOtherKind(anchor: BlockPos) = linksAt(anchor).any { it.gauge.isGravity != gauge.isGravity }

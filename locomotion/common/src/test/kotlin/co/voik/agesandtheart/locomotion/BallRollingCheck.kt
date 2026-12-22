@@ -1,6 +1,8 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.ball.BallAt
+import co.voik.agesandtheart.locomotion.ball.SwitchBlock
+import co.voik.agesandtheart.locomotion.track.Side
 import co.voik.agesandtheart.locomotion.ball.BallRolling
 import co.voik.agesandtheart.locomotion.ball.BallStep
 import co.voik.agesandtheart.locomotion.ball.CrystaliserBlock
@@ -270,13 +272,16 @@ class BallRollingCheck : FunSpec({
     }
 
     val switchAt = BlockPos(0, 80, 10)
+
+    /** A switch's turn as a player facing south leaves it: its branches leave southward. */
+    val FACING_SOUTH = AnchorTurn.NONE.facing(0.0, SwitchBlock.FACING_STRIDE_DEGREES)
     val switchIn = BlockPos(0, 85, 0)
     val leftBranchEnd = BlockPos(4, 78, 22)
     val rightBranchEnd = BlockPos(-4, 78, 22)
 
     /** Gravity track running down from the north into a switch, branching south to its left and right, laid in [order]. */
     fun switched(order: List<Pair<BlockPos, BlockPos>> = listOf(switchIn to switchAt, switchAt to leftBranchEnd, switchAt to rightBranchEnd)): TrackNetwork {
-        val placed = TrackNetwork(setOf(switchAt, switchIn, leftBranchEnd, rightBranchEnd), emptyList()).withSwitch(switchAt)
+        val placed = TrackNetwork(setOf(switchAt, switchIn, leftBranchEnd, rightBranchEnd), emptyList()).withSwitch(switchAt).withTurn(switchAt, FACING_SOUTH)
         return order.fold(placed) { network, (from, to) ->
             when (val linked = network.linked(from, to, Gauge.GRAVITY)) {
                 is TrackNetwork.Result.Done -> linked.value
@@ -293,8 +298,12 @@ class BallRollingCheck : FunSpec({
         check((sideStub.first.linked(switchAt, sideStub.second, Gauge.GRAVITY) as? TrackNetwork.Result.Refused)?.why == LinkRefusal.GRAVITY_TRACK_BRANCHING) { "no third branch" }
         val behind = BlockPos(0, 85, -4).let { network.withAnchor(it) to it }
         check((behind.first.linked(switchAt, behind.second, Gauge.GRAVITY) as? TrackNetwork.Result.Refused)?.why == LinkRefusal.GRAVITY_TRACK_BRANCHING) { "no second way in" }
-        val bare = TrackNetwork(setOf(switchAt, switchIn), emptyList()).withSwitch(switchAt)
+        val bare = TrackNetwork(setOf(switchAt, switchIn), emptyList()).withSwitch(switchAt).withTurn(switchAt, FACING_SOUTH)
         check((bare.linked(switchIn, switchAt, Gauge.STANDARD) as? TrackNetwork.Result.Refused)?.why == LinkRefusal.SWITCH_TAKES_ONLY_GRAVITY_TRACK)
+        val inByItsBack = (bare.linked(switchIn, switchAt, Gauge.GRAVITY) as TrackNetwork.Result.Done).value
+        check(inByItsBack.linksAt(TrackEnd(switchAt, Side.BACK)).isNotEmpty()) { "track from behind it comes in at its back, laid first" }
+        val secondIn = BlockPos(3, 85, 0).let { inByItsBack.withAnchor(it).linked(it, switchAt, Gauge.GRAVITY) }
+        check((secondIn as? TrackNetwork.Result.Refused)?.why == LinkRefusal.GRAVITY_TRACK_BRANCHING) { "and only one" }
         val (side, branches) = checkNotNull(network.branchesAt(switchAt))
         check(branches.map { it.endAcrossFrom(switchAt).anchor } == listOf(leftBranchEnd, rightBranchEnd)) { "left, then right, looking out" }
         check(network.linksAt(TrackEnd(switchAt, side.opposite)).single().touches(switchIn))
