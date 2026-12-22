@@ -15,6 +15,7 @@
     "agesandtheart_locomotion:cargo_port",
     "agesandtheart_locomotion:unmanned_crystaliser",
     "agesandtheart_locomotion:mounted_crystaliser",
-    "agesandtheart_locomotion:dismount_station"
+    "agesandtheart_locomotion:dismount_station",
+    "agesandtheart_locomotion:gravity_track_switch"
   ]
 }

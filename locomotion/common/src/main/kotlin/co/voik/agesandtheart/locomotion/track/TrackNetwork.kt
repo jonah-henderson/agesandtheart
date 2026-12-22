@@ -112,6 +112,7 @@ enum class LinkRefusal(val key: String) {
     TRANSFER_TOO_FAR("transfer_too_far"),
     TRANSFER_ON_GRAVITY_TRACK("transfer_on_gravity_track"),
     GRAVITY_TRACK_BRANCHING("gravity_track_branching"),
+    SWITCH_TAKES_ONLY_GRAVITY_TRACK("switch_takes_only_gravity_track"),
     GRAVITY_TRACK_MEETS_CAR_TRACK("gravity_track_meets_car_track"),
 }
 
@@ -223,6 +224,7 @@ class TrackNetwork(
     val spanLooks: Map<Set<BlockPos>, Block> = emptyMap(),
     val supports: Map<BlockPos, RailSupport> = emptyMap(),
     val dismountStations: Set<BlockPos> = emptySet(),
+    val switches: Map<BlockPos, SwitchSetting> = emptyMap(),
 ) {
     /** A span's look is let go of with the span, and a support with the span it grips, or where the span no longer passes it. */
     private fun with(
@@ -238,14 +240,15 @@ class TrackNetwork(
         spanLooks: Map<Set<BlockPos>, Block> = this.spanLooks,
         supports: Map<BlockPos, RailSupport> = this.supports,
         dismountStations: Set<BlockPos> = this.dismountStations,
+        switches: Map<BlockPos, SwitchSetting> = this.switches,
     ): TrackNetwork {
         val stillSpanned = if (links === this.links) spanLooks else links.mapTo(HashSet()) { it.spanned }.let { spanned -> spanLooks.filterKeys { it in spanned } }
-        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations)
+        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations, switches)
         val trackMayHaveMoved = links !== this.links || turns !== this.turns || heldAims !== this.heldAims || anchors !== this.anchors || turntables !== this.turntables
         if (supports.isEmpty() || !trackMayHaveMoved) return changed
         val stillGripped = supports.filter { (cell, support) -> changed.supportPlaceOf(cell, support) != null }
         if (stillGripped.size == supports.size) return changed
-        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations)
+        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations, switches)
     }
 
     /** Its track divided into sections between places to wait, found as they are asked for. */
@@ -279,6 +282,7 @@ class TrackNetwork(
         holdingDocks = holdingDocks - anchor,
         orientationBoundaries = orientationBoundaries - anchor,
         dismountStations = dismountStations - anchor,
+        switches = switches - anchor,
     )
 
     /** The side of the anchor at [anchor] on which a car's orientation is locked, where it bounds one; and unlocked on the other. */
@@ -298,6 +302,49 @@ class TrackNetwork(
     fun isADismountStation(anchor: BlockPos): Boolean = anchor in dismountStations
 
     fun withDismountStation(anchor: BlockPos): TrackNetwork = with(dismountStations = dismountStations + anchor)
+
+    /** How the switch at [anchor] is set, where it is one: where gravity track branches, one span on one side and two on the other. */
+    fun switchAt(anchor: BlockPos): SwitchSetting? = switches[anchor]
+
+    fun withSwitch(anchor: BlockPos): TrackNetwork = with(switches = switches + (anchor to SwitchSetting()))
+
+    fun withoutSwitch(anchor: BlockPos): TrackNetwork = with(switches = switches - anchor)
+
+    /** The network with the switch at [anchor] thrown over to its other branch at [time]. */
+    fun withSwitchThrown(anchor: BlockPos, time: Long): TrackNetwork {
+        val setting = switches[anchor] ?: return this
+        return with(switches = switches + (anchor to setting.thrownOverAt(time)))
+    }
+
+    /**
+     * The two spans of gravity track leaving one side of the switch at [anchor], the left first, looking out that way, and
+     * the side they leave by; null until it has two on a side.
+     */
+    fun branchesAt(anchor: BlockPos): Pair<Side, List<Link>>? {
+        val side = Side.entries.firstOrNull { side -> linksAt(End(anchor, side)).count { it.gauge.isGravity } == 2 } ?: return null
+        val branches = linksAt(End(anchor, side)).filter { it.gauge.isGravity }
+        val outward = outwardAt(End(anchor, side))
+        val rightLookingOut = outward.cross(UPRIGHT).takeIf { it.lengthSqr() > TOO_SHORT }?.normalize()
+            ?: turnOf(anchor).headingIfTurned?.cross(UPRIGHT) ?: EASTWARD
+        fun howFarRight(branch: Link) = pointOf(branch.endAcrossFrom(anchor).anchor).subtract(pointOf(anchor)).dot(rightLookingOut)
+        return side to branches.sortedWith(compareBy(::howFarRight).thenBy { it.endAcrossFrom(anchor).anchor })
+    }
+
+    /**
+     * The span of gravity track a ball that came in by [arrivedBy] leaves [leaving] by at [time]: the one there is; at a
+     * switch, coming in by its one span, the branch it was set to then, and coming in by a branch, its one span only if that
+     * branch is the one it was set to. Null where there is none to take.
+     */
+    fun gravitySpanLeaving(leaving: End, arrivedBy: Link, time: Long): Link? {
+        val spans = linksAt(leaving).filter { it.gauge.isGravity }
+        val setting = switches[leaving.anchor]
+        val branches = setting?.let { branchesAt(leaving.anchor) }
+        if (setting == null || branches == null) return spans.singleOrNull()
+        val (branchingSide, leftThenRight) = branches
+        val setTo = if (setting.isThrownAt(time)) leftThenRight.last() else leftThenRight.first()
+        val cameInByItsOneSpan = leaving.side == branchingSide
+        return if (cameInByItsOneSpan) setTo else spans.singleOrNull()?.takeIf { arrivedBy == setTo }
+    }
 
     fun withoutDismountStation(anchor: BlockPos): TrackNetwork = with(dismountStations = dismountStations - anchor)
 
@@ -525,10 +572,16 @@ class TrackNetwork(
         fun isTakenByASpoke(end: End) = linksAt(end).any(::isASpoke)
         fun isFullAt(end: End) = linksAt(end).size >= SPANS_A_SIDE || isTakenByATransfer(end) || isTakenByASpoke(end)
         val sideIsFull = isFullAt(link.from) || isFullAt(link.to)
-        fun hasAnyOtherSpan(end: End) = linksAt(end).isNotEmpty()
-        val wouldBranchGravityTrack = gauge.isGravity && (hasAnyOtherSpan(link.from) || hasAnyOtherSpan(link.to))
+        fun wouldBranchTooFarAt(end: End): Boolean {
+            val onThisSide = linksAt(end).size + 1
+            if (switches[end.anchor] == null) return onThisSide > 1
+            val onTheOtherSide = linksAt(End(end.anchor, end.side.opposite)).size
+            return onThisSide > SWITCH_BRANCHES || (onThisSide == SWITCH_BRANCHES && onTheOtherSide == SWITCH_BRANCHES)
+        }
+        val wouldBranchGravityTrack = gauge.isGravity && (wouldBranchTooFarAt(link.from) || wouldBranchTooFarAt(link.to))
         fun meetsTheOtherKind(anchor: BlockPos) = linksAt(anchor).any { it.gauge.isGravity != gauge.isGravity }
         val wouldMeetTheOtherKind = meetsTheOtherKind(from) || meetsTheOtherKind(to)
+        val isCarTrackToASwitch = !gauge.isGravity && (from in switches || to in switches)
         val refusal = when {
             from !in anchors || to !in anchors -> LinkRefusal.NOT_AN_ANCHOR
             from == to -> LinkRefusal.SAME_ANCHOR
@@ -537,6 +590,7 @@ class TrackNetwork(
             isTooFar -> LinkRefusal.TOO_FAR
             sideIsFull -> LinkRefusal.SIDE_FULL
             wouldMeetTheOtherKind -> LinkRefusal.GRAVITY_TRACK_MEETS_CAR_TRACK
+            isCarTrackToASwitch -> LinkRefusal.SWITCH_TAKES_ONLY_GRAVITY_TRACK
             wouldBranchGravityTrack -> LinkRefusal.GRAVITY_TRACK_BRANCHING
             else -> null
         }
@@ -821,6 +875,10 @@ class TrackNetwork(
 
         private const val TOO_SHORT = 1.0e-6
         private val UNAIMED = Vec3(0.0, 0.0, 1.0)
+        private val EASTWARD = Vec3(1.0, 0.0, 0.0)
+
+        /** How many spans of gravity track a switch takes on its branching side. */
+        const val SWITCH_BRANCHES = 2
 
         /** How much nearer the back of an anchor must face a first span than its front before the span takes the back. */
         private const val FACES_ALIKE_WITHIN = 1.0e-6
@@ -876,13 +934,16 @@ class TrackNetwork(
                     network.supports.map { (cell, support) -> RailSupports.SupportAt(cell, support.spanned.toList(), support.grip, Optional.ofNullable(support.look)) }
                 },
                 BlockPos.CODEC.listOf().optionalFieldOf("dismount_stations", emptyList()).forGetter { it.dismountStations.toList() },
-            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries, looks, supports, stations ->
+                SwitchAt.CODEC.listOf().optionalFieldOf("switches", emptyList()).forGetter { network ->
+                    network.switches.map { (anchor, setting) -> SwitchAt(anchor, setting) }
+                },
+            ).apply(instance) { anchors, links, turns, transfers, stops, held, turntables, holdingDocks, boundaries, looks, supports, stations, switches ->
                 TrackNetwork(
                     anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
                     held.associate { it.anchor to it.aim }, turntables.associate { it.pivot to it.turntable }, holdingDocks.toSet(),
                     boundaries.associate { it.anchor to it.locksOn }, looks.associate { it.spanned.toSet() to it.block },
                     supports.associate { it.cell to RailSupport(it.spanned.toSet(), it.grip, it.look.orElse(null)) },
-                    stations.toSet(),
+                    stations.toSet(), switches.associate { it.anchor to it.setting },
                 )
             }
         }
@@ -891,6 +952,42 @@ class TrackNetwork(
 
 /** The runs of track a car can reach across transfers, in the order it rides them, and which of them it started from. */
 data class Legs(val chains: List<Chain>, val startedFrom: Int)
+
+/**
+ * How a switch is set: over to its right branch where [isThrown], to its left otherwise; and when it was [thrownOver] lately,
+ * so a ball's run worked out across those times takes the way it was set at each, wherever it is worked out.
+ */
+data class SwitchSetting(val isThrown: Boolean = false, val thrownOver: List<Long> = emptyList()) {
+
+    /** How it was set for a ball passing at [time]: as it is now, turned back once for each time it was thrown since. */
+    fun isThrownAt(time: Long): Boolean = isThrown != (thrownOver.count { it > time } % 2 == 1)
+
+    /** Thrown over at [time], forgetting throws too long before to matter to any run still being worked out. */
+    fun thrownOverAt(time: Long): SwitchSetting = SwitchSetting(!isThrown, thrownOver.filter { it > time - REMEMBERED_FOR } + time)
+
+    companion object {
+        /** How long a throw is remembered: well past how long a ball's run is worked out from one start. */
+        const val REMEMBERED_FOR = 600L
+
+        val CODEC: Codec<SwitchSetting> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.BOOL.optionalFieldOf("thrown", false).forGetter(SwitchSetting::isThrown),
+                Codec.LONG.listOf().optionalFieldOf("thrown_over", emptyList()).forGetter(SwitchSetting::thrownOver),
+            ).apply(instance, ::SwitchSetting)
+        }
+    }
+}
+
+private data class SwitchAt(val anchor: BlockPos, val setting: SwitchSetting) {
+    companion object {
+        val CODEC: Codec<SwitchAt> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                BlockPos.CODEC.fieldOf("anchor").forGetter(SwitchAt::anchor),
+                SwitchSetting.CODEC.fieldOf("setting").forGetter(SwitchAt::setting),
+            ).apply(instance, ::SwitchAt)
+        }
+    }
+}
 
 /** What the dock at [anchor] says of itself as a stop, as it is saved. */
 private data class StopAt(val anchor: BlockPos, val stop: StopSettings) {

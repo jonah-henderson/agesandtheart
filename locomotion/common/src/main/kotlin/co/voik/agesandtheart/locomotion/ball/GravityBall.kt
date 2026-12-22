@@ -171,7 +171,9 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
             stillFor = 0
             return
         }
-        when (val now = rolling.at(network, time)) {
+        val now = rolling.at(network, time)
+        if (level !is ServerLevel) hasShattered = now is BallStep.Shattered
+        when (now) {
             is BallStep.Rolled -> {
                 rollOn(now.at, network)
                 placeAt(now.at, network)
@@ -182,7 +184,7 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
                 val arrived = rolling.endedAt ?: time
                 if (level is ServerLevel) dissolve(level, time - arrived)
             }
-            is BallStep.Shattered -> if (level is ServerLevel) shatter(level, now.where) else hasShattered = true
+            is BallStep.Shattered -> if (level is ServerLevel) shatter(level, now.where)
             is BallStep.Flying -> {
                 setPos(now.where.x, now.where.y - RADIUS, now.where.z)
                 if (level is ServerLevel) endFlightIfItStruck(level, rolling, now, time)

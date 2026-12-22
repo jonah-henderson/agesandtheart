@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.ball.BallRolling
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Leaving
 import co.voik.agesandtheart.locomotion.track.Side
@@ -14,6 +15,8 @@ import co.voik.agesandtheart.locomotion.track.RailSupport
 import com.mojang.serialization.Codec
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.sounds.SoundSource
 import net.minecraft.util.datafix.DataFixTypes
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.saveddata.SavedData
@@ -64,6 +67,27 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
     fun addDismountStation(anchor: BlockPos, level: ServerLevel) {
         val isAChange = anchor in network.anchors && !network.isADismountStation(anchor)
         if (isAChange) change(network.withDismountStation(anchor), level)
+    }
+
+    /** Makes the anchor at [anchor] a switch, set to its left branch. */
+    fun addSwitch(anchor: BlockPos, level: ServerLevel) {
+        val isAChange = anchor in network.anchors && network.switchAt(anchor) == null
+        if (isAChange) change(network.withSwitch(anchor), level)
+    }
+
+    /** Forgets the switch at [anchor], which is an anchor of another kind now. */
+    fun removeSwitch(anchor: BlockPos, level: ServerLevel) {
+        if (network.switchAt(anchor) != null) change(network.withoutSwitch(anchor), level)
+    }
+
+    /**
+     * Throws the switch at [anchor] over to its other branch, from now: a ball already past it keeps the way it took, and one
+     * yet to come to it takes the new way ([BallRolling.Replay]).
+     */
+    fun throwSwitch(anchor: BlockPos, level: ServerLevel) {
+        if (network.switchAt(anchor) == null) return
+        change(network.withSwitchThrown(anchor, level.gameTime), level)
+        level.playSound(null, anchor, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, SWITCH_VOLUME, SWITCH_PITCH)
     }
 
     /** Forgets the dismount station at [anchor], which is an anchor of another kind now. */
@@ -215,6 +239,9 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
 
     companion object {
         private val CODEC: Codec<Tracks> = TrackNetwork.CODEC.xmap(::Tracks, Tracks::network)
+
+        private const val SWITCH_VOLUME = 0.6f
+        private const val SWITCH_PITCH = 0.9f
 
         private val TYPE: SavedDataType<Tracks> =
             SavedDataType(Locomotion.id("tracks"), { Tracks(TrackNetwork.EMPTY) }, CODEC, DataFixTypes.LEVEL)

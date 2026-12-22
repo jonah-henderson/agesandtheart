@@ -42,6 +42,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import co.voik.agesandtheart.locomotion.ball.DismountStationBlock
+import co.voik.agesandtheart.locomotion.ball.SwitchBlock
 import net.minecraft.resources.Identifier
 import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.InteractionHand
@@ -75,6 +76,9 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
 
     /** The gantry and arm of a dismount station, where the anchor is one. */
     var station: StationShown? = null
+
+    /** The blade and lever of a switch, where the anchor is one with its branches laid. */
+    var switch: SwitchShown? = null
 
     /** Where a dock's car still wants bogeys, from its block's corner, to a player who works anchors. */
     var bogeyGhosts: List<GhostBlock> = emptyList()
@@ -153,6 +157,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
             GhostSpan(Gauge.ONE_RAIL, null, TrackDrawing.piecesOf(across, level), TrackLook.of(isGhost = false, isWrong = false))
         }
         val isAStation = anchor.blockState.block is DismountStationBlock
+        state.switch = if (anchor.blockState.block is SwitchBlock) SwitchDrawing.shownAt(anchor.blockPos, network, state.origin, state.lightCoords) else null
         state.station = if (isAStation) DismountStationDrawing.shownAt(anchor.blockPos, network, level, state.origin, partialTicks, state.lightCoords) else null
         state.shownHolding = if (isShown) LinesSeen.networkIn(level).pointOf(anchor.blockPos).subtract(state.origin) else null
         state.platformSide = if (isShown) DockBlock.exitSideOf(anchor.blockState) else null
@@ -290,6 +295,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         for (span in state.spans) TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look, span.texture)
         RailSupportDrawing.submit(state.supports, state.origin, poseStack, collector)
         state.station?.let { DismountStationDrawing.submit(it, poseStack, collector) }
+        state.switch?.let { SwitchDrawing.submit(it, poseStack, collector) }
         state.shownHolding?.let { submitBlock(it, state.platformSide, state.isAHoldingDock, state.lightCoords, poseStack, collector) }
         state.deck?.let { submitDeck(it, state.origin, state.lightCoords, poseStack, collector) }
         for (end in state.deckEnds) submitDeckEnd(end, state.origin, poseStack, collector)
