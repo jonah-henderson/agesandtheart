@@ -19,7 +19,7 @@ object RestingPlaces {
     fun at(line: RailLine, body: CarBody, stop: Bound, isOnward: Boolean): Bound {
         val leg = line.legs.getOrNull(stop.leg) ?: return stop
         val holding = line.holdingFor(leg.mounting)
-        val ahead = aheadAlongTheTrack(leg, stop.at, line.car.facesOnward)
+        val ahead = aheadAlongTheTrack(leg, stop.at, line.facesOnwardOn(stop.leg))
         val linedUp = body.stopPlateAhead(holding) ?: body.floorAhead(holding).takeIf { leg.mounting.isBeside }
         val heldAt = if (linedUp != null) stop.at - ahead * linedUp else stop.at - leadingEnd(alongTheTrack(body.endsAhead(holding), ahead), isOnward)
         return stop.copy(at = withItsBogeysOnTheTrack(line, body, stop.leg, heldAt))
@@ -35,7 +35,7 @@ object RestingPlaces {
     /** How far its back and front cells stand along the track from where the car on [line], built of [body], is held at [at] on leg [legIndex]. */
     fun endsAlongTheTrack(line: RailLine, body: CarBody, legIndex: Int, at: Double): ClosedFloatingPointRange<Double> {
         val leg = line.legs[legIndex]
-        return alongTheTrack(body.endsAhead(line.holdingFor(leg.mounting)), aheadAlongTheTrack(leg, at, line.car.facesOnward))
+        return alongTheTrack(body.endsAhead(line.holdingFor(leg.mounting)), aheadAlongTheTrack(leg, at, line.facesOnwardOn(legIndex)))
     }
 
     /**
@@ -44,7 +44,7 @@ object RestingPlaces {
      */
     fun withItsBogeysOnTheTrack(line: RailLine, body: CarBody, legIndex: Int, heldAt: Double): Double {
         val leg = line.legs[legIndex]
-        val bogeys = alongTheTrack(body.bogeysAhead(line.holdingFor(leg.mounting)), aheadAlongTheTrack(leg, heldAt, line.car.facesOnward))
+        val bogeys = alongTheTrack(body.bogeysAhead(line.holdingFor(leg.mounting)), aheadAlongTheTrack(leg, heldAt, line.facesOnwardOn(legIndex)))
         val length = leg.track.length
         val least = if (legIndex == 0) maxOf(-bogeys.start, 0.0) else 0.0
         val most = if (legIndex == line.legs.lastIndex) minOf(length - bogeys.endInclusive, length) else length

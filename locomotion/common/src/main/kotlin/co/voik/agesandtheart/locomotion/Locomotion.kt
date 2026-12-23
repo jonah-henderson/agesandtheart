@@ -25,5 +25,6 @@ object Locomotion {
     fun serverStopped() {
         LinesTold.forget()
         TrackLaying.forget()
+        DetectedCars.forget(onTheClient = false)
     }
 }

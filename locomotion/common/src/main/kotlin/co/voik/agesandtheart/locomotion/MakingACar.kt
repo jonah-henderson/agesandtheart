@@ -12,7 +12,10 @@ import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.track.BuildingSide
+import co.voik.agesandtheart.locomotion.track.Chain
+import co.voik.agesandtheart.locomotion.track.Held
 import co.voik.agesandtheart.locomotion.track.Legs
+import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
@@ -21,8 +24,7 @@ import java.util.Objects
 /**
  * A car made at a dock squared to the world, from its screen, in two steps: detected, everything joined to the bogeys on the
  * dock's line that is not its scenery nor another line's; then made, exactly what was detected becoming a car on the line through
- * the dock, standing there as blocks. It needs a bogey for every leg of the line, where [DockPlans] says. Made again where
- * the car stands, it replaces the car's body, facing the way that car faces.
+ * the dock, standing there as blocks. Made again where the car stands, it replaces the car's body, facing the way that car faces.
  */
 object MakingACar {
     /** How far the car's held point may be from the track, and still count. */
@@ -63,12 +65,11 @@ object MakingACar {
         val ownCells = replacing?.let { line -> lines.bodyOf(line, level).blocks.keys.map(squared::worldOf).toSet() }.orEmpty()
         val otherCars = lines.cellsStandingAsBlocks(level, except = replacing?.id)
         val scenery = GroundAtDocks.of(level)[dock]?.heldWithin(plan.reach).orEmpty()
-        fun isAnotherLines(position: BlockPos) = plan.line.isAnotherLines(position, network, level)
-        val detected = CarsAsBlocks.detect(squared, plan.reach, scenery, ownCells, otherCars, level, ::isAnotherLines)
+        fun isAnotherLines(position: BlockPos) = plan.line.isAnotherLines(position, level)
+        val detected = CarsAsBlocks.detect(squared, plan.reach, scenery, ownCells, otherCars, level, ::isAnotherLines, plan.line::holdsABogeyIn)
         val dockLeg = plan.dockLeg
         val planProblems = buildList {
-            if (!dockLeg.isPossible) add(CarsAsBlocks.Refused("track_across_the_car"))
-            if (dockLeg.isPossible && !dockLeg.isPlaced) add(CarsAsBlocks.Refused("no_bogey_for", gauge = dockLeg.gauge))
+            if (!dockLeg.isPlaced) add(CarsAsBlocks.Refused("no_bogey_for", gauge = dockLeg.gauge))
         }
         val found = detected.found ?: return facingTheWayPlanned(detected.blocks, detected.problems + planProblems)
         if (planProblems.isNotEmpty()) return facingTheWayPlanned(detected.blocks, planProblems)
@@ -91,15 +92,23 @@ object MakingACar {
     }
 
     /**
-     * Which of [plan]'s legs a car built of [body] starts on: the dock's own, and those joined to it across transfers it has
-     * bogeys for, as far as it has them.
+     * How a car of [body] is held on each leg it starts with beyond the dock's own, back along the line and onward, each from
+     * the dock out: those it can cross to as it stands. One it would turn to take is found when it goes there.
      */
-    private fun mountedLegs(plan: DockPlan, body: CarBody): IntRange {
-        fun isMounted(index: Int) = plan.legs[index].isPossible && body.holdingFor(plan.legs[index].mounting) != null
+    private fun heldBeyondTheDock(plan: DockPlan, body: CarBody, network: TrackNetwork): Pair<List<Held>, List<Held>> {
+        val rider = LineRoutes.riderOf(body)
+        fun heldAlong(going: List<Chain>, facesTheWayItGoes: Boolean): List<Held> {
+            val held = mutableListOf(Held(plan.dockLeg.mounting, plan.dockLeg.besideFacing))
+            for ((chain, next) in going.zipWithNext()) {
+                val beyond = rider.heldAcross(network.trackOf(chain), held.last(), facesTheWayItGoes, network.trackOf(next), next.gauge)
+                held += beyond?.takeIf { it.turn == null }?.held ?: break
+            }
+            return held.drop(1)
+        }
+        val chains = plan.legsThrough.chains
         val dockLeg = plan.legsThrough.startedFrom
-        val first = (dockLeg downTo 0).takeWhile(::isMounted).lastOrNull() ?: dockLeg
-        val last = (dockLeg..plan.legs.lastIndex).takeWhile(::isMounted).lastOrNull() ?: dockLeg
-        return first..last
+        val back = chains.take(dockLeg + 1).reversed().map { it.copy(anchors = it.anchors.reversed()) }
+        return heldAlong(back, !plan.facesOnward) to heldAlong(chains.drop(dockLeg), plan.facesOnward)
     }
 
     /**
@@ -118,12 +127,14 @@ object MakingACar {
         }
         val plan = ready.plan
         val network = Tracks.of(level).network
-        val mounted = mountedLegs(plan, ready.found.body)
-        val legs = Legs(mounted.map { plan.legsThrough.chains[it] }, plan.legsThrough.startedFrom - mounted.first)
+        val (back, onward) = heldBeyondTheDock(plan, ready.found.body, network)
+        val held = back.reversed() + Held(plan.dockLeg.mounting, plan.dockLeg.besideFacing) + onward
+        val first = plan.legsThrough.startedFrom - back.size
+        val legs = Legs(plan.legsThrough.chains.subList(first, first + held.size), back.size)
         val pace = replacing?.pace ?: Pace.SMOOTH
-        val besideFacings = mounted.map { plan.legs[it].besideFacing }
-        val mountings = mounted.map { plan.legs[it].mounting }
-        val line = lines.place(legs, network, mountings, dock, pace, ready.found.body, level, ready.along, ready.found.panels, besideFacings, plan.facesOnward)
+        val line = lines.place(
+            legs, network, held.map { it.mounting }, dock, pace, ready.found.body, level, ready.along, ready.found.panels, held.map { it.besideFacing }, plan.facesOnward,
+        )
             ?: return refused("no_track")
         if (replacing?.body?.opensDoorsAtDocks == false) lines.toggleDoorsAtDocks(line.id)
         StandingCars.of(level).keep(StandingCar(line.id, plan.squared))

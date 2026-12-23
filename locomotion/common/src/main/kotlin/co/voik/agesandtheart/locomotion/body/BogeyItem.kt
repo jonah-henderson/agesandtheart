@@ -1,8 +1,10 @@
 package co.voik.agesandtheart.locomotion.body
 
+import co.voik.agesandtheart.locomotion.DetectedCars
 import co.voik.agesandtheart.locomotion.DockBlock
 import co.voik.agesandtheart.locomotion.DockPlan
 import co.voik.agesandtheart.locomotion.DockPlans
+import co.voik.agesandtheart.locomotion.MakingACar
 import co.voik.agesandtheart.locomotion.Docks
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailLines
@@ -24,6 +26,7 @@ import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.BlockItem
+import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.item.context.UseOnContext
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
@@ -35,7 +38,8 @@ import net.minecraft.world.phys.Vec3
  * The one bogey, put where it holds a car as the block of the gauge there: aimed at the track through a dock with no bogey on
  * its line yet, at the dock, on the side of the track the player looks from, the dock remembering its scenery as it stands
  * then; aimed at a ghost of a bogey a dock's car wants, where the ghost shows; aimed at other car track running square to the
- * world, beside it on the side the player looks from. Put anywhere else it is [lookedLike], only what it looks like, which
+ * world, beside it on the side the player looks from; put against a car standing at a dock, on it there, its wheels out from
+ * the car, of the gauge the car still wants on track running that way or else its dock's. Put anywhere else it is [lookedLike], only what it looks like, which
  * the track wrench changes.
  */
 class BogeyItem(lookedLike: BogeyBlock, properties: Properties) : BlockItem(lookedLike, properties) {
@@ -43,7 +47,15 @@ class BogeyItem(lookedLike: BogeyBlock, properties: Properties) : BlockItem(look
     override fun useOn(context: UseOnContext): InteractionResult {
         val player = context.player ?: return super.useOn(context)
         val reachedABlockAt = context.clickLocation.distanceTo(player.eyePosition)
-        return placedForACar(context.level, player, context.hand, reachedABlockAt) ?: super.useOn(context)
+        val placedOnTrack = placedForACar(context.level, player, context.hand, reachedABlockAt)
+        return placedOnTrack ?: placedOnACar(context, player) ?: super.useOn(context)
+    }
+
+    /** Puts a bogey against the car whose block is clicked, where it is one's; the server alone knows a car from its scenery. */
+    private fun placedOnACar(context: UseOnContext, player: Player): InteractionResult? {
+        val level = context.level as? ServerLevel ?: return null
+        val placing = BogeyPlacing.onACar(BlockPlaceContext(context), context.clickedPos, level) ?: return null
+        return put(placing, level, player, context.hand)
     }
 
     override fun use(level: Level, player: Player, hand: InteractionHand): InteractionResult =
@@ -52,7 +64,11 @@ class BogeyItem(lookedLike: BogeyBlock, properties: Properties) : BlockItem(look
     /** Puts a bogey where it holds a car, where the player aims at such a place; null where they do not. */
     private fun placedForACar(level: Level, player: Player, hand: InteractionHand, reachedABlockAt: Double?): InteractionResult? {
         val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
-        val placing = BogeyPlacing.aimed(Aim.of(player), network, level, reachedABlockAt) ?: return null
+        val placing = BogeyPlacing.aimed(player, network, reachedABlockAt) ?: return null
+        return put(placing, level, player, hand)
+    }
+
+    private fun put(placing: BogeyPlacing.Placing, level: Level, player: Player, hand: InteractionHand): InteractionResult {
         if (placing.refusal != null) {
             (player as? ServerPlayer)?.sendOverlayMessage(Component.translatable("bogey.${Locomotion.MOD_ID}.${placing.refusal}"))
             return InteractionResult.FAIL
@@ -111,20 +127,49 @@ object BogeyPlacing {
     class Placing(val states: Map<BlockPos, BlockState>, val refusal: String? = null, val emptyDock: DockPlan? = null)
 
     /**
-     * Where a bogey aimed as [aim] goes to hold a car, with a block aimed at [reachedABlockAt] away if any, as the block of
+     * Where a bogey aimed as [player] aims goes to hold a car, with a block aimed at [reachedABlockAt] away if any, as the block of
      * the gauge of the ghost or track it is aimed at.
      */
-    fun aimed(aim: Aim, network: TrackNetwork, level: Level, reachedABlockAt: Double?): Placing? {
-        val docks = docksNear(aim.eye, network, level)
+    fun aimed(player: Player, network: TrackNetwork, reachedABlockAt: Double?): Placing? {
+        val aim = Aim.of(player)
+        val level = player.level()
+        val docks = docksNear(player, network)
         atAGhost(aim, docks)?.let { return it }
         val aimedAt = trackAimedAt(aim, network, reachedABlockAt) ?: return null
         val bogey = LocomotionContent.bogeyFor(aimedAt.link.gauge) ?: return null
         return atAnEmptyDock(aimedAt, aim, bogey, docks, network, level) ?: onTrack(aimedAt, aim, bogey)
     }
 
-    private fun docksNear(eye: Vec3, network: TrackNetwork, level: Level): List<DockPlan> = network.anchors
-        .filter { it.distToCenterSqr(eye) < DOCKS_WITHIN * DOCKS_WITHIN && level.getBlockState(it).block is DockBlock }
-        .mapNotNull { DockPlans.of(it, network, level) }
+    /**
+     * Where a bogey put as [context] says goes on the car standing at a dock that the block at [clicked] is part of, turned out
+     * from it; null where that is no such car's. It is refused where a wide one has no room for its partner.
+     */
+    fun onACar(context: BlockPlaceContext, clicked: BlockPos, level: ServerLevel): Placing? {
+        val at = context.clickedPos
+        if (at == clicked || !context.canPlace()) return null
+        val network = Tracks.of(level).network
+        fun isWithinReach(dock: BlockPos) = level.isLoaded(dock) && level.getBlockState(dock).block is DockBlock && BuildingSide.reachAbout(dock).isInside(clicked)
+        val (dock, car) = network.anchors.asSequence().filter(::isWithinReach)
+            .map { it to MakingACar.detect(it, level).blocks }
+            .firstOrNull { (_, car) -> clicked in car } ?: return null
+        val plan = DockPlans.of(dock, network, level, carCells = car) ?: return null
+        val rail = context.clickedFace
+        val along = if (rail.axis.isVertical) plan.squared.inTheWorld(Direction.NORTH).axis else Direction.Axis.Y
+        val gauge = plan.ghosts.firstOrNull { it.worldAlong.isVertical == along.isVertical }?.gauge ?: plan.dockLeg.gauge
+        val bogey = LocomotionContent.bogeyFor(gauge) ?: return null
+        if (gauge != Gauge.WIDE) return Placing(mapOf(at to bogey.mountedState(rail, along)))
+        val partner = Direction.entries.firstOrNull { it.axis != along && it.axis != rail.axis && level.getBlockState(at.relative(it)).canBeReplaced() }
+            ?: return Placing(emptyMap(), refusal = "in_the_way")
+        return Placing(mapOf(at to bogey.mountedState(rail, along, partner), at.relative(partner) to bogey.mountedState(rail, along, partner.opposite)))
+    }
+
+    /** The docks near [player], each planned for the car they last detected there, as its ghosts are drawn for them. */
+    private fun docksNear(player: Player, network: TrackNetwork): List<DockPlan> {
+        val level = player.level()
+        return network.anchors
+            .filter { it.distToCenterSqr(player.eyePosition) < DOCKS_WITHIN * DOCKS_WITHIN && level.getBlockState(it).block is DockBlock }
+            .mapNotNull { DockPlans.of(it, network, level, carCells = DetectedCars.at(player, it)) }
+    }
 
     /**
      * Where a bogey aimed at the track through a dock among [docks] with no bogey on its line goes: at the dock, on the side of

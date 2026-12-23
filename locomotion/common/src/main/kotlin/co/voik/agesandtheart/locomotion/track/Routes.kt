@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion.track
 
 import com.mojang.serialization.Codec
+import com.mojang.serialization.codecs.RecordCodecBuilder
 import java.util.PriorityQueue
 import kotlin.math.abs
 import net.minecraft.core.BlockPos
@@ -25,6 +26,24 @@ enum class Steering(private val key: String) : StringRepresentable {
 /** How a car is held on track: by its bogeys mounted as [mounting], facing as [besideFacing] says where they hold it beside it. */
 data class Held(val mounting: Mounting, val besideFacing: Direction? = null)
 
+/**
+ * That a car turns at a transfer, pivoting on a single bogey on the leg before it where [isOnTheLegBefore] and otherwise on
+ * the leg after: to face the other way along the track beyond, where [facesTheOtherWay].
+ */
+data class TurnAcross(val facesTheOtherWay: Boolean, val isOnTheLegBefore: Boolean) {
+    companion object {
+        val CODEC: Codec<TurnAcross> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.BOOL.fieldOf("faces_the_other_way").forGetter(TurnAcross::facesTheOtherWay),
+                Codec.BOOL.fieldOf("on_the_leg_before").forGetter(TurnAcross::isOnTheLegBefore),
+            ).apply(instance, ::TurnAcross)
+        }
+    }
+}
+
+/** How a car is held beyond a transfer, having made [turn] as it crossed, if any. */
+data class HeldBeyond(val held: Held, val turn: TurnAcross? = null)
+
 /** What a route asks of the car it is for. */
 interface RouteRider {
     /**
@@ -32,7 +51,7 @@ interface RouteRider {
      * ends at the transfer, held as [held] and facing the way it goes where [facesTheWayItGoes], onto [reached], which begins
      * there, at [gauge].
      */
-    fun heldAcross(from: Track, held: Held, facesTheWayItGoes: Boolean, reached: Track, gauge: Gauge): Held?
+    fun heldAcross(from: Track, held: Held, facesTheWayItGoes: Boolean, reached: Track, gauge: Gauge): HeldBeyond?
 
     /** Whether the car held as [held], held where a deck's pivot is, fits on a turntable's deck reaching [reach] each way. */
     fun fitsOnADeck(held: Held, reach: Double): Boolean
@@ -45,8 +64,8 @@ interface RouteRider {
  */
 data class Setting(val behind: BlockPos, val entered: End, val held: Held, val facesTheWayItGoes: Boolean, val distance: Double)
 
-/** A run of anchors along a way, joined by spans, and how the car is held along it. */
-data class RouteRun(val chain: Chain, val held: Held)
+/** A run of anchors along a way, joined by spans, and how the car is held along it, having made [turn] crossing onto it, if any. */
+data class RouteRun(val chain: Chain, val held: Held, val turn: TurnAcross? = null)
 
 /**
  * Ways through the track for a car, which goes on out of an anchor only by the side across from the one it came in by, at a
@@ -70,6 +89,7 @@ object Routes {
         val facesTheWayItGoes: Boolean,
         val isAcrossATransfer: Boolean,
         val turnsOnATurntable: Boolean = false,
+        val turn: TurnAcross? = null,
     )
 
     private fun firstStepOf(setting: Setting) = Step(setting.behind, setting.entered, setting.held, setting.facesTheWayItGoes, isAcrossATransfer = false)
@@ -178,7 +198,7 @@ object Routes {
         fun mayTake(link: Link) = isPassable(link) && network.mayRunAlong(link, from = here)
         if (laid.isNotEmpty() && laid.none(::mayTake)) return emptyList()
         val spans = laid.filter(::mayTake).map { link ->
-            step.copy(from = here, entered = link.endAcrossFrom(here), isAcrossATransfer = false, turnsOnATurntable = false) to network.lengthOf(link)
+            step.copy(from = here, entered = link.endAcrossFrom(here), isAcrossATransfer = false, turnsOnATurntable = false, turn = null) to network.lengthOf(link)
         }
         if (spans.isNotEmpty()) return spans
         val transfer = network.transfers.firstOrNull { it.from == leaving || it.to == leaving } ?: return emptyList()
@@ -187,9 +207,10 @@ object Routes {
         val cameAlong = network.linksAt(here).firstOrNull { it.touches(step.from) && it.gauge == gauge } ?: return emptyList()
         val from = network.trackOf(Chain(listOf(cameAlong.endAcrossFrom(here).anchor, here), gauge))
         val reached = network.trackOf(Chain(listOf(arriving.anchor, onward.endAcrossFrom(arriving.anchor).anchor), onward.gauge))
-        val held = rider.heldAcross(from, step.held, step.facesTheWayItGoes, reached, onward.gauge) ?: return emptyList()
+        val beyond = rider.heldAcross(from, step.held, step.facesTheWayItGoes, reached, onward.gauge) ?: return emptyList()
         val across = network.pointOf(here).distanceTo(network.pointOf(arriving.anchor))
-        return listOf(Step(here, arriving, held, step.facesTheWayItGoes, isAcrossATransfer = true) to across)
+        val facesTheWayItGoes = step.facesTheWayItGoes != (beyond.turn?.facesTheOtherWay == true)
+        return listOf(Step(here, arriving, beyond.held, facesTheWayItGoes, isAcrossATransfer = true, turn = beyond.turn) to across)
     }
 
     /** The steps on from [step] at the turntable it entered: straight on, or by any other spoke where the car fits on the deck. */
@@ -204,7 +225,7 @@ object Routes {
         return network.linksAt(pivot).filter(::mayTake).mapNotNull { link ->
             val isStraightOn = network.outwardOf(link, pivot).dot(cameIn) < -STRAIGHT_ON
             if (!isStraightOn && !turns) return@mapNotNull null
-            val next = step.copy(from = pivot, entered = link.endAcrossFrom(pivot), isAcrossATransfer = false, turnsOnATurntable = !isStraightOn)
+            val next = step.copy(from = pivot, entered = link.endAcrossFrom(pivot), isAcrossATransfer = false, turnsOnATurntable = !isStraightOn, turn = null)
             next to network.lengthOf(link)
         }
     }
@@ -241,19 +262,22 @@ object Routes {
         val runs = mutableListOf<RouteRun>()
         var anchors = mutableListOf(steps.first().from)
         var held = steps.first().held
+        var turn: TurnAcross? = null
         for (step in steps) {
             if (step.isAcrossATransfer) {
-                runs += RouteRun(Chain(anchors, held.mounting.gauge), held)
+                runs += RouteRun(Chain(anchors, held.mounting.gauge), held, turn)
                 anchors = mutableListOf()
                 held = step.held
+                turn = step.turn
             }
             if (step.turnsOnATurntable) {
-                runs += RouteRun(Chain(anchors, held.mounting.gauge), held)
+                runs += RouteRun(Chain(anchors, held.mounting.gauge), held, turn)
                 anchors = mutableListOf(step.from)
+                turn = null
             }
             anchors += step.entered.anchor
         }
-        runs += RouteRun(Chain(anchors, held.mounting.gauge), held)
+        runs += RouteRun(Chain(anchors, held.mounting.gauge), held, turn)
         return runs
     }
 

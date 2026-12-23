@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.track.Chain
 import co.voik.agesandtheart.locomotion.track.End
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Held
+import co.voik.agesandtheart.locomotion.track.HeldBeyond
 import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Mounting
 import co.voik.agesandtheart.locomotion.track.RouteRider
@@ -18,7 +19,7 @@ import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import kotlin.math.abs
 import net.minecraft.core.BlockPos
-import net.minecraft.world.phys.Vec3
+import net.minecraft.core.Direction
 
 /**
  * A line's legs laid again for a journey: the way through the network its car takes, found by [Routes] from where it stands,
@@ -28,33 +29,35 @@ import net.minecraft.world.phys.Vec3
 object LineRoutes {
     private const val HALF_A_BLOCK = 0.5
 
-    /** How far any part of a car may move crossing a transfer, from standing at one end to standing at the other, in blocks. */
+    /** How far any part of a car crossing a transfer as it stands may move, from standing at one end to standing at the other, in blocks. */
     const val MOST_MOTION_ACROSS = 3.0
 
     /**
-     * What a route asks of a car built of [body]: across a transfer, it is held beyond by its bogeys beside the line it meets,
-     * as [DockPlans] places them at making, where it has bogeys mounted so and no part of it moves further than
-     * [MOST_MOTION_ACROSS] crossing; and it fits on a turntable's deck where its ends, held at the pivot, stand within the deck.
+     * What a route asks of a car built of [body]: across a transfer, it is held beyond by its bogeys on the side of it that
+     * track is, where it has bogeys mounted so and no part of it moves further than [MOST_MOTION_ACROSS] crossing; or else
+     * turned as [TurningAcross] says; and it fits on a turntable's deck where its ends, held at the pivot, stand within the
+     * deck.
      */
     fun riderOf(body: CarBody): RouteRider {
         val box = body.box
-        val boxMiddle = Vec3((box.minX() + box.maxX() + 1) / 2.0, (box.minY() + box.maxY() + 1) / 2.0, (box.minZ() + box.maxZ() + 1) / 2.0)
         val corners = listOf(box.minX(), box.maxX() + 1).flatMap { x ->
             listOf(box.minY(), box.maxY() + 1).flatMap { y -> listOf(box.minZ(), box.maxZ() + 1).map { z -> body.fromFloor(BlockPos(x, y, z)) } }
         }
         return object : RouteRider {
-            override fun heldAcross(from: Track, held: Held, facesTheWayItGoes: Boolean, reached: Track, gauge: Gauge): Held? {
-                val holding = body.holdingFor(held.mounting) ?: return null
-                val heldAt = body.floorMiddle.subtract(holding.floor)
-                val beyond = DockPlans.bogeysBeyond(
-                    from, holding, heldAt, held.besideFacing, isAfter = true, reached, gauge, box, boxMiddle, facesOnward = facesTheWayItGoes,
-                ) ?: return null
-                val mounting = Mounting(gauge, beyond.rail)
-                val holdingBeyond = body.holdingFor(mounting) ?: return null
-                val heldBeyond = Held(mounting, beyond.facing)
-                val before = CarPose.of(from, holding, CarState(standingAt = from.length, facesOnward = facesTheWayItGoes), 0.0, besideFacing = held.besideFacing)
-                val after = CarPose.of(reached, holdingBeyond, CarState(standingAt = 0.0, facesOnward = facesTheWayItGoes), 0.0, besideFacing = heldBeyond.besideFacing)
-                return heldBeyond.takeIf { mostMovedBetween(before, after) <= MOST_MOTION_ACROSS }
+            override fun heldAcross(from: Track, held: Held, facesTheWayItGoes: Boolean, reached: Track, gauge: Gauge): HeldBeyond? {
+                val leaving = Leaving.of(body, from, held, facesTheWayItGoes) ?: return null
+                return asItStands(leaving, reached, gauge)?.let { HeldBeyond(it) } ?: TurningAcross.onto(leaving, reached, gauge, body)
+            }
+
+            private fun asItStands(leaving: Leaving, reached: Track, gauge: Gauge): Held? {
+                val runs = Direction.getApproximateNearest(leaving.pose.turnedBack(reached.towardAt(0.0))).axis
+                val runsAcrossTheCar = runs == Direction.Axis.X
+                if (runsAcrossTheCar) return null
+                val rail = BogeysWanted.railToward(leaving.inTheCar(reached.pointAt(0.0)), runs.isVertical, body.boxMiddle)
+                val holdingBeyond = body.holdingFor(Mounting(gauge, rail)) ?: return null
+                val facing = Direction.getApproximateNearest(leaving.pose.facing.x, 0.0, leaving.pose.facing.z).takeIf { runs.isVertical }
+                val after = CarPose.of(reached, holdingBeyond, CarState(standingAt = 0.0, facesOnward = leaving.facesOnward), 0.0, besideFacing = facing)
+                return Held(holdingBeyond.mounting, facing).takeIf { mostMovedBetween(leaving.pose, after) <= MOST_MOTION_ACROSS }
             }
 
             /** How far the corner of the car that moves furthest goes from [before] to [after], so that turning counts as well as sliding. */
@@ -185,7 +188,7 @@ object LineRoutes {
         if (spanned.isEmpty()) return null
         val last = spanned.last()
         val laidRuns = spanned.dropLast(1) + last.copy(chain = Routes.carriedOnPastItsEnd(network, last.chain))
-        val legs = laidRuns.map { run -> Leg(run.chain.anchors, network.trackOf(run.chain), run.held.mounting, run.held.besideFacing) }
+        val legs = laidRuns.map { run -> Leg(run.chain.anchors, network.trackOf(run.chain), run.held.mounting, run.held.besideFacing, run.turn) }
         val firstLeg = legs.first()
         val standingAt = firstLeg.track.distanceToPoint(stillBehind.size) + abs(here - line.track.distanceToPoint(behindIndex))
         val facing = line.track.towardAt(here).scale(if (line.car.facesOnward) 1.0 else -1.0)

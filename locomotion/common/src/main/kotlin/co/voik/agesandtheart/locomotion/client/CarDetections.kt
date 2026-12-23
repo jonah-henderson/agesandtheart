@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.client
 
+import co.voik.agesandtheart.locomotion.DetectedCars
 import co.voik.agesandtheart.locomotion.CarDetectedPayload
 import co.voik.agesandtheart.locomotion.CarProblem
 import com.mojang.blaze3d.vertex.PoseStack
@@ -44,6 +45,7 @@ object CarDetections {
         val minecraft = Minecraft.getInstance()
         val level = minecraft.level ?: return
         val key = Key(level.dimension(), payload.dock)
+        minecraft.player?.let { DetectedCars.keep(it, payload.dock, payload.blocks.toSet()) }
         val wasMade = payload.afterMaking && payload.blocks.isEmpty() && payload.problems.isEmpty()
         if (wasMade) {
             detected -= key
@@ -56,6 +58,7 @@ object CarDetections {
 
     fun forget() {
         detected.clear()
+        DetectedCars.forget(onTheClient = true)
     }
 
     fun submit(poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {

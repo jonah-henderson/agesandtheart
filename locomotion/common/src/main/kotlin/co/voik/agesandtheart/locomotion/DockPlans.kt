@@ -3,19 +3,23 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.body.BogeyBlock
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarriedBlocks
-import co.voik.agesandtheart.locomotion.body.Holding
 import co.voik.agesandtheart.locomotion.body.Squared
-import co.voik.agesandtheart.locomotion.ride.CarPose
-import co.voik.agesandtheart.locomotion.ride.CarState
+import co.voik.agesandtheart.locomotion.body.WideBogeyBlock
 import co.voik.agesandtheart.locomotion.track.BuildingSide
+import co.voik.agesandtheart.locomotion.track.Chain
 import co.voik.agesandtheart.locomotion.track.Gauge
+import co.voik.agesandtheart.locomotion.track.Held
 import co.voik.agesandtheart.locomotion.track.Legs
+import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Mounting
+import co.voik.agesandtheart.locomotion.track.Setting
+import co.voik.agesandtheart.locomotion.track.SpanBetween
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.world.level.BlockGetter
+import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.levelgen.structure.BoundingBox
 import net.minecraft.world.phys.AABB
@@ -27,7 +31,7 @@ import kotlin.math.ceil
  * Where the bogeys of a car made at a dock go for one leg of its line: the [gauge] of the leg's track, the way its line lies
  * from them in the car ([rail]), and the way the car faces where they hold it beside the track. [bogeys] are where they
  * stand on the line, each with the side its partner is on where it is wide; or, where none stands there yet, where one
- * should, drawn as a ghost. A leg whose track would run across the car can have none.
+ * should, drawn as a ghost.
  */
 data class LegPlan(
     val gauge: Gauge,
@@ -37,7 +41,6 @@ data class LegPlan(
     val worldAlong: Direction.Axis,
     val bogeys: Map<BlockPos, Direction?>,
     val isPlaced: Boolean,
-    val isPossible: Boolean = true,
 ) {
     val mounting: Mounting get() = Mounting(gauge, rail)
 
@@ -50,11 +53,26 @@ data class LegPlan(
  * The line through a dock, as far as its reach [box] goes: the anchors of every leg, and their [tracks]. A car made
  * there is held on this line alone, so anything another line holds is never part of it.
  */
-class LineOfTheDock(private val tracks: List<Track>, private val anchors: Set<BlockPos>, private val box: BoundingBox) {
-    private val points: List<Vec3> by lazy(LazyThreadSafetyMode.PUBLICATION) { pointsOf(tracks, box) }
+class LineOfTheDock(private val chains: List<Chain>, private val network: TrackNetwork, private val box: BoundingBox) {
+    private val anchors: Set<BlockPos> = chains.flatMap { it.anchors }.toSet()
+    private val points: List<Vec3> by lazy(LazyThreadSafetyMode.PUBLICATION) { pointsOf(chains.map(network::trackOf), box, FOLLOWED_PAST_ITS_ENDS) }
+
+    /** Points along every other line's track near enough [box] to hold a bogey in it. */
+    private val pointsOfOthers: List<Vec3> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val spans = chains.flatMapTo(HashSet()) { chain -> chain.anchors.zipWithNext { from, to -> SpanBetween.of(from, to) } }
+        val middle = AABB.of(box).center
+        fun isAnothers(link: Link) = link.gauge in Gauge.CAR_GAUGES && SpanBetween.of(link.from.anchor, link.to.anchor) !in spans
+        fun mayComeNear(link: Link): Boolean {
+            val span = network.pointOf(link.from.anchor).distanceTo(network.pointOf(link.to.anchor))
+            return network.pointOf(link.from.anchor).distanceTo(middle) < 2 * span + AABB.of(box).size
+        }
+        pointsOf(network.links.filter { isAnothers(it) && mayComeNear(it) }.map { Track(network.pointsOf(it)) }, box, pastTheirEnds = 0.0)
+    }
 
     /** Whether a bogey in [cell] stands on this line: in a cell its track runs through, or beside wide track's line. */
-    fun holdsABogeyIn(cell: BlockPos): Boolean {
+    fun holdsABogeyIn(cell: BlockPos): Boolean = isAlong(points, cell)
+
+    private fun isAlong(points: List<Vec3>, cell: BlockPos): Boolean {
         val middle = Vec3.atCenterOf(cell)
         fun isBeside(point: Vec3) = abs(point.x - middle.x) <= BESIDE_ITS_LINE && abs(point.y - middle.y) <= BESIDE_ITS_LINE && abs(point.z - middle.z) <= BESIDE_ITS_LINE
         return points.any(::isBeside)
@@ -62,29 +80,35 @@ class LineOfTheDock(private val tracks: List<Track>, private val anchors: Set<Bl
 
     /**
      * Whether [position] is another line's, and never this line's car: an anchor of other track, whatever it carries, or a
-     * bogey standing on other track.
+     * bogey standing on other track. A bogey on no track is not: a car may carry one to turn to.
      */
-    fun isAnotherLines(position: BlockPos, network: TrackNetwork, level: BlockGetter): Boolean {
+    fun isAnotherLines(position: BlockPos, level: BlockGetter): Boolean {
         val isAnotherLinesAnchor = position in network.anchors && position !in anchors
         val isABogey = BogeyBlock.mountingOf(CarriedBlocks.stateAt(level, position)) != null
-        return isAnotherLinesAnchor || (isABogey && !holdsABogeyIn(position))
+        return isAnotherLinesAnchor || (isABogey && !holdsABogeyIn(position) && isAlong(pointsOfOthers, position))
     }
 
-    private companion object {
+    companion object {
+        /** Whether car track on [network] runs through [cell], or beside it as wide track's line does. */
+        fun isOnTrack(cell: BlockPos, network: TrackNetwork): Boolean {
+            val nowhere = LineOfTheDock(emptyList(), network, BoundingBox(cell))
+            return nowhere.isAlong(nowhere.pointsOfOthers, cell)
+        }
+
         /** How far past either end of a leg's track its line is followed, where bogeys beyond a transfer may stand on it. */
-        const val FOLLOWED_PAST_ITS_ENDS = BuildingSide.REACH.toDouble()
-        const val FOLLOWED_EVERY = 0.25
+        private const val FOLLOWED_PAST_ITS_ENDS = BuildingSide.REACH.toDouble()
+        private const val FOLLOWED_EVERY = 0.25
 
         /** How far a bogey's middle may be from its line on any axis: within the cell it runs through, or beside wide track's. */
-        const val BESIDE_ITS_LINE = 0.75
+        private const val BESIDE_ITS_LINE = 0.75
 
-        /** Points along [tracks] and on past their ends, every [FOLLOWED_EVERY] of a block, near enough [box] to hold a bogey in it. */
-        fun pointsOf(tracks: List<Track>, box: BoundingBox): List<Vec3> {
+        /** Points along [tracks] and [pastTheirEnds] on past them, every [FOLLOWED_EVERY] of a block, near enough [box] to hold a bogey in it. */
+        private fun pointsOf(tracks: List<Track>, box: BoundingBox, pastTheirEnds: Double): List<Vec3> {
             val near = AABB.of(box).inflate(1.0)
             fun pointsAlong(track: Track): List<Vec3> {
-                val reach = track.length + 2 * FOLLOWED_PAST_ITS_ENDS
+                val reach = track.length + 2 * pastTheirEnds
                 val count = ceil(reach / FOLLOWED_EVERY).toInt()
-                return (0..count).map { track.pointAt(reach * it / count - FOLLOWED_PAST_ITS_ENDS) }
+                return (0..count).map { track.pointAt(reach * it / count - pastTheirEnds) }
             }
             return tracks.flatMap(::pointsAlong).filter(near::contains)
         }
@@ -93,8 +117,9 @@ class LineOfTheDock(private val tracks: List<Track>, private val anchors: Set<Bl
 
 /**
  * A car as it would be made at [dock]: standing square there as [squared] says, built on [side] of the dock's track, its
- * bogeys looked for within [reach]; held on each leg of its line as [legs] says, the dock's own first among [legsThrough]'s,
- * on [line]; facing onward along the dock's track where [facesOnward], and otherwise back along it.
+ * bogeys looked for within [reach]; held on the dock's track, the leg of [legsThrough] it starts from, as [dockLeg] says, on
+ * [line]; facing onward along the dock's track where [facesOnward], and otherwise back along it. [bogeysWanted] works out
+ * the bogeys it lacks for the rest of the network.
  */
 class DockPlan(
     val dock: BlockPos,
@@ -103,22 +128,26 @@ class DockPlan(
     val side: Direction,
     val trackAxis: Direction.Axis,
     val legsThrough: Legs,
-    val legs: List<LegPlan>,
+    val dockLeg: LegPlan,
     val hasABogey: Boolean,
     val line: LineOfTheDock,
-    val facesOnward: Boolean = true,
-    val facing: Direction = Direction.NORTH,
+    val facesOnward: Boolean,
+    val facing: Direction,
+    bogeysWanted: () -> List<LegPlan>,
 ) {
-    val dockLeg: LegPlan get() = legs[legsThrough.startedFrom]
-
-    /** The legs whose bogeys are still to be put in place, once one is: the first goes on the track where the player puts it. */
-    val ghosts: List<LegPlan> get() = if (hasABogey) legs.filter { !it.isPlaced && it.isPossible } else emptyList()
+    /** The bogeys still to be put in place, once one is, everywhere each would do: the first goes on the track where the player puts it. */
+    val ghosts: List<LegPlan> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        when {
+            !hasABogey -> emptyList()
+            !dockLeg.isPlaced -> listOf(dockLeg)
+            else -> bogeysWanted()
+        }
+    }
 }
 
 /**
- * How a car made at a dock would be held: by bogeys on the dock's track on the side the car is built on, and on every leg
- * beyond a transfer by bogeys beside that leg's line as it runs past the car standing at the transfer, within the car as
- * detected where it has been, on the side of the line the car's middle is.
+ * How a car made at a dock would be held: by bogeys on the dock's track on the side the car is built on; and what bogeys it
+ * lacks to go on from there, as [BogeysWanted] finds them.
  */
 object DockPlans {
     /** How far along the track either side of the dock its way is read, in blocks; and how far off square it may run. */
@@ -126,13 +155,14 @@ object DockPlans {
     private const val TURNED_OFF = 1.0e-3
     private const val HALF_A_BLOCK = 0.5
 
-    /** How far out from its bogeys a car not yet detected is taken to have its middle, on the side it is built on. */
-    private const val MIDDLE_STANDS_OUT = 2.0
+    /** How far out from its bogey a car not yet detected is taken to be, on the side it is built on; and how near its other bogeys are. */
+    private const val STANDS_OUT = 2
+    private const val BOGEYS_WITHIN = 8.0
 
     /**
-     * The plan for a car at [dock], built on [onSide] of the track where given, its bogeys beyond a transfer within [carCells]
-     * where it has been detected, facing the way along the track nearer [facing] where given and otherwise onward, or the
-     * other way where [isFlipped]; or null where no track runs square through it. A car on upright track faces its platform.
+     * The plan for a car at [dock], built on [onSide] of the track where given, of the blocks [carCells] where it has been
+     * detected, facing the way along the track nearer [facing] where given and otherwise onward, or the other way where
+     * [isFlipped]; or null where no track runs square through it. A car on upright track faces its platform.
      */
     fun of(
         dock: BlockPos,
@@ -142,6 +172,7 @@ object DockPlans {
         carCells: Set<BlockPos> = emptySet(),
         facing: Vec3? = null,
         isFlipped: Boolean = false,
+        bogeyFor: (Gauge) -> BogeyBlock? = { LocomotionContent.bogeyFor(it) },
     ): DockPlan? {
         val legs = network.legsThrough(dock) ?: return null
         val chain = legs.chains[legs.startedFrom]
@@ -163,115 +194,57 @@ object DockPlans {
         }
         val squared = Squared(dock, Squared.rotationFacing(carFacing))
         val reach = BuildingSide.reachAbout(dock)
-        val line = LineOfTheDock(legs.chains.map(network::trackOf), legs.chains.flatMap { it.anchors }.toSet(), reach)
-        val placed = bogeysIn(reach, level).filterKeys(line::holdsABogeyIn)
-        val plans = arrayOfNulls<Planned>(legs.chains.size)
+        val line = LineOfTheDock(legs.chains, network, reach)
+        val bogeysAbout = bogeysIn(reach, level)
+        val placed = bogeysAbout.filterKeys(line::holdsABogeyIn)
 
-        val dockRail = side.opposite
-        val dockCells = cellsAround(track.pointAt(dockAt), thirdAxis(runs.axis, side.axis), chain.gauge)
-        val dockPlanned = planned(chain.gauge, dockRail, runs.axis, dockCells, carFacing.takeIf { runs.axis.isVertical }, placed, squared, track)
-        plans[legs.startedFrom] = dockPlanned
-        val cellBox = BoundingBox.encapsulatingPositions(carCells.map(squared::cellOf)).orElse(null)
-        val carMiddle = cellBox?.let(::middleOf) ?: dockPlanned.heldAt.add(squared.inTheCar(side).unitVec3.scale(MIDDLE_STANDS_OUT))
+        fun isTheDocks(state: BlockState) = (state.block as? BogeyBlock)?.gauge == chain.gauge && state.getValue(BogeyBlock.RAIL) == side.opposite
+        val standing = placed.filterValues(::isTheDocks).mapValues { (_, state) -> state.getOptionalValue(PARTNER).orElse(null) }
+        val whereOneGoes = cellsAround(track.pointAt(dockAt), thirdAxis(runs.axis, side.axis), chain.gauge)
+        val besideFacing = carFacing.takeIf { runs.axis.isVertical }
+        val dockLeg = LegPlan(
+            chain.gauge, squared.inTheCar(side.opposite), besideFacing, side.opposite, runs.axis,
+            standing.ifEmpty { whereOneGoes }, isPlaced = standing.isNotEmpty(),
+        )
 
-        fun across(index: Int, neighbour: Int) {
-            val from = plans[neighbour] ?: return
-            val reached = network.trackOf(legs.chains[index])
-            val gauge = legs.chains[index].gauge
-            val beyond = bogeysBeyond(from.track, from.holding, from.heldAt, from.plan.besideFacing, index > neighbour, reached, gauge, cellBox, carMiddle, facesOnward)
-            if (beyond == null) {
-                plans[index] = impossible(gauge, reached)
-                return
+        fun bogeysWanted(): List<LegPlan> {
+            fun mayBeTheCars(cell: BlockPos) = if (carCells.isEmpty()) {
+                !line.isAnotherLines(cell, level) && placed.keys.any { it.closerThan(cell, BOGEYS_WITHIN) }
+            } else {
+                Direction.entries.any { cell.relative(it) in carCells } && !line.isAnotherLines(cell, level)
             }
-            val worldCells = beyond.cells.entries.associate { (cell, partner) -> squared.worldOf(cell) to partner?.let(squared::inTheWorld) }
-            plans[index] = planned(gauge, squared.inTheWorld(beyond.rail), squared.inTheWorld(along(beyond.runs)).axis, worldCells, beyond.facing, placed, squared, reached)
+            val blocks = carCells.associateWith { CarriedBlocks.stateAt(level, it) }.filterValues { !it.isAir } + bogeysAbout.filterKeys(::mayBeTheCars)
+            val nominal = dockLeg.bogeys.keys.first().relative(side, STANDS_OUT)
+            val cabin = if (carCells.isEmpty()) mapOf(nominal to Blocks.STONE.defaultBlockState()) else emptyMap()
+            val body = CarBody((cabin + blocks).entries.associate { (cell, state) -> squared.cellOf(cell) to squared.inTheCar(state) })
+            val settings = BogeysWanted.settingsAt(dock, chain, network, Held(dockLeg.mounting, besideFacing), facesOnward)
+            return bogeysWantedBy(body, BogeysWanted(network, bogeyFor), settings, squared, level)
         }
-        for (index in legs.startedFrom + 1..legs.chains.lastIndex) across(index, index - 1)
-        for (index in legs.startedFrom - 1 downTo 0) across(index, index + 1)
-
-        val legPlans = plans.map { requireNotNull(it) { "every leg is planned from the one beside it" }.plan }
-        return DockPlan(dock, squared, reach, side, runs.axis, legs, legPlans, placed.isNotEmpty(), line, facesOnward, carFacing)
+        return DockPlan(dock, squared, reach, side, runs.axis, legs, dockLeg, placed.isNotEmpty(), line, facesOnward, carFacing, ::bogeysWanted)
     }
 
     /**
-     * Where bogeys for a leg beyond a transfer go in a car, in its cells: [cells], each with the side its partner is on; the
-     * way the leg's line lies from them ([rail]); the axis it runs along in the car ([runs]); and the way the car faces where
-     * they hold it beside the track, where they do.
+     * The bogeys [wanted] says a car of [body] lacks, those put where one was wanted since it was detected counted as its own,
+     * as they would stand in [level] where [squared] puts it.
      */
-    class Beyond(val cells: Map<BlockPos, Direction?>, val rail: Direction, val runs: Direction.Axis, val facing: Direction?)
-
-    /**
-     * Where bogeys of [gauge] go in a car held on [fromTrack] as [fromHolding] says, from [fromHeldAt] in its cells, facing
-     * [fromBesideFacing] where it is held beside it, to hold it on [reached] across the transfer at the end of [fromTrack], its
-     * far end where [isAfter]: beside that line where it runs past the car standing at the transfer, within [cellBox] where it
-     * is given and otherwise where the line meets the transfer, on the side of the line [boxMiddle] is, the car facing onward
-     * along [fromTrack] where [facesOnward]. Null where the line would run across the car.
-     */
-    fun bogeysBeyond(
-        fromTrack: Track,
-        fromHolding: Holding,
-        fromHeldAt: Vec3,
-        fromBesideFacing: Direction?,
-        isAfter: Boolean,
-        reached: Track,
-        gauge: Gauge,
-        cellBox: BoundingBox?,
-        boxMiddle: Vec3,
-        facesOnward: Boolean = true,
-    ): Beyond? {
-        val transferAt = if (isAfter) fromTrack.length else 0.0
-        val pose = CarPose.of(fromTrack, fromHolding, CarState(standingAt = transferAt, facesOnward = facesOnward), 0.0, besideFacing = fromBesideFacing)
-        val meetsAt = if (isAfter) 0.0 else reached.length
-        fun inTheCar(world: Vec3) = pose.turnedBack(world.subtract(pose.heldAt)).add(fromHeldAt)
-        val lineInTheCar = inTheCar(reached.pointAt(meetsAt))
-        val runsInTheCar = Direction.getApproximateNearest(pose.turnedBack(reached.towardAt(meetsAt))).axis
-        if (runsInTheCar == Direction.Axis.X) return null
-        val sides = if (runsInTheCar.isVertical) Direction.Plane.HORIZONTAL.toList() else listOf(Direction.UP, Direction.DOWN)
-        val alongTheLine = lineInTheCar.get(runsInTheCar)
-        val withinTheBox = cellBox?.let { alongTheLine.coerceIn(lowestOf(it, runsInTheCar) + HALF_A_BLOCK, highestOf(it, runsInTheCar) + HALF_A_BLOCK) } ?: alongTheLine
-        val nearestTheBox = lineInTheCar.with(runsInTheCar, withinTheBox)
-        val rail = sides.maxBy { it.unitVec3.dot(nearestTheBox.subtract(boxMiddle)) }
-        val cells = cellsAround(nearestTheBox, thirdAxis(runsInTheCar, rail.axis), gauge)
-        val facing = Direction.getApproximateNearest(pose.facing.x, 0.0, pose.facing.z).takeIf { runsInTheCar.isVertical }
-        return Beyond(cells, rail, runsInTheCar, facing)
-    }
-
-    /** A leg planned, with how the car would be held on it, and where, in its cells. */
-    private data class Planned(val plan: LegPlan, val track: Track, val holding: Holding, val heldAt: Vec3)
-
-    /**
-     * The plan for a leg of [gauge] laid as [track], its line toward [worldRail] from its bogeys and running along [worldAlong]:
-     * the bogeys of that kind [placed] on the line where there are any, and otherwise [ghostCells], a cell of the world each.
-     */
-    private fun planned(
-        gauge: Gauge,
-        worldRail: Direction,
-        worldAlong: Direction.Axis,
-        ghostCells: Map<BlockPos, Direction?>,
-        besideFacing: Direction?,
-        placed: Map<BlockPos, BlockState>,
-        squared: Squared,
-        track: Track,
-    ): Planned {
-        fun isOfThisLeg(state: BlockState): Boolean {
-            val bogey = state.block as? BogeyBlock ?: return false
-            return bogey.gauge == gauge && state.getValue(BogeyBlock.RAIL) == worldRail
+    private fun bogeysWantedBy(body: CarBody, wanted: BogeysWanted, settings: List<Setting>, squared: Squared, level: BlockGetter): List<LegPlan> {
+        fun isThere(place: BogeyPlace) = place.cells.keys.all { cell ->
+            BogeyBlock.mountingOf(squared.inTheCar(CarriedBlocks.stateAt(level, squared.worldOf(cell)))) == place.mounting
         }
-        val standing = placed.filterValues(::isOfThisLeg)
-        val bogeys = if (standing.isEmpty()) ghostCells else standing.mapValues { (_, state) -> state.getOptionalValue(PARTNER).orElse(null) }
-        val rail = squared.inTheCar(worldRail)
-        val plan = LegPlan(gauge, rail, besideFacing, worldRail, worldAlong, bogeys, isPlaced = standing.isNotEmpty())
-        val cells = bogeys.keys.map(squared::cellOf)
-        val heldAt = CarBody.heldAt(cells, plan.mounting)
-        return Planned(plan, track, Holding(plan.mounting, heldAt.reverse(), CarBody.reachOf(cells, plan.mounting)), heldAt)
+        tailrec fun lackedBy(body: CarBody): List<BogeyPlace> {
+            val places = wanted.by(body, settings)
+            val fitted = places.filter(::isThere).filter { place -> place.cells.keys.any { it !in body.blocks } }
+                .fold(body) { sofar, place -> wanted.withBogeyAt(place, sofar) ?: sofar }
+            return if (fitted === body) places else lackedBy(fitted)
+        }
+        return lackedBy(body).map { place ->
+            val cells = place.cells.entries.associate { (cell, partner) -> squared.worldOf(cell) to partner?.let(squared::inTheWorld) }
+            val along = squared.inTheWorld(Direction.get(Direction.AxisDirection.NEGATIVE, place.mounting.trackAxis)).axis
+            LegPlan(place.mounting.gauge, place.mounting.rail, null, squared.inTheWorld(place.mounting.rail), along, cells, isPlaced = false)
+        }
     }
 
-    private val PARTNER = co.voik.agesandtheart.locomotion.body.WideBogeyBlock.PARTNER
-
-    private fun impossible(gauge: Gauge, track: Track): Planned {
-        val plan = LegPlan(gauge, Direction.DOWN, null, Direction.DOWN, Direction.Axis.Z, emptyMap(), isPlaced = false, isPossible = false)
-        return Planned(plan, track, Holding(plan.mounting, Vec3.ZERO, HALF_A_BLOCK), Vec3.ZERO)
-    }
+    private val PARTNER = WideBogeyBlock.PARTNER
 
     /** Every bogey put on track within [box]. */
     private fun bogeysIn(box: BoundingBox, level: BlockGetter): Map<BlockPos, BlockState> =
@@ -291,15 +264,7 @@ object DockPlans {
         return mapOf(BlockPos.containing(point.subtract(step)) to toward, BlockPos.containing(point.add(step)) to toward.opposite)
     }
 
-    private fun middleOf(box: BoundingBox): Vec3 =
-        Vec3((box.minX() + box.maxX() + 1) / 2.0, (box.minY() + box.maxY() + 1) / 2.0, (box.minZ() + box.maxZ() + 1) / 2.0)
-
-    private fun lowestOf(box: BoundingBox, axis: Direction.Axis): Int = axis.choose(box.minX(), box.minY(), box.minZ())
-    private fun highestOf(box: BoundingBox, axis: Direction.Axis): Int = axis.choose(box.maxX(), box.maxY(), box.maxZ())
-
     /** The axis that is neither [first] nor [second]. */
     fun thirdAxis(first: Direction.Axis, second: Direction.Axis): Direction.Axis =
         Direction.Axis.entries.first { it != first && it != second }
-
-    fun along(axis: Direction.Axis): Direction = Direction.get(Direction.AxisDirection.NEGATIVE, axis)
 }

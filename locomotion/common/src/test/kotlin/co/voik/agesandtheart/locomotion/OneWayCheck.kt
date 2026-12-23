@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Held
+import co.voik.agesandtheart.locomotion.track.HeldBeyond
 import co.voik.agesandtheart.locomotion.track.Mounting
 import co.voik.agesandtheart.locomotion.track.RouteRider
 import co.voik.agesandtheart.locomotion.track.Routes
@@ -27,7 +28,7 @@ class OneWayCheck : FunSpec({
     fun spanBetween(network: TrackNetwork, one: BlockPos, other: BlockPos) = network.links.first { it.touches(one) && it.touches(other) }
     val held = Held(Mounting(gauge, Direction.DOWN))
     val rider = object : RouteRider {
-        override fun heldAcross(from: Track, held: Held, facesTheWayItGoes: Boolean, reached: Track, gauge: Gauge): Held? = null
+        override fun heldAcross(from: Track, held: Held, facesTheWayItGoes: Boolean, reached: Track, gauge: Gauge): HeldBeyond? = null
         override fun fitsOnADeck(held: Held, reach: Double): Boolean = true
     }
     fun headingEast(network: TrackNetwork) =

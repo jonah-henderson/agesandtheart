@@ -73,6 +73,7 @@ data class DetectCarPayload(val dock: BlockPos, val isFlipped: Boolean = false) 
         fun handle(player: ServerPlayer, payload: DetectCarPayload) {
             if (!mayWorkTheDock(player, payload.dock)) return
             val detection = MakingACar.detect(payload.dock, player.level(), payload.isFlipped)
+            DetectedCars.keep(player, payload.dock, detection.blocks)
             Services.NETWORK.sendToPlayer(player, CarDetectedPayload.of(payload.dock, detection, afterMaking = false, isFlipped = payload.isFlipped))
         }
     }
@@ -145,6 +146,7 @@ data class MakeCarPayload(val dock: BlockPos, val stamp: Int, val isFlipped: Boo
         fun handle(player: ServerPlayer, payload: MakeCarPayload) {
             if (!mayWorkTheDock(player, payload.dock)) return
             val detection = MakingACar.make(payload.dock, payload.stamp, player.level(), payload.isFlipped)
+            DetectedCars.keep(player, payload.dock, detection?.blocks.orEmpty())
             if (detection == null) {
                 player.sendOverlayMessage(CallButtonBlock.message("car_made"))
                 Services.NETWORK.sendToPlayer(player, CarDetectedPayload(payload.dock, emptyList(), emptyList(), 0, afterMaking = true))

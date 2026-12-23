@@ -34,11 +34,13 @@ import co.voik.agesandtheart.locomotion.track.Steering
 import co.voik.agesandtheart.locomotion.track.SpanBetween
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
+import co.voik.agesandtheart.locomotion.track.TurnAcross
 import com.mojang.serialization.Codec
 import com.mojang.serialization.MapCodec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import java.util.Optional
 import java.util.UUID
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import net.minecraft.core.BlockPos
@@ -64,9 +66,10 @@ import net.minecraft.world.phys.Vec3
 
 /**
  * One stretch of a line with no transfer in it: the anchors of [route], laid as [track], and the car mounted on it as
- * [mounting], facing the way [besideFacing] says where that holds it beside the track.
+ * [mounting], facing the way [besideFacing] says where that holds it beside the track; and the [turn] it makes crossing
+ * between this leg and the one before it, if any.
  */
-data class Leg(val route: List<BlockPos>, val track: Track, val mounting: Mounting, val besideFacing: Direction? = null) {
+data class Leg(val route: List<BlockPos>, val track: Track, val mounting: Mounting, val besideFacing: Direction? = null, val turn: TurnAcross? = null) {
     companion object {
         val CODEC: Codec<Leg> = RecordCodecBuilder.create { instance ->
             instance.group(
@@ -74,7 +77,8 @@ data class Leg(val route: List<BlockPos>, val track: Track, val mounting: Mounti
                 Track.CODEC.fieldOf("track").forGetter(Leg::track),
                 Mounting.CODEC.fieldOf("mounting").forGetter(Leg::mounting),
                 Direction.CODEC.optionalFieldOf("beside_facing").forGetter { Optional.ofNullable(it.besideFacing) },
-            ).apply(instance) { route, track, mounting, facing -> Leg(route, track, mounting, facing.orElse(null)) }
+                TurnAcross.CODEC.optionalFieldOf("turn").forGetter { Optional.ofNullable(it.turn) },
+            ).apply(instance) { route, track, mounting, facing, turn -> Leg(route, track, mounting, facing.orElse(null), turn.orElse(null)) }
         }
     }
 }
@@ -312,8 +316,36 @@ data class RailLine(
         val crossing = crossing ?: return poseOnTrackAt(time)
         val from = poseOnTrackAt(time)
         val to = arrivedAcross(crossing).poseAt(time)
+        if (turnIn(crossing) != null) return turningAcross(crossing, from, to, time)
         val moving = movedAcross(crossing, from, to, time)
         return if (isTurningOnATurntable(crossing)) CarPose.pivotedBetween(from, to, moving) else CarPose.between(from, to, moving)
+    }
+
+    /** The turn its car makes in [crossing], which the later of the two legs it joins says. */
+    private fun turnIn(crossing: Crossing): TurnAcross? = legs[maxOf(crossing.toLeg, onLeg)].turn
+
+    /** Whether the car turns in [crossing] on the leg it leaves, before it slides, rather than on the one it reaches. */
+    private fun turnsBeforeItSlides(turn: TurnAcross, crossing: Crossing): Boolean = turn.isOnTheLegBefore == (crossing.toLeg > onLeg)
+
+    /** The two poses the car slides between in [crossing], which it turns before or after, from [from] to [to]. */
+    private fun slideIn(turn: TurnAcross, crossing: Crossing, from: CarPose, to: CarPose): Pair<CarPose, CarPose> =
+        if (turnsBeforeItSlides(turn, crossing)) CarPose.turnedAs(from, to.turned) to to else from to CarPose.turnedAs(to, from.turned)
+
+    private fun turningAcross(crossing: Crossing, from: CarPose, to: CarPose, time: Double): CarPose {
+        val turn = turnIn(crossing) ?: return from
+        val (setsOff, arrives) = slideIn(turn, crossing, from, to)
+        val moved = time - crossing.departed - CROSSING_PAUSE
+        val slidingTicks = slidingTicksBetween(setsOff, arrives)
+        val turningTicks = turningTicksBetween(from, to)
+        fun partOf(ticks: Double, after: Double) = if (ticks > 0.0) ((moved - after) / ticks).coerceIn(0.0, 1.0) else 1.0
+        if (turnsBeforeItSlides(turn, crossing)) {
+            val isStillTurning = moved < turningTicks
+            return if (isStillTurning) CarPose.pivotedBetween(from, setsOff, partOf(turningTicks, after = 0.0))
+            else CarPose.between(setsOff, arrives, partOf(slidingTicks, after = turningTicks))
+        }
+        val isStillSliding = moved < slidingTicks
+        return if (isStillSliding) CarPose.between(setsOff, arrives, partOf(slidingTicks, after = 0.0))
+        else CarPose.pivotedBetween(arrives, to, partOf(turningTicks, after = slidingTicks))
     }
 
     /** How far through [crossing]'s move the car is at [time], from nothing to the whole of it, the stop at each end aside. */
@@ -323,7 +355,7 @@ data class RailLine(
     }
 
     private fun movedAcross(crossing: Crossing, from: CarPose, to: CarPose, time: Double): Double =
-        ((time - crossing.departed - CROSSING_PAUSE) / movingTicksAcross(from, to)).coerceIn(0.0, 1.0)
+        ((time - crossing.departed - CROSSING_PAUSE) / movingTicksAcross(crossing, from, to)).coerceIn(0.0, 1.0)
 
     /** Whether [crossing] is a turn on a turntable, from one leg onto the next at the same anchor, rather than a transfer. */
     fun isTurningOnATurntable(crossing: Crossing): Boolean {
@@ -345,22 +377,42 @@ data class RailLine(
     fun ticksToCross(crossing: Crossing, time: Double): Double {
         val from = poseOnTrackAt(time)
         val to = arrivedAcross(crossing).poseAt(time)
-        return CROSSING_PAUSE * 2 + movingTicksAcross(from, to)
+        return CROSSING_PAUSE * 2 + movingTicksAcross(crossing, from, to)
     }
 
-    /** This line with its car across [crossing], standing at the end of the leg it reached. */
+    /** Whether its car faces onward along leg [legIndex] once it is there, having turned at the transfers between as each leg says. */
+    fun facesOnwardOn(legIndex: Int): Boolean {
+        val crossed = legs.subList(minOf(onLeg, legIndex) + 1, maxOf(onLeg, legIndex) + 1)
+        val timesTurnedRound = crossed.count { it.turn?.facesTheOtherWay == true }
+        return if (timesTurnedRound % 2 == 0) car.facesOnward else !car.facesOnward
+    }
+
+    /**
+     * This line with its car across [crossing], standing at the end of the leg it reached: locked as it was, or, where it
+     * turned as it crossed, upright as that leg holds it.
+     */
     fun arrivedAcross(crossing: Crossing): RailLine {
         val reached = legs[crossing.toLeg]
-        val standingAt = if (crossing.toLeg > onLeg) 0.0 else reached.track.length
+        val isOnward = crossing.toLeg > onLeg
+        val hasTurned = turnIn(crossing) != null
+        val arrived = CarState(facesOnward = facesOnwardOn(crossing.toLeg), standingAt = if (isOnward) 0.0 else reached.track.length)
         val lockAtTheEnd = lockAlong.lockAt(car.journey?.to ?: car.standingAt)
-        return copy(
-            onLeg = crossing.toLeg, crossing = null, car = CarState(facesOnward = car.facesOnward, standingAt = standingAt),
-            lockAlong = LockAlong(lockAtTheEnd),
-        )
+        fun heldThere() = CarPose.of(reached.track, holdingFor(reached.mounting), arrived, 0.0, isHeldRigid = true, besideFacing = reached.besideFacing)
+        val lock = if (lockAtTheEnd != null && hasTurned) Lock.upright(heldThere(), arrived.facesOnward) else lockAtTheEnd
+        return copy(onLeg = crossing.toLeg, crossing = null, car = arrived, lockAlong = LockAlong(lock))
     }
 
-    private fun movingTicksAcross(from: CarPose, to: CarPose): Double =
+    /** How long the car moves for in [crossing], in ticks: as long as it slides, and before or after that as long as it turns. */
+    private fun movingTicksAcross(crossing: Crossing, from: CarPose, to: CarPose): Double {
+        val turn = turnIn(crossing) ?: return slidingTicksBetween(from, to)
+        val (setsOff, arrives) = slideIn(turn, crossing, from, to)
+        return slidingTicksBetween(setsOff, arrives) + turningTicksBetween(from, to)
+    }
+
+    private fun slidingTicksBetween(from: CarPose, to: CarPose): Double =
         maxOf(CROSSING_TAKES_AT_LEAST, from.placeFromFloor().distanceTo(to.placeFromFloor()) / CROSSING_SPEED)
+
+    private fun turningTicksBetween(from: CarPose, to: CarPose): Double = from.turnTo(to) / PI * CarState.TURN_TICKS
 
     companion object {
         /** How long a car waits at each end of a transfer, in ticks; how fast it crosses, in blocks a tick; and how long that takes at least. */

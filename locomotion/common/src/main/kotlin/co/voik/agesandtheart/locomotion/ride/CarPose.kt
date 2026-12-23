@@ -10,6 +10,7 @@ import org.joml.Quaterniond
 import org.joml.Vector3d
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -36,6 +37,9 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
 
     /** Where [within], measured from the middle of its floor, is in the world. */
     fun placeFromFloor(within: Vec3 = Vec3.ZERO): Vec3 = place(floor.add(within))
+
+    /** How far round the way it faces is from the way [other] does, in radians. */
+    fun turnTo(other: CarPose): Double = acos(facing.dot(other.facing).coerceIn(-1.0, 1.0))
 
     /** Whether it is turned only in quarter turns, so that a box in its own space is a box in the world. */
     val isSquare: Boolean

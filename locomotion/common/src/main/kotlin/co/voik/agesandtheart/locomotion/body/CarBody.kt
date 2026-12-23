@@ -79,6 +79,8 @@ class CarBody(
     /** The cells its blocks reach across. */
     val box: BoundingBox by lazy { BoundingBox.encapsulatingPositions(blocks.keys).orElse(BoundingBox(BlockPos.ZERO)) }
 
+    val boxMiddle: Vec3 by lazy { Vec3((box.minX() + box.maxX() + 1) / 2.0, (box.minY() + box.maxY() + 1) / 2.0, (box.minZ() + box.maxZ() + 1) / 2.0) }
+
     /** Whether it is built just as [other] is. */
     fun isBuiltAs(other: CarBody): Boolean =
         blocks == other.blocks && cushions == other.cushions && blockEntities == other.blockEntities
@@ -106,9 +108,7 @@ class CarBody(
 
     /** Whether a single bogey holds it on track it is held on as [mounting] says: one block, or one wide pair. */
     fun isOnASingleBogey(mounting: Mounting): Boolean {
-        val blocksOfIt = bogeys.values.count { it == mounting }
-        val mostInOne = if (mounting.gauge == Gauge.WIDE) WIDE_BOGEY_BLOCKS else 1
-        return blocksOfIt in 1..mostInOne
+        return isASingleBogey(bogeys.values.count { it == mounting }, mounting.gauge)
     }
 
     private val cabin: Collection<BlockPos> by lazy { blocks.keys.filter { it !in bogeys }.ifEmpty { blocks.keys } }
@@ -264,6 +264,9 @@ class CarBody(
             val along = cells.map { it.get(mounting.trackAxis) }
             return maxOf((along.max() - along.min()) / 2.0, LEAST_REACH)
         }
+
+        /** Whether [blocks] bogey blocks of [gauge] are one bogey: one block, or one wide pair. */
+        fun isASingleBogey(blocks: Int, gauge: Gauge): Boolean = blocks in 1..if (gauge == Gauge.WIDE) WIDE_BOGEY_BLOCKS else 1
 
         private const val HALF_A_BLOCK = 0.5
         private const val CUSHION_HEIGHT = 0.25

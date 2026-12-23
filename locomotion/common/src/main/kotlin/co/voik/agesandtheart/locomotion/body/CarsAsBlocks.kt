@@ -111,8 +111,8 @@ object CarsAsBlocks {
     class Detected(val blocks: Set<BlockPos>, val problems: List<Refused>, val found: Found?)
 
     /**
-     * The car standing square as [squared] puts it: everything joined face to face to every bogey on track within [reach]
-     * that is not [scenery] standing unchanged, and every block in [ownCells], the cells of a car made there already; never a
+     * The car standing square as [squared] puts it: everything joined face to face to every bogey within [reach] that
+     * [isOnItsLine], other bogeys among it, that is not [scenery] standing unchanged, and every block in [ownCells], the cells of a car made there already; never a
      * block of [otherCars], the cells of other cars standing as blocks, nor one that [isAnotherLines]. A bogey joins nothing
      * the way its track lies, the ground under a car standing on its track and the roof over one hung from it, though a
      * block there may join the car another way.
@@ -125,6 +125,7 @@ object CarsAsBlocks {
         otherCars: Set<BlockPos>,
         level: ServerLevel,
         isAnotherLines: (BlockPos) -> Boolean = { false },
+        isOnItsLine: (BlockPos) -> Boolean = { true },
     ): Detected {
         loadAround(reach, level)
         fun isOfTheCar(position: BlockPos): Boolean {
@@ -134,7 +135,7 @@ object CarsAsBlocks {
             val isAnotherCars = position in otherCars || isAnotherLines(position)
             return isSomething(state) && isNotScenery && !isAnotherCars
         }
-        val bogeys = blocksIn(reach).filter { BogeyBlock.mountingOf(CarriedBlocks.stateAt(level, it)) != null && isOfTheCar(it) }
+        val bogeys = blocksIn(reach).filter { BogeyBlock.mountingOf(CarriedBlocks.stateAt(level, it)) != null && isOnItsLine(it) && isOfTheCar(it) }
         if (bogeys.isEmpty()) return Detected(emptySet(), listOf(Refused("no_bogey")), null)
         val joined = mutableSetOf<BlockPos>()
         val problems = mutableListOf<Refused>()

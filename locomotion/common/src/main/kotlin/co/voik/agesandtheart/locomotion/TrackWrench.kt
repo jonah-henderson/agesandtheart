@@ -33,6 +33,7 @@ import net.minecraft.world.item.context.UseOnContext
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.block.state.properties.Property
 import net.minecraft.world.phys.Vec3
 import com.mojang.serialization.Codec
 import kotlin.math.abs
@@ -166,7 +167,7 @@ object TrackWrench {
      * one, and otherwise on the span aimed at nearer than a block reached [reachedABlockAt] away; null where it would do nothing.
      */
     fun useOf(stack: ItemStack, level: Level, network: TrackNetwork, aim: Aim, clicked: BlockPos?, reachedABlockAt: Double?): WrenchUse? {
-        if (clicked != null) bogeyLookUse(level, clicked)?.let { return it }
+        if (clicked != null) bogeyLookUse(level, clicked, network)?.let { return it }
         val anchor = clicked?.takeIf { TrackItem.isAnAnchor(level, it) }
         return when (modeOf(stack)) {
             WrenchMode.TRACK -> if (anchor != null) transferUse(stack, level, network, anchor) else wayUse(network, aim, reachedABlockAt)
@@ -209,13 +210,14 @@ object TrackWrench {
     }
 
     /**
-     * The next look of the bogey at [at], where it is one put off the track: the next gauge's bogey, wide's only where there is
+     * The next look of the bogey at [at], where it is one off the track, on a car or not: the next gauge's bogey, wide's only where there is
      * room beside it across its wheels for its partner.
      */
-    private fun bogeyLookUse(level: Level, at: BlockPos): WrenchUse? {
+    private fun bogeyLookUse(level: Level, at: BlockPos, network: TrackNetwork): WrenchUse? {
         val state = level.getBlockState(at)
         val bogey = state.block as? BogeyBlock ?: return null
-        if (state.getValue(BogeyBlock.MOUNTED)) return null
+        val isOnTrack = state.getValue(BogeyBlock.MOUNTED) && LineOfTheDock.isOnTrack(at, network)
+        if (isOnTrack) return null
         val gauges = Gauge.CAR_GAUGES
         val later = (1..gauges.size).map { gauges[(gauges.indexOf(bogey.gauge) + it) % gauges.size] }
         val rail = state.getValue(BogeyBlock.RAIL)
@@ -265,7 +267,7 @@ object TrackWrench {
     private fun changeLook(use: WrenchUse.ChangeBogeyLook, level: ServerLevel) {
         val was = level.getBlockState(use.bogey)
         val bogey = LocomotionContent.bogeyFor(use.to) ?: return
-        val made = bogey.defaultBlockState().setValue(BogeyBlock.RAIL, was.getValue(BogeyBlock.RAIL)).setValue(BogeyBlock.ALONG, was.getValue(BogeyBlock.ALONG))
+        val made = listOf(BogeyBlock.RAIL, BogeyBlock.ALONG, BogeyBlock.MOUNTED).fold(bogey.defaultBlockState()) { made, property -> made.withValueOf(property, was) }
         val partner = use.partner
         if (partner == null) {
             level.setBlock(use.bogey, made, Block.UPDATE_ALL)
@@ -275,6 +277,8 @@ object TrackWrench {
         }
         level.playSound(null, use.bogey, SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 1.0f, 1.0f)
     }
+
+    private fun <T : Comparable<T>> BlockState.withValueOf(property: Property<T>, other: BlockState): BlockState = setValue(property, other.getValue(property))
 
     /** The anchor made the kind [use] says, its track kept; a dock's platform toward [player]. */
     private fun remake(use: WrenchUse.MakeAnchor, player: ServerPlayer, level: ServerLevel) {

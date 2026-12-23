@@ -40,7 +40,6 @@
   "call.agesandtheart_locomotion.cannot_make.not_square": "Track bends too near station, car would be misaligned",
   "call.agesandtheart_locomotion.cannot_make.separate_pieces": "The bogey at %s %s %s is not connected to the car",
   "call.agesandtheart_locomotion.cannot_make.too_many_blocks": "Car exceeds 2048 blocks",
-  "call.agesandtheart_locomotion.cannot_make.track_across_the_car": "Transfer track would collide with car",
   "call.agesandtheart_locomotion.cannot_make.track_not_square": "Track through dock is not aligned with world grid",
   "call.agesandtheart_locomotion.cannot_make.two_stop_plates": "Only one stop plate is allowed per car",
   "call.agesandtheart_locomotion.cannot_mark_scenery.scenery_has_a_bogey": "Stray bogey at %s %s %s, is there a station too close to this one on the same line?",
