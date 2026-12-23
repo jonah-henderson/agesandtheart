@@ -84,8 +84,8 @@ fun initClient() {
     ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> ClientSetup.disconnected() }
     ScreenEvents.AFTER_INIT.register { _, screen, _, _ -> ClientSetup.screenInitialised(screen) }
 
-    // A way into Create's Ponder Index from the title and pause screens, which Create Fly lacks. Named only inside the test, since
-    // its classes cannot load where Create is not installed.
+    // A way into Create's Ponder Index from the pause screen, which Create Fly lacks. Named only inside the test, since its
+    // classes cannot load where Create is not installed.
     if (Services.PLATFORM.isModLoaded("create")) {
         ScreenEvents.AFTER_INIT.register { _, screen, _, _ -> PonderIndexButtons.screenInitialised(screen) }
     }
