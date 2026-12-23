@@ -85,7 +85,7 @@ data class Roll(val start: BallAt?, val since: Long, val formedAt: Vec3? = null,
 /**
  * How a ball rolls along gravity track: pulled along by the slope, slowed a little by the rails and more by the air the faster
  * it goes, and held still where the slope is too gentle to start it. It passes from span to span through each anchor, and
- * flies off where the track ends. Every tick is worked out the same way on the server and on a client, from the same start.
+ * flies off where the track ends, until gravity track it comes down near catches it. Every tick is worked out the same way on the server and on a client, from the same start.
  */
 object BallRolling {
 
@@ -225,8 +225,9 @@ object BallRolling {
 
     /** A ball flying from [from] with [velocity] a tick, at [since], under gravity alone. */
     data class Flight(val from: Vec3, val velocity: Vec3, val since: Long) {
-        fun at(time: Long): BallStep.Flying {
-            val ticks = (time - since).toDouble()
+        fun at(time: Long): BallStep.Flying = after((time - since).toDouble())
+
+        fun after(ticks: Double): BallStep.Flying {
             val where = from.add(velocity.scale(ticks)).subtract(0.0, PULL * ticks * ticks / 2, 0.0)
             return BallStep.Flying(where, velocity.subtract(0.0, PULL * ticks, 0.0))
         }
@@ -339,25 +340,52 @@ object BallRolling {
         var endedAt: Long? = null
             private set
 
-        /** Its flight, once it has left the track. */
+        /** Its flight, while it is off the track, and the landing that will end it, if any track is to catch it. */
         var flight: Flight? = null
             private set
+        var landing: Landing? = null
+            private set
+        private var hasSoughtLanding = false
+
+        /** The last landing it made. */
+        private var landed: Landing? = null
 
         init {
             at = beginning()
         }
 
+        /** How far its middle is at [time] from where it rides the track, while it settles after a landing. */
+        fun settlingAt(time: Long): Vec3 = landed?.takeIf { time >= it.time }?.offsetAt(time) ?: Vec3.ZERO
+
         fun at(network: TrackNetwork, time: Long): BallStep {
-            if (time < reached) goBackTo(beginning(), roll.since)
+            if (time < reached) {
+                goBackTo(roll.since)
+                at = beginning()
+            }
             if (network !== workedOutOn) {
                 workedOutOn = network
-                checkpoints.firstOrNull { it.goesAnotherWayOn(network) }?.let { goBackTo(BallStep.Rolled(it.at), it.time) }
+                hasSoughtLanding = false
+                checkpoints.firstOrNull { it.goesAnotherWayOn(network) }?.let {
+                    goBackTo(it.time)
+                    at = BallStep.Rolled(it.at)
+                }
             }
             while (reached < time) {
                 val throwing = thrown
                 if (throwing != null && reached < throwing.landsAt) {
                     reached = minOf(time, throwing.landsAt)
                     if (reached == throwing.landsAt) land(throwing)
+                    continue
+                }
+                val flying = flight
+                if (flying != null) {
+                    if (!hasSoughtLanding) {
+                        hasSoughtLanding = true
+                        landing = Landing.of(network, flying, after = reached)
+                    }
+                    val landsAs = landing ?: break
+                    reached = minOf(time, landsAs.time)
+                    if (reached == landsAs.time) touchDown(landsAs)
                     continue
                 }
                 val rolling = at as? BallStep.Rolled ?: break
@@ -378,8 +406,8 @@ object BallRolling {
                     thrown = Thrown.of(network, next, since = reached, setAt = stepFrom)
                     continue
                 }
-                if (next !is BallStep.Rolled) endedAt = reached
-                if (next is BallStep.Flying) flight = Flight(next.where, next.velocity, reached)
+                if (next is BallStep.Flying) takeOff(Flight(next.where.add(settlingAt(reached)), next.velocity, reached))
+                else if (next !is BallStep.Rolled) endedAt = reached
             }
             val throwing = thrown
             if (throwing != null && time >= throwing.since && time < throwing.landsAt) return throwing.at(time)
@@ -394,9 +422,21 @@ object BallRolling {
                 return
             }
             val flying = Flight(throwing.hub, throwing.velocity, throwing.throwsAt)
-            flight = flying
             at = flying.at(throwing.throwsAt)
-            endedAt = throwing.throwsAt
+            takeOff(flying)
+        }
+
+        private fun takeOff(flying: Flight) {
+            flight = flying
+            landing = null
+            hasSoughtLanding = false
+        }
+
+        private fun touchDown(landing: Landing) {
+            at = BallStep.Rolled(landing.at)
+            landed = landing
+            flight = null
+            this.landing = null
         }
 
         /** The detectors it passed over in the tick that ended at [time], once that tick is worked out. */
@@ -407,17 +447,17 @@ object BallRolling {
             val start = roll.start
             if (start != null) return BallStep.Rolled(start)
             val falling = Flight(roll.formedAt ?: Vec3.ZERO, Vec3.ZERO, roll.since)
-            flight = falling
-            endedAt = roll.since
+            takeOff(falling)
             return falling.at(roll.since)
         }
 
-        private fun goBackTo(step: BallStep, time: Long) {
-            at = step
+        /** Forgets all of its run after [time]. */
+        private fun goBackTo(time: Long) {
             reached = time
             endedAt = null
             flight = null
-            if (roll.start == null) at = beginning()
+            landing = null
+            landed = landed?.takeIf { it.time <= time }
             checkpoints.removeAll { it.time >= time }
             boostersLastTick = emptySet()
             detectorsPassedBy.keys.removeAll { it > time }
@@ -575,6 +615,9 @@ object BallRolling {
     /** How hard a dismount station brakes a ball, in blocks a tick each tick, and the slowest it brings one in. */
     const val STATION_BRAKE = 0.06
     const val STATION_CREEP = 0.05
+
+    /** How long a ball may fly off its track, in ticks, before it shatters regardless. */
+    const val LONGEST_FLIGHT = 200L
 
     /** The fastest a ball rolls, in blocks a tick. */
     const val FASTEST = 2.0

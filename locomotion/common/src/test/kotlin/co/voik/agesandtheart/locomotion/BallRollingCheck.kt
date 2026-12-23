@@ -266,11 +266,99 @@ class BallRollingCheck : FunSpec({
         val open = laid(Gauge.GRAVITY, crestFoot, crest, farFoot)
         val replay = BallRolling.Replay(Roll(BallAt(open.links.first(), 0.0, 1.5), since = 0))
         val left = (0L..200L).first { replay.at(open, it) is BallStep.Flying }
-        val flown = (left..left + 10).map { replay.at(open, it) as BallStep.Flying }
+        val flown = (left..200L).map { replay.at(open, it) }.takeWhile { it is BallStep.Flying }.filterIsInstance<BallStep.Flying>()
+        check(flown.size > 2) { "it flew for ${flown.size} ticks" }
         flown.zipWithNext().forEach { (before, after) ->
             check(after.where.subtract(before.where).distanceTo(before.velocity.subtract(0.0, BallRolling.PULL / 2, 0.0)) < 1.0e-9) { "it moved as it was flying" }
             check(abs(before.velocity.y - after.velocity.y - BallRolling.PULL) < 1.0e-9) { "falling faster each tick" }
         }
+    }
+
+    /** Separate runs of track, each of its gauge through its anchors. */
+    fun laidApart(vararg runs: Pair<Gauge, List<BlockPos>>): TrackNetwork {
+        val bare = TrackNetwork(runs.flatMap { it.second }.toSet(), emptyList())
+        return runs.fold(bare) { network, (gauge, anchors) ->
+            anchors.zipWithNext().fold(network) { laidSoFar, (from, to) ->
+                (laidSoFar.linked(from, to, gauge, holdsLaidTrack = false) as TrackNetwork.Result.Done).value
+            }
+        }
+    }
+
+    val ramp = Gauge.GRAVITY to listOf(top, bottom, BlockPos(0, 80, 20))
+    fun offTheRamp(network: TrackNetwork) =
+        BallRolling.Replay(Roll(BallAt(network.links.first { it.touches(top) && it.touches(bottom) }, 0.0, 0.0), since = 0))
+
+    /** Where a ball's middle is drawn at each tick of [replay] up to [ticks]. */
+    fun middles(network: TrackNetwork, replay: BallRolling.Replay, ticks: LongRange): List<Vec3> = ticks.map { tick ->
+        when (val step = replay.at(network, tick)) {
+            is BallStep.Rolled -> BallRolling.middleOf(network, step.at).add(replay.settlingAt(tick))
+            is BallStep.Flying -> step.where
+            else -> error("neither rolling nor flying at tick $tick: $step")
+        }
+    }
+
+    /** The tick and place [replay] first comes back to track at after flying, within [ticks]. */
+    fun landingOf(network: TrackNetwork, replay: BallRolling.Replay, ticks: Long = 200): Pair<Long, BallAt>? {
+        val leaves = (0..ticks).firstOrNull { replay.at(network, it) is BallStep.Flying } ?: return null
+        return (leaves..ticks).firstNotNullOfOrNull { tick -> (replay.at(network, tick) as? BallStep.Rolled)?.let { tick to it.at } }
+    }
+
+    test("a ball jumps a gap onto lower track and rolls on, keeping its speed along it, without a jolt") {
+        for (gauge in listOf(Gauge.GRAVITY, Gauge.CLOSED_GRAVITY)) {
+            val beyond = if (gauge == Gauge.GRAVITY) BlockPos(0, 77, 24) else BlockPos(0, 79, 25)
+            val gap = laidApart(ramp, gauge to listOf(beyond, beyond.offset(0, 0, 30)))
+            val replay = offTheRamp(gap)
+            val (landsAt, landed) = landingOf(gap, replay) ?: error("it was not caught by ${gauge.name}")
+            check(landed.link.touches(beyond)) { "it landed on the track beyond the gap" }
+            val leftAt = (0..landsAt).first { replay.at(gap, it) is BallStep.Flying }
+            val leftWith = (replay.at(gap, leftAt) as BallStep.Flying).velocity.z
+            check(landed.speed > leftWith * 0.9) { "as fast along the track as it left" }
+            val moves = middles(gap, offTheRamp(gap), 0..landsAt + 10).zipWithNext { from, to -> from.distanceTo(to) }
+            check(moves.max() < BallRolling.FASTEST) { "it never leapt" }
+        }
+    }
+
+    test("a ball is caught by open track lying square across its way, and passes closed track") {
+        fun across(gauge: Gauge) = laidApart(ramp, gauge to listOf(BlockPos(-10, 77, 28), BlockPos(10, 77, 28)))
+        val (_, landed) = across(Gauge.GRAVITY).let { landingOf(it, offTheRamp(it)) } ?: error("open track did not catch it")
+        check(abs(landed.speed) < 0.05) { "with next to no speed along it" }
+        check(across(Gauge.CLOSED_GRAVITY).let { landingOf(it, offTheRamp(it)) } == null) { "closed track let it by" }
+    }
+
+    test("a ball far from any track in its flight is not caught") {
+        val far = laidApart(ramp, Gauge.GRAVITY to listOf(BlockPos(6, 77, 22), BlockPos(6, 77, 50)))
+        check(landingOf(far, offTheRamp(far)) == null)
+    }
+
+    test("track laid under a ball in flight catches it, worked out alike by one told of it later") {
+        val bare = laidApart(ramp)
+        val beyond = listOf(BlockPos(0, 73, 24), BlockPos(0, 73, 54))
+        val withTrack = laidApart(ramp, Gauge.GRAVITY to beyond)
+        val replay = offTheRamp(bare)
+        val leaves = (0L..200L).first { replay.at(bare, it) is BallStep.Flying }
+        replay.at(bare, leaves + 2)
+        val told = landingOf(withTrack, replay)
+        check(told != null && told.second.link.touches(beyond.first())) { "it was caught by the new track" }
+        val toldLater = offTheRamp(bare).also { it.at(bare, leaves + 5) }
+        check(landingOf(withTrack, toldLater) == told)
+        check(landingOf(withTrack, offTheRamp(withTrack)) == told) { "and by one that knew of it all along" }
+    }
+
+    test("a ball thrown off a crest comes back down on the track past it") {
+        val open = laidApart(Gauge.GRAVITY to listOf(crestFoot, crest, farFoot, farFoot.offset(0, 0, 32)))
+        val replay = BallRolling.Replay(Roll(BallAt(open.links.first { it.touches(crestFoot) }, 0.0, 1.2), since = 0))
+        val (landsAt, landed) = landingOf(open, replay) ?: error("it was not caught")
+        val leaves = (0..landsAt).first { replay.at(open, it) is BallStep.Flying }
+        check(landsAt - leaves > 3) { "it flew before it was caught, from $leaves to $landsAt" }
+        check(landed.speed > 0.5) { "and rolls on" }
+    }
+
+    test("a ball too slow for a loop falls onto the track beneath and rolls on") {
+        val loop = loopOf(Gauge.GRAVITY)
+        val replay = BallRolling.Replay(Roll(BallAt(loop.links.first(), 0.0, 1.1), since = 0))
+        val (_, landed) = landingOf(loop, replay) ?: error("nothing caught it")
+        val up = BallRolling.upAt(BallRolling.trackOf(loop, landed.link), landed.along)
+        check(up.y > 0) { "on track that can hold it" }
     }
 
     val switchAt = BlockPos(0, 80, 10)

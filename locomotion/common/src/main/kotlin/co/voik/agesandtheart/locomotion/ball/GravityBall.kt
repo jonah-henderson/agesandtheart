@@ -181,7 +181,8 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
             val resetFrom = if (wasNotTicked) lastTicked else time
             val hasBegunRolling = resetFrom >= replay.roll.since
             val isDueAFreshStart = hasBegunRolling && (wasNotTicked || time - replay.roll.since > RESET_AFTER)
-            if (isDueAFreshStart) (replay.at(network, resetFrom) as? BallStep.Rolled)?.let { setRolling(it.at) }
+            val isSettling = replay.settlingAt(resetFrom) != Vec3.ZERO
+            if (isDueAFreshStart && !isSettling) (replay.at(network, resetFrom) as? BallStep.Rolled)?.let { setRolling(it.at) }
             lastTicked = time
         }
         val rolling = this.replay ?: return
@@ -205,7 +206,7 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         when (now) {
             is BallStep.Rolled -> {
                 rollOn(now.at, network)
-                placeAt(now.at, network)
+                placeAt(now.at, network, rolling.settlingAt(time))
                 if (level is ServerLevel) countStillness(now.at, network, level)
                 if (level is ServerLevel) steerTheSwitchAhead(now.at, network, level)
             }
@@ -247,10 +248,12 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         for (cell in detectors) DetectorBlock.ballPassed(level, cell, colour, isRidden = hasHarness)
     }
 
-    /** Shatters a flying ball where it meets a block, falls out of the world, or has flown too long. */
+    /** Shatters a flying ball not about to land on track where it meets a block, falls out of the world, or has flown too long. */
     private fun endFlightIfItStruck(level: ServerLevel, rolling: BallRolling.Replay, now: BallStep.Flying, time: Long) {
         val flight = rolling.flight ?: return
-        val hasFlownTooLong = time - flight.since > LONGEST_FLIGHT
+        val isAboutToLand = rolling.landing?.let { it.time - time <= CAUGHT_FROM } == true
+        if (isAboutToLand) return
+        val hasFlownTooLong = time - flight.since > BallRolling.LONGEST_FLIGHT
         val isOutOfTheWorld = now.where.y < level.minY
         val meetsABlock = !level.noCollision(boundingBox.deflate(MISSES_BY))
         if (hasFlownTooLong || isOutOfTheWorld || meetsABlock) shatter(level, now.where)
@@ -292,8 +295,8 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         else -> LinesSeen.networkIn(level)
     }
 
-    private fun placeAt(at: BallAt, network: TrackNetwork) {
-        val middle = BallRolling.middleOf(network, at)
+    private fun placeAt(at: BallAt, network: TrackNetwork, offset: Vec3 = Vec3.ZERO) {
+        val middle = BallRolling.middleOf(network, at).add(offset)
         setPos(middle.x, middle.y - RADIUS, middle.z)
     }
 
@@ -478,9 +481,9 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         /** How long a gap between its ticks means it was not ticked, and stood where it was. */
         private const val NOT_TICKED_AFTER = 20L
 
-        /** How long a ball may fly off its track before it shatters regardless, and how far inside its box a block must reach to stop it. */
-        private const val LONGEST_FLIGHT = 200L
+        /** How far inside a flying ball's box a block must reach to stop it, and how many ticks before landing on track none does. */
         private const val MISSES_BY = 0.3
+        private const val CAUGHT_FROM = 3L
 
         /** How far two balls' spheres may overlap before they are taken to have met, so balls brushing past each other on near track are spared. */
         private const val BALLS_MISS_BY = 0.1
