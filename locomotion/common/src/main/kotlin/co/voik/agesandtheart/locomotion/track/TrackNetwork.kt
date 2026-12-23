@@ -277,6 +277,10 @@ class TrackNetwork(
     private val spanTracksMade = ConcurrentHashMap<Link, Track>()
     private val lengthsMade = ConcurrentHashMap<Link, Double>()
     private val stopsInOrderMade = ConcurrentHashMap<BlockPos, List<BlockPos>>()
+    private val turntablesTaken = ConcurrentHashMap<BlockPos, Boolean>()
+
+    /** Whether a turntable could be placed over the anchor at [pivot]. */
+    fun takesATurntable(pivot: BlockPos): Boolean = turntablesTaken.getOrPut(pivot) { withTurntablePlaced(pivot) is Result.Done }
 
     /** The stops on the track [from] stands on, numbered from one in the lasting order [Routes.reachedInOrder] gives. */
     fun stopsInOrderFrom(from: BlockPos): List<BlockPos> =

@@ -25,6 +25,7 @@ import net.minecraft.world.level.block.RenderShape
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import co.voik.agesandtheart.locomotion.body.GroundAtDocks
+import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.locomotion.track.StopSettings
 import net.minecraft.core.component.DataComponentGetter
 import net.minecraft.core.component.DataComponentMap
@@ -60,7 +61,7 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
     /** Its own block to a player shown it; otherwise the car's block it carries, if any, and else nothing. */
     override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape {
         val player = (context as? EntityCollisionContext)?.entity as? Player
-        if (player != null && isShownTo(player, state)) return SHAPE
+        if (player != null && isShownTo(player, state, pos)) return SHAPE
         return carriedAt(level, pos)?.getShape(level, pos, context) ?: Shapes.empty()
     }
 
@@ -141,19 +142,34 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
 
         private fun carriedAt(level: BlockGetter, pos: BlockPos): BlockState? = (level.getBlockEntity(pos) as? TrackAnchorBlockEntity)?.carried
 
-        /** Whether [player] is shown the anchor at [state]: holding what works anchors, or a name tag to name a dock, or with the track view on. */
-        fun isShownTo(player: Player, state: BlockState): Boolean {
+        /**
+         * Whether [player] is shown the anchor [state] at [pos]: holding what works every anchor, or a turntable where one could
+         * go over it, or a name tag to name a dock, or with the track view on.
+         */
+        fun isShownTo(player: Player, state: BlockState, pos: BlockPos): Boolean {
             val isNamingADock = state.block is DockBlock && InteractionHand.entries.any { player.getItemInHand(it).`is`(Items.NAME_TAG) }
             val hasTheViewOn = player.level().isClientSide && TrackView.isToggledOn
-            return isLookingForAnchors(player) || isNamingADock || hasTheViewOn
+            val isWhereAHeldTurntableGoes = holdsATurntable(player) && networkSeenBy(player).takesATurntable(pos)
+            return holdsWhatWorksEveryAnchor(player) || isWhereAHeldTurntableGoes || isNamingADock || hasTheViewOn
+        }
+
+        private fun networkSeenBy(player: Player): TrackNetwork {
+            val level = player.level()
+            return if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
+        }
+
+        private fun holdsWhatWorksEveryAnchor(player: Player): Boolean = InteractionHand.entries.any { hand ->
+            val item = player.getItemInHand(hand).item
+            item is TrackItem || item is TrackWrenchItem || item == LocomotionContent.TRACK_ANCHOR
+        }
+
+        private fun holdsATurntable(player: Player): Boolean = InteractionHand.entries.any { hand ->
+            val item = player.getItemInHand(hand).item
+            item == LocomotionContent.TURNTABLE || item == LocomotionContent.SUSPENDED_TURNTABLE
         }
 
         /** Whether [player] holds what works anchors, and so is shown them: track, the track wrench, an anchor or a turntable. */
-        fun isLookingForAnchors(player: Player): Boolean = InteractionHand.entries.any { hand ->
-            val item = player.getItemInHand(hand).item
-            item is TrackItem || item is TrackWrenchItem || item == LocomotionContent.TRACK_ANCHOR ||
-                item == LocomotionContent.TURNTABLE || item == LocomotionContent.SUSPENDED_TURNTABLE
-        }
+        fun isLookingForAnchors(player: Player): Boolean = holdsWhatWorksEveryAnchor(player) || holdsATurntable(player)
     }
 }
 
