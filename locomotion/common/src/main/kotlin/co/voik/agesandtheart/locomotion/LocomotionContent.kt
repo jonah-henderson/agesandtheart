@@ -1,6 +1,8 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.content.AgeCreativeTab
+import co.voik.agesandtheart.locomotion.ball.CatchConeBlock
+import co.voik.agesandtheart.locomotion.ball.CatchConeItem
 import co.voik.agesandtheart.locomotion.ball.CrystaliserBlock
 import co.voik.agesandtheart.locomotion.ball.CrystaliserItem
 import co.voik.agesandtheart.locomotion.ball.CrystaliserBlockEntity
@@ -77,6 +79,7 @@ object LocomotionContent {
     private val CRYSTALISER_ID: Identifier = Locomotion.id("crystaliser")
     private val CRYSTALISER_HARNESS_ID: Identifier = Locomotion.id("crystaliser_harness")
     private val DISMOUNT_STATION_ID: Identifier = Locomotion.id("dismount_station")
+    private val CATCH_CONE_ID: Identifier = Locomotion.id("catch_cone")
     private val GRAVITY_TRACK_SWITCH_ID: Identifier = Locomotion.id("gravity_track_switch")
     private val BOOSTER_ID: Identifier = Locomotion.id("booster")
     private val DETECTOR_ID: Identifier = Locomotion.id("gravity_track_detector")
@@ -155,6 +158,7 @@ object LocomotionContent {
     val DOCK_BLOCK: Block = DockBlock(anchorProperties(DOCK_ID))
     val HOLDING_DOCK_BLOCK: Block = HoldingDockBlock(anchorProperties(HOLDING_DOCK_ID))
     val DISMOUNT_STATION_BLOCK: Block = DismountStationBlock(anchorProperties(DISMOUNT_STATION_ID))
+    val CATCH_CONE_BLOCK: Block = CatchConeBlock(anchorProperties(CATCH_CONE_ID))
     val GRAVITY_TRACK_SWITCH_BLOCK: Block = SwitchBlock(anchorProperties(GRAVITY_TRACK_SWITCH_ID))
     val SPINNER_BLOCK: Block = SpinnerBlock(anchorProperties(SPINNER_ID))
     val BOOSTER_BLOCK: BoosterBlock = BoosterBlock(crystaliserProperties(BOOSTER_ID))
@@ -175,6 +179,7 @@ object LocomotionContent {
     val TRACK_ANCHOR: Item = BlockItem(TRACK_ANCHOR_BLOCK, properties(TRACK_ANCHOR_ID).useBlockDescriptionPrefix())
     val RAIL_SUPPORT: Item = RailSupportItem(RAIL_SUPPORT_BLOCK, properties(RAIL_SUPPORT_ID).useBlockDescriptionPrefix())
     val DISMOUNT_STATION: Item = BlockItem(DISMOUNT_STATION_BLOCK, properties(DISMOUNT_STATION_ID).useBlockDescriptionPrefix())
+    val CATCH_CONE: Item = CatchConeItem(CATCH_CONE_BLOCK, properties(CATCH_CONE_ID).useBlockDescriptionPrefix())
     val GRAVITY_TRACK_SWITCH: Item = BlockItem(GRAVITY_TRACK_SWITCH_BLOCK, properties(GRAVITY_TRACK_SWITCH_ID).useBlockDescriptionPrefix())
     val BOOSTER: Item = BoosterItem(BOOSTER_BLOCK, properties(BOOSTER_ID).useBlockDescriptionPrefix())
     val DETECTOR: Item = DetectorItem(DETECTOR_BLOCK, properties(DETECTOR_ID).useBlockDescriptionPrefix())
@@ -192,7 +197,7 @@ object LocomotionContent {
 
 
     val TRACK_ANCHOR_ENTITY: BlockEntityType<TrackAnchorBlockEntity> =
-        BlockEntityType({ pos, state -> TrackAnchorBlockEntity(pos, state) }, setOf(TRACK_ANCHOR_BLOCK, DOCK_BLOCK, HOLDING_DOCK_BLOCK, TURNTABLE_BLOCK, SUSPENDED_TURNTABLE_BLOCK, DISMOUNT_STATION_BLOCK, GRAVITY_TRACK_SWITCH_BLOCK, SPINNER_BLOCK))
+        BlockEntityType({ pos, state -> TrackAnchorBlockEntity(pos, state) }, setOf(TRACK_ANCHOR_BLOCK, DOCK_BLOCK, HOLDING_DOCK_BLOCK, TURNTABLE_BLOCK, SUSPENDED_TURNTABLE_BLOCK, DISMOUNT_STATION_BLOCK, CATCH_CONE_BLOCK, GRAVITY_TRACK_SWITCH_BLOCK, SPINNER_BLOCK))
 
     /** The dock a call button was paired with, on the item and so on the button placed from it. */
     val PAIRED_DOCK: DataComponentType<GlobalPos> = DataComponentType.builder<GlobalPos>()
@@ -379,6 +384,7 @@ object LocomotionContent {
             CRYSTALISER_ID to CRYSTALISER_BLOCK,
             CRYSTALISER_HARNESS_ID to CRYSTALISER_HARNESS_BLOCK,
             DISMOUNT_STATION_ID to DISMOUNT_STATION_BLOCK,
+            CATCH_CONE_ID to CATCH_CONE_BLOCK,
             GRAVITY_TRACK_SWITCH_ID to GRAVITY_TRACK_SWITCH_BLOCK,
             BOOSTER_ID to BOOSTER_BLOCK,
             DETECTOR_ID to DETECTOR_BLOCK,
@@ -394,7 +400,7 @@ object LocomotionContent {
     val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, PAIRED_SPINNER_ID to PAIRED_SPINNER, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT, GUY_WIRE_FROM_ID to GUY_WIRE_FROM, WRENCH_MODE_ID to WRENCH_MODE, TRANSFER_FROM_ID to TRANSFER_FROM)
 
     val items: List<Pair<Identifier, Item>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, TRACK_WRENCH_ID to TRACK_WRENCH, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT, IRON_WIRE_ID to IRON_WIRE, IRON_WIRE_SPOOL_ID to IRON_WIRE_SPOOL, COPPER_WIRE_ID to COPPER_WIRE, COPPER_WIRE_SPOOL_ID to COPPER_WIRE_SPOOL, RAIL_SUPPORT_ID to RAIL_SUPPORT, CRYSTALISER_ID to CRYSTALISER, CRYSTALISER_HARNESS_ID to CRYSTALISER_HARNESS, DISMOUNT_STATION_ID to DISMOUNT_STATION, GRAVITY_TRACK_SWITCH_ID to GRAVITY_TRACK_SWITCH, BOOSTER_ID to BOOSTER, DETECTOR_ID to DETECTOR, SPINNER_ID to SPINNER, SPINNER_REMOTE_ID to SPINNER_REMOTE) +
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, TRACK_WRENCH_ID to TRACK_WRENCH, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT, IRON_WIRE_ID to IRON_WIRE, IRON_WIRE_SPOOL_ID to IRON_WIRE_SPOOL, COPPER_WIRE_ID to COPPER_WIRE, COPPER_WIRE_SPOOL_ID to COPPER_WIRE_SPOOL, RAIL_SUPPORT_ID to RAIL_SUPPORT, CRYSTALISER_ID to CRYSTALISER, CRYSTALISER_HARNESS_ID to CRYSTALISER_HARNESS, DISMOUNT_STATION_ID to DISMOUNT_STATION, CATCH_CONE_ID to CATCH_CONE, GRAVITY_TRACK_SWITCH_ID to GRAVITY_TRACK_SWITCH, BOOSTER_ID to BOOSTER, DETECTOR_ID to DETECTOR, SPINNER_ID to SPINNER, SPINNER_REMOTE_ID to SPINNER_REMOTE) +
             TRACKS.map { (gauge, item) -> trackId(gauge) to item } + (BOGEY_ID to BOGEY) +
             GUY_WIRE_HOOK_ITEMS.map { (metal, item) -> hookId(metal) to item }
 
@@ -402,7 +408,7 @@ object LocomotionContent {
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)
 
     val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, TRACK_WRENCH, TURNTABLE, SUSPENDED_TURNTABLE, CALL_BUTTON) + TRACKS.values + INSTRUMENT_PANEL + BOGEY + STOP_PLATE + CARGO_PORT + GUY_WIRE_HOOK_ITEMS.values +
-        IRON_WIRE + IRON_WIRE_SPOOL + COPPER_WIRE + COPPER_WIRE_SPOOL + RAIL_SUPPORT + CRYSTALISER + CRYSTALISER_HARNESS + DISMOUNT_STATION + GRAVITY_TRACK_SWITCH + BOOSTER + DETECTOR + SPINNER + SPINNER_REMOTE
+        IRON_WIRE + IRON_WIRE_SPOOL + COPPER_WIRE + COPPER_WIRE_SPOOL + RAIL_SUPPORT + CRYSTALISER + CRYSTALISER_HARNESS + DISMOUNT_STATION + CATCH_CONE + GRAVITY_TRACK_SWITCH + BOOSTER + DETECTOR + SPINNER + SPINNER_REMOTE
 
     private fun properties(id: Identifier): Item.Properties = Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))
 }

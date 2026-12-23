@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "agesandtheart_locomotion:catch_cone"
+        }
+      ]
+    }
+  ],
+  "random_sequence": "agesandtheart_locomotion:blocks/catch_cone"
+}

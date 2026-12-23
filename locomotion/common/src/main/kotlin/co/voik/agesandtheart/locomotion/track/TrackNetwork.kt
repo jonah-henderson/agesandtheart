@@ -236,6 +236,7 @@ class TrackNetwork(
     val detectors: Map<BlockPos, Set<BlockPos>> = emptyMap(),
     val spinners: Map<BlockPos, Spinner> = emptyMap(),
     val oneWays: Map<Set<BlockPos>, BlockPos> = emptyMap(),
+    val catchCones: Set<BlockPos> = emptySet(),
 ) {
     /** A span's look is let go of with the span, and a support with the span it grips, or where the span no longer passes it. */
     private fun with(
@@ -256,18 +257,19 @@ class TrackNetwork(
         detectors: Map<BlockPos, Set<BlockPos>> = this.detectors,
         spinners: Map<BlockPos, Spinner> = this.spinners,
         oneWays: Map<Set<BlockPos>, BlockPos> = this.oneWays,
+        catchCones: Set<BlockPos> = this.catchCones,
     ): TrackNetwork {
         val spannedNow by lazy { links.mapTo(HashSet()) { it.spanned } }
         val stillSpanned = if (links === this.links) spanLooks else spanLooks.filterKeys { it in spannedNow }
         val boostersStillBy = if (links === this.links) boosters else boosters.filterValues { it.spanned in spannedNow }
         val detectorsStillBy = if (links === this.links) detectors else detectors.filterValues { it in spannedNow }
         val oneWaysStillSpanned = if (links === this.links) oneWays else oneWays.filterKeys { it in spannedNow }
-        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations, switches, boostersStillBy, detectorsStillBy, spinners, oneWaysStillSpanned)
+        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations, switches, boostersStillBy, detectorsStillBy, spinners, oneWaysStillSpanned, catchCones)
         val trackMayHaveMoved = links !== this.links || turns !== this.turns || heldAims !== this.heldAims || anchors !== this.anchors || turntables !== this.turntables
         if (supports.isEmpty() || !trackMayHaveMoved) return changed
         val stillGripped = supports.filter { (cell, support) -> changed.supportPlaceOf(cell, support) != null }
         if (stillGripped.size == supports.size) return changed
-        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations, switches, boostersStillBy, detectorsStillBy, spinners, oneWaysStillSpanned)
+        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations, switches, boostersStillBy, detectorsStillBy, spinners, oneWaysStillSpanned, catchCones)
     }
 
     /** Its track divided into sections between places to wait, found as they are asked for. */
@@ -310,6 +312,7 @@ class TrackNetwork(
         holdingDocks = holdingDocks - anchor,
         orientationBoundaries = orientationBoundaries - anchor,
         dismountStations = dismountStations - anchor,
+        catchCones = catchCones - anchor,
         switches = switches - anchor,
         spinners = (spinners - anchor).mapValues { (_, spinner) ->
             spinner.copy(exits = spinner.exits.filterValues { it != anchor }, entries = spinner.entries.filterValues { it != anchor })
@@ -333,6 +336,20 @@ class TrackNetwork(
     fun isADismountStation(anchor: BlockPos): Boolean = anchor in dismountStations
 
     fun withDismountStation(anchor: BlockPos): TrackNetwork = with(dismountStations = dismountStations + anchor)
+
+    /** Whether the anchor at [anchor] is a catch cone, which takes a flying ball onto the one span it has. */
+    fun isACatchCone(anchor: BlockPos): Boolean = anchor in catchCones
+
+    fun withCatchCone(anchor: BlockPos): TrackNetwork = with(catchCones = catchCones + anchor)
+
+    fun withoutCatchCone(anchor: BlockPos): TrackNetwork = with(catchCones = catchCones - anchor)
+
+    /** Whether gravity track ends in the open at [anchor], a ball rolling to it flying off: not at a spinner's point. */
+    fun isAnOpenGravityEnd(anchor: BlockPos): Boolean =
+        linksAt(anchor).singleOrNull()?.gauge?.isGravity == true && !isASpinnerPoint(anchor)
+
+    private fun isASpinnerPoint(anchor: BlockPos): Boolean =
+        spinners.values.any { anchor in it.exits.values || anchor in it.entries.values }
 
     fun withBooster(cell: BlockPos, booster: Booster): TrackNetwork = with(boosters = boosters + (cell to booster))
 
@@ -414,12 +431,11 @@ class TrackNetwork(
 
     /**
      * Whether laying track to [anchor] ends there, laying on from it no further: a spinner's point or the end of a switch's
-     * section, which take only the one span, or a dismount station, where the line ends.
+     * section or a catch cone, which take only the one span, or a dismount station, where the line ends.
      */
     fun endsLayingAt(anchor: BlockPos): Boolean {
         val isASwitchEnd = linksAt(anchor).any { it.endAcrossFrom(anchor).anchor in switches }
-        val isASpinnerPoint = spinners.values.any { anchor in it.exits.values || anchor in it.entries.values }
-        return isASwitchEnd || isASpinnerPoint || anchor in dismountStations
+        return isASwitchEnd || isASpinnerPoint(anchor) || anchor in dismountStations || anchor in catchCones
     }
 
     /** The network with [anchors] that are a spinner's points beneath or over its hoops moved so a ball on their track has its middle straight through the hoop. */
@@ -670,12 +686,14 @@ class TrackNetwork(
 
     /**
      * Whether track at [gauge] may be laid to or from [anchor]: not a turntable's, a spinner's or a switch's own, which take
-     * track only at their snap points, nor gravity track's with track on both sides, which branches only at a switch.
+     * track only at their snap points, nor gravity track's with track on both sides, which branches only at a switch, nor a
+     * catch cone's but for the one span of gravity track.
      */
     fun takesTrackAt(anchor: BlockPos, gauge: Gauge): Boolean {
         val isAPivot = isATurntable(anchor) || anchor in spinners || anchor in switches
         val isGravityTrackRunningThrough = gauge.isGravity && Side.entries.all { linksAt(End(anchor, it)).isNotEmpty() }
-        return !isAPivot && !isGravityTrackRunningThrough
+        val isRefusedByACone = anchor in catchCones && (!gauge.isGravity || linksAt(anchor).isNotEmpty())
+        return !isAPivot && !isGravityTrackRunningThrough && !isRefusedByACone
     }
 
     fun turntableAt(pivot: BlockPos): Turntable? = turntables[pivot]
@@ -903,13 +921,15 @@ class TrackNetwork(
         fun isFullAt(end: End) = linksAt(end).size >= SPANS_A_SIDE || isTakenByATransfer(end) || isTakenByASpoke(end)
         val sideIsFull = isFullAt(link.from) || isFullAt(link.to)
         fun wouldBranchTooFarAt(end: End): Boolean {
+            if (end.anchor in catchCones) return linksAt(end.anchor).isNotEmpty()
             val onThisSide = linksAt(end).size + 1
             if (switches[end.anchor] == null) return onThisSide > 1
             val mostOnThisSide = if (end.side == Side.FRONT) SWITCH_BRANCHES else 1
             return onThisSide > mostOnThisSide
         }
         val wouldBranchGravityTrack = gauge.isGravity && (wouldBranchTooFarAt(link.from) || wouldBranchTooFarAt(link.to))
-        fun meetsTheOtherKind(anchor: BlockPos) = linksAt(anchor).any { it.gauge.isGravity != gauge.isGravity }
+        fun isCarTrackToACone(anchor: BlockPos) = !gauge.isGravity && anchor in catchCones
+        fun meetsTheOtherKind(anchor: BlockPos) = isCarTrackToACone(anchor) || linksAt(anchor).any { it.gauge.isGravity != gauge.isGravity }
         val wouldMeetTheOtherKind = meetsTheOtherKind(from) || meetsTheOtherKind(to)
         val isCarTrackToASwitch = !gauge.isGravity && (from in switches || to in switches)
         val isTrackIntoASwitch = from in switches || to in switches
@@ -1297,8 +1317,8 @@ class TrackNetwork(
             ).apply(instance, ::OneWay)
         }
 
-        /** Everything but its one-way spans: a record codec holds sixteen fields at most, so those are kept beside it, in the same map. */
-        private val ALL_BUT_ONE_WAYS: MapCodec<TrackNetwork> = RecordCodecBuilder.mapCodec { instance ->
+        /** What came first: a record codec holds sixteen fields at most, so the rest are kept beside these, in the same map. */
+        private val FIRST_SIXTEEN: MapCodec<TrackNetwork> = RecordCodecBuilder.mapCodec { instance ->
             instance.group(
                 BlockPos.CODEC.listOf().fieldOf("anchors").forGetter { it.anchors.toList() },
                 Link.CODEC.listOf().fieldOf("links").forGetter(TrackNetwork::links),
@@ -1354,11 +1374,14 @@ class TrackNetwork(
 
         val CODEC: Codec<TrackNetwork> = RecordCodecBuilder.create { instance ->
             instance.group(
-                ALL_BUT_ONE_WAYS.forGetter { it },
+                FIRST_SIXTEEN.forGetter { it },
                 ONE_WAY_CODEC.listOf().optionalFieldOf("one_ways", emptyList()).forGetter { network ->
                     network.oneWays.map { (spanned, toward) -> OneWay(spanned.toList(), toward) }
                 },
-            ).apply(instance) { network, oneWays -> network.with(oneWays = oneWays.associate { it.spanned.toSet() to it.toward }) }
+                BlockPos.CODEC.listOf().optionalFieldOf("catch_cones", emptyList()).forGetter { it.catchCones.toList() },
+            ).apply(instance) { network, oneWays, catchCones ->
+                network.with(oneWays = oneWays.associate { it.spanned.toSet() to it.toward }, catchCones = catchCones.toSet())
+            }
         }
     }
 }

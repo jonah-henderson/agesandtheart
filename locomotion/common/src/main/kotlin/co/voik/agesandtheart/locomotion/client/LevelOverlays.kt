@@ -14,5 +14,6 @@ object LevelOverlays {
         WireBeingStrung.submitGhost(poseStack, collector, camera)
         RailSupportGhosts.submit(poseStack, collector, camera)
         BeneathTrackGhosts.submit(poseStack, collector, camera)
+        CatchConeGhost.submit(poseStack, collector, camera)
     }
 }

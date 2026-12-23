@@ -31,6 +31,7 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
 import org.joml.Vector3f
@@ -218,7 +219,7 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
             is BallStep.Shattered -> if (level is ServerLevel) shatter(level, now.where)
             is BallStep.Flying -> {
                 setPos(now.where.x, now.where.y - RADIUS, now.where.z)
-                if (level is ServerLevel) endFlightIfItStruck(level, rolling, now, time)
+                if (level is ServerLevel) endFlightIfItStruck(level, rolling, now, time) else noteItsFlight(level, rolling)
             }
             is BallStep.Caught -> placeAt(now.at, network)
             is BallStep.Spinning -> {
@@ -251,12 +252,17 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
     /** Shatters a flying ball not about to land on track where it meets a block, falls out of the world, or has flown too long. */
     private fun endFlightIfItStruck(level: ServerLevel, rolling: BallRolling.Replay, now: BallStep.Flying, time: Long) {
         val flight = rolling.flight ?: return
-        val isAboutToLand = rolling.landing?.let { it.time - time <= CAUGHT_FROM } == true
+        val isAboutToLand = rolling.landing?.let { time >= it.isSafeFrom } == true
         if (isAboutToLand) return
         val hasFlownTooLong = time - flight.since > BallRolling.LONGEST_FLIGHT
         val isOutOfTheWorld = now.where.y < level.minY
-        val meetsABlock = !level.noCollision(boundingBox.deflate(MISSES_BY))
-        if (hasFlownTooLong || isOutOfTheWorld || meetsABlock) shatter(level, now.where)
+        if (hasFlownTooLong || isOutOfTheWorld || meetsABlock(level, now.where)) shatter(level, now.where)
+    }
+
+    /** Remembers a flight off track, for a player placing a catch cone; one made over no track never was on any. */
+    private fun noteItsFlight(level: Level, rolling: BallRolling.Replay) {
+        val hasBeenOnTrack = rolling.roll.start != null
+        if (hasBeenOnTrack) rolling.flight?.let { LastFlightSeen.note(level, it) }
     }
 
     /** A harness waiting beneath its crystaliser faces the way its rider looks. */
@@ -481,9 +487,11 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         /** How long a gap between its ticks means it was not ticked, and stood where it was. */
         private const val NOT_TICKED_AFTER = 20L
 
-        /** How far inside a flying ball's box a block must reach to stop it, and how many ticks before landing on track none does. */
+        /** How far inside a flying ball's box a block must reach to stop it. */
         private const val MISSES_BY = 0.3
-        private const val CAUGHT_FROM = 3L
+
+        /** Whether a flying ball with its middle at [middle] meets a block of [level]'s there. */
+        fun meetsABlock(level: Level, middle: Vec3): Boolean = !level.noCollision(AABB(middle, middle).inflate(RADIUS - MISSES_BY))
 
         /** How far two balls' spheres may overlap before they are taken to have met, so balls brushing past each other on near track are spared. */
         private const val BALLS_MISS_BY = 0.1

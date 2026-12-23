@@ -71,6 +71,17 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         if (isAChange) change(network.withDismountStation(anchor), level)
     }
 
+    /** Makes the anchor at [anchor] a catch cone, where it was not one. */
+    fun addCatchCone(anchor: BlockPos, level: ServerLevel) {
+        val isAChange = anchor in network.anchors && !network.isACatchCone(anchor)
+        if (isAChange) change(network.withCatchCone(anchor), level)
+    }
+
+    /** Forgets the catch cone at [anchor], which is an anchor of another kind now. */
+    fun removeCatchCone(anchor: BlockPos, level: ServerLevel) {
+        if (network.isACatchCone(anchor)) change(network.withoutCatchCone(anchor), level)
+    }
+
     /** Records the booster just placed in [cell]. */
     fun addBooster(cell: BlockPos, booster: Booster, level: ServerLevel) {
         change(network.withBooster(cell, booster), level)

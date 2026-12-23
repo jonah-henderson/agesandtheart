@@ -8,8 +8,20 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import kotlin.math.ceil
 
-/** A flying ball caught by gravity track: rolling as [at] from [time] on, its middle then [offset] from where it rides there. */
-data class Landing(val time: Long, val at: BallAt, val offset: Vec3) {
+/**
+ * A flying ball caught by gravity track: rolling as [at] from [time] on, its middle then [offset] from where it rides there;
+ * or caught by a catch cone and carried through it as [funnel] says until then.
+ */
+data class Landing(val time: Long, val at: BallAt, val offset: Vec3, val funnel: Funnel? = null) {
+
+    /** From when no block in its way shatters it, the track it is landing on being built of them. */
+    val isSafeFrom: Long get() = minOf(time - SAFE_BEFORE_LANDING, funnel?.entered?.toLong() ?: time)
+
+    /** Whether it is inside a catch cone of [network]'s at [now], and will still come out of it onto the track it was to. */
+    fun isInAConeAt(now: Long, network: TrackNetwork): Boolean {
+        val passing = funnel ?: return false
+        return now >= passing.entered && network.isACatchCone(passing.cone) && at.link in network.links
+    }
 
     /** How far from where it rides its middle still is at [now], as it settles onto the track. */
     fun offsetAt(now: Long): Vec3 {
@@ -24,7 +36,10 @@ data class Landing(val time: Long, val at: BallAt, val offset: Vec3) {
         /** How many ticks a ball takes to settle onto the track that caught it. */
         const val SETTLES_FOR = 6L
 
-        private const val SAMPLES_A_TICK = 8
+        /** How many ticks before it lands blocks no longer shatter a ball. */
+        private const val SAFE_BEFORE_LANDING = 3L
+
+        const val SAMPLES_A_TICK = 8
 
         /** How far a ball must have been from all track before coming near some counts as coming back to it. */
         private const val CLEAR_OF_TRACK = 0.25
@@ -40,11 +55,12 @@ data class Landing(val time: Long, val at: BallAt, val offset: Vec3) {
 
         /**
          * Where on [network]'s gravity track a ball on [flight] is caught, after [after]: where it comes down through the line it
-         * would ride, or passes nearest it. Null where it meets no track before it has flown its longest.
+         * would ride, or passes nearest it, or where it comes into a catch cone. Null where it meets none before it has flown its longest.
          */
         fun of(network: TrackNetwork, flight: BallRolling.Flight, after: Long = flight.since): Landing? {
             val stretches = network.links.filter { it.gauge.isGravity }.map { Stretch(network, it) }
             if (stretches.isEmpty()) return null
+            val mouths = network.catchCones.filter { network.linksAt(it).isNotEmpty() }.mapNotNull { ConeMouth.of(network, it) }
             var hasRisen = false
             var hasComeClear = false
             var before = flight.after(0.0)
@@ -52,6 +68,8 @@ data class Landing(val time: Long, val at: BallAt, val offset: Vec3) {
             for (sample in 0..BallRolling.LONGEST_FLIGHT * SAMPLES_A_TICK) {
                 val ticks = sample.toDouble() / SAMPLES_A_TICK
                 val now = flight.after(ticks)
+                val takenInBy = if (flight.since + ticks >= after) mouths.firstOrNull { it.takes(now) } else null
+                if (takenInBy != null) return throughACone(network, takenInBy, flight, ticks)
                 val nearest = stretches.mapNotNull { it.nearestTo(now.where) }.minByOrNull { it.distanceTo(now.where) }
                 val caughtAt = when {
                     hasRisen && nearest != null && nearest.isComeDownThrough(before.where, now.where) -> nearest
@@ -66,6 +84,17 @@ data class Landing(val time: Long, val at: BallAt, val offset: Vec3) {
                 nearestBefore = nearest
             }
             return null
+        }
+
+        /** A ball on [flight] caught by the cone with [mouth], [entry] ticks into it. */
+        private fun throughACone(network: TrackNetwork, mouth: ConeMouth, flight: BallRolling.Flight, entry: Double): Landing {
+            val funnel = Funnel.through(mouth, flight, entry)
+            val link = network.linksAt(mouth.anchor).first()
+            val time = ceil(funnel.leaves).toLong()
+            val past = (funnel.speed * (time - funnel.leaves)).coerceAtMost(network.lengthOf(link))
+            val leavesFromItsStart = link.from.anchor == mouth.anchor
+            val at = if (leavesFromItsStart) BallAt(link, past, funnel.speed) else BallAt(link, network.lengthOf(link) - past, -funnel.speed)
+            return Landing(time, at, Vec3.ZERO, funnel)
         }
 
         /** A ball [flying] caught at [place], [ticks] after [since]; null where the track there hangs over it and could not hold it. */

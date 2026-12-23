@@ -35,6 +35,10 @@ enum class TrackLook(val colour: Int, val isGhost: Boolean) {
 
     /** The branch a ball's rider will take at the next switch. */
     WAY_AHEAD(0xC0FFD24A.toInt(), true),
+
+    /** The way the last ball off its track flew, and that way where a held catch cone would catch it. */
+    FLIGHT(0xA0FFFFFF.toInt(), true),
+    FLIGHT_CAUGHT(0xC040FF60.toInt(), true),
     ;
 
     companion object {
@@ -219,15 +223,17 @@ object TrackDrawing {
         }
     }
 
-    /** How track at [gauge] is drawn where it has no look of its own: gravity track in cinnabar, car track in deepslate, a transfer in plain white tinted by its look. */
+    /** How track at [gauge] is drawn where it has no look of its own: gravity track in cinnabar, car track in deepslate, what is no track in plain white tinted by its look. */
     fun renderTypeFor(look: TrackLook, gauge: Gauge? = null): RenderType {
         val texture = when {
-            look == TrackLook.TRANSFER || look == TrackLook.WAY_AHEAD -> ARROW_PAINT
+            look in PLAIN_LOOKS -> ARROW_PAINT
             gauge?.isGravity == true -> GRAVITY_TRACK
             else -> TRACK
         }
         return if (look.isGhost) RenderTypes.entityTranslucent(texture) else RenderTypes.entitySolid(texture)
     }
+
+    private val PLAIN_LOOKS = setOf(TrackLook.TRANSFER, TrackLook.WAY_AHEAD, TrackLook.FLIGHT, TrackLook.FLIGHT_CAUGHT)
 
     /** How far below the track's line rails at a gauge are drawn, and their ties, for a car held as [hold] or none. */
     private class RailsDrawn(val drop: Double, val tieDrop: Double, val tieHalfLength: Double) {

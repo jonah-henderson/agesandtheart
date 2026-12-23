@@ -364,7 +364,8 @@ object BallRolling {
             }
             if (network !== workedOutOn) {
                 workedOutOn = network
-                hasSoughtLanding = false
+                val isInACone = landing?.isInAConeAt(reached, network) == true
+                if (!isInACone) hasSoughtLanding = false
                 checkpoints.firstOrNull { it.goesAnotherWayOn(network) }?.let {
                     goBackTo(it.time)
                     at = BallStep.Rolled(it.at)
@@ -411,7 +412,9 @@ object BallRolling {
             }
             val throwing = thrown
             if (throwing != null && time >= throwing.since && time < throwing.landsAt) return throwing.at(time)
-            return flight?.at(maxOf(time, reached)) ?: at
+            val flying = flight ?: return at
+            val throughACone = landing?.funnel?.takeIf { time >= it.entered }
+            return throughACone?.at(time.toDouble()) ?: flying.at(maxOf(time, reached))
         }
 
         /** Where a thrown ball comes down: on its exit's track, or, with none, flying on past where it would begin. */

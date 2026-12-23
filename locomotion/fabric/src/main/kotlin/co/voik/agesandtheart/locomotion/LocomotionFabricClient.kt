@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.ball.LastFlightSeen
 import co.voik.agesandtheart.locomotion.body.CarBodyPiecePayload
 import co.voik.agesandtheart.locomotion.client.AnchorScreen
 import co.voik.agesandtheart.locomotion.client.BodiesSeen
@@ -84,6 +85,7 @@ fun initClient() {
     ClientPlayNetworking.registerGlobalReceiver(CarBodyPiecePayload.TYPE) { payload, _ -> BodiesSeen.received(payload) }
     ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
         LinesSeen.forget()
+        LastFlightSeen.forget()
         BodiesSeen.forget()
         StandingSeen.forget()
         TrackLayingView.forget()

@@ -42,6 +42,8 @@ import net.minecraft.client.renderer.rendertype.RenderTypes
 import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
+import co.voik.agesandtheart.locomotion.ball.CatchConeBlock
+import co.voik.agesandtheart.locomotion.ball.ConeMouth
 import co.voik.agesandtheart.locomotion.ball.DismountStationBlock
 import co.voik.agesandtheart.locomotion.ball.SwitchBlock
 import co.voik.agesandtheart.locomotion.ball.SpinnerBlock
@@ -90,6 +92,9 @@ class TrackAnchorRenderState : BlockEntityRenderState() {
 
     /** The gantry and arm of a dismount station, where the anchor is one. */
     var station: StationShown? = null
+
+    /** The mouth of a catch cone, where the anchor is one. */
+    var cone: ConeMouth? = null
 
     /** The blade and lever of a switch, where the anchor is one with its branches laid. */
     var switch: SwitchShown? = null
@@ -182,6 +187,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.switch = if (anchor.blockState.block is SwitchBlock) SwitchDrawing.shownAt(anchor.blockPos, network, level, state.origin, state.lightCoords) else null
         state.spinner = if (anchor.blockState.block is SpinnerBlock) SpinnerDrawing.shownAt(anchor.blockPos, network, level, state.origin, partialTicks, state.lightCoords) else null
         state.station = if (isAStation) DismountStationDrawing.shownAt(anchor.blockPos, network, level, state.origin, partialTicks, state.lightCoords) else null
+        state.cone = if (anchor.blockState.block is CatchConeBlock) ConeMouth.of(network, anchor.blockPos) else null
         state.shownHolding = if (isShown) LinesSeen.networkIn(level).pointOf(anchor.blockPos).subtract(state.origin) else null
         state.platformSide = if (isShown) DockBlock.exitSideOf(anchor.blockState) else null
         val isADockInTheView = state.isInTheTrackView && anchor.blockState.block is DockBlock
@@ -331,6 +337,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         RailSupportDrawing.submit(state.supports, state.origin, poseStack, collector)
         BeneathTrackHousings.submit(state.housings, state.origin, poseStack, collector)
         state.station?.let { DismountStationDrawing.submit(it, poseStack, collector) }
+        state.cone?.let { CatchConeDrawing.submit(it, state.origin, state.lightCoords, poseStack, collector) }
         state.switch?.let { SwitchDrawing.submit(it, poseStack, collector) }
         state.spinner?.let { SpinnerDrawing.submit(it, poseStack, collector) }
         state.shownHolding?.let { submitBlock(it, state.platformSide, state.isAHoldingDock, state.isASwitch, state.lightCoords, poseStack, collector) }

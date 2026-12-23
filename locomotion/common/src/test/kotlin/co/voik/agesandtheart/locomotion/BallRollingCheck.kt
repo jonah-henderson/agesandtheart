@@ -5,7 +5,10 @@ import co.voik.agesandtheart.locomotion.ball.SwitchBlock
 import co.voik.agesandtheart.locomotion.track.Side
 import co.voik.agesandtheart.locomotion.ball.BallRolling
 import co.voik.agesandtheart.locomotion.ball.BallStep
+import co.voik.agesandtheart.locomotion.ball.CatchConePlacing
+import co.voik.agesandtheart.locomotion.ball.ConeMouth
 import co.voik.agesandtheart.locomotion.ball.CrystaliserBlock
+import co.voik.agesandtheart.locomotion.ball.Landing
 import co.voik.agesandtheart.locomotion.ball.Roll
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Booster
@@ -342,6 +345,47 @@ class BallRollingCheck : FunSpec({
         val toldLater = offTheRamp(bare).also { it.at(bare, leaves + 5) }
         check(landingOf(withTrack, toldLater) == told)
         check(landingOf(withTrack, offTheRamp(withTrack)) == told) { "and by one that knew of it all along" }
+    }
+
+    /** Track from a catch cone at its near end, its mouth facing back along z. */
+    val coneAt = BlockPos(0, 60, 40)
+    val coned = laid(Gauge.GRAVITY, coneAt, BlockPos(0, 60, 60)).withCatchCone(coneAt)
+
+    /** A flight whose ball is [aside] of the middle of the cone's mouth, going [velocity], twenty ticks in. */
+    fun flightPast(aside: Vec3, velocity: Vec3): BallRolling.Flight {
+        val mouth = ConeMouth.of(coned, coneAt) ?: error("no cone")
+        val ticks = 20.0
+        val leaving = velocity.add(0.0, BallRolling.PULL * ticks, 0.0)
+        val at = mouth.middle.add(aside).add(0.0, 0.0, -0.5)
+        val from = at.subtract(leaving.scale(ticks)).add(0.0, BallRolling.PULL * ticks * ticks / 2, 0.0)
+        return BallRolling.Flight(from, leaving, 0)
+    }
+
+    test("a catch cone catches a ball coming in well off its track and askew, and keeps all its speed") {
+        val flight = flightPast(Vec3(2.0, 0.5, 0.0), Vec3(-0.5, -0.6, 0.5))
+        val landing = Landing.of(coned, flight) ?: error("missed")
+        val funnel = landing.funnel ?: error("caught by the track, not the cone")
+        val cameInAt = flight.after(funnel.entered)
+        check(abs(landing.at.speed) - cameInAt.velocity.length() in -1.0e-6..1.0e-6) { "at the speed it came in at" }
+        check(funnel.at(funnel.entered).where.distanceTo(cameInAt.where) < 1.0e-6) { "without a jump into the cone" }
+        check(funnel.at(funnel.leaves).where.distanceTo(BallRolling.middleOf(coned, BallAt(landing.at.link, 0.0, 0.0))) < 1.0e-6) { "nor out of it" }
+        check(CatchConePlacing.entryInto(coneAt, coned, flight, struckAt = null) == funnel.entered) { "as its ghost says" }
+        check(Landing.of(coned.withoutCatchCone(coneAt), flight)?.at?.speed != landing.at.speed) { "and track alone does not" }
+    }
+
+    test("a catch cone lets by a ball going out of it, one too far aside, and one a block stops first") {
+        check(Landing.of(coned, flightPast(Vec3.ZERO, Vec3(0.0, 0.3, -1.0)))?.funnel == null) { "going out" }
+        check(Landing.of(coned, flightPast(Vec3(4.0, 0.0, 0.0), Vec3(0.0, -0.3, 1.0)))?.funnel == null) { "too far aside" }
+        check(CatchConePlacing.entryInto(coneAt, coned, flightPast(Vec3.ZERO, Vec3(0.0, -0.3, 1.0)), struckAt = 5) == null) { "stopped" }
+    }
+
+    test("a catch cone takes one span of gravity track, and is kept through the codec and let go of with its anchor") {
+        val behind = BlockPos(0, 60, 20)
+        val onward = coned.withAnchor(behind).linked(behind, coneAt, Gauge.GRAVITY)
+        check((onward as? TrackNetwork.Result.Refused)?.why == LinkRefusal.GRAVITY_TRACK_BRANCHING)
+        val saved = TrackNetwork.CODEC.encodeStart(JsonOps.INSTANCE, coned).getOrThrow()
+        check(TrackNetwork.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow().isACatchCone(coneAt))
+        check(!coned.withoutAnchor(coneAt).isACatchCone(coneAt))
     }
 
     test("a ball thrown off a crest comes back down on the track past it") {
