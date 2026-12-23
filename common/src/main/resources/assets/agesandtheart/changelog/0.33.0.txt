@@ -1,0 +1,18 @@
+[feature] the locomotion update
+[feature] build trains, lifts, elevators, carts, and, er, life size marble runs
+[feature] monorail, narrow gauge, standard gauge, and wide gauge styles
+[feature] regular or suspended cars for each
+[feature] any orientation for track, vertical included
+[feature] build the cars from regular blocks and ride them on a seat or standing
+[feature] named stations and auto pathfinding, call cars with a button
+[feature] transfer between tracks, including different track styles and orientations
+[feature] turntables! 
+[feature] configure it all with a track wrench
+[feature] custom control panels with all sorts of doodads
+[feature] drive the train yourself if you so desire (requires seat with panel in front)
+[feature] emergency help stuff like unstuck and deconstruct, right click on a stuck car
+[feature] customisable rail supports and other pieces
+[feature] automatically transfer cargo between cars and stations
+[feature] ride the marble run tracks yourself in a crystal ball
+[feature] bunch of excessively unnecessary nonsense for the marble tracks
+[feature] decorative guy wires for supports and whatnot. copper ones transmit arc crystal charges
