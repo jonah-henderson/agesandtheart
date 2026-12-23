@@ -5,7 +5,6 @@ import co.voik.agesandtheart.locomotion.body.CarBody
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.BlockPos
-import net.minecraft.core.Direction
 import net.minecraft.world.phys.Vec3
 
 /** What the panel in [cell] of a car's body carries. */
@@ -49,11 +48,8 @@ object CarPanels {
         ),
     )
 
-    /** How far a panel facing [facing] is turned clockwise from north, seen from above, as its blockstate turns its model. */
-    fun turnFromNorth(facing: Direction): Double = PanelFace.turnFromNorth(facing)
-
-    /** [inCar], measured from the car's floor, in [panel]'s block as its model has it facing north. */
-    fun inThePanel(body: CarBody, panel: BodyPanel, inCar: Vec3): Vec3 = PanelFace.asFacingNorth(panel.facing, inCar.subtract(body.fromFloor(panel.cell)))
+    /** [inCar], measured from the car's floor, where [panel]'s face has it. */
+    private fun onTheFace(body: CarBody, panel: BodyPanel, inCar: Vec3): Vec3 = panel.stance.onTheFace(inCar.subtract(body.fromFloor(panel.cell)))
 
     /** The press a rider at [eye] looking along [look], both measured in the car, makes on the nearest of [body]'s panels they reach. */
     fun pressAimedAt(body: CarBody, layoutOf: (BlockPos) -> PanelLayout, eye: Vec3, look: Vec3): AimedPress? {
@@ -61,7 +57,7 @@ object CarPanels {
         return body.panels
             .sortedBy { body.fromFloor(it.cell).add(HALF_A_BLOCK, HALF_A_BLOCK, HALF_A_BLOCK).distanceToSqr(eye) }
             .firstNotNullOfOrNull { panel ->
-                PanelFace.pressFrom(layoutOf(panel.cell), inThePanel(body, panel, eye), inThePanel(body, panel, reached))?.let { AimedPress(panel.cell, it) }
+                PanelFace.pressFrom(layoutOf(panel.cell), onTheFace(body, panel, eye), onTheFace(body, panel, reached))?.let { AimedPress(panel.cell, it) }
             }
     }
 }

@@ -84,7 +84,7 @@ class SeatedDriving {
             return body.panels
                 .filter { panel ->
                     val fromThePanel = seat.at.subtract(middleOf(panel.cell))
-                    val isOnItsUsersSide = fromThePanel.dot(panel.facing.unitVec3) > 0
+                    val isOnItsUsersSide = fromThePanel.dot(panel.stance.facing.unitVec3) > 0
                     val isWithinReach = Vec3(fromThePanel.x, 0.0, fromThePanel.z).length() <= REACH
                     isOnItsUsersSide && isWithinReach
                 }

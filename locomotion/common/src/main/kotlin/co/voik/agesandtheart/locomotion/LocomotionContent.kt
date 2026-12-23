@@ -65,6 +65,7 @@ object LocomotionContent {
     private val TRANSFER_FROM_ID: Identifier = Locomotion.id("transfer_from")
     private val STOP_DOORS_ID: Identifier = Locomotion.id("stop_doors")
     private val INSTRUMENT_PANEL_ID: Identifier = Locomotion.id("instrument_panel")
+    private val FLAT_INSTRUMENT_PANEL_ID: Identifier = Locomotion.id("flat_instrument_panel")
     private val PANEL_LAYOUT_ID: Identifier = Locomotion.id("panel_layout")
     private val STOP_PLATE_ID: Identifier = Locomotion.id("stop_plate")
     private val CARGO_PORT_ID: Identifier = Locomotion.id("cargo_port")
@@ -231,19 +232,23 @@ object LocomotionContent {
     val CALL_BUTTON_ENTITY: BlockEntityType<CallButtonBlockEntity> =
         BlockEntityType({ pos, state -> CallButtonBlockEntity(pos, state) }, setOf(CALL_BUTTON_BLOCK))
 
-    val INSTRUMENT_PANEL_BLOCK: Block = InstrumentPanelBlock(
-        BlockBehaviour.Properties.of()
-            .setId(ResourceKey.create(Registries.BLOCK, INSTRUMENT_PANEL_ID))
-            .mapColor(MapColor.METAL)
-            .strength(PANEL_STRENGTH)
-            .sound(SoundType.METAL)
-            .noOcclusion(),
-    )
+    private fun panelProperties(id: Identifier): BlockBehaviour.Properties = BlockBehaviour.Properties.of()
+        .setId(ResourceKey.create(Registries.BLOCK, id))
+        .mapColor(MapColor.METAL)
+        .strength(PANEL_STRENGTH)
+        .sound(SoundType.METAL)
+        .noOcclusion()
+
+    val INSTRUMENT_PANEL_BLOCK: Block = InstrumentPanelBlock(panelProperties(INSTRUMENT_PANEL_ID))
 
     val INSTRUMENT_PANEL: Item = BlockItem(INSTRUMENT_PANEL_BLOCK, properties(INSTRUMENT_PANEL_ID).useBlockDescriptionPrefix())
 
+    val FLAT_INSTRUMENT_PANEL_BLOCK: Block = FlatInstrumentPanelBlock(panelProperties(FLAT_INSTRUMENT_PANEL_ID))
+
+    val FLAT_INSTRUMENT_PANEL: Item = BlockItem(FLAT_INSTRUMENT_PANEL_BLOCK, properties(FLAT_INSTRUMENT_PANEL_ID).useBlockDescriptionPrefix())
+
     val INSTRUMENT_PANEL_ENTITY: BlockEntityType<InstrumentPanelBlockEntity> =
-        BlockEntityType({ pos, state -> InstrumentPanelBlockEntity(pos, state) }, setOf(INSTRUMENT_PANEL_BLOCK))
+        BlockEntityType({ pos, state -> InstrumentPanelBlockEntity(pos, state) }, setOf(INSTRUMENT_PANEL_BLOCK, FLAT_INSTRUMENT_PANEL_BLOCK))
 
     /** As vanilla's weighted pressure plates are, to stand on. */
     val STOP_PLATE_BLOCK: Block = StopPlateBlock(
@@ -378,6 +383,7 @@ object LocomotionContent {
             SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE_BLOCK,
             CALL_BUTTON_ID to CALL_BUTTON_BLOCK,
             INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_BLOCK,
+            FLAT_INSTRUMENT_PANEL_ID to FLAT_INSTRUMENT_PANEL_BLOCK,
             STOP_PLATE_ID to STOP_PLATE_BLOCK,
             CARGO_PORT_ID to CARGO_PORT_BLOCK,
             RAIL_SUPPORT_ID to RAIL_SUPPORT_BLOCK,
@@ -400,14 +406,14 @@ object LocomotionContent {
     val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, PAIRED_SPINNER_ID to PAIRED_SPINNER, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT, GUY_WIRE_FROM_ID to GUY_WIRE_FROM, WRENCH_MODE_ID to WRENCH_MODE, TRANSFER_FROM_ID to TRANSFER_FROM)
 
     val items: List<Pair<Identifier, Item>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, TRACK_WRENCH_ID to TRACK_WRENCH, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT, IRON_WIRE_ID to IRON_WIRE, IRON_WIRE_SPOOL_ID to IRON_WIRE_SPOOL, COPPER_WIRE_ID to COPPER_WIRE, COPPER_WIRE_SPOOL_ID to COPPER_WIRE_SPOOL, RAIL_SUPPORT_ID to RAIL_SUPPORT, CRYSTALISER_ID to CRYSTALISER, CRYSTALISER_HARNESS_ID to CRYSTALISER_HARNESS, DISMOUNT_STATION_ID to DISMOUNT_STATION, CATCH_CONE_ID to CATCH_CONE, GRAVITY_TRACK_SWITCH_ID to GRAVITY_TRACK_SWITCH, BOOSTER_ID to BOOSTER, DETECTOR_ID to DETECTOR, SPINNER_ID to SPINNER, SPINNER_REMOTE_ID to SPINNER_REMOTE) +
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, TRACK_WRENCH_ID to TRACK_WRENCH, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, FLAT_INSTRUMENT_PANEL_ID to FLAT_INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT, IRON_WIRE_ID to IRON_WIRE, IRON_WIRE_SPOOL_ID to IRON_WIRE_SPOOL, COPPER_WIRE_ID to COPPER_WIRE, COPPER_WIRE_SPOOL_ID to COPPER_WIRE_SPOOL, RAIL_SUPPORT_ID to RAIL_SUPPORT, CRYSTALISER_ID to CRYSTALISER, CRYSTALISER_HARNESS_ID to CRYSTALISER_HARNESS, DISMOUNT_STATION_ID to DISMOUNT_STATION, CATCH_CONE_ID to CATCH_CONE, GRAVITY_TRACK_SWITCH_ID to GRAVITY_TRACK_SWITCH, BOOSTER_ID to BOOSTER, DETECTOR_ID to DETECTOR, SPINNER_ID to SPINNER, SPINNER_REMOTE_ID to SPINNER_REMOTE) +
             TRACKS.map { (gauge, item) -> trackId(gauge) to item } + (BOGEY_ID to BOGEY) +
             GUY_WIRE_HOOK_ITEMS.map { (metal, item) -> hookId(metal) to item }
 
     /** Ages and the Art's creative tab, where the companion's items are shown. */
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)
 
-    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, TRACK_WRENCH, TURNTABLE, SUSPENDED_TURNTABLE, CALL_BUTTON) + TRACKS.values + INSTRUMENT_PANEL + BOGEY + STOP_PLATE + CARGO_PORT + GUY_WIRE_HOOK_ITEMS.values +
+    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, TRACK_WRENCH, TURNTABLE, SUSPENDED_TURNTABLE, CALL_BUTTON) + TRACKS.values + INSTRUMENT_PANEL + FLAT_INSTRUMENT_PANEL + BOGEY + STOP_PLATE + CARGO_PORT + GUY_WIRE_HOOK_ITEMS.values +
         IRON_WIRE + IRON_WIRE_SPOOL + COPPER_WIRE + COPPER_WIRE_SPOOL + RAIL_SUPPORT + CRYSTALISER + CRYSTALISER_HARNESS + DISMOUNT_STATION + CATCH_CONE + GRAVITY_TRACK_SWITCH + BOOSTER + DETECTOR + SPINNER + SPINNER_REMOTE
 
     private fun properties(id: Identifier): Item.Properties = Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))

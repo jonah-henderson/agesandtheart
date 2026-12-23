@@ -4,13 +4,12 @@ import co.voik.agesandtheart.locomotion.panel.PanelReadings
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailCar
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
-import co.voik.agesandtheart.locomotion.panel.CarPanels
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
+import co.voik.agesandtheart.locomotion.panel.PanelStance
 import co.voik.agesandtheart.locomotion.panel.PlacedControl
 import co.voik.agesandtheart.locomotion.ride.CarFrame
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import com.mojang.blaze3d.vertex.PoseStack
-import com.mojang.math.Axis
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.SubmitNodeCollector
@@ -83,7 +82,7 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         state.panels = body.panels.map { panel ->
             val layout = line.panelAt(panel.cell)
             val pointedAt = aimed?.takeIf { it.cell == panel.cell }?.let { layout.at(it.press.column, it.press.row) }
-            DrawnPanel(body.fromFloor(panel.cell), CarPanels.turnFromNorth(panel.facing).toFloat(), layout, pointedAt, lit.lightCoordsAt(panel.cell), readings)
+            DrawnPanel(body.fromFloor(panel.cell), panel.stance, layout, pointedAt, lit.lightCoordsAt(panel.cell), readings)
         }
         state.cushions = body.cushions.map { cushion ->
             val drawn = CushionRenderState()
@@ -148,12 +147,9 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
 
     /** The controls on a panel's face, turned as its block is, the one a rider points at drawn lighter; its block draws the panel. */
     private fun submitPanel(panel: DrawnPanel, poseStack: PoseStack, collector: SubmitNodeCollector) {
-        if (panel.layout.isBlank) return
         poseStack.pushPose()
-        poseStack.translate(panel.corner.x + HALF_A_BLOCK, panel.corner.y, panel.corner.z + HALF_A_BLOCK)
-        poseStack.rotateDegrees(Axis.YP, -panel.turnFromNorth)
-        poseStack.translate(-HALF_A_BLOCK, 0.0, -HALF_A_BLOCK)
-        PanelDrawing.submit(panel.layout, panel.light, poseStack, collector, drawsThePlate = false, pointedAt = panel.pointedAt, readings = panel.readings)
+        poseStack.translate(panel.corner.x, panel.corner.y, panel.corner.z)
+        PanelDrawing.submit(panel.layout, panel.stance, panel.light, poseStack, collector, panel.pointedAt, panel.readings)
         poseStack.popPose()
     }
 
@@ -174,8 +170,8 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
     /** A cell of a body whose block is drawn by its own renderer too: its corner from the middle of the floor, and what it draws. */
     class DrawnByItsRenderer(val fromFloor: Vec3, val state: BlockEntityRenderState)
 
-    /** A panel on a body: its block's corner from the middle of the floor, how its block is turned, what it carries, and what it shows. */
-    class DrawnPanel(val corner: Vec3, val turnFromNorth: Float, val layout: PanelLayout, val pointedAt: PlacedControl?, val light: Int, val readings: PanelReadings)
+    /** A panel on a body: its block's corner from the middle of the floor, how its face stands there, what it carries, and what it shows. */
+    class DrawnPanel(val corner: Vec3, val stance: PanelStance, val layout: PanelLayout, val pointedAt: PlacedControl?, val light: Int, val readings: PanelReadings)
 
     /** A cushion on a body: the middle of its bottom from the middle of the floor, and how it is drawn. */
     class DrawnCushion(val fromFloor: Vec3, val state: CushionRenderState)
@@ -210,6 +206,5 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
     private companion object {
         /** Nothing here is outlined; 26.2 asks every submitted block to say so. */
         const val NO_OUTLINE = 0
-        const val HALF_A_BLOCK = 0.5
     }
 }

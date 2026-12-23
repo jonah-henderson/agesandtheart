@@ -1,0 +1,10 @@
+{
+  "_comment": "An instrument panel and a block of temperstone; the panel's controls stay on it.",
+  "type": "minecraft:crafting_transmute",
+  "category": "redstone",
+  "input": "agesandtheart_locomotion:instrument_panel",
+  "material": "agesandtheart:temperstone",
+  "result": {
+    "id": "agesandtheart_locomotion:flat_instrument_panel"
+  }
+}

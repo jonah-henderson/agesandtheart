@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_instrument_panel": {
+      "conditions": {
+        "items": [
+          {
+            "items": "agesandtheart_locomotion:instrument_panel"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipes": "agesandtheart_locomotion:flat_instrument_panel"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_instrument_panel"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "agesandtheart_locomotion:flat_instrument_panel"
+    ]
+  }
+}

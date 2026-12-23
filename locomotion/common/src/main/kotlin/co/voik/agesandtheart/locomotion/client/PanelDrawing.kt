@@ -4,9 +4,9 @@ import co.voik.agesandtheart.locomotion.panel.ControlText
 import co.voik.agesandtheart.locomotion.panel.PanelFace
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.panel.PanelReadings
+import co.voik.agesandtheart.locomotion.panel.PanelStance
 import co.voik.agesandtheart.locomotion.panel.PlacedControl
 import com.mojang.blaze3d.vertex.PoseStack
-import com.mojang.math.Axis
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.renderer.SubmitNodeCollector
@@ -14,52 +14,41 @@ import net.minecraft.client.renderer.rendertype.RenderTypes
 import net.minecraft.resources.Identifier
 import net.minecraft.network.chat.Component
 import net.minecraft.util.LightCoordsUtil
+import org.joml.Matrix4f
 import org.joml.Quaternionf
 import kotlin.math.sqrt
 
-/** A panel's face and the controls on it, drawn into a panel's block as its model has it facing north, at [poseStack]'s corner. */
+/** The controls on a panel's face, drawn into its block, its corner where the pose has it; the panel itself is its block's model. */
 object PanelDrawing {
     private val PART_TEXTURE: Identifier = Identifier.withDefaultNamespace("textures/block/white_concrete.png")
-    private val PLATE_TEXTURE: Identifier = Identifier.withDefaultNamespace("textures/block/polished_blackstone.png")
 
     /** How far toward white the control a rider points at is drawn. */
     private const val POINTED_AT_LIGHTENED_BY = 0.4
 
-    /**
-     * The controls on [layout], showing [readings] of the car they work where there is one, [pointedAt] drawn lighter, and
-     * the plate under them where the block's model does not draw it.
-     */
+    /** The controls on [layout], standing as [stance] has them, showing [readings] of the car they work where there is one, [pointedAt] drawn lighter. */
     fun submit(
         layout: PanelLayout,
+        stance: PanelStance,
         light: Int,
         poseStack: PoseStack,
         collector: SubmitNodeCollector,
-        drawsThePlate: Boolean,
         pointedAt: PlacedControl? = null,
         readings: PanelReadings? = null,
     ) {
+        if (layout.isBlank) return
         poseStack.pushPose()
-        poseStack.translate(0.0, PanelFace.PIVOT_Y, PanelFace.PIVOT_Z)
-        poseStack.rotateDegrees(Axis.XP, PanelFace.TILT_DEGREES)
-        poseStack.translate(0.0, -PanelFace.PIVOT_Y, -PanelFace.PIVOT_Z)
-        if (drawsThePlate) {
-            collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(PLATE_TEXTURE)) { pose, buffer ->
-                Boxes.box(pose, buffer, light, PanelFace.PLATE)
-            }
-        }
-        if (!layout.isBlank) {
-            collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(PART_TEXTURE)) { pose, buffer ->
-                for (placed in layout.placed) {
-                    for (part in placed.partsShowing(readings)) {
-                        val partLight = if (part.glows) LightCoordsUtil.FULL_BRIGHT else light
-                        val colour = if (placed == pointedAt) lightened(part.colour) else part.colour
-                        Boxes.solid(pose, buffer, partLight, partLight, PanelFace.cornersOf(placed, part), colour)
-                    }
+        poseStack.mulPose(Matrix4f(stance.toTheBlock))
+        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(PART_TEXTURE)) { pose, buffer ->
+            for (placed in layout.placed) {
+                for (part in placed.partsShowing(readings)) {
+                    val partLight = if (part.glows) LightCoordsUtil.FULL_BRIGHT else light
+                    val colour = if (placed == pointedAt) lightened(part.colour) else part.colour
+                    Boxes.solid(pose, buffer, partLight, partLight, PanelFace.cornersOf(placed, part), colour)
                 }
             }
-            for (placed in layout.placed) {
-                for (text in placed.control.textsShowing(readings)) submitText(placed, text, poseStack, collector)
-            }
+        }
+        for (placed in layout.placed) {
+            for (text in placed.control.textsShowing(readings)) submitText(placed, text, poseStack, collector)
         }
         poseStack.popPose()
     }

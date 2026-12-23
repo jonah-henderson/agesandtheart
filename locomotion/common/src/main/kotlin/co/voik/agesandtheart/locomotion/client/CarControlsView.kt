@@ -1,7 +1,6 @@
 package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.client.sendToServer
-import co.voik.agesandtheart.locomotion.InstrumentPanelBlock
 import co.voik.agesandtheart.locomotion.InstrumentPanelBlockEntity
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.Locomotion
@@ -16,7 +15,6 @@ import co.voik.agesandtheart.locomotion.panel.AimedPress
 import co.voik.agesandtheart.locomotion.panel.CarPanels
 import co.voik.agesandtheart.locomotion.panel.DoorButtons
 import co.voik.agesandtheart.locomotion.panel.PanelControl
-import co.voik.agesandtheart.locomotion.panel.PanelFace
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.panel.PanelPress
 import co.voik.agesandtheart.locomotion.panel.PlacedControl
@@ -26,11 +24,9 @@ import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.world.InteractionHand
-import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.Item
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
-import net.minecraft.world.phys.Vec3
 
 /**
  * Which control on their car's panels a rider, seated or standing in it, points at, named on their screen as they come to
@@ -113,17 +109,8 @@ object CarControlsView {
         val panel = level.getBlockEntity(hit.blockPos) as? InstrumentPanelBlockEntity ?: return null
         if (panel.layout.isBlank) return null
         StandingSeen.lineStandingAround(level, hit.blockPos) ?: return null
-        val press = pressOn(player, hit.blockPos, panel) ?: return null
+        val press = panel.pressBy(player) ?: return null
         return panel.layout.at(press.column, press.row)?.let { PressInTheWorld(hit.blockPos, press, it) }
-    }
-
-    /** The press [player] would make on [panel] at [position], as the block works it out when used. */
-    private fun pressOn(player: Player, position: BlockPos, panel: InstrumentPanelBlockEntity): PanelPress? {
-        val facing = panel.blockState.getValue(InstrumentPanelBlock.FACING)
-        val corner = Vec3.atLowerCornerOf(position)
-        val eye = PanelFace.asFacingNorth(facing, player.eyePosition.subtract(corner))
-        val reached = PanelFace.asFacingNorth(facing, player.eyePosition.add(player.lookAngle.scale(player.blockInteractionRange())).subtract(corner))
-        return PanelFace.pressFrom(panel.layout, eye, reached)
     }
 
     /** What [press] on [layout] works: its control's name, and a door button's side. */

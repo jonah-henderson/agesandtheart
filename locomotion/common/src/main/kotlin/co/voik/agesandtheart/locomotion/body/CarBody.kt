@@ -4,6 +4,7 @@ import co.voik.agesandtheart.locomotion.SavedBlocks
 import co.voik.agesandtheart.locomotion.InstrumentPanelBlock
 import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.LocomotionTags
+import co.voik.agesandtheart.locomotion.panel.PanelStance
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Mounting
@@ -63,8 +64,8 @@ data class BodyCushion(val at: Vec3, val facing: Direction, val color: DyeColor)
 /** Where a rider sits, from the middle of a car's floor, and the box that is clicked to sit there. */
 data class Seat(val at: Vec3, val box: AABB)
 
-/** An instrument panel on a body: its [cell], and the side its user stands on. */
-data class BodyPanel(val cell: BlockPos, val facing: Direction)
+/** An instrument panel on a body: its [cell], and how its face stands there. */
+data class BodyPanel(val cell: BlockPos, val stance: PanelStance)
 
 /**
  * The blocks a car is built of, each in its cell, a cell's corner at its position, all in the car's own space: its right to
@@ -221,7 +222,7 @@ class CarBody(
 
     /** Its instrument panels. */
     val panels: List<BodyPanel> by lazy {
-        blocks.filterValues { it.block is InstrumentPanelBlock }.map { (cell, state) -> BodyPanel(cell, state.getValue(InstrumentPanelBlock.FACING)) }
+        blocks.mapNotNull { (cell, state) -> (state.block as? InstrumentPanelBlock)?.let { BodyPanel(cell, it.stanceOf(state)) } }
     }
 
     /** Whether nothing of it covers [cell]'s [side]. */
