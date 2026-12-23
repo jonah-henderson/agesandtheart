@@ -81,10 +81,8 @@ OUR_JARS = ("agesandtheart", *COMPANIONS)
 
 # What the installer offers to leave out, on by default; a server without it refuses a player whose game has it.
 OPTIONAL_ENTRIES = {
-    "agesandtheart_imaging": "The image recorder: take pictures, hang them and project them. "
-                             "A server and the players on it must all have it or all go without.",
-    "agesandtheart_locomotion": "[AI] The rail cars: track, docks and cars built of blocks, and the gravity track's crystal "
-                                "spheres. A server and the players on it must all have it or all go without.",
+    "agesandtheart_imaging": "Take pictures of your Ages and frame them up or project them",
+    "agesandtheart_locomotion": "Build trains, lifts, elevators, and gravity tracks",
 }
 
 STEPS = ["tag", "worktrees", "checks", "build", "pack", "bundles", "smoke", "publish"]
