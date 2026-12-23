@@ -18,20 +18,24 @@ import org.joml.Vector3f
 /** A block drawn as a ghost of itself: its corner from where the pose stack stands, and whether it is drawn red. */
 class GhostBlock(val corner: Vec3, val state: BlockState, val isWrong: Boolean)
 
-/** Blocks drawn as they look, see-through, for showing where one should go. */
+/** Blocks drawn as they look, see-through or else solid, for showing where one should go or what was found. */
 object GhostBlocks {
     private const val SEEN_THROUGH = 0x99FFFFFF.toInt()
     private const val SEEN_THROUGH_WRONG = 0x99FF5050.toInt()
+    private const val SOLID = 0xFFFFFFFF.toInt()
+    private const val SOLID_WRONG = 0xFFFF5050.toInt()
     private const val ANY_SEED = 0L
     private const val QUADS_KEPT = 256
 
     private val quadsOf = HashMap<BlockState, List<BakedQuad>>()
 
-    fun submit(ghosts: List<GhostBlock>, poseStack: PoseStack, collector: SubmitNodeCollector) {
+    fun submit(ghosts: List<GhostBlock>, poseStack: PoseStack, collector: SubmitNodeCollector, isSeenThrough: Boolean = true) {
+        val shown = if (isSeenThrough) SEEN_THROUGH else SOLID
+        val shownWrong = if (isSeenThrough) SEEN_THROUGH_WRONG else SOLID_WRONG
         for ((texture, onIt) in ghosts.groupBy { textureOf(it.state) }) {
             collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucentCull(texture)) { pose, buffer ->
                 for (ghost in onIt) {
-                    val colour = if (ghost.isWrong) SEEN_THROUGH_WRONG else SEEN_THROUGH
+                    val colour = if (ghost.isWrong) shownWrong else shown
                     for (quad in quads(ghost.state)) {
                         val normal = quad.direction().unitVec3
                         for (index in 0..<CORNERS) {

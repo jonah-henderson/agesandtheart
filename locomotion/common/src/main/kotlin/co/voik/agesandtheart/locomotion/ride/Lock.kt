@@ -17,10 +17,21 @@ data class Lock(val turned: Quaterniond, val facesOnward: Boolean) {
 
     /** [pose], of the car in [state] at [time], kept turned as locked, and turned round as the car has been since. */
     fun applyTo(pose: CarPose, state: CarState, time: Double): CarPose {
-        val turnedRoundWhenLocked = if (facesOnward) 0.0 else 1.0
-        val turnedRoundSince = PI * (state.turnedRoundAt(time) - turnedRoundWhenLocked)
+        val turnedRoundSince = PI * (state.turnedRoundAt(time) - turnedRoundWhenLocked(facesOnward))
         return CarPose.turnedAs(pose, Quaterniond().rotateY(-turnedRoundSince).mul(turned))
     }
+
+    /**
+     * This lock, held by a car in state [before], carried onto the same car laid along other track in state [after] at [time]:
+     * kept turned just as it is then, though the car now faces onward or not along a leg that may run the other way.
+     */
+    fun carriedOnto(before: CarState, after: CarState, time: Double): Lock {
+        val turnedRoundBefore = PI * (before.turnedRoundAt(time) - turnedRoundWhenLocked(facesOnward))
+        val turnedRoundAfter = PI * (after.turnedRoundAt(time) - turnedRoundWhenLocked(after.facesOnward))
+        return Lock(Quaterniond().rotateY(turnedRoundAfter - turnedRoundBefore).mul(turned), after.facesOnward)
+    }
+
+    private fun turnedRoundWhenLocked(lockedFacingOnward: Boolean): Double = if (lockedFacingOnward) 0.0 else 1.0
 
     companion object {
         private const val TOO_STEEP_TO_FACE_BY = 0.1

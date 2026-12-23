@@ -139,6 +139,8 @@
   "dock.agesandtheart_locomotion.door_shut": "[AI] %s doors, as the car faces: shut",
   "dock.agesandtheart_locomotion.doors": "[AI] Open car doors",
   "dock.agesandtheart_locomotion.make_car": "[AI] Make car",
+  "dock.agesandtheart_locomotion.flip_car": "[AI] Flip Direction",
+  "dock.agesandtheart_locomotion.flip_car_explained": "[AI] Detect the car again facing the other way. The arrow shows which way it faces; make it, or make a car already here again, to keep it",
   "dock.agesandtheart_locomotion.mark_scenery": "[AI] Mark scenery",
   "dock.agesandtheart_locomotion.mark_scenery_help": "[AI] Use while the dock is empty, to keep the scenery around it from joining cars by accident",
   "dock.agesandtheart_locomotion.more_problems": "[AI] and %s more",

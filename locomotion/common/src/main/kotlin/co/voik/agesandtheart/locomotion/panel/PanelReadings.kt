@@ -61,7 +61,7 @@ data class PanelReadings(
                 opensDoorsAtDocks = line.body?.opensDoorsAtDocks ?: true,
                 priorityNumber = line.priority.number,
                 speedShare = (speed / line.pace.topSpeed).coerceIn(0.0, 1.0),
-                turnedRound = line.car.turnedRoundAt(time),
+                turnedRound = line.turnKnobAt(time),
                 nextStop = headedFor?.let { network.nameOf(it) ?: numberOfStop?.toString() },
                 numberOfStopHeadedFor = numberOfStop,
                 numberOfStops = stopsInOrder.size,

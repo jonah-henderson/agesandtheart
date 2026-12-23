@@ -12,16 +12,21 @@ import net.minecraft.client.gui.render.pip.PictureInPictureRenderer
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState
 import net.minecraft.network.chat.Component
+import net.minecraft.core.Direction
+import net.minecraft.util.LightCoordsUtil
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 /**
- * A car drawn small in a screen as the hologram it is shown as in the world, turning slowly: [ghosts] says what is drawn,
- * each from the car's lowest corner, and [whenEmpty] what is said where there is nothing to draw.
+ * A car drawn small and solid in a screen, turning slowly, as big as the frame holds at any angle: [ghosts] says what is
+ * drawn, each from the car's lowest corner, [arrow] the boxes of an arrow drawn with it, placed as the blocks are, and
+ * [whenEmpty] what is said where there is nothing to draw.
  */
 class CarPreview(
     width: Int,
     height: Int,
     private val ghosts: () -> List<GhostBlock>,
+    private val arrow: () -> List<AABB> = { emptyList() },
     private val whenEmpty: () -> Component,
 ) : AbstractWidget(0, 0, width, height, Component.empty()) {
 
@@ -38,16 +43,19 @@ class CarPreview(
             }
             return
         }
+        val arrowBoxes = arrow()
         val lowest = Vec3(drawn.minOf { it.corner.x }, drawn.minOf { it.corner.y }, drawn.minOf { it.corner.z })
-        val highest = Vec3(drawn.maxOf { it.corner.x } + 1, drawn.maxOf { it.corner.y } + 1, drawn.maxOf { it.corner.z } + 1)
+        val highestBlock = Vec3(drawn.maxOf { it.corner.x } + 1, drawn.maxOf { it.corner.y } + 1, drawn.maxOf { it.corner.z } + 1)
+        val highest = highestBlock.with(Direction.Axis.Y, maxOf(highestBlock.y, arrowBoxes.maxOfOrNull { it.maxY } ?: highestBlock.y))
         val middle = lowest.add(highest).scale(HALF)
         val across = highest.subtract(lowest).length()
         val blockSize = (minOf(width, height) - INSET * 2) / across.toFloat()
         val centred = drawn.map { GhostBlock(it.corner.subtract(middle), it.state, it.isWrong) }
+        val centredArrow = arrowBoxes.map { it.move(middle.reverse()) }
         val turned = (System.currentTimeMillis() % TURNS_IN_MILLIS) * FULL_TURN / TURNS_IN_MILLIS
         val clip = graphics.scissorStack.peek()
         graphics.guiRenderState.addPicturesInPictureState(
-            CarPreviewState(centred, turned.toFloat(), x + 1, y + 1, right - 1, bottom - 1, blockSize, clip),
+            CarPreviewState(centred, centredArrow, turned.toFloat(), x + 1, y + 1, right - 1, bottom - 1, blockSize, clip),
         )
     }
 
@@ -70,6 +78,7 @@ class CarPreview(
 /** What a [CarPreview] draws this frame: its blocks about their middle, how far turned, where in the screen, and how big a block is there. */
 class CarPreviewState(
     val ghosts: List<GhostBlock>,
+    val arrow: List<AABB>,
     val turnedDegrees: Float,
     private val left: Int,
     private val top: Int,
@@ -98,7 +107,12 @@ class CarPreviewRenderer : PictureInPictureRenderer<CarPreviewState>() {
         poseStack.rotateDegrees(Axis.ZP, UPRIGHT)
         poseStack.rotateDegrees(Axis.XP, LOOKED_DOWN_AT)
         poseStack.rotateDegrees(Axis.YP, state.turnedDegrees)
-        GhostBlocks.submit(state.ghosts, poseStack, collector)
+        GhostBlocks.submit(state.ghosts, poseStack, collector, isSeenThrough = false)
+        if (state.arrow.isNotEmpty()) {
+            collector.submitCustomGeometry(poseStack, TrackDrawing.renderTypeFor(TrackLook.GHOST)) { pose, buffer ->
+                for (box in state.arrow) Boxes.box(pose, buffer, LightCoordsUtil.FULL_BRIGHT, box, ForwardArrow.COLOUR)
+            }
+        }
     }
 
     /** Its middle in the middle of the texture, where vanilla's are stood on the bottom edge. */

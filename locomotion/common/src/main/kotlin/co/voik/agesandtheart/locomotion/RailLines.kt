@@ -242,8 +242,18 @@ data class RailLine(
     val turnedAtDock: TurnedAtDock? = null,
     val speedLimit: SpeedLimit? = null,
     val throttle: Int = 0,
+    val isTurnKnobTurned: Boolean = false,
 ) {
     val leg: Leg get() = legs[onLeg]
+
+    /**
+     * How far round its panel's turning knob stands at [time], from nothing to half a turn: turned each time its car is turned
+     * round, and kept however the track it is laid along afterwards runs.
+     */
+    fun turnKnobAt(time: Double): Double {
+        val turning = car.turningDoneAt(time)
+        return if (isTurnKnobTurned) turning else 1 - turning
+    }
 
     /**
      * The most its car may go on the journeys it sets off on, in blocks a tick: the throttle's notch, a share of its speed
@@ -383,7 +393,7 @@ data class RailLine(
                 Codec.BOOL.optionalFieldOf("held_rigid", false).forGetter(RailLine::isHeldRigid),
                 LineBody.CODEC.optionalFieldOf("body").forGetter { Optional.ofNullable(it.body) },
                 TakenSeat.CODEC.listOf().optionalFieldOf("taken_seats", emptyList()).forGetter(RailLine::takenSeats),
-                WhereItGoes.MAP_CODEC.forGetter { WhereItGoes(it.waiting, it.departedFrom, it.turnedAtDock) },
+                WhereItGoes.MAP_CODEC.forGetter { WhereItGoes(it.waiting, it.departedFrom, it.turnedAtDock, it.isTurnKnobTurned) },
             ).apply(instance) { id, legs, legBeforeTransfers, runs, known, pace, car, onLeg, bound, crossing, lockAlong, seated, isHeldRigid, body, takenSeats, goes ->
                 val allLegs = legs.ifEmpty { legBeforeTransfers.map { listOf(it) }.orElse(emptyList()) }
                 RailLine(
@@ -391,6 +401,7 @@ data class RailLine(
                     bound.orElse(null), crossing.orElse(null), lockAlong, seated, isHeldRigid,
                     body.orElse(null), takenSeats, runs.steering, known.ifEmpty { allLegs.map(KnownMounting::of) }, goes.waiting, goes.departedFrom,
                     runs.priority, runs.orientationMode, goes.turnedAtDock, runs.speedLimit.orElse(null), runs.throttle,
+                    goes.isTurnKnobTurned,
                 )
             }
         }
@@ -416,17 +427,21 @@ private data class HowItRuns(val steering: Steering, val priority: Priority, val
 }
 
 /**
- * What a line keeps of where its car goes: what it waits to do, the dock it last left, and where it turned round at a dock.
- * Saved as one, as a record holds at most sixteen fields, each under its own name beside the line's others.
+ * What a line keeps of where its car goes: what it waits to do, the dock it last left, where it turned round at a dock, and
+ * whether its turning knob stands turned. Saved as one, as a record holds at most sixteen fields, each under its own name
+ * beside the line's others.
  */
-private data class WhereItGoes(val waiting: Waiting?, val departedFrom: BlockPos?, val turnedAtDock: TurnedAtDock?) {
+private data class WhereItGoes(val waiting: Waiting?, val departedFrom: BlockPos?, val turnedAtDock: TurnedAtDock?, val isTurnKnobTurned: Boolean) {
     companion object {
         val MAP_CODEC: MapCodec<WhereItGoes> = RecordCodecBuilder.mapCodec { instance ->
             instance.group(
                 Waiting.CODEC.optionalFieldOf("waiting").forGetter { Optional.ofNullable(it.waiting) },
                 BlockPos.CODEC.optionalFieldOf("departed_from").forGetter { Optional.ofNullable(it.departedFrom) },
                 TurnedAtDock.CODEC.optionalFieldOf("turned_at_dock").forGetter { Optional.ofNullable(it.turnedAtDock) },
-            ).apply(instance) { waiting, departedFrom, turned -> WhereItGoes(waiting.orElse(null), departedFrom.orElse(null), turned.orElse(null)) }
+                Codec.BOOL.optionalFieldOf("turn_knob_turned", false).forGetter(WhereItGoes::isTurnKnobTurned),
+            ).apply(instance) { waiting, departedFrom, turned, isTurnKnobTurned ->
+                WhereItGoes(waiting.orElse(null), departedFrom.orElse(null), turned.orElse(null), isTurnKnobTurned)
+            }
         }
     }
 }
@@ -491,7 +506,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     /**
      * A car built of [body] put on [legs], mounted on each as [mountings] says and facing as [besideFacings] says where held
-     * beside it, standing [along] on from [anchor] on the leg it started from and facing onward, its panels carrying what
+     * beside it, standing [along] on from [anchor] on the leg it started from and facing onward where [facesOnward], its panels carrying what
      * [layouts] says of each.
      */
     fun place(
@@ -505,6 +520,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         along: Double = 0.0,
         layouts: Map<BlockPos, PanelLayout> = emptyMap(),
         besideFacings: List<Direction?> = emptyList(),
+        facesOnward: Boolean = true,
     ): RailLine? {
         val laid = legs.chains.zip(mountings).mapIndexed { index, (chain, mounting) ->
             Leg(chain.anchors, network.trackOf(chain), mounting, besideFacings.getOrNull(index))
@@ -515,7 +531,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             id = (byId.keys.maxOrNull() ?: 0) + 1,
             legs = laid,
             pace = pace,
-            car = CarState(standingAt = standingAt),
+            car = CarState(facesOnward = facesOnward, standingAt = standingAt),
             onLeg = legs.startedFrom,
             body = kept(body, level, RailLine.abilitiesOf(laid), layouts),
         )
@@ -1797,7 +1813,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val turned = line.car.turnedRound(level.gameTime, line.track) ?: return false
         val here = line.car.distanceAt(line.track, level.gameTime.toDouble())
         val turnedAtDock = dockStoodAt(line, level)?.let { TurnedAtDock(it, line.onLeg, here) }
-        setOff(departure, line.copy(car = turned, turnedAtDock = turnedAtDock), level)
+        setOff(departure, line.copy(car = turned, turnedAtDock = turnedAtDock, isTurnKnobTurned = !line.isTurnKnobTurned), level)
         return true
     }
 
@@ -1938,7 +1954,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val level = levelServed
         if (isPlanned || level == null) return line
         val isFreshlyGiven = line.lockAlong.plannedFor == null
-        val base = if (isFreshlyGiven) line.lockAlong.base else (byId[line.id] ?: line).lockNow(level.gameTime.toDouble())
+        val before = byId[line.id] ?: line
+        val time = level.gameTime.toDouble()
+        val base = if (isFreshlyGiven) line.lockAlong.base else before.lockNow(time)?.carriedOnto(before.car, line.car, time)
         return OrientationBoundaries.planned(line, base, Tracks.of(level).network)
     }
 

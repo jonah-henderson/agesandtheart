@@ -94,7 +94,7 @@ class LineOfTheDock(private val tracks: List<Track>, private val anchors: Set<Bl
 /**
  * A car as it would be made at [dock]: standing square there as [squared] says, built on [side] of the dock's track, its
  * bogeys looked for within [reach]; held on each leg of its line as [legs] says, the dock's own first among [legsThrough]'s,
- * on [line].
+ * on [line]; facing onward along the dock's track where [facesOnward], and otherwise back along it.
  */
 class DockPlan(
     val dock: BlockPos,
@@ -106,6 +106,8 @@ class DockPlan(
     val legs: List<LegPlan>,
     val hasABogey: Boolean,
     val line: LineOfTheDock,
+    val facesOnward: Boolean = true,
+    val facing: Direction = Direction.NORTH,
 ) {
     val dockLeg: LegPlan get() = legs[legsThrough.startedFrom]
 
@@ -129,9 +131,18 @@ object DockPlans {
 
     /**
      * The plan for a car at [dock], built on [onSide] of the track where given, its bogeys beyond a transfer within [carCells]
-     * where it has been detected; or null where no track runs square through it.
+     * where it has been detected, facing the way along the track nearer [facing] where given and otherwise onward, or the
+     * other way where [isFlipped]; or null where no track runs square through it. A car on upright track faces its platform.
      */
-    fun of(dock: BlockPos, network: TrackNetwork, level: BlockGetter, onSide: Direction? = null, carCells: Set<BlockPos> = emptySet()): DockPlan? {
+    fun of(
+        dock: BlockPos,
+        network: TrackNetwork,
+        level: BlockGetter,
+        onSide: Direction? = null,
+        carCells: Set<BlockPos> = emptySet(),
+        facing: Vec3? = null,
+        isFlipped: Boolean = false,
+    ): DockPlan? {
         val legs = network.legsThrough(dock) ?: return null
         val chain = legs.chains[legs.startedFrom]
         val track = network.trackOf(chain)
@@ -143,7 +154,13 @@ object DockPlans {
         val kept = network.stopAt(dock).building
         val building = if (onSide != null && BuildingSide.mayLie(onSide, runs.axis)) BuildingSide(onSide) else kept
         val side = building.sideAbout(runs.axis, platform)
-        val carFacing = if (runs.axis.isVertical) platform ?: side else runs
+        val facesOnwardUnflipped = facing == null || facing.dot(onward) >= 0
+        val facesOnward = runs.axis.isVertical || facesOnwardUnflipped != isFlipped
+        val carFacing = when {
+            runs.axis.isVertical -> platform ?: side
+            facesOnward -> runs
+            else -> runs.opposite
+        }
         val squared = Squared(dock, Squared.rotationFacing(carFacing))
         val reach = BuildingSide.reachAbout(dock)
         val line = LineOfTheDock(legs.chains.map(network::trackOf), legs.chains.flatMap { it.anchors }.toSet(), reach)
@@ -161,7 +178,7 @@ object DockPlans {
             val from = plans[neighbour] ?: return
             val reached = network.trackOf(legs.chains[index])
             val gauge = legs.chains[index].gauge
-            val beyond = bogeysBeyond(from.track, from.holding, from.heldAt, from.plan.besideFacing, index > neighbour, reached, gauge, cellBox, carMiddle)
+            val beyond = bogeysBeyond(from.track, from.holding, from.heldAt, from.plan.besideFacing, index > neighbour, reached, gauge, cellBox, carMiddle, facesOnward)
             if (beyond == null) {
                 plans[index] = impossible(gauge, reached)
                 return
@@ -173,7 +190,7 @@ object DockPlans {
         for (index in legs.startedFrom - 1 downTo 0) across(index, index + 1)
 
         val legPlans = plans.map { requireNotNull(it) { "every leg is planned from the one beside it" }.plan }
-        return DockPlan(dock, squared, reach, side, runs.axis, legs, legPlans, placed.isNotEmpty(), line)
+        return DockPlan(dock, squared, reach, side, runs.axis, legs, legPlans, placed.isNotEmpty(), line, facesOnward, carFacing)
     }
 
     /**

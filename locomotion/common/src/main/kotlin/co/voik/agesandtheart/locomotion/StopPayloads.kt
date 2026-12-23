@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.track.StopSettings
 import co.voik.agesandtheart.platform.Services
 import io.netty.buffer.ByteBuf
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
@@ -58,16 +59,21 @@ private fun mayWorkTheDock(player: ServerPlayer, dock: BlockPos): Boolean {
 private const val DOCK_REACH_TO_SPARE = 2.0
 
 /** A player asking what the car built at the dock at [dock] would be, from its screen. */
-data class DetectCarPayload(val dock: BlockPos) : CustomPacketPayload {
+data class DetectCarPayload(val dock: BlockPos, val isFlipped: Boolean = false) : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<DetectCarPayload> = TYPE
 
     companion object {
         val TYPE: CustomPacketPayload.Type<DetectCarPayload> = CustomPacketPayload.Type(Locomotion.id("detect_car"))
-        val STREAM_CODEC: StreamCodec<ByteBuf, DetectCarPayload> = BlockPos.STREAM_CODEC.map(::DetectCarPayload, DetectCarPayload::dock)
+        val STREAM_CODEC: StreamCodec<ByteBuf, DetectCarPayload> = StreamCodec.composite(
+            BlockPos.STREAM_CODEC, DetectCarPayload::dock,
+            ByteBufCodecs.BOOL, DetectCarPayload::isFlipped,
+            ::DetectCarPayload,
+        )
 
         fun handle(player: ServerPlayer, payload: DetectCarPayload) {
             if (!mayWorkTheDock(player, payload.dock)) return
-            Services.NETWORK.sendToPlayer(player, CarDetectedPayload.of(payload.dock, MakingACar.detect(payload.dock, player.level()), afterMaking = false))
+            val detection = MakingACar.detect(payload.dock, player.level(), payload.isFlipped)
+            Services.NETWORK.sendToPlayer(player, CarDetectedPayload.of(payload.dock, detection, afterMaking = false, isFlipped = payload.isFlipped))
         }
     }
 }
@@ -87,8 +93,9 @@ data class CarProblem(val reason: String, val at: Optional<BlockPos>, val gauge:
 }
 
 /**
- * What the car built at the dock at [dock] would be: its [blocks] in the world, what is wrong with it, and the [stamp] making
- * it must name. [afterMaking] where it answers making, which found it changed or wrong.
+ * What the car built at the dock at [dock] would be: its [blocks] in the world, what is wrong with it, the way it would face,
+ * whether that was [isFlipped] from the way it would have, and the [stamp] making it must name. [afterMaking] where it
+ * answers making, which found it changed or wrong.
  */
 data class CarDetectedPayload(
     val dock: BlockPos,
@@ -96,6 +103,8 @@ data class CarDetectedPayload(
     val problems: List<CarProblem>,
     val stamp: Int,
     val afterMaking: Boolean,
+    val facing: Optional<Direction> = Optional.empty(),
+    val isFlipped: Boolean = false,
 ) : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<CarDetectedPayload> = TYPE
 
@@ -107,17 +116,20 @@ data class CarDetectedPayload(
             CarProblem.STREAM_CODEC.apply(ByteBufCodecs.list()), CarDetectedPayload::problems,
             ByteBufCodecs.INT, CarDetectedPayload::stamp,
             ByteBufCodecs.BOOL, CarDetectedPayload::afterMaking,
+            ByteBufCodecs.optional(Direction.STREAM_CODEC), CarDetectedPayload::facing,
+            ByteBufCodecs.BOOL, CarDetectedPayload::isFlipped,
             ::CarDetectedPayload,
         )
 
-        fun of(dock: BlockPos, detection: MakingACar.Detection, afterMaking: Boolean) = CarDetectedPayload(
+        fun of(dock: BlockPos, detection: MakingACar.Detection, afterMaking: Boolean, isFlipped: Boolean) = CarDetectedPayload(
             dock, detection.blocks.toList(), detection.problems.map(CarProblem::of), detection.stamp, afterMaking,
+            Optional.ofNullable(detection.facing), isFlipped,
         )
     }
 }
 
 /** A player making the car built at the dock at [dock] a car, from its screen, as it was detected with [stamp]. */
-data class MakeCarPayload(val dock: BlockPos, val stamp: Int) : CustomPacketPayload {
+data class MakeCarPayload(val dock: BlockPos, val stamp: Int, val isFlipped: Boolean = false) : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<MakeCarPayload> = TYPE
 
     companion object {
@@ -125,19 +137,20 @@ data class MakeCarPayload(val dock: BlockPos, val stamp: Int) : CustomPacketPayl
         val STREAM_CODEC: StreamCodec<ByteBuf, MakeCarPayload> = StreamCodec.composite(
             BlockPos.STREAM_CODEC, MakeCarPayload::dock,
             ByteBufCodecs.INT, MakeCarPayload::stamp,
+            ByteBufCodecs.BOOL, MakeCarPayload::isFlipped,
             ::MakeCarPayload,
         )
 
         /** Told it was made; or, where the car changed since it was detected or something is wrong, shown it again. */
         fun handle(player: ServerPlayer, payload: MakeCarPayload) {
             if (!mayWorkTheDock(player, payload.dock)) return
-            val detection = MakingACar.make(payload.dock, payload.stamp, player.level())
+            val detection = MakingACar.make(payload.dock, payload.stamp, player.level(), payload.isFlipped)
             if (detection == null) {
                 player.sendOverlayMessage(CallButtonBlock.message("car_made"))
                 Services.NETWORK.sendToPlayer(player, CarDetectedPayload(payload.dock, emptyList(), emptyList(), 0, afterMaking = true))
                 return
             }
-            Services.NETWORK.sendToPlayer(player, CarDetectedPayload.of(payload.dock, detection, afterMaking = true))
+            Services.NETWORK.sendToPlayer(player, CarDetectedPayload.of(payload.dock, detection, afterMaking = true, isFlipped = payload.isFlipped))
         }
     }
 }

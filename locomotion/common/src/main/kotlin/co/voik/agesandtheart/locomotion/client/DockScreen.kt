@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.CarProblem
 import co.voik.agesandtheart.locomotion.DetectCarPayload
 import co.voik.agesandtheart.locomotion.EditStopPayload
 import co.voik.agesandtheart.locomotion.Locomotion
+import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import co.voik.agesandtheart.locomotion.MakeCarPayload
 import co.voik.agesandtheart.locomotion.MarkSceneryPayload
 import co.voik.agesandtheart.locomotion.SetStopPayload
@@ -139,9 +140,15 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
         val level = Minecraft.getInstance().level
         val detected = level?.let { CarDetections.at(it, dock) }
         val row = LinearLayout.horizontal().spacing(COLUMN_GAP)
-        row.addChild(CarPreview(CarHintControls.PREVIEW_WIDE, CarHintControls.PREVIEW_HIGH, ::detectedGhosts) { text("nothing_detected") })
+        val arrow = { detected?.let(CarDetections::arrowOver).orEmpty() }
+        row.addChild(CarPreview(CarHintControls.PREVIEW_WIDE, CarHintControls.PREVIEW_HIGH, ::detectedGhosts, arrow) { text("nothing_detected") })
         val actions = LinearLayout.vertical().spacing(SPACING)
-        actions.addChild(Button.builder(text("detect_car")) { sendToServer(DetectCarPayload(dock)) }.width(WHOLE_ROW).build())
+        val isFlipped = detected?.isFlipped == true
+        actions.addChild(Button.builder(text("detect_car")) { sendToServer(DetectCarPayload(dock, isFlipped)) }.width(WHOLE_ROW).build())
+        val flip = Button.builder(text("flip_car")) { sendToServer(DetectCarPayload(dock, !isFlipped)) }.width(WHOLE_ROW).build()
+        flip.setTooltip(Tooltip.create(text("flip_car_explained")))
+        flip.active = detected?.facing != null
+        actions.addChild(flip)
         val make = Button.builder(text("make_car")) { makeACar() }.width(WHOLE_ROW).build()
         make.active = detected?.mayBeMade == true
         actions.addChild(make)
@@ -168,7 +175,7 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
         val level = Minecraft.getInstance().level ?: return emptyList()
         val detected = CarDetections.at(level, dock) ?: return emptyList()
         val wrongAt = detected.problems.mapNotNull { problem -> problem.at.orElse(null) }.toSet()
-        return detected.blocks.map { at -> GhostBlock(Vec3.atLowerCornerOf(at), level.getBlockState(at), isWrong = at in wrongAt) }
+        return detected.blocks.map { at -> GhostBlock(Vec3.atLowerCornerOf(at), CarriedBlocks.stateAt(level, at), isWrong = at in wrongAt) }
     }
 
     /** What the last detection found: the car's size, or what is wrong with it, the first few named. */
@@ -205,7 +212,7 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
         val level = Minecraft.getInstance().level ?: return
         val detected = CarDetections.at(level, dock) ?: return
         sendToServer(SetStopPayload(dock, settings))
-        sendToServer(MakeCarPayload(dock, detected.stamp))
+        sendToServer(MakeCarPayload(dock, detected.stamp, detected.isFlipped))
     }
 
     private fun toggle(side: DoorSide) = setDoors(if (side in doors) doors - side else doors + side)
@@ -236,6 +243,8 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
         override fun visitChildren(visitor: Consumer<AbstractWidget>) = scrolled.visitWidgets(visitor)
 
         override fun doLayout(area: ScreenRectangle) {
+            // The window's height is taken from the content's, so the content is laid out once before it is set.
+            scrolled.arrangeElements()
             scrolled.setMaxHeight(area.height() - MARGIN * 2)
             scrolled.arrangeElements()
             FrameLayout.alignInRectangle(scrolled, area, CENTRED, ROOM_ABOVE)

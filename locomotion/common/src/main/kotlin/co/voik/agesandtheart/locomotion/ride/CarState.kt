@@ -86,9 +86,12 @@ data class CarState(
 
     /** How far it is turned round from facing onward, as a share of half a turn. */
     fun turnedRoundAt(time: Double): Double {
-        val turned = turnedAt?.let { eased((time - it) / TURN_TICKS) } ?: 1.0
+        val turned = turningDoneAt(time)
         return if (facesOnward) 1 - turned else turned
     }
+
+    /** How much of its last turn round it has made at [time], from nothing to all of it; all where it has not turned. */
+    fun turningDoneAt(time: Double): Double = turnedAt?.let { eased((time - it) / TURN_TICKS) } ?: 1.0
 
     fun isAtRest(track: Track, time: Double): Boolean {
         val hasArrived = journey == null || journey.isOverBy(track, time)

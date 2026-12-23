@@ -14,13 +14,15 @@ import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.track.BuildingSide
 import co.voik.agesandtheart.locomotion.track.Legs
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
+import java.util.Objects
 
 /**
  * A car made at a dock squared to the world, from its screen, in two steps: detected, everything joined to the bogeys on the
  * dock's line that is not its scenery nor another line's; then made, exactly what was detected becoming a car on the line through
  * the dock, standing there as blocks. It needs a bogey for every leg of the line, where [DockPlans] says. Made again where
- * the car stands, it replaces the car's body.
+ * the car stands, it replaces the car's body, facing the way that car faces.
  */
 object MakingACar {
     /** How far the car's held point may be from the track, and still count. */
@@ -30,15 +32,23 @@ object MakingACar {
      * What detecting found at a dock: the blocks the car would be, in the world; what is wrong with it; and, where nothing is,
      * all making needs.
      */
-    class Detection internal constructor(val blocks: Set<BlockPos>, val problems: List<CarsAsBlocks.Refused>, internal val ready: Ready? = null) {
-        /** What a client is told of it, so that making can be refused where the car has changed since. */
-        val stamp: Int get() = blocks.hashCode()
+    class Detection internal constructor(
+        val blocks: Set<BlockPos>,
+        val problems: List<CarsAsBlocks.Refused>,
+        internal val ready: Ready? = null,
+        val facing: Direction? = null,
+    ) {
+        /** What a client is told of it, so that making can be refused where the car or the way it faces has changed since. */
+        val stamp: Int get() = Objects.hash(blocks, facing)
     }
 
     internal class Ready(val plan: DockPlan, val found: CarsAsBlocks.Found, val along: Double, val replacing: RailLine?)
 
-    /** The car built at [dock], as it would be made: its blocks, and what is wrong with it. */
-    fun detect(dock: BlockPos, level: ServerLevel): Detection {
+    /**
+     * The car built at [dock], as it would be made: its blocks, what is wrong with it, and the way it faces, as the car standing
+     * there does or else onward along the dock's track, or the other way where [isFlipped].
+     */
+    fun detect(dock: BlockPos, level: ServerLevel, isFlipped: Boolean = false): Detection {
         val network = Tracks.of(level).network
         val legs = network.legsThrough(dock) ?: return refused("no_track")
         val lines = RailLines.of(level)
@@ -46,7 +56,9 @@ object MakingACar {
         val time = level.gameTime.toDouble()
         fun isGoingThrough(line: RailLine) = !line.isAtRest(time) && line.runsThrough(dock)
         if (lines.all.any(::isGoingThrough)) return refused("car_going_through")
-        val plan = DockPlans.of(dock, network, level) ?: return refused("track_not_square")
+        val replacingFacing = replacing?.poseAt(time)?.facing
+        val plan = DockPlans.of(dock, network, level, facing = replacingFacing, isFlipped = isFlipped) ?: return refused("track_not_square")
+        fun facingTheWayPlanned(blocks: Set<BlockPos>, problems: List<CarsAsBlocks.Refused>, ready: Ready? = null) = Detection(blocks, problems, ready, plan.facing)
         val squared = plan.squared
         val ownCells = replacing?.let { line -> lines.bodyOf(line, level).blocks.keys.map(squared::worldOf).toSet() }.orEmpty()
         val otherCars = lines.cellsStandingAsBlocks(level, except = replacing?.id)
@@ -58,12 +70,12 @@ object MakingACar {
             if (!dockLeg.isPossible) add(CarsAsBlocks.Refused("track_across_the_car"))
             if (dockLeg.isPossible && !dockLeg.isPlaced) add(CarsAsBlocks.Refused("no_bogey_for", gauge = dockLeg.gauge))
         }
-        val found = detected.found ?: return Detection(detected.blocks, detected.problems + planProblems)
-        if (planProblems.isNotEmpty()) return Detection(detected.blocks, planProblems)
+        val found = detected.found ?: return facingTheWayPlanned(detected.blocks, detected.problems + planProblems)
+        if (planProblems.isNotEmpty()) return facingTheWayPlanned(detected.blocks, planProblems)
         val body = found.body
         val plates = body.stopPlates
-        if (plates.size > 1) return Detection(detected.blocks, plates.map { CarsAsBlocks.Refused("two_stop_plates", squared.worldOf(it)) })
-        val holding = body.holdingFor(dockLeg.mounting) ?: return Detection(detected.blocks, listOf(CarsAsBlocks.Refused("no_bogey_for", gauge = dockLeg.gauge)))
+        if (plates.size > 1) return facingTheWayPlanned(detected.blocks, plates.map { CarsAsBlocks.Refused("two_stop_plates", squared.worldOf(it)) })
+        val holding = body.holdingFor(dockLeg.mounting) ?: return facingTheWayPlanned(detected.blocks, listOf(CarsAsBlocks.Refused("no_bogey_for", gauge = dockLeg.gauge)))
         val chain = legs.chains[legs.startedFrom]
         val track = network.trackOf(chain)
         val dockAt = network.distanceAlong(chain, track, dock) ?: return refused("no_track")
@@ -72,10 +84,10 @@ object MakingACar {
         val fromTheDock = heldAt.subtract(track.pointAt(dockAt))
         val along = fromTheDock.dot(onward)
         val isOnTheTrack = fromTheDock.subtract(onward.scale(along)).length() < OFF_THE_TRACK
-        if (!isOnTheTrack) return Detection(detected.blocks, listOf(CarsAsBlocks.Refused("bogeys_off_the_track")))
-        val pose = CarPose.of(track, holding, CarState(standingAt = dockAt + along), level.gameTime.toDouble(), besideFacing = dockLeg.besideFacing)
-        if (Squared.of(pose, body) != squared) return Detection(detected.blocks, listOf(CarsAsBlocks.Refused("not_square")))
-        return Detection(detected.blocks, emptyList(), Ready(plan, found, along, replacing))
+        if (!isOnTheTrack) return facingTheWayPlanned(detected.blocks, listOf(CarsAsBlocks.Refused("bogeys_off_the_track")))
+        val pose = CarPose.of(track, holding, CarState(facesOnward = plan.facesOnward, standingAt = dockAt + along), level.gameTime.toDouble(), besideFacing = dockLeg.besideFacing)
+        if (Squared.of(pose, body) != squared) return facingTheWayPlanned(detected.blocks, listOf(CarsAsBlocks.Refused("not_square")))
+        return facingTheWayPlanned(detected.blocks, emptyList(), Ready(plan, found, along, replacing))
     }
 
     /**
@@ -94,8 +106,8 @@ object MakingACar {
      * Makes the car built at [dock] a car, where it is as was detected, its [stamp] the same; or else says what it is now,
      * changed since or with something wrong, to be looked over again.
      */
-    fun make(dock: BlockPos, stamp: Int, level: ServerLevel): Detection? {
-        val detection = detect(dock, level)
+    fun make(dock: BlockPos, stamp: Int, level: ServerLevel, isFlipped: Boolean = false): Detection? {
+        val detection = detect(dock, level, isFlipped)
         val ready = detection.ready
         if (ready == null || detection.stamp != stamp) return detection
         val lines = RailLines.of(level)
@@ -111,7 +123,7 @@ object MakingACar {
         val pace = replacing?.pace ?: Pace.SMOOTH
         val besideFacings = mounted.map { plan.legs[it].besideFacing }
         val mountings = mounted.map { plan.legs[it].mounting }
-        val line = lines.place(legs, network, mountings, dock, pace, ready.found.body, level, ready.along, ready.found.panels, besideFacings)
+        val line = lines.place(legs, network, mountings, dock, pace, ready.found.body, level, ready.along, ready.found.panels, besideFacings, plan.facesOnward)
             ?: return refused("no_track")
         if (replacing?.body?.opensDoorsAtDocks == false) lines.toggleDoorsAtDocks(line.id)
         StandingCars.of(level).keep(StandingCar(line.id, plan.squared))

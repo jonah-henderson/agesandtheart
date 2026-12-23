@@ -20,8 +20,18 @@ import net.minecraft.world.phys.Vec3
 object CarDetections {
     private data class Key(val dimension: ResourceKey<Level>, val dock: BlockPos)
 
-    /** A car detected at a dock: its [blocks], what is wrong with it, the [stamp] making it names, and whether making found it changed. */
-    class Detected(val blocks: Set<BlockPos>, val problems: List<CarProblem>, val stamp: Int, val isAfterMaking: Boolean) {
+    /**
+     * A car detected at a dock: its [blocks], what is wrong with it, the [stamp] making it names, whether making found it
+     * changed, the way it would face, and whether that was flipped from the way it would have faced.
+     */
+    class Detected(
+        val blocks: Set<BlockPos>,
+        val problems: List<CarProblem>,
+        val stamp: Int,
+        val isAfterMaking: Boolean,
+        val facing: Direction?,
+        val isFlipped: Boolean,
+    ) {
         val mayBeMade: Boolean get() = problems.isEmpty() && blocks.isNotEmpty()
     }
 
@@ -40,7 +50,7 @@ object CarDetections {
             (minecraft.gui.screen() as? DockScreen)?.takeIf { it.dock == payload.dock }?.onClose()
             return
         }
-        detected[key] = Detected(payload.blocks.toSet(), payload.problems, payload.stamp, payload.afterMaking)
+        detected[key] = Detected(payload.blocks.toSet(), payload.problems, payload.stamp, payload.afterMaking, payload.facing.orElse(null), payload.isFlipped)
         (minecraft.gui.screen() as? DockScreen)?.takeIf { it.dock == payload.dock }?.refresh()
     }
 
@@ -65,8 +75,18 @@ object CarDetections {
                 for (position in wrong - detection.blocks) {
                     Boxes.box(pose, buffer, LightCoordsUtil.FULL_BRIGHT, AABB(position).inflate(OUTSET).move(camera.reverse()), WRONG)
                 }
+                for (box in arrowOver(detection)) Boxes.box(pose, buffer, LightCoordsUtil.FULL_BRIGHT, box.move(camera.reverse()), ForwardArrow.COLOUR)
             }
         }
+    }
+
+    /** The arrow over [detection]'s blocks, in the world, pointing the way the car would face. */
+    fun arrowOver(detection: Detected): List<AABB> {
+        val facing = detection.facing ?: return emptyList()
+        if (detection.blocks.isEmpty()) return emptyList()
+        val lowest = Vec3(detection.blocks.minOf { it.x }.toDouble(), detection.blocks.minOf { it.y }.toDouble(), detection.blocks.minOf { it.z }.toDouble())
+        val highest = Vec3(detection.blocks.maxOf { it.x } + 1.0, detection.blocks.maxOf { it.y } + 1.0, detection.blocks.maxOf { it.z } + 1.0)
+        return ForwardArrow.boxes(lowest, highest, facing)
     }
 
     /** A thin slab just outside [side] of the block at [position]. */
