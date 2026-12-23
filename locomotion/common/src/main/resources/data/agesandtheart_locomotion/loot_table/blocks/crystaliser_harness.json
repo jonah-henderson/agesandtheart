@@ -9,10 +9,10 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "agesandtheart_locomotion:unmanned_crystaliser"
+          "name": "agesandtheart_locomotion:crystaliser_harness"
         }
       ]
     }
   ],
-  "random_sequence": "agesandtheart_locomotion:blocks/unmanned_crystaliser"
+  "random_sequence": "agesandtheart_locomotion:blocks/crystaliser_harness"
 }

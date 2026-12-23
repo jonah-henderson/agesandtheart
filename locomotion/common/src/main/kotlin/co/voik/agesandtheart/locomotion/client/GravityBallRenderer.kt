@@ -48,7 +48,7 @@ class GravityBallRenderState : EntityRenderState() {
  * A crystal ball as a sphere of ice, seen through from outside and in, turned as far as it has rolled: whole only behind the arm
  * forming it at its crystaliser, and only ahead of the arm sweeping it away at a dismount station ([BallArms]). Within, a
  * ridden one holds a harness, a seat in a bracing ring that meets the sphere about its middle, turned the way it rolls; the
- * harness hangs alone beneath a mounted crystaliser before the ball forms about it.
+ * harness hangs alone beneath a crystaliser harness before the ball forms about it.
  */
 class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRenderer<GravityBall, GravityBallRenderState>(context) {
 

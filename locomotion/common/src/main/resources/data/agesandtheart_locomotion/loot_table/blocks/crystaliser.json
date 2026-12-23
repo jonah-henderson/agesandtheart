@@ -9,10 +9,10 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "agesandtheart_locomotion:mounted_crystaliser"
+          "name": "agesandtheart_locomotion:crystaliser"
         }
       ]
     }
   ],
-  "random_sequence": "agesandtheart_locomotion:blocks/mounted_crystaliser"
+  "random_sequence": "agesandtheart_locomotion:blocks/crystaliser"
 }

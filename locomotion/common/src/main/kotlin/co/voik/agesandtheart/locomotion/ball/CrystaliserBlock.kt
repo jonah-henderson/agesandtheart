@@ -43,10 +43,10 @@ import kotlin.math.sqrt
 
 /**
  * Makes a crystal ball and drops it onto the gravity track beneath, at rest, when used or when a signal arrives: one at a time,
- * so none is made while the last still sits under it. One [isMounted] has a harness beneath it: used, it seats its user there,
+ * so none is made while the last still sits under it. One that [hasAHarness] keeps one beneath it: used, it seats its user there,
  * and used again or powered, it forms the ball about them.
  */
-class CrystaliserBlock(properties: Properties, val isMounted: Boolean) : Block(properties), EntityBlock {
+class CrystaliserBlock(properties: Properties, val hasAHarness: Boolean) : Block(properties), EntityBlock {
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = CrystaliserBlockEntity(pos, state)
 
@@ -69,7 +69,7 @@ class CrystaliserBlock(properties: Properties, val isMounted: Boolean) : Block(p
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
         if (level is ServerLevel) {
             val isTheHarnessEmpty = harnessOf(level, pos)?.passengers?.isEmpty() ?: true
-            val seatsTheUser = isMounted && isTheHarnessEmpty && player.vehicle == null
+            val seatsTheUser = hasAHarness && isTheHarnessEmpty && player.vehicle == null
             val crystal = (level.getBlockEntity(pos) as? CrystaliserBlockEntity)?.crystal
             val takesTheCrystalOut = player.isShiftKeyDown && crystal != null
             if (takesTheCrystalOut) return CrystalHolder.use(level.getBlockEntity(pos) ?: return InteractionResult.PASS, ItemStack.EMPTY, player, level, pos)
@@ -96,17 +96,17 @@ class CrystaliserBlock(properties: Properties, val isMounted: Boolean) : Block(p
 
     override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
         super.onPlace(state, level, pos, oldState, movedByPiston)
-        if (level is ServerLevel && isMounted) keepAHarness(level, pos)
+        if (level is ServerLevel && hasAHarness) keepAHarness(level, pos)
     }
 
     override fun <T : BlockEntity> getTicker(level: Level, state: BlockState, type: BlockEntityType<T>): BlockEntityTicker<T>? {
-        if (level.isClientSide || !isMounted) return null
+        if (level.isClientSide || !hasAHarness) return null
         return BlockEntityTicker { tickedIn, pos, _, _ ->
             if (tickedIn is ServerLevel && tickedIn.gameTime % HARNESS_LOOKED_FOR_EVERY == 0L) keepAHarness(tickedIn, pos)
         }
     }
 
-    /** Hangs an empty harness beneath a mounted crystaliser at [pos] where none hangs and no ball is forming there. */
+    /** Hangs an empty harness beneath a crystaliser harness at [pos] where none hangs and no ball is forming there. */
     private fun keepAHarness(level: ServerLevel, pos: BlockPos) {
         val formedAt = formedBeneath(pos)
         val isABallThere = level.getEntitiesOfClass(GravityBall::class.java, AABB.ofSize(formedAt, ROOM, ROOM, ROOM)).isNotEmpty()
@@ -156,7 +156,7 @@ class CrystaliserBlock(properties: Properties, val isMounted: Boolean) : Block(p
         /** How long its arm takes to form a ball, going once round it. */
         const val FORMS_FOR = 10
 
-        /** How often a mounted crystaliser looks for its harness, hanging another where it has none, in ticks. */
+        /** How often a crystaliser harness looks for its harness, hanging another where it has none, in ticks. */
         private const val HARNESS_LOOKED_FOR_EVERY = 10L
 
         /** How fast a ball falls from where it formed onto the track, in blocks a tick each tick. */

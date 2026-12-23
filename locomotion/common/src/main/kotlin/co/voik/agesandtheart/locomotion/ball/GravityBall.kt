@@ -41,7 +41,7 @@ import kotlin.math.sign
 import kotlin.math.sin
 
 /**
- * A crystal ball on gravity track ([BallRolling]), or the harness beneath a mounted crystaliser it will form about, holding its
+ * A crystal ball on gravity track ([BallRolling]), or the harness beneath a crystaliser harness it will form about, holding its
  * rider until it is sent. The server and each client work out where a rolling one is for themselves from the roll it was last
  * set on, so nothing follows positions sent over the network; the server sets it on a fresh roll from where it is now and
  * then, so a client arriving late has little to catch up on.

@@ -1,5 +1,5 @@
 {
-  "_comment": "[AI] A stand-in housing until the model pass: the unmanned crystaliser's, with the bars the harness hangs from beneath.",
+  "_comment": "[AI] A stand-in housing until the model pass: the crystaliser's, with the bars the harness hangs from beneath.",
   "parent": "minecraft:block/block",
   "textures": {
     "particle": "minecraft:block/polished_deepslate",
