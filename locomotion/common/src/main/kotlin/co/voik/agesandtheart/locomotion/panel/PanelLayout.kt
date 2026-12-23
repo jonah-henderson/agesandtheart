@@ -15,6 +15,15 @@ data class PlacedControl(val control: PanelControl, val column: Int, val row: In
     /** A lamp with its setting moved on a click. */
     fun withLampMovedOn(): PlacedControl = copy(lamp = lamp.next)
 
+    /** Whether a click moves it on to another mode, as a lamp's setting is. */
+    val hasModes: Boolean get() = control.isALamp
+
+    /** The mode it is in, as its name among the `call.` lang keys, where it has modes. */
+    val modeKey: String? get() = if (control.isALamp) lamp.key else null
+
+    /** This moved on to its next mode, where it has modes. */
+    fun withModeMovedOn(): PlacedControl = if (control.isALamp) withLampMovedOn() else this
+
     fun covers(cellColumn: Int, cellRow: Int): Boolean = cellColumn in column..<right && cellRow in row..<bottom
 
     fun overlaps(other: PlacedControl): Boolean =
@@ -49,7 +58,8 @@ data class PanelLayout(val placed: List<PlacedControl> = emptyList()) {
         return isOnTheFace(wanted) && placed.none(wanted::overlaps)
     }
 
-    fun with(control: PanelControl, column: Int, row: Int): PanelLayout = PanelLayout(placed + PlacedControl(control, column, row))
+    fun with(control: PanelControl, column: Int, row: Int, lamp: LampSetting = LampSetting.STEADY): PanelLayout =
+        PanelLayout(placed + PlacedControl(control, column, row, lamp))
 
     fun without(removed: PlacedControl): PanelLayout = PanelLayout(placed - removed)
 

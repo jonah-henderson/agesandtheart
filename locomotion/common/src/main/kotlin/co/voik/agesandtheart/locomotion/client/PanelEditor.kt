@@ -2,18 +2,21 @@ package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.client.ui.Palette
 import co.voik.agesandtheart.locomotion.Locomotion
+import co.voik.agesandtheart.locomotion.panel.LampSetting
 import co.voik.agesandtheart.locomotion.panel.PanelAbilities
 import co.voik.agesandtheart.locomotion.panel.PanelCategory
 import co.voik.agesandtheart.locomotion.panel.PanelControl
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.panel.PlacedControl
 import com.mojang.blaze3d.platform.InputConstants
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -31,6 +34,35 @@ class PanelEditing(var layout: PanelLayout, val abilities: PanelAbilities) {
 
     var held: Held? = null
 
+    /**
+     * A control on the face pressed and not yet dragged, held [grabAcross] and [grabDown] cells in from its far left corner,
+     * pressed with the mouse at [pressedX] and [pressedY]: let go there, it is clicked, and moved on to its next mode.
+     */
+    data class Pressed(val placed: PlacedControl, val grabAcross: Double, val grabDown: Double, val pressedX: Double, val pressedY: Double)
+
+    var pressed: Pressed? = null
+
+    fun press(placed: PlacedControl, grabAcross: Double, grabDown: Double, mouseX: Double, mouseY: Double) {
+        pressed = Pressed(placed, grabAcross, grabDown, mouseX, mouseY)
+    }
+
+    /** The mouse dragged to [mouseX] and [mouseY]: a control pressed is lifted off the face once it has moved far enough to be a drag. */
+    fun dragTo(mouseX: Double, mouseY: Double) {
+        val pressing = pressed ?: return
+        val movedFarEnough = abs(mouseX - pressing.pressedX) >= DRAG_STARTS_AFTER || abs(mouseY - pressing.pressedY) >= DRAG_STARTS_AFTER
+        if (!movedFarEnough) return
+        pressed = null
+        liftOffTheFace(pressing.placed, pressing.grabAcross, pressing.grabDown)
+    }
+
+    /** Let go of a control pressed and never dragged: clicked, it moves on to its next mode. False where none was pressed. */
+    fun clickPressed(): Boolean {
+        val pressing = pressed ?: return false
+        pressed = null
+        if (pressing.placed.hasModes) layout = layout.replacing(pressing.placed.withModeMovedOn())
+        return true
+    }
+
     fun pickFromCatalogue(control: PanelControl) {
         if (control.appliesTo(abilities)) held = Held(control, control.columns / 2.0, control.rows / 2.0, null)
     }
@@ -47,15 +79,28 @@ class PanelEditing(var layout: PanelLayout, val abilities: PanelAbilities) {
         val fitsThere = landingAt != null && layout.fits(dropped.control, landingAt.first, landingAt.second)
         val putBack = dropped.liftedFrom?.takeIf { landingAt != null }
         layout = when {
-            fitsThere -> layout.with(dropped.control, landingAt.first, landingAt.second)
-            putBack != null -> layout.with(putBack.control, putBack.column, putBack.row)
+            fitsThere -> layout.with(dropped.control, landingAt.first, landingAt.second, dropped.liftedFrom?.lamp ?: LampSetting.STEADY)
+            putBack != null -> layout.with(putBack.control, putBack.column, putBack.row, putBack.lamp)
             else -> layout
         }
     }
 
     companion object {
+        /** How far the mouse moves, in pixels, from where it pressed a control before it is dragged rather than clicked. */
+        private const val DRAG_STARTS_AFTER = 3.0
+
         fun nameOf(control: PanelControl): Component =
             Component.translatable("panel_control.${Locomotion.MOD_ID}.${control.serializedName}")
+
+        /** What a control on the face says when hovered: its name, and where it has modes, the one it is in and how to change it. */
+        fun hoverLinesOf(placed: PlacedControl): List<Component> {
+            val mode = placed.modeKey ?: return listOf(nameOf(placed.control))
+            return listOf(
+                nameOf(placed.control),
+                Component.translatable("call.${Locomotion.MOD_ID}.$mode"),
+                Component.translatable("panel.${Locomotion.MOD_ID}.click_to_change_mode").withStyle(ChatFormatting.GRAY),
+            )
+        }
 
         fun whyItDoesNotApply(control: PanelControl): Component =
             Component.translatable("panel.${Locomotion.MOD_ID}.does_not_apply.${control.serializedName}")
@@ -137,7 +182,7 @@ class PanelFaceWidget(private val editing: PanelEditing) :
         if (held == null) {
             placedUnder(mouseX.toDouble(), mouseY.toDouble())?.let { hovered ->
                 fillCells(graphics, hovered.column, hovered.row, hovered.control, HOVERED)
-                graphics.setTooltipForNextFrame(PanelEditing.nameOf(hovered.control), mouseX, mouseY)
+                graphics.setComponentTooltipForNextFrame(Minecraft.getInstance().font, PanelEditing.hoverLinesOf(hovered), mouseX, mouseY)
             }
             return
         }
@@ -167,7 +212,7 @@ class PanelFaceWidget(private val editing: PanelEditing) :
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
         val placed = placedUnder(event.x(), event.y()) ?: return false
         when (event.button()) {
-            LEFT_BUTTON -> editing.liftOffTheFace(placed, cellsAcross(event.x()) - placed.column, cellsDown(event.y()) - placed.row)
+            LEFT_BUTTON -> editing.press(placed, cellsAcross(event.x()) - placed.column, cellsDown(event.y()) - placed.row, event.x(), event.y())
             RIGHT_BUTTON -> editing.layout = editing.layout.without(placed)
             else -> return false
         }

@@ -24,7 +24,8 @@ import kotlin.math.roundToInt
 
 /**
  * A panel's editor: the catalogue of controls on the left, dragged onto the panel's face on the right. A control is moved by
- * dragging it, and taken off by dragging it away or right-clicking it. What the face shows is [saved] as the screen is
+ * dragging it, taken off by dragging it away or right-clicking it, and clicked to change its mode where it has modes, as a
+ * lamp's setting. What the face shows is [saved] as the screen is
  * closed: to a panel's block, or to the debug car's panel. Controls that do not apply to what the panel controls are shown
  * but cannot be placed.
  */
@@ -60,7 +61,16 @@ class PanelScreen(layout: PanelLayout, abilities: PanelAbilities, private val sa
         ControlIcons.draw(graphics, held.control, left, top, PanelFaceWidget.CELL, isHeld = true)
     }
 
+    override fun mouseDragged(event: MouseButtonEvent, dragX: Double, dragY: Double): Boolean {
+        editing.dragTo(event.x(), event.y())
+        return super.mouseDragged(event, dragX, dragY)
+    }
+
     override fun mouseReleased(event: MouseButtonEvent): Boolean {
+        if (editing.clickPressed()) {
+            isDragging = false
+            return true
+        }
         val held = editing.held ?: return super.mouseReleased(event)
         editing.letGo(face.landingFor(held, event.x(), event.y()))
         isDragging = false
@@ -69,6 +79,7 @@ class PanelScreen(layout: PanelLayout, abilities: PanelAbilities, private val sa
 
     override fun onClose() {
         editing.held = null
+        editing.pressed = null
         saved(editing.layout)
         super.onClose()
     }

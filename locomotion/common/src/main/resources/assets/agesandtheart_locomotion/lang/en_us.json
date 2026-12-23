@@ -200,6 +200,7 @@
   "key.agesandtheart_locomotion.track_view": "[AI] Track View: Toggle",
   "key.category.agesandtheart_locomotion.track": "[AI] Laying Track",
   "panel.agesandtheart_locomotion.clear": "[AI] Clear",
+  "panel.agesandtheart_locomotion.click_to_change_mode": "[AI] Click to change mode",
   "panel.agesandtheart_locomotion.does_not_apply.swing_lock": "[AI] This car cannot swing: it is held by two rails, or stands on its track",
   "panel.agesandtheart_locomotion.done": "[AI] Done",
   "panel.agesandtheart_locomotion.doors_on": "[AI] %s doors",
