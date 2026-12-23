@@ -1,0 +1,1 @@
+[bugfix] Fixed a crash that can occur in the main menu before the world is loaded
