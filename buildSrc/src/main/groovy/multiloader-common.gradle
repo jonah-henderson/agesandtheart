@@ -101,6 +101,12 @@ kotlin {
     jvmToolchain(Integer.parseInt(libs.versions.java.get()))
 }
 
+// The tests see main's internals through its class folders alone. Kotlin names main's jar beside them, and the version in
+// that jar's name had every release compile the tests afresh.
+tasks.named('compileTestKotlin') {
+    friendPaths.setFrom(sourceSets.main.output.classesDirs)
+}
+
 repositories {
     mavenCentral()
     // No ParchmentMC repository: Mojang stopped obfuscating Java Edition at 26.1, so there is nothing
