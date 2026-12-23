@@ -240,10 +240,9 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
 
     /** Where track may be attached about [pivot], while the player holds track, each with a short stub of it leaving. */
     private fun deckEndsShownAt(pivot: BlockPos, network: TrackNetwork, origin: Vec3, level: Level): List<DeckEndShown> {
-        val holdsTrack = Minecraft.getInstance().player?.let { TrackItem.gaugeHeldBy(it) } != null
-        if (!holdsTrack) return emptyList()
+        val gauge = Minecraft.getInstance().player?.let { TrackItem.gaugeHeldBy(it) } ?: return emptyList()
         val aimed = TrackLayingView.aimedDeckEnd
-        return DeckEnds.freeIn(network).filter { it.pivot == pivot }.map { end ->
+        return DeckEnds.freeFor(network, gauge).filter { it.pivot == pivot }.map { end ->
             val outward = end.outward
             val stub = Track(listOf(TrackPoint(end.at, outward), TrackPoint(end.at.add(outward.scale(DECK_END_STUB)), outward)))
             DeckEndShown(end.marker.move(origin.reverse()), TrackDrawing.piecesOf(stub, level), isAimedAt = end == aimed)

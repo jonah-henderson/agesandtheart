@@ -74,10 +74,14 @@ object DeckEnds {
         return deckEnds + spinnerPoints + switchEnds
     }
 
-    /** The free deck end [aim] meets first, nearer than a block it reached [reachedABlockAt] away, if any. */
-    fun aimed(aim: Aim, network: TrackNetwork, reachedABlockAt: Double?): DeckEnd? {
+    /** The free deck ends in [network] that track at [gauge] may be attached at: a switch's take only gravity track. */
+    fun freeFor(network: TrackNetwork, gauge: Gauge): List<DeckEnd> =
+        freeIn(network).filter { it.kind != DeckEndKind.SWITCH_END || gauge.isGravity }
+
+    /** The free deck end for track at [gauge] [aim] meets first, nearer than a block it reached [reachedABlockAt] away, if any. */
+    fun aimed(aim: Aim, network: TrackNetwork, reachedABlockAt: Double?, gauge: Gauge): DeckEnd? {
         val nearerThan = reachedABlockAt ?: aim.reach
-        return freeIn(network)
+        return freeFor(network, gauge)
             .mapNotNull { end -> end.marker.clip(aim.eye, aim.end).orElse(null)?.let { end to it.distanceTo(aim.eye) } }
             .filter { (_, distance) -> distance <= nearerThan }
             .minByOrNull { (_, distance) -> distance }

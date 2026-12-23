@@ -45,7 +45,7 @@ object WireBeingStrung {
         val to = hook?.point ?: hit?.location ?: reachedTo
         val needed = GuyWires.spoolsFor(from.point, to)
         val hasTooFew = GuyWires.spoolsHeld(player, spool.item) < needed
-        val isWrong = if (hook != null) GuyWires.problemOf(level, player, spool, from, hook) != null else hasTooFew
+        val isWrong = if (hook != null) !GuyWires.canString(level, player, spool, from, hook) else hasTooFew
         return Aimed(spool, from.point, to, needed, isWrong, hasTooFew)
     }
 

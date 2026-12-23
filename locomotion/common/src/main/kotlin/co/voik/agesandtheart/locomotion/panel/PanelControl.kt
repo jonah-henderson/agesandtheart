@@ -99,13 +99,16 @@ enum class PanelControl(
      */
     fun appliesTo(abilities: PanelAbilities): Boolean = when (this) {
         SWING_LOCK -> abilities.canSwing
-        SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE, STATION_SELECTOR, LIFT_BUTTONS, LIFT_KEYPAD, GO, STOP, TURN_ROUND, STEERING,
+        TURN_ROUND -> abilities.canTurnRound
+        SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE, STATION_SELECTOR, LIFT_BUTTONS, LIFT_KEYPAD, GO, STOP, STEERING,
         PRIORITY, LOCK_ORIENTATION, COMPENSATION, SPEED_LIMIT, DOORS_AT_DOCKS, DOOR_BUTTONS, NEXT_STOP, SPEED_GAUGE, RED_LAMP, AMBER_LAMP, GREEN_LAMP, BLUE_LAMP, WHITE_LAMP,
         -> true
     }
 
-    fun buttonPressed(part: ControlPart, down: Double): Int = when (this) {
+    /** Which button a press on [part] works, [across] and [down] its cells from the control's near left corner. */
+    fun buttonPressed(part: ControlPart, across: Double, down: Double): Int = when (this) {
         in THROTTLES -> if (down < rows / 2.0) PUSHED_FORWARD else PULLED_BACK
+        STEERING -> if (across < columns / 2.0) STEERED_LEFT else STEERED_RIGHT
         else -> part.button ?: ONLY_BUTTON
     }
 
@@ -113,6 +116,8 @@ enum class PanelControl(
         const val ONLY_BUTTON = 0
         const val PUSHED_FORWARD = 0
         const val PULLED_BACK = 1
+        const val STEERED_LEFT = 0
+        const val STEERED_RIGHT = 1
 
         val CODEC: Codec<PanelControl> = StringRepresentable.fromEnum(PanelControl::values)
 
@@ -250,14 +255,26 @@ internal object ControlLooks {
     /** How low a button set in stands, its top off the face, in sixteenths. */
     private const val SET_IN_HIGH = 0.55
 
-    /** Three buttons across, left, straight on and right, numbered as [Steering] is; [chosen]'s set in. */
-    fun steering(chosen: Int? = null): List<ControlPart> {
-        val across = listOf(0.24 to SILVER, 0.5 to AMBER, 0.76 to SILVER)
-        val buttons = across.mapIndexed { index, (middle, colour) ->
-            val number = Steering.entries[index].ordinal
-            square(middle, 0.5, 0.1, PLATE_HIGH, if (number == chosen) SET_IN_HIGH else 1.0, colour, button = number)
+    /** How far apart a steering lever's notches stand across its slot, in cells. */
+    private const val STEERING_NOTCH_APART = 0.26
+
+    /**
+     * A lever in a slot running left to right, standing [position] notches from its left end: left, straight on and right, as
+     * [Steering] numbers them, each marked beside the slot.
+     */
+    fun steering(position: Double = Steering.STRAIGHT.ordinal.toDouble()): List<ControlPart> {
+        val middle = 0.5 + (position - Steering.STRAIGHT.ordinal) * STEERING_NOTCH_APART
+        val marks = Steering.entries.map { notch ->
+            val across = 0.5 + (notch.ordinal - Steering.STRAIGHT.ordinal) * STEERING_NOTCH_APART
+            ControlPart(across - 0.02, 0.72, across + 0.02, 0.8, PLATE_HIGH, 0.45, if (notch == Steering.STRAIGHT) AMBER else WHITE)
         }
-        return listOf(plate(1, 1)) + buttons
+        return listOf(
+            plate(1, 1),
+            ControlPart(0.18, 0.44, 0.82, 0.56, PLATE_HIGH, 0.4, SLOT),
+        ) + marks + listOf(
+            ControlPart(middle - 0.04, 0.46, middle + 0.04, 0.54, 0.4, 2.2, SILVER),
+            ControlPart(middle - 0.1, 0.4, middle + 0.1, 0.6, 2.2, 2.9, AMBER),
+        )
     }
 
     /** Three buttons, one for each way a car's orientation is set: by the anchors, locked and unlocked; [chosen]'s set in. */
@@ -353,7 +370,7 @@ internal object ControlLooks {
         PanelControl.LIFT_BUTTONS -> liftButtons(1, readings.numberOfStopHeadedFor, isLive = true, stops = readings.numberOfStops)
         PanelControl.LIFT_KEYPAD -> liftButtons(2, readings.numberOfStopHeadedFor, isLive = true, stops = readings.numberOfStops)
         PanelControl.TURN_ROUND -> rotaryKnob(COPPER, turned = PI * readings.turnedRound)
-        PanelControl.STEERING -> steering(chosen = readings.steering.ordinal)
+        PanelControl.STEERING -> steering(readings.steeringLever)
         PanelControl.PRIORITY -> prioritySetter(isLive = true)
         PanelControl.LOCK_ORIENTATION -> orientationSelector(chosen = readings.orientation.ordinal)
         PanelControl.SWING_LOCK -> toggle(AMBER, guarded = true, isOn = readings.isHeldRigid)

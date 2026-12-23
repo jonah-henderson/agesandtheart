@@ -96,6 +96,10 @@ sealed interface WrenchUse {
     }
 
     val isRefused: Boolean get() = this is Refused
+
+    /** What its hint goes on to explain, where what it makes needs it: what a holding point is for. */
+    val explanation: MutableComponent? get() =
+        if (this is MakeAnchor && kind == AnchorKind.HOLDING_DOCK) TrackWrench.message("hint.holding_dock_explained") else null
 }
 
 /**
@@ -127,7 +131,6 @@ class TrackWrenchItem(properties: Properties) : Item(properties) {
         val stack = player.getItemInHand(hand)
         if (player.isSecondaryUseActive && stack.has(LocomotionContent.TRANSFER_FROM)) {
             stack.remove(LocomotionContent.TRANSFER_FROM)
-            (player as? ServerPlayer)?.sendOverlayMessage(TrackItem.message("transfer_stopped"))
             return InteractionResult.SUCCESS
         }
         return usedBy(player, level, stack, clicked = null, reachedABlockAt = null)
@@ -172,20 +175,20 @@ object TrackWrench {
         }
     }
 
-    private fun transferUse(stack: ItemStack, level: Level, network: TrackNetwork, anchor: BlockPos): WrenchUse {
+    private fun transferUse(stack: ItemStack, level: Level, network: TrackNetwork, anchor: BlockPos): WrenchUse? {
+        if (network.linksAt(anchor).any { it.gauge.isGravity }) return null
         val from = stack.get(LocomotionContent.TRANSFER_FROM)?.takeIf { it.dimension() == level.dimension() }?.pos()
         if (from == null || from == anchor) return WrenchUse.StartTransfer(anchor)
         return when (val laid = network.transferred(from, anchor)) {
             is TrackNetwork.Result.Done -> WrenchUse.LayTransfer(from, anchor)
-            is TrackNetwork.Result.Refused -> WrenchUse.Refused(laid.why.key)
+            is TrackNetwork.Result.Refused -> laid.why.key.takeIf(TrackItem::isSaid)?.let { WrenchUse.Refused(it) }
         }
     }
 
     private fun wayUse(network: TrackNetwork, aim: Aim, reachedABlockAt: Double?): WrenchUse? {
         val aimed = HandLooks.spanAimed(aim, network, reachedABlockAt) ?: return null
         val link = aimed.link
-        if (link.gauge.isGravity) return WrenchUse.Refused("one_way_on_gravity_track")
-        if (network.isASpoke(link)) return WrenchUse.Refused("one_way_on_a_spoke")
+        if (link.gauge.isGravity || network.isASpoke(link)) return null
         val faced = OneWays.anchorFacedAlong(link, network, aimed.at, aim.look)
         val now = network.oneWayTowardOf(link)
         val next = when (now) {
@@ -196,13 +199,13 @@ object TrackWrench {
         return WrenchUse.SetWay(link, next, isFirstSet = now == null, at = aimed.at)
     }
 
-    private fun dockUse(state: BlockState, network: TrackNetwork, anchor: BlockPos): WrenchUse = when {
+    private fun dockUse(state: BlockState, network: TrackNetwork, anchor: BlockPos): WrenchUse? = when {
         state.block === LocomotionContent.TRACK_ANCHOR_BLOCK ->
             if (isSquaredToTheWorld(network.aimOf(anchor))) WrenchUse.MakeAnchor(anchor, AnchorKind.DOCK)
             else WrenchUse.Refused("dock_needs_square", listOf(Component.keybind(SQUARE_TO_THE_WORLD_KEY)))
         state.block is DockBlock -> WrenchUse.MakeAnchor(anchor, AnchorKind.HOLDING_DOCK)
         state.block is HoldingDockBlock -> WrenchUse.MakeAnchor(anchor, AnchorKind.PLAIN)
-        else -> WrenchUse.Refused("dock_only_on_plain_anchor")
+        else -> null
     }
 
     /**
@@ -241,13 +244,11 @@ object TrackWrench {
             }
             is WrenchUse.LayTransfer -> {
                 val refusal = Tracks.of(level).transfer(use.from, use.to, level)
-                if (refusal != null) return player.sendOverlayMessage(TrackItem.message(refusal.key))
+                if (refusal != null) return TrackItem.tellOf(player, refusal.key)
                 stack.remove(LocomotionContent.TRANSFER_FROM)
-                player.sendOverlayMessage(TrackItem.message("transfer_laid"))
             }
             is WrenchUse.SetWay -> {
                 Tracks.of(level).setOneWay(use.link, use.toward)
-                player.sendOverlayMessage(TrackItem.message(if (use.toward == null) "both_ways" else "one_way"))
                 level.playSound(null, BlockPos.containing(use.at), SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, 1.0f, 1.0f)
             }
             is WrenchUse.MakeAnchor -> remake(use, player, level)

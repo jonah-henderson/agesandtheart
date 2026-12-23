@@ -117,10 +117,7 @@ object AgeConfig {
         builder.comment("Villagers").translation(translationOf(VILLAGERS)).push(VILLAGERS)
         writerProfession = builder
             .comment(
-                "[AI] Let a villager take up a writer's desk as a job site, and trade pages, papers, inks and",
-                "written Descriptive Books. Turn this off for a world where the Art is found rather than",
-                "bought. TAKES EFFECT AT ONCE: villagers already working a desk lose the job and go back",
-                "to being unemployed, keeping neither their trades nor their level.",
+                "Enable writer villager profession",
             )
             .translation(translationOf("writer_profession"))
             .define("writerProfession", true)
@@ -128,32 +125,22 @@ object AgeConfig {
         builder.comment("Linking").translation(translationOf(LINKING)).push(LINKING)
         searchForSolidGround = builder
             .comment(
-                "[AI] Look outward from an Age's origin for dry land to arrive on, instead of arriving at the",
-                "origin itself. The search is the slowest part of opening an Age for the first time, and a",
-                "bound book's panel shows you where you would land either way. Turn this off for a faster",
-                "first link, at the cost of arriving in whatever is at the origin — water, a cave, or the",
-                "open air.",
+                "Look for solid ground when players arrive in an Age. Expensive, disabling can improve",
+                "performance, but may place players in danger",
             )
             .translation(translationOf("search_for_solid_ground"))
             .define("searchForSolidGround", true)
         agePreload = builder
             .comment(
-                "[AI] When to generate the terrain a book's panel shows. ON_CREATE does it the moment the book's",
-                "Age is decided — as it is bound at a desk, or as a found one writes itself — so the panel",
-                "is ready long before anybody opens it. ON_HOLD waits until the book is in hand. ON_OPEN does",
-                "not prepare anything, and the first person to open each book waits out the whole of its",
-                "Age being made.",
-                "Preparing early means an Age exists, and takes up room, from the moment its book does.",
+                "Terrain preloading strategy. ON_CREATE: as soon as a book is bound or looted. ON_HOLD: when a",
+                "book is held in hand. ON_OPEN: wait until the book is opened.",
             )
             .translation(translationOf("age_preload"))
             .defineEnum("agePreload", WarmAgesWhen.ON_CREATE)
         panelMode = builder
             .comment(
-                "[AI] What a bound book's panel shows. PREVIEW is the Age itself, moving, streamed to the player",
-                "who opens it. MAP is a map of the ground around where the book would put you, read once",
-                "from the Age and sent as colours, which spares the player's machine a second world and",
-                "the server the chunks it would send. OFF shows the panel misted over.",
-                "The Age is still made for a MAP panel; agePreload still decides when.",
+                "PREVIEW: Render Age terrain. Expensive. MAP: use a map display, better performance. OFF: just",
+                "show the panel mist. Best performance",
             )
             .translation(translationOf("panel_mode"))
             .defineEnum("panelMode", PanelView.PREVIEW)
@@ -161,48 +148,45 @@ object AgeConfig {
         builder.comment("Fusion compounder").translation(translationOf(FUSION_COMPOUNDER)).push(FUSION_COMPOUNDER)
         compoundsBedrock = builder
             .comment(
-                "[AI] Let the fusion compounder press 64 blocks of netherite into bedrock. A player with",
-                "bedrock can build what no other player can break.",
+                "Compounders may make bedrock",
             )
             .translation(translationOf("compounds_bedrock"))
             .define("compoundsBedrock", false)
         compoundsReinforcedDeepslate = builder
-            .comment("[AI] Let the compounder make reinforced deepslate, which nothing else can.")
+            .comment("Compounders may make reinforced deepslate")
             .translation(translationOf("compounds_reinforced_deepslate"))
             .define("compoundsReinforcedDeepslate", false)
         compoundsBuddingAmethyst = builder
-            .comment("[AI] Let the compounder make budding amethyst, which nothing else can.")
+            .comment("Compounders may make budding amethyst")
             .translation(translationOf("compounds_budding_amethyst"))
             .define("compoundsBuddingAmethyst", true)
         compoundsHeavyCore = builder
-            .comment("[AI] Let the compounder make a heavy core, which is otherwise found only in ominous vaults.")
+            .comment("Compounders may make heavy cores")
             .translation(translationOf("compounds_heavy_core"))
             .define("compoundsHeavyCore", true)
         compoundsEndPortalFrame = builder
             .comment(
-                "[AI] Let the compounder press 64 end stone into an end portal frame, which nothing else can make.",
-                "A player with frames can open a way to the End anywhere, and a frame cannot be broken.",
+                "Compounders may make end portal frames",
             )
             .translation(translationOf("compounds_end_portal_frame"))
             .define("compoundsEndPortalFrame", false)
         compoundsAncientDebris = builder
-            .comment("[AI] Let the compounder press 64 gilded blackstone into ancient debris.")
+            .comment("Compounders may make ancient debris")
             .translation(translationOf("compounds_ancient_debris"))
             .define("compoundsAncientDebris", true)
         compoundsIce = builder
-            .comment("[AI] Let the compounder press 64 snow blocks into ice, which packs into packed and blue ice as ever.")
+            .comment("Compounders may make ice")
             .translation(translationOf("compounds_ice"))
             .define("compoundsIce", true)
         compoundsQuartz = builder
-            .comment("[AI] Let the compounder press 64 sandstone into a block of quartz.")
+            .comment("Compounders may make quartz")
             .translation(translationOf("compounds_quartz"))
             .define("compoundsQuartz", true)
         builder.pop()
         builder.comment("Drying rack").translation(translationOf(DRYING_RACK)).push(DRYING_RACK)
         driesLeather = builder
             .comment(
-                "[AI] Let the drying rack turn rotten flesh into leather. An early, endless supply of leather",
-                "changes what leather is worth from the first night on.",
+                "Drying racks can turn rotten flesh into leather",
             )
             .translation(translationOf("dries_leather"))
             .define("driesLeather", true)
@@ -215,8 +199,7 @@ object AgeConfig {
         builder.comment("Plasma").translation(translationOf(PLASMA)).push(PLASMA)
         plasmaAnnihilates = builder
             .comment(
-                "[AI] Let plasma let loose from a broken container destroy the blocks it erupts through and bursts",
-                "beside. Off, it still burns what it touches and its bursts still hurt, but every block stands.",
+                "Plasma may instantly annihilate most blocks",
             )
             .translation(translationOf("plasma_annihilates"))
             .define("plasmaAnnihilates", true)
@@ -224,31 +207,26 @@ object AgeConfig {
         builder.comment("Phenomena").translation(translationOf(PHENOMENA)).push(PHENOMENA)
         maxPhenomena = builder
             .comment(
-                "[AI] How many phenomena may be running at once: sandfalls, cave-ins, meteor storms, and the",
-                "storms a blizzard, deluge or tempest blows in. One that would begin past this waits its",
-                "turn and begins when another ends, so nothing is lost, only delayed. 0 for no limit.",
+                "Number of phenomena that may run concurrently. Additional phenomena will queue. 0 for no limit",
             )
             .translation(translationOf("max_phenomena"))
             .defineInRange("maxPhenomena", DEFAULT_PHENOMENA_AT_ONCE, 0, MOST_PHENOMENA_AT_ONCE)
         phenomenaLimitScope = builder
             .comment(
-                "[AI] Whether that limit is for each Age on its own (PER_AGE), or shared by every Age on the",
-                "server (WHOLE_SERVER) — the safer choice when many players are each in an Age of their own.",
+                "PER_AGE: phenomena limit is per Age WHOLE_SERVER: Phenomena limit applies across all Ages",
             )
             .translation(translationOf("phenomena_limit_scope"))
             .defineEnum("phenomenaLimitScope", CeilingCovers.PER_AGE)
         windStrength = builder
             .comment(
-                "[AI] How hard a gale or a blizzard's wind pushes players, creatures, dropped items and what is thrown,",
-                "from 0 (not at all) to 1 (the most it may). An ordinary one leans; a fierce one shoves. At 1 the",
-                "fiercest still lets a player sprint into it, though a jump or the edge of a bridge is another matter.",
+                "0: Wind storms cannot push 1: wind can push up to the point that it's still possible to move",
+                "against it by sprinting",
             )
             .translation(translationOf("wind_strength"))
             .defineInRange("windStrength", DEFAULT_GALE_WIND, 0.0, 1.0)
         tornadoesDestroyBlocks = builder
             .comment(
-                "[AI] Whether a tornado tears up and throws the blocks under it, built or not. Off, it moves none, but",
-                "still spends its strength as though it had, so it lasts as long and goes as far.",
+                "Whether tornadoes can destroy and displace blocks",
             )
             .translation(translationOf("tornadoes_destroy_blocks"))
             .define("tornadoesDestroyBlocks", true)
@@ -265,7 +243,7 @@ object AgeConfig {
         builder.pop()
         builder.comment("Easter eggs").translation(translationOf(EASTER_EGGS)).push(EASTER_EGGS)
         coconutHoofbeats = builder
-            .comment("[AI] Walking with half a coconut in each hand sounds like a horse.")
+            .comment("The coconut easter egg...")
             .translation(translationOf("coconut_hoofbeats"))
             .define("coconutHoofbeats", true)
         builder.pop()

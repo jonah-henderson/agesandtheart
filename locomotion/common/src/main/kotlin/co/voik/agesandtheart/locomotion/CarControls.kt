@@ -9,12 +9,10 @@ import co.voik.agesandtheart.locomotion.panel.PlacedControl
 import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.ride.Pace
 import co.voik.agesandtheart.locomotion.ride.SpeedLimit
-import co.voik.agesandtheart.locomotion.track.Steering
 import co.voik.agesandtheart.platform.Services
 import io.netty.buffer.ByteBuf
 import net.minecraft.core.BlockPos
 import java.util.Optional
-import kotlin.math.abs
 import net.minecraft.network.chat.Component
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
@@ -104,23 +102,14 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
 
     private fun go(): Boolean {
         val isSent = lines.send(line.id, level)
-        if (!isSent && lines.isHeld(line, level)) tell(RailLines.Called.HELD.key)
+        if (!isSent && lines.isHeld(line, level)) tell(RailLines.HELD_KEY)
         return isSent
     }
 
     private fun stop(): Boolean = lines.stop(line.id, level)
 
-    /** The throttle moved a notch [by] forward or back, the rider told where it now stands. */
-    private fun moveThrottle(by: Int): Boolean {
-        val isMoved = lines.setThrottle(line.id, line.throttle + by, level)
-        val notch = lines[line.id]?.throttle ?: 0
-        when {
-            isMoved && notch == 0 -> tell("throttle_stop")
-            isMoved -> tell(if (notch > 0) "throttle_forward" else "throttle_back", abs(notch), THROTTLE_NOTCHES)
-            lines.isHeld(line, level) -> tell(RailLines.Called.HELD.key)
-        }
-        return isMoved
-    }
+    /** The throttle lever moved a notch [by] forward or back; the car takes the notch, and the rider is told, as it gets there. */
+    private fun moveThrottle(by: Int): Boolean = lines.stepLever(line.id, Lever.THROTTLE, by, level)
 
     private fun turnRound(): Boolean {
         val isTurned = lines.turnRound(line.id, level)
@@ -129,12 +118,8 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         return isTurned
     }
 
-    private fun steer(button: Int): Boolean? {
-        val steering = Steering.entries.getOrNull(button) ?: return null
-        lines.steer(line.id, steering)
-        tell("steering_${steering.serializedName}")
-        return true
-    }
+    /** The steering lever moved a notch left or right, as its [button] says; the car steers so as it gets there. */
+    private fun steer(button: Int): Boolean = lines.stepLever(line.id, Lever.STEERING, if (button == PanelControl.STEERED_LEFT) -1 else 1, level)
 
     private fun setOrientation(button: Int): Boolean? {
         val mode = OrientationMode.entries.getOrNull(button) ?: return null
@@ -186,7 +171,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
     private fun goToStop(number: Int): Boolean {
         val called = lines.sendToStop(line.id, number, level) ?: return false.also { tell("no_stop_numbered", number) }
         val isTaken = called == RailLines.Called.COMING || called == RailLines.Called.WAITING
-        if (!isTaken) tell(called.key)
+        if (!isTaken) called.key?.let(::tell)
         return isTaken
     }
 
@@ -282,9 +267,7 @@ data class SetPriorityPayload(val lineId: Int, val priority: Priority) : CustomP
             val car = player.vehicle as? RailCar ?: MovingCarCollision.carAboard(player) ?: return
             if (car.lineId != payload.lineId) return
             val lines = RailLines.of(player.level())
-            if (!lines.setPriority(payload.lineId, payload.priority)) return
-            val set = lines[payload.lineId]?.priority ?: return
-            player.sendOverlayMessage(CallButtonBlock.message("priority_set", PriorityNames.of(set.yieldsTo), set.number))
+            lines.setPriority(payload.lineId, payload.priority)
         }
     }
 }
@@ -319,8 +302,7 @@ data class SetCompensationPayload(val lineId: Int, val pace: Pace) : CustomPacke
         fun handle(player: ServerPlayer, payload: SetCompensationPayload) {
             val car = player.vehicle as? RailCar ?: MovingCarCollision.carAboard(player) ?: return
             if (car.lineId != payload.lineId) return
-            if (!RailLines.of(player.level()).setPace(payload.lineId, payload.pace)) return
-            player.sendOverlayMessage(CallButtonBlock.message("compensation_set", CompensationNames.of(payload.pace)))
+            RailLines.of(player.level()).setPace(payload.lineId, payload.pace)
         }
     }
 }
@@ -365,9 +347,7 @@ data class SetSpeedLimitPayload(val lineId: Int, val limit: SpeedLimit?) : Custo
         fun handle(player: ServerPlayer, payload: SetSpeedLimitPayload) {
             val car = player.vehicle as? RailCar ?: MovingCarCollision.carAboard(player) ?: return
             if (car.lineId != payload.lineId) return
-            if (!RailLines.of(player.level()).setSpeedLimit(payload.lineId, payload.limit)) return
-            val told = payload.limit?.let { CallButtonBlock.message("speed_limit_set", SpeedLimitNames.of(it)) } ?: CallButtonBlock.message("speed_limit_none")
-            player.sendOverlayMessage(told)
+            RailLines.of(player.level()).setSpeedLimit(payload.lineId, payload.limit)
         }
     }
 }

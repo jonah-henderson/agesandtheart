@@ -103,7 +103,8 @@ object PanelFace {
             placed.control.parts.mapNotNull { part -> boxOf(placed, part).clip(near, far).orElse(null)?.let { Reached(placed, part, it) } }
         }
         val first = reached.minByOrNull { it.at.distanceToSqr(near) } ?: return null
+        val across = (LEFT_X - first.at.x) / CELL_WIDTH - first.placed.column
         val down = (FAR_Z - first.at.z) / CELL_DEPTH - first.placed.row
-        return PanelPress(first.placed.column, first.placed.row, first.placed.control.buttonPressed(first.part, down))
+        return PanelPress(first.placed.column, first.placed.row, first.placed.control.buttonPressed(first.part, across, down))
     }
 }

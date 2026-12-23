@@ -4,7 +4,6 @@ import co.voik.agesandtheart.locomotion.RailLine
 import co.voik.agesandtheart.locomotion.THROTTLE_NOTCHES
 import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.ride.SpeedLimit
-import co.voik.agesandtheart.locomotion.track.Steering
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import kotlin.math.floor
 
@@ -14,7 +13,7 @@ import kotlin.math.floor
  */
 data class PanelReadings(
     val throttleShare: Double,
-    val steering: Steering,
+    val steeringLever: Double,
     val orientation: OrientationMode,
     val isHeldRigid: Boolean,
     val compensation: Double,
@@ -52,8 +51,8 @@ data class PanelReadings(
             val speedChange = if (isAtRest) 0.0 else speed - line.car.speedAt(line.track, time - SPEED_CHANGE_OVER)
             val limitShare = line.speedLimit?.let { it.halfBlocksPerSecond.toDouble() / SpeedLimit.FASTEST } ?: 1.0
             return PanelReadings(
-                throttleShare = line.throttle.toDouble() / THROTTLE_NOTCHES,
-                steering = line.steering,
+                throttleShare = line.throttleLeverAt(time) / THROTTLE_NOTCHES,
+                steeringLever = line.steeringLeverAt(time),
                 orientation = line.orientationMode,
                 isHeldRigid = line.isHeldRigid,
                 compensation = line.pace.compensation,

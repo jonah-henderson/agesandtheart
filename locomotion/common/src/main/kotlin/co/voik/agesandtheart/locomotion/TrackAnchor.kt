@@ -121,7 +121,7 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
         val tracks = Tracks.of(level)
         val refusal = tracks.turntableRefusal(pos)
         if (refusal != null) {
-            (player as? ServerPlayer)?.sendOverlayMessage(TrackItem.message(refusal.key))
+            TrackItem.tellOf(player, refusal.key)
             return InteractionResult.FAIL
         }
         val made = (if (isSuspended) LocomotionContent.SUSPENDED_TURNTABLE_BLOCK else LocomotionContent.TURNTABLE_BLOCK).defaultBlockState()
@@ -238,7 +238,6 @@ class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
         if (level is ServerLevel) {
             Docks.setStop(level, pos, Tracks.of(level).network.stopAt(pos).copy(name = name.string))
             stack.consume(1, player)
-            player.sendOverlayMessage(CallButtonBlock.message("stop_named", name))
         }
         return InteractionResult.SUCCESS
     }

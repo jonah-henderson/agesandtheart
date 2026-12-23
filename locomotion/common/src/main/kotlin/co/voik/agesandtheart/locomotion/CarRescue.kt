@@ -56,7 +56,7 @@ data class RescueCarPayload(val lineId: Int, val isDeconstructing: Boolean) : Cu
             val isNear = player.position().distanceToSqr(carIsAt) < RESCUED_WITHIN * RESCUED_WITHIN
             if (!isNear || !level.mayInteract(player, BlockPos.containing(carIsAt))) return
             val rescued = if (payload.isDeconstructing) lines.deconstruct(line.id, level) else lines.unstuck(line.id, level)
-            player.sendOverlayMessage(CallButtonBlock.message(rescued.key))
+            rescued.key?.let { player.sendOverlayMessage(CallButtonBlock.message(it)) }
         }
 
         /** How near the car a player must be to help it, in blocks. */

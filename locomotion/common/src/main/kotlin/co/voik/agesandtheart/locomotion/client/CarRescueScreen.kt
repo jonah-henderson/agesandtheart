@@ -6,32 +6,28 @@ import co.voik.agesandtheart.locomotion.OfferRescuePayload
 import co.voik.agesandtheart.locomotion.RescueCarPayload
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.Button
-import net.minecraft.client.gui.components.MultiLineTextWidget
 import net.minecraft.client.gui.components.StringWidget
+import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.layouts.FrameLayout
 import net.minecraft.client.gui.layouts.LinearLayout
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 
 /**
- * The screen for a car stuck where it stands: **Unstuck**, sending it back to a dock free for it, and where none is,
- * **Deconstruct**, taking it apart. Each is greyed out where it does not apply, and a line says why.
+ * The screen for a car stuck where it stands: **Unstuck**, sending it back to a dock free for it, and **Deconstruct**, taking
+ * it apart. Each is greyed out where it does not apply, and says what it does when hovered.
  */
 class CarRescueScreen(private val offered: OfferRescuePayload) : Screen(text("title")) {
     override fun init() {
         val layout = LinearLayout.vertical().spacing(SPACING)
         layout.addChild(StringWidget(title, font))
-        val explained = when {
-            !offered.isStuck -> "not_stuck"
-            offered.hasADockFree -> "a_dock_is_free"
-            else -> "nowhere_free"
-        }
-        layout.addChild(MultiLineTextWidget(text(explained), font).setMaxWidth(BUTTON_WIDTH).setCentered(true))
-        val unstuck = Button.builder(text("unstuck")) { rescue(isDeconstructing = false) }.width(BUTTON_WIDTH).build()
+        val unstuck = Button.builder(text("unstuck")) { rescue(isDeconstructing = false) }
+            .tooltip(Tooltip.create(text("a_dock_is_free"))).width(BUTTON_WIDTH).build()
         unstuck.active = offered.isStuck && offered.hasADockFree
         layout.addChild(unstuck)
-        val deconstruct = Button.builder(text("deconstruct")) { rescue(isDeconstructing = true) }.width(BUTTON_WIDTH).build()
-        deconstruct.active = offered.isStuck && !offered.hasADockFree
+        val deconstruct = Button.builder(text("deconstruct")) { rescue(isDeconstructing = true) }
+            .tooltip(Tooltip.create(text("nowhere_free"))).width(BUTTON_WIDTH).build()
+        deconstruct.active = offered.isStuck
         layout.addChild(deconstruct)
         layout.addChild(Button.builder(text("cancel")) { onClose() }.width(BUTTON_WIDTH).build())
         layout.arrangeElements()

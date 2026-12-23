@@ -102,6 +102,17 @@ class PanelEditing(var layout: PanelLayout, val abilities: PanelAbilities) {
             )
         }
 
+        /** How a control placed is worked other than by hand, in the rider's own keys; null where it is only worked by hand. */
+        fun keysHintOf(control: PanelControl): Component? {
+            val options = Minecraft.getInstance().options
+            val (key, one, other) = when {
+                control.isAThrottle -> Triple("drive_keys_hint", options.keyUp, options.keyDown)
+                control == PanelControl.STEERING -> Triple("steer_keys_hint", options.keyLeft, options.keyRight)
+                else -> return null
+            }
+            return Component.translatable("panel.${Locomotion.MOD_ID}.$key", one.translatedKeyMessage, other.translatedKeyMessage)
+        }
+
         fun whyItDoesNotApply(control: PanelControl): Component =
             Component.translatable("panel.${Locomotion.MOD_ID}.does_not_apply.${control.serializedName}")
 
@@ -288,7 +299,9 @@ class ControlCatalogue(private val editing: PanelEditing, width: Int, height: In
                     val ink = if (applies) Palette.TEXT else Palette.FAINT
                     graphics.text(font, PanelEditing.nameOf(row.control), x + INSET + ICON_COLUMN, textTop, ink, false)
                     val explainsWhyNot = !applies && row == hovered
-                    if (explainsWhyNot) graphics.setTooltipForNextFrame(PanelEditing.whyItDoesNotApply(row.control), mouseX, mouseY)
+                    val keysHint = PanelEditing.keysHintOf(row.control)?.copy()?.withStyle(ChatFormatting.GRAY)
+                    val tooltip = listOfNotNull(PanelEditing.whyItDoesNotApply(row.control).takeIf { explainsWhyNot }, keysHint)
+                    if (row == hovered && tooltip.isNotEmpty()) graphics.setComponentTooltipForNextFrame(font, tooltip, mouseX, mouseY)
                 }
             }
         }

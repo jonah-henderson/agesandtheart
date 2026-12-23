@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.track.Chain
 import co.voik.agesandtheart.locomotion.track.End
@@ -27,14 +28,20 @@ import net.minecraft.world.phys.Vec3
 object LineRoutes {
     private const val HALF_A_BLOCK = 0.5
 
+    /** How far any part of a car may move crossing a transfer, from standing at one end to standing at the other, in blocks. */
+    const val MOST_MOTION_ACROSS = 3.0
+
     /**
      * What a route asks of a car built of [body]: across a transfer, it is held beyond by its bogeys beside the line it meets,
-     * as [DockPlans] places them at making, where it has bogeys mounted so; and it fits on a turntable's deck where its
-     * ends, held at the pivot, stand within the deck.
+     * as [DockPlans] places them at making, where it has bogeys mounted so and no part of it moves further than
+     * [MOST_MOTION_ACROSS] crossing; and it fits on a turntable's deck where its ends, held at the pivot, stand within the deck.
      */
     fun riderOf(body: CarBody): RouteRider {
         val box = body.box
         val boxMiddle = Vec3((box.minX() + box.maxX() + 1) / 2.0, (box.minY() + box.maxY() + 1) / 2.0, (box.minZ() + box.maxZ() + 1) / 2.0)
+        val corners = listOf(box.minX(), box.maxX() + 1).flatMap { x ->
+            listOf(box.minY(), box.maxY() + 1).flatMap { y -> listOf(box.minZ(), box.maxZ() + 1).map { z -> body.fromFloor(BlockPos(x, y, z)) } }
+        }
         return object : RouteRider {
             override fun heldAcross(from: Track, held: Held, facesTheWayItGoes: Boolean, reached: Track, gauge: Gauge): Held? {
                 val holding = body.holdingFor(held.mounting) ?: return null
@@ -43,7 +50,16 @@ object LineRoutes {
                     from, holding, heldAt, held.besideFacing, isAfter = true, reached, gauge, box, boxMiddle, facesOnward = facesTheWayItGoes,
                 ) ?: return null
                 val mounting = Mounting(gauge, beyond.rail)
-                return body.holdingFor(mounting)?.let { Held(mounting, beyond.facing) }
+                val holdingBeyond = body.holdingFor(mounting) ?: return null
+                val heldBeyond = Held(mounting, beyond.facing)
+                val before = CarPose.of(from, holding, CarState(standingAt = from.length, facesOnward = facesTheWayItGoes), 0.0, besideFacing = held.besideFacing)
+                val after = CarPose.of(reached, holdingBeyond, CarState(standingAt = 0.0, facesOnward = facesTheWayItGoes), 0.0, besideFacing = heldBeyond.besideFacing)
+                return heldBeyond.takeIf { mostMovedBetween(before, after) <= MOST_MOTION_ACROSS }
+            }
+
+            /** How far the corner of the car that moves furthest goes from [before] to [after], so that turning counts as well as sliding. */
+            private fun mostMovedBetween(before: CarPose, after: CarPose): Double = corners.maxOf { corner ->
+                before.placeFromFloor(corner).distanceTo(after.placeFromFloor(corner))
             }
 
             override fun fitsOnADeck(held: Held, reach: Double): Boolean {

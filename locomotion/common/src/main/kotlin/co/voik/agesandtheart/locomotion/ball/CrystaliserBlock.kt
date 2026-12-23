@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion.ball
 
 import co.voik.agesandtheart.locomotion.Locomotion
+import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.item.context.UseOnContext
 import net.minecraft.world.item.BlockItem
 import co.voik.agesandtheart.locomotion.body.Aim
@@ -73,8 +74,7 @@ class CrystaliserBlock(properties: Properties, val hasAHarness: Boolean) : Block
             val crystal = (level.getBlockEntity(pos) as? CrystaliserBlockEntity)?.crystal
             val takesTheCrystalOut = player.isShiftKeyDown && crystal != null
             if (takesTheCrystalOut) return CrystalHolder.use(level.getBlockEntity(pos) ?: return InteractionResult.PASS, ItemStack.EMPTY, player, level, pos)
-            val refusal = if (seatsTheUser) seat(level, pos, player) else makeABall(level, pos, player)
-            if (refusal != null) player.sendOverlayMessage(message(refusal))
+            if (seatsTheUser) seat(level, pos, player) else makeABall(level, pos, player)
         }
         return InteractionResult.SUCCESS
     }
@@ -88,10 +88,19 @@ class CrystaliserBlock(properties: Properties, val hasAHarness: Boolean) : Block
         if (isPowered) makeABall(level, pos, startedBy = null)
     }
 
-    /** Seats [player] in the harness beneath [pos], or says why it cannot. */
-    private fun seat(level: ServerLevel, pos: BlockPos, player: Player): String? {
-        val harness = harnessOf(level, pos)?.takeIf { it.passengers.isEmpty() } ?: hungBeneath(level, pos) ?: return "no_room"
-        return if (harness.seat(player)) null else "no_room"
+    /** Seats [player] in the harness beneath [pos], or tells them there is no room for it, as where it has been built into. */
+    private fun seat(level: ServerLevel, pos: BlockPos, player: Player) {
+        val harness = harnessOf(level, pos)?.takeIf { it.passengers.isEmpty() } ?: hungBeneath(level, pos)
+        if (harness?.seat(player) != true) player.sendOverlayMessage(message("no_room"))
+    }
+
+    /** A crystaliser harness goes only where there is room beneath for its harness. */
+    override fun getStateForPlacement(context: BlockPlaceContext): BlockState? {
+        val placed = super.getStateForPlacement(context) ?: return null
+        if (!hasAHarness) return placed
+        val harness = LocomotionContent.GRAVITY_BALL.create(context.level, EntitySpawnReason.TRIGGERED) ?: return placed
+        harness.holdBeneath(context.clickedPos)
+        return placed.takeIf { context.level.noCollision(harness.boundingBox) }
     }
 
     override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
@@ -129,17 +138,15 @@ class CrystaliserBlock(properties: Properties, val hasAHarness: Boolean) : Block
     /**
      * Forms a ball about the rider in its harness, if there is one, and drops it onto the gravity track beneath [pos], however
      * far below, set off gently the way whoever [startedBy] it looks along the track; or, with no track beneath, lets it fall
-     * where it will. Says why it cannot, where it cannot.
+     * where it will.
      */
-    private fun makeABall(level: ServerLevel, pos: BlockPos, startedBy: Player?): String? {
+    private fun makeABall(level: ServerLevel, pos: BlockPos, startedBy: Player?) {
         val network = Tracks.of(level).network
         val formedAt = formedBeneath(pos)
         val beneath = trackBeneath(network, formedAt)
         val middle = beneath?.let { BallRolling.middleOf(network, it) }
         val harness = harnessOf(level, pos)
-        fun isABallNear(place: Vec3) = level.getEntitiesOfClass(GravityBall::class.java, AABB.ofSize(place, ROOM, ROOM, ROOM)).any { it !== harness }
-        if (isABallNear(formedAt) || middle?.let(::isABallNear) == true) return "ball_beneath"
-        val ball = harness ?: LocomotionContent.GRAVITY_BALL.create(level, EntitySpawnReason.TRIGGERED) ?: return "ball_beneath"
+        val ball = harness ?: LocomotionContent.GRAVITY_BALL.create(level, EntitySpawnReason.TRIGGERED) ?: return
         val drop = middle?.let { (formedAt.y - it.y).coerceAtLeast(0.0) } ?: 0.0
         val lookingAlong = (startedBy ?: harness?.firstPassenger as? Player)?.lookAngle
         val start = beneath?.let { at -> lookingAlong?.let { look -> nudged(network, at, look) } ?: at }
@@ -147,7 +154,6 @@ class CrystaliserBlock(properties: Properties, val hasAHarness: Boolean) : Block
         ball.setRolling(start, formedAt, FORMS_FOR, dropsFor = ceil(sqrt(2 * drop / FALLS_BY)).toInt())
         if (harness == null) level.addFreshEntity(ball)
         level.playSound(null, formedAt.x, formedAt.y, formedAt.z, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 1.0f, 1.0f)
-        return null
     }
 
     companion object {

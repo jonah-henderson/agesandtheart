@@ -42,9 +42,7 @@ object AgeClientLook {
         builder.comment("Rendering").translation(translationOf(RENDERING)).push(RENDERING)
         maxAuroras = builder
             .comment(
-                "[AI] How many curtains of light an aurora may hang at once. Each one costs frames, so turn",
-                "this down on a machine that struggles — or to 0 to leave aurorae undrawn entirely.",
-                "Affects only what you see; other players in the same Age are unchanged.",
+                "Maximum number of auroras to display",
             )
             .translation(translationOf("max_auroras"))
             .defineInRange("maxAuroras", Aurora.MOST_CURTAINS, NONE, Aurora.MOST_CURTAINS)

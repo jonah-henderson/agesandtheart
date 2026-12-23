@@ -75,8 +75,9 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         super.tick()
         MovingCarCollision.keep(this)
         if (!level().isClientSide) {
+            val serverLevel = level() as? ServerLevel ?: return
             val riders = passengers.filterIsInstance<ServerPlayer>()
-            if (riders.isNotEmpty()) seatedDriving.heed(riders, lineId, body(), ::seatOf, blockPosition())
+            if (riders.isNotEmpty() || seatedDriving.isHeedingAnyone) seatedDriving.heed(riders, lineId, body(), ::seatOf, serverLevel)
             return
         }
         LinesSeen.line(level(), lineId)?.let { hang(it.poseAt(LinesSeen.clock.time)) }

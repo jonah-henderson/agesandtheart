@@ -35,7 +35,11 @@ object WrenchHint {
         val modeLine = TrackWrench.message("mode", mode, Component.keybind(TrackWrench.NEXT_MODE_KEY))
         val middle = graphics.guiWidth() / 2
         val top = graphics.guiHeight() / 2 + FIRST_LINE_DOWN
-        val lines = listOfNotNull(use?.let { it.hint to if (it.isRefused) REFUSED else DOES }, modeLine to MODE)
+        val lines = listOfNotNull(
+            use?.let { it.hint to if (it.isRefused) REFUSED else DOES },
+            use?.explanation?.let { it to MODE },
+            modeLine to MODE,
+        )
         for ((index, line) in lines.withIndex()) {
             val (text, colour) = line
             graphics.centeredText(minecraft.font, text, middle, top + index * LINE_HIGH, colour)

@@ -188,7 +188,7 @@ object TrackLayingView {
         val hand = InteractionHand.entries.firstOrNull { player.getItemInHand(it).item is TrackItem }
         val gauge = hand?.let { (player.getItemInHand(it).item as TrackItem).gauge }
         val seen = LinesSeen.networkIn(level)
-        val deckEnd = if (hand != null) DeckEnds.aimed(Aim.of(player), seen, reachedABlockAt(minecraft, player)) else null
+        val deckEnd = if (gauge != null) DeckEnds.aimed(Aim.of(player), seen, reachedABlockAt(minecraft, player), gauge) else null
         aimedDeckEnd = deckEnd
         val target = deckEnd?.anchor ?: if (hand != null) targetOf(minecraft, player, hand, level) else null
         val network = if (deckEnd != null && gauge != null) DeckEnds.networkWith(seen, deckEnd, gauge) else seen
@@ -228,7 +228,11 @@ object TrackLayingView {
     private fun targetOf(minecraft: Minecraft, player: LocalPlayer, hand: InteractionHand, level: Level): BlockPos? {
         val hit = lookedAt(minecraft, level) ?: return null
         if (hit.type != HitResult.Type.BLOCK) return null
-        if (TrackItem.isAnAnchor(level, hit.blockPos)) return hit.blockPos
+        if (TrackItem.isAnAnchor(level, hit.blockPos)) {
+            val gauge = TrackItem.gaugeHeldBy(player)
+            val isSnapped = hit.blockPos == layingFrom || gauge == null || LinesSeen.networkIn(level).takesTrackAt(hit.blockPos, gauge)
+            return hit.blockPos.takeIf { isSnapped }
+        }
         val placement = TrackItem.placementFor(player, hand, hit)
         return if (placement.canPlace()) placement.clickedPos else null
     }
@@ -328,12 +332,10 @@ object TrackLayingView {
         }
         while (TrackKeys.TRACK_VIEW.consumeClick()) {
             TrackView.isToggledOn = !TrackView.isToggledOn
-            player.sendOverlayMessage(TrackItem.message(if (TrackView.isToggledOn) "track_view_on" else "track_view_off"))
         }
         while (TrackKeys.LAYING_MODE.consumeClick()) {
             mode = mode.next
             sendToServer(LayingModePayload(mode))
-            player.sendOverlayMessage(TrackItem.message("laying_mode.${mode.serializedName}"))
         }
     }
 

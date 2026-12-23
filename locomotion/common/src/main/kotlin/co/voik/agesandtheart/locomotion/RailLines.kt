@@ -243,8 +243,16 @@ data class RailLine(
     val speedLimit: SpeedLimit? = null,
     val throttle: Int = 0,
     val isTurnKnobTurned: Boolean = false,
+    val throttleLever: LeverMotion? = null,
+    val steeringLever: LeverMotion? = null,
 ) {
     val leg: Leg get() = legs[onLeg]
+
+    /** Where its throttle lever stands at [time], in notches forward of stop. */
+    fun throttleLeverAt(time: Double): Double = LeverMotion.positionOf(Lever.THROTTLE, throttle, throttleLever, time)
+
+    /** Where its steering lever stands at [time], from left to right as [Steering] numbers them. */
+    fun steeringLeverAt(time: Double): Double = LeverMotion.positionOf(Lever.STEERING, steering.ordinal, steeringLever, time)
 
     /**
      * How far round its panel's turning knob stands at [time], from nothing to half a turn: turned each time its car is turned
@@ -381,7 +389,9 @@ data class RailLine(
                 Codec.INT.fieldOf("id").forGetter(RailLine::id),
                 Leg.CODEC.listOf().optionalFieldOf("legs", emptyList()).forGetter(RailLine::legs),
                 LEG_BEFORE_TRANSFERS.forGetter { Optional.empty() },
-                HowItRuns.MAP_CODEC.forGetter { HowItRuns(it.steering, it.priority, it.orientationMode, Optional.ofNullable(it.speedLimit), it.throttle) },
+                HowItRuns.MAP_CODEC.forGetter {
+                    HowItRuns(it.steering, it.priority, it.orientationMode, Optional.ofNullable(it.speedLimit), it.throttle, Optional.ofNullable(it.throttleLever), Optional.ofNullable(it.steeringLever))
+                },
                 KnownMounting.CODEC.listOf().optionalFieldOf("known_mountings", emptyList()).forGetter(RailLine::knownMountings),
                 Pace.CODEC.fieldOf("pace").forGetter(RailLine::pace),
                 CarState.CODEC.fieldOf("car").forGetter(RailLine::car),
@@ -401,7 +411,7 @@ data class RailLine(
                     bound.orElse(null), crossing.orElse(null), lockAlong, seated, isHeldRigid,
                     body.orElse(null), takenSeats, runs.steering, known.ifEmpty { allLegs.map(KnownMounting::of) }, goes.waiting, goes.departedFrom,
                     runs.priority, runs.orientationMode, goes.turnedAtDock, runs.speedLimit.orElse(null), runs.throttle,
-                    goes.isTurnKnobTurned,
+                    goes.isTurnKnobTurned, runs.throttleLever.orElse(null), runs.steeringLever.orElse(null),
                 )
             }
         }
@@ -412,7 +422,15 @@ data class RailLine(
  * How a line's car runs where nothing routes it: which way it steers, what it gives way to, and how its orientation is
  * set. Saved as [WhereItGoes] is.
  */
-private data class HowItRuns(val steering: Steering, val priority: Priority, val orientationMode: OrientationMode, val speedLimit: Optional<SpeedLimit>, val throttle: Int) {
+private data class HowItRuns(
+    val steering: Steering,
+    val priority: Priority,
+    val orientationMode: OrientationMode,
+    val speedLimit: Optional<SpeedLimit>,
+    val throttle: Int,
+    val throttleLever: Optional<LeverMotion>,
+    val steeringLever: Optional<LeverMotion>,
+) {
     companion object {
         val MAP_CODEC: MapCodec<HowItRuns> = RecordCodecBuilder.mapCodec { instance ->
             instance.group(
@@ -421,6 +439,8 @@ private data class HowItRuns(val steering: Steering, val priority: Priority, val
                 OrientationMode.CODEC.optionalFieldOf("orientation", OrientationMode.AUTO).forGetter(HowItRuns::orientationMode),
                 SpeedLimit.CODEC.optionalFieldOf("speed_limit").forGetter(HowItRuns::speedLimit),
                 Codec.intRange(-THROTTLE_NOTCHES, THROTTLE_NOTCHES).optionalFieldOf("throttle", 0).forGetter(HowItRuns::throttle),
+                LeverMotion.CODEC.optionalFieldOf("throttle_lever").forGetter(HowItRuns::throttleLever),
+                LeverMotion.CODEC.optionalFieldOf("steering_lever").forGetter(HowItRuns::steeringLever),
             ).apply(instance, ::HowItRuns)
         }
     }
@@ -533,7 +553,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             pace = pace,
             car = CarState(facesOnward = facesOnward, standingAt = standingAt),
             onLeg = legs.startedFrom,
-            body = kept(body, level, RailLine.abilitiesOf(laid), layouts),
+            body = kept(body, level, abilitiesWith(RailLine.abilitiesOf(laid), body), layouts),
         )
         keep(line)
         return line
@@ -548,6 +568,13 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val panels = body.panels.map { LinePanel(it.cell, layoutOf(it.cell).tidied(abilities)) }
         return LineBody(CarBodies.of(level).add(body), body.holdings, panels)
     }
+
+    /** What [line]'s car can do, for the controls its panels may carry. */
+    fun abilitiesOf(line: RailLine, level: ServerLevel): PanelAbilities = abilitiesWith(line.panelAbilities, bodyOf(line, level))
+
+    /** [abilities], with whether a car built of [body] can turn round: where it stands on a single bogey of some gauge. */
+    private fun abilitiesWith(abilities: PanelAbilities, body: CarBody): PanelAbilities =
+        abilities.copy(canTurnRound = body.holdings.any { body.isOnASingleBogey(it.mounting) })
 
     /** The body the car on [line] is built of, as changed on board: the debug car's until it is given one. */
     fun bodyOf(line: RailLine, level: ServerLevel): CarBody =
@@ -564,7 +591,10 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         fun isAnOldDebugCar(body: CarBody, line: RailLine) =
             body.seats.isEmpty() && body.cushions.isEmpty() && body.blocks.keys == CarBody.debug(line.mountings).blocks.keys
         fun needsABody(line: RailLine) = line.body?.let { CarBodies.of(level)[it.id] }?.let { !isAnOldDebugCar(it, line) } != true
-        for (line in all.filter(::needsABody)) keep(line.copy(body = kept(CarBody.debug(line.mountings), level, line.panelAbilities)))
+        for (line in all.filter(::needsABody)) {
+            val debugBody = CarBody.debug(line.mountings)
+            keep(line.copy(body = kept(debugBody, level, abilitiesWith(line.panelAbilities, debugBody))))
+        }
         CarBodies.of(level).keepOnly(all.mapNotNullTo(mutableSetOf()) { it.body?.id })
     }
 
@@ -771,14 +801,14 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return if (isThereAlready) null else routed.copy(bound = stop)
     }
 
-    /** How a call to [dock] went. */
-    enum class Called(val key: String) {
-        COMING("car_coming"),
-        THERE_ALREADY("car_here"),
+    /** How a call to [dock] went, and what its caller is told of it, by key; nothing where the call button shows it. */
+    enum class Called(val key: String?) {
+        COMING(null),
+        THERE_ALREADY(null),
         BUSY("car_busy"),
         BLOCKED("car_blocked"),
         WAITING("car_waiting"),
-        HELD("car_held"),
+        HELD(HELD_KEY),
         CANNOT_LEAVE("car_cannot_leave"),
         CANNOT_REACH("car_cannot_reach"),
         NO_CAR("no_car"),
@@ -916,12 +946,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /**
-     * Why the car on [line], built of [before], may not leave built of [after]: wanting a bogey for track it runs on, or
-     * held somewhere else by the track it is on now, which would move it.
+     * Why the car on [line], built of [before], may not leave built of [after]: wanting a bogey for the track it stands on, or
+     * held somewhere else by that track, which would move it. Track further on it lacks a bogey for, it goes only as far as.
      */
     private fun refusalOf(line: RailLine, before: CarBody, after: CarBody): CarsAsBlocks.Refused? {
-        val missing = line.mountings.firstOrNull { after.holdingFor(it) == null }
-        if (missing != null) return CarsAsBlocks.Refused("no_bogey_for", gauge = missing.gauge)
+        if (after.holdingFor(line.mounting) == null) return CarsAsBlocks.Refused("no_bogey_for", gauge = line.mounting.gauge)
         fun heldAt(body: CarBody) = body.holdingFor(line.mounting)?.let { body.floorMiddle.subtract(it.floor) }
         val wasHeldAt = heldAt(before)
         val isHeldAt = heldAt(after)
@@ -1040,7 +1069,6 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     private fun brakedToCarryOn(line: RailLine, stopped: CarState, level: ServerLevel): RailLine {
         val goingTo = line.bound ?: line.car.journey?.let { Bound(line.onLeg, it.to) }
         val halted = line.copy(car = stopped, bound = null, waiting = goingTo?.let { Waiting(carryingOnTo = it) })
-        if (goingTo != null) tellNear(line, level, "waiting_for_track")
         keep(halted)
         return halted
     }
@@ -1212,13 +1240,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             if (byId[yielding.before.id] !== yielding.before) continue
             keep(yielding.after)
             planCosts.yields++
-            tellNear(yielding.after, level, "holding_for_another")
             brakeThoseBehind(yielding.after, level)
         }
         val dock = cleared.waitsToGoTo ?: return
         byId[cleared.going.id]?.let { keep(it.copy(waiting = Waiting(dock = dock))) }
         planCosts.tripsToWait++
-        tellNear(cleared.going, level, "going_to_wait")
     }
 
     /** The holding docks a car other than line [except]'s stands at or will come to rest at. */
@@ -1290,7 +1316,6 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     /** [line]'s car waiting as [waiting] says, those near told so where it was not already; true, as a send taken. */
     private fun waitToGo(line: RailLine, waiting: Waiting, level: ServerLevel): Boolean {
-        if (line.waiting != waiting) tellNear(line, level, "waiting_for_track")
         keep(line.copy(waiting = waiting))
         return true
     }
@@ -1403,7 +1428,6 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         setOff(departure, headed, level)
         byId[line.id]?.let { moved -> keep(moved.copy(waiting = carriesOnTo?.let { Waiting(dock = it) })) }
         planCosts.waysMade++
-        tellNear(line, level, "making_way")
         return true
     }
 
@@ -1467,7 +1491,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val before = line.body
         val isUnchanged = before != null && CarBodies.of(level)[before.id]?.isBuiltAs(found.body) == true
         val id = if (before != null && isUnchanged) before.id else CarBodies.of(level).add(found.body)
-        val panels = found.body.panels.map { LinePanel(it.cell, (found.panels[it.cell] ?: line.panelAt(it.cell)).tidied(line.panelAbilities)) }
+        val abilities = abilitiesWith(line.panelAbilities, found.body)
+        val panels = found.body.panels.map { LinePanel(it.cell, (found.panels[it.cell] ?: line.panelAt(it.cell)).tidied(abilities)) }
         return LineBody(id, found.body.holdings, panels, opensDoorsAtDocks = before?.opensDoorsAtDocks ?: true)
     }
 
@@ -1654,6 +1679,10 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     /** The dock the car on [line] will come to rest at where it is bound, if any: the first its body will span. */
+    /** Whether a car is coming to [dock], or waiting to. */
+    fun isACarComingTo(dock: BlockPos, level: ServerLevel): Boolean =
+        all.any { line -> line.waiting?.dock == dock || (!line.isAtRest(level.gameTime.toDouble()) && dockComingToRestAt(line, level) == dock) }
+
     private fun dockComingToRestAt(line: RailLine, level: ServerLevel): BlockPos? {
         val resting = linePlanOf(line, level).restingPlace() ?: return null
         return dockUnder(line, resting.leg, resting.from, level, Tracks.of(level).network::isADock)
@@ -1670,16 +1699,15 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return leg.route.withIndex().firstOrNull { (index, anchor) -> isUnderTheCar(index) && isADock(anchor) }?.value
     }
 
-    /** What came of a car stuck where it is being helped: a message for whoever asked, by its key. */
-    enum class Rescued(val key: String) {
+    /** What came of a car stuck where it is being helped: a message for whoever asked, by its key; nothing where it is plain. */
+    enum class Rescued(val key: String?) {
         GOING_BACK("car_going_back"),
         GOING_TO_THE_NEAREST("car_going_to_the_nearest_dock"),
         WAITING("car_waiting"),
         AT_A_DOCK("car_at_a_dock"),
         BUSY("car_busy"),
         NOWHERE_FREE("car_nowhere_free"),
-        A_DOCK_IS_FREE("car_has_a_dock_free"),
-        DECONSTRUCTED("car_deconstructed"),
+        DECONSTRUCTED(null),
         CANNOT_BE_TAKEN_APART("car_cannot_be_taken_apart"),
         NO_CAR("no_car"),
     }
@@ -1715,14 +1743,13 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /**
      * The car on line [id], stuck where nothing can be done for it, taken apart: taken up out of the world where it stands as
      * blocks, and each of its blocks dropped where it is as a careful hand would take it, silk touch and shears both, and
-     * whatever its blocks held. Only a car at rest, at no dock, with no dock free for it.
+     * whatever its blocks held. Only a car at rest, at no dock.
      */
     fun deconstruct(id: Int, level: ServerLevel): Rescued {
         val line = byId[id] ?: return Rescued.NO_CAR
         val now = level.gameTime.toDouble()
         if (!line.isAtRest(now)) return Rescued.BUSY
         if (dockStoodAt(line, level) != null) return Rescued.AT_A_DOCK
-        if (hasADockFree(line, level)) return Rescued.A_DOCK_IS_FREE
         val departure = departing(line, level) ?: return Rescued.CANNOT_BE_TAKEN_APART
         departure.found?.let { CarsAsBlocks.takeUp(it, level) }
         CarsTakenApart.dropEverything(departure.body, line.poseAt(now).placeFromFloor(), level)
@@ -1824,6 +1851,124 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             bodyOf(line, level).blocks.keys.map(standing.squared::worldOf)
         }
 
+    /**
+     * The car on line [id] braked to a halt with its throttle at [notch], against the way it was going, to set off that way
+     * once it stands: at once where it is halted already.
+     */
+    private fun brakeToSetOffTheOtherWay(id: Int, notch: Int, level: ServerLevel): Boolean {
+        stop(id, level)
+        val braking = byId[id] ?: return false
+        keep(braking.copy(throttle = notch))
+        if (braking.isAtRest(level.gameTime.toDouble())) setOffAtTheThrottle(id, level)
+        return true
+    }
+
+    /** The car on line [id], standing, sent the way its throttle points; its throttle back to stop where it cannot go. */
+    private fun setOffAtTheThrottle(id: Int, level: ServerLevel) {
+        val line = byId[id] ?: return
+        if (send(id, level, isBackwards = line.throttle < 0)) return
+        byId[id]?.let { keep(it.copy(throttle = 0)) }
+    }
+
+    /** Whether [line]'s car last went against the way its throttle now points, which a throttle pulled through stop asks. */
+    private fun wentAgainstItsThrottle(line: RailLine): Boolean {
+        val journey = line.car.journey ?: return false
+        val wentBackwards = journey.isOnward != line.car.facesOnward
+        return line.throttle != 0 && (line.throttle < 0) != wentBackwards
+    }
+
+    /**
+     * Sets [lever] on the car on line [id] moving toward [notch] from wherever it stands, the car taking each notch as the lever
+     * reaches it. False where it is there already.
+     */
+    fun moveLever(id: Int, lever: Lever, notch: Int, level: ServerLevel): Boolean {
+        val line = byId[id] ?: return false
+        val time = level.gameTime
+        val from = leverAt(line, lever, time.toDouble())
+        val toward = lever.clamped(notch)
+        val motion = LeverMotion(from, toward, time, movesTheCar = true).takeUnless { from == toward.toDouble() }
+        val isHeadedThereAlready = motion == null && motionOf(line, lever) == null
+        if (isHeadedThereAlready) return false
+        keep(withMotion(line, lever, motion))
+        return true
+    }
+
+    /** Moves [lever] on the car on line [id] a notch [by] on from the notch it is at or headed for; false where it can go no further. */
+    fun stepLever(id: Int, lever: Lever, by: Int, level: ServerLevel): Boolean {
+        val line = byId[id] ?: return false
+        val motion = motionOf(line, lever)
+        val from = if (motion?.movesTheCar == true) motion.toward else LeverMotion.nearestNotch(lever, leverAt(line, lever, level.gameTime.toDouble()))
+        val toward = lever.clamped(from + by)
+        return toward != from && moveLever(id, lever, toward, level)
+    }
+
+    /** Lets go of [lever] on the car on line [id], which settles into the notch nearest where it is. */
+    fun letGoOfLever(id: Int, lever: Lever, level: ServerLevel) {
+        val line = byId[id] ?: return
+        if (motionOf(line, lever)?.movesTheCar != true) return
+        moveLever(id, lever, LeverMotion.nearestNotch(lever, leverAt(line, lever, level.gameTime.toDouble())), level)
+    }
+
+    private fun leverAt(line: RailLine, lever: Lever, time: Double): Double = when (lever) {
+        Lever.THROTTLE -> line.throttleLeverAt(time)
+        Lever.STEERING -> line.steeringLeverAt(time)
+    }
+
+    private fun motionOf(line: RailLine, lever: Lever): LeverMotion? = when (lever) {
+        Lever.THROTTLE -> line.throttleLever
+        Lever.STEERING -> line.steeringLever
+    }
+
+    private fun notchOf(line: RailLine, lever: Lever): Int = when (lever) {
+        Lever.THROTTLE -> line.throttle
+        Lever.STEERING -> line.steering.ordinal
+    }
+
+    private fun withMotion(line: RailLine, lever: Lever, motion: LeverMotion?): RailLine = when (lever) {
+        Lever.THROTTLE -> line.copy(throttleLever = motion)
+        Lever.STEERING -> line.copy(steeringLever = motion)
+    }
+
+    /**
+     * Each moving lever carried on to [level]'s tick: the car takes each notch a lever that moves it reaches, the click heard; a notch it is refused sends the lever back to the one it has; and a lever that has arrived stands.
+     */
+    private fun moveLevers(level: ServerLevel) {
+        val time = level.gameTime.toDouble()
+        for (line in all) {
+            for (lever in Lever.entries) {
+                val motion = motionOf(line, lever) ?: continue
+                val reached = motion.notchReachedAt(lever, time)
+                val current = byId[line.id] ?: continue
+                val isANewNotch = motion.movesTheCar && reached != null && reached != notchOf(current, lever)
+                if (isANewNotch && !takeNotch(line.id, lever, reached, level)) {
+                    val taken = byId[line.id] ?: continue
+                    val back = LeverMotion(motion.positionAt(lever, time), notchOf(taken, lever), level.gameTime, movesTheCar = false)
+                    keep(withMotion(taken, lever, back))
+                    continue
+                }
+                if (motion.isDoneAt(lever, time)) byId[line.id]?.let { keep(withMotion(it, lever, null)) }
+            }
+        }
+    }
+
+    /** The car on line [id] given [notch] of [lever], the click heard; false where it is refused, the riders told where it is held. */
+    private fun takeNotch(id: Int, lever: Lever, notch: Int, level: ServerLevel): Boolean {
+        val isTaken = when (lever) {
+            Lever.THROTTLE -> setThrottle(id, notch, level)
+            Lever.STEERING -> {
+                steer(id, Steering.entries[notch])
+                true
+            }
+        }
+        val line = byId[id] ?: return isTaken
+        val isRefusedForBeingHeld = !isTaken && isHeld(line, level)
+        val riders = line.seated.mapNotNull { level.getPlayerByUUID(it) as? ServerPlayer }
+        if (isRefusedForBeingHeld) riders.forEach { it.sendOverlayMessage(CallButtonBlock.message(HELD_KEY)) }
+        val heardAt = bodies[id]?.blockPosition()
+        if (isTaken && heardAt != null) level.playSound(null, heardAt, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, NOTCH_CLICK_VOLUME, NOTCH_CLICK_PITCH)
+        return isTaken
+    }
+
     /** Sets which way the car on line [id] takes at a switch when nothing routes it. */
     fun steer(id: Int, steering: Steering) {
         val line = byId[id] ?: return
@@ -1840,7 +1985,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /**
      * Moves the throttle of the car on line [id] to [notch], forward above stop and backwards below it: from rest, it sets off
      * that way no faster than the notch allows; on its way, it eases to the notch's speed, where it has room to and no other
-     * car would be met; at stop, or against the way it is going, it brakes to a halt. False where nothing changed.
+     * car would be met; at stop it brakes to a halt; and against the way it is going it brakes, then sets off the other way.
+     * False where nothing changed.
      */
     fun setThrottle(id: Int, notch: Int, level: ServerLevel): Boolean {
         val line = byId[id] ?: return false
@@ -1860,10 +2006,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val journey = line.car.journey
         val isGoingBackwards = journey != null && journey.isOnward != line.car.facesOnward
         val isAgainstItsWay = wanted != 0 && (wanted < 0) != isGoingBackwards
-        if (wanted == 0 || isAgainstItsWay) {
+        if (wanted == 0) {
             keep(line.copy(throttle = 0))
             return stop(id, level)
         }
+        if (isAgainstItsWay) return brakeToSetOffTheOtherWay(id, wanted, level)
         val renotched = line.copy(throttle = wanted)
         val carried = renotched.car.carriedOnAt(time, renotched.track, renotched.pace, renotched.journeySpeedLimit) ?: return false
         val changed = renotched.copy(car = carried)
@@ -1923,7 +2070,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val line = byId[id] ?: return false
         val body = line.body ?: return false
         if (body.panels.none { it.cell == cell }) return false
-        val panels = body.panels.map { if (it.cell == cell) LinePanel(cell, panel.tidied(line.panelAbilities)) else it }
+        val level = levelServed ?: return false
+        val panels = body.panels.map { if (it.cell == cell) LinePanel(cell, panel.tidied(abilitiesOf(line, level))) else it }
         keep(line.copy(body = body.copy(panels = panels)))
         return true
     }
@@ -1940,9 +2088,27 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     }
 
     private fun keep(line: RailLine) {
-        byId[line.id] = withLockPlanned(line)
+        byId[line.id] = withLockPlanned(withLeversFollowing(line))
         if (line.waiting == null) waitedSince.remove(line.id) else waitedSince.computeIfAbsent(line.id) { nextToWait++ }
         changed()
+    }
+
+    /**
+     * [line] with each lever that its setting moved under, by anything but the lever itself, easing from where it stood to the
+     * setting's notch.
+     */
+    private fun withLeversFollowing(line: RailLine): RailLine {
+        val before = byId[line.id] ?: return line
+        val time = levelServed?.gameTime ?: return line
+        return Lever.entries.fold(line) { following, lever ->
+            val motion = motionOf(following, lever)
+            val notch = notchOf(following, lever)
+            val isMovedUnder = notch != notchOf(before, lever) && motion == motionOf(before, lever) && motion?.movesTheCar != true
+            if (!isMovedUnder) return@fold following
+            val from = leverAt(before, lever, time.toDouble())
+            val easing = LeverMotion(from, notch, time, movesTheCar = false).takeUnless { from == notch.toDouble() }
+            withMotion(following, lever, easing)
+        }
     }
 
     /**
@@ -1998,6 +2164,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             tryTheWaiting(level)
         }
         forgetCarsWithNoBogeyLeft(level)
+        moveLevers(level)
         val isTimeToLookAhead = level.gameTime % LOOKED_AHEAD_EVERY == 0L
         for (seen in all) {
             val carried = carriedOn(seen, level)
@@ -2011,7 +2178,9 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             }
             val moved = stopped ?: carried ?: seen
             val hasEndedItsJourney = moved.throttle != 0 && moved.waiting == null && moved.isAtRest(level.gameTime.toDouble())
-            val line = if (hasEndedItsJourney) moved.copy(throttle = 0).also(::keep) else moved
+            if (hasEndedItsJourney && wentAgainstItsThrottle(moved)) setOffAtTheThrottle(moved.id, level)
+            if (hasEndedItsJourney && !wentAgainstItsThrottle(moved)) keep(moved.copy(throttle = 0))
+            val line = byId[moved.id] ?: moved
             val pose = line.poseAt(level.gameTime.toDouble())
             val body = bodies[line.id] ?: standBody(line, pose, level)
             if (body != null) moveBody(body, pose, level)
@@ -2121,6 +2290,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
         /** How often a moving car looks ahead for a block in its way, in ticks, and how far past its stopping it looks, in blocks. */
         private const val LOOKED_AHEAD_EVERY = 2L
+
+        /** What a rider is told of a car held at its dock. */
+        const val HELD_KEY = "car_held"
+        private const val NOTCH_CLICK_VOLUME = 0.3f
+        private const val NOTCH_CLICK_PITCH = 0.9f
 
         /** How often a car waiting has those at rest in its way asked to make way, in ticks: a whole number of retries. */
         private const val MAKE_WAY_TRIED_EVERY = 20L

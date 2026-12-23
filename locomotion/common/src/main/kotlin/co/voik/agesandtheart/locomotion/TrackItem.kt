@@ -13,6 +13,7 @@ import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Leaving
 import co.voik.agesandtheart.locomotion.track.LinkRefusal
+import co.voik.agesandtheart.locomotion.track.TurntableRefusal
 import co.voik.agesandtheart.locomotion.track.Mounting
 import co.voik.agesandtheart.locomotion.track.WideEdges
 import co.voik.agesandtheart.platform.Services
@@ -54,7 +55,7 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
         val level = context.level as? ServerLevel ?: return InteractionResult.SUCCESS
         val player = context.player as? ServerPlayer ?: return InteractionResult.PASS
         val reachedABlockAt = context.clickLocation.distanceTo(player.eyePosition)
-        val deckEnd = DeckEnds.aimed(Aim.of(player), Tracks.of(level).network, reachedABlockAt)
+        val deckEnd = DeckEnds.aimed(Aim.of(player), Tracks.of(level).network, reachedABlockAt, gauge)
         if (deckEnd != null) {
             TrackLaying.attached(player, context.hand, deckEnd, gauge, level)
             return InteractionResult.SUCCESS
@@ -83,7 +84,7 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
     override fun use(level: Level, player: Player, hand: InteractionHand): InteractionResult {
         if (!player.isSecondaryUseActive) {
             val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
-            val deckEnd = DeckEnds.aimed(Aim.of(player), network, reachedABlockAt = null)
+            val deckEnd = DeckEnds.aimed(Aim.of(player), network, reachedABlockAt = null, gauge)
             if (deckEnd != null) {
                 if (player is ServerPlayer && level is ServerLevel) TrackLaying.attached(player, hand, deckEnd, gauge, level)
                 return InteractionResult.SUCCESS
@@ -102,9 +103,8 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
         val tracks = Tracks.of(level)
         val link = gravitySpanToRegauge(Aim.of(player), tracks.network, reachedABlockAt) ?: return false
         val before = tracks.network
-        val isRegauged = tracks.regauge(link, gauge, level)
+        tracks.regauge(link, gauge, level)
         TrackSpent.settle(player, before, tracks.network)
-        if (isRegauged) player.sendOverlayMessage(message(if (gauge == Gauge.CLOSED_GRAVITY) "closed" else "opened"))
         return true
     }
 
@@ -140,6 +140,29 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
         private const val NEXT_NUDGE_KEY = "key.${Locomotion.MOD_ID}.next_nudge"
 
         fun message(what: String, vararg about: Any): MutableComponent = Component.translatable("track.${Locomotion.MOD_ID}.$what", *about)
+
+        /**
+         * Problems laying track that are shown and never said: the ghost or the snap points already show them, or the click that
+         * would meet them does nothing.
+         */
+        private val SHOWN_NOT_SAID = setOf(
+            "straight_not_ahead",
+            LinkRefusal.NOT_AN_ANCHOR.key,
+            LinkRefusal.TURNTABLE_DECK.key,
+            LinkRefusal.TRANSFER_ON_GRAVITY_TRACK.key,
+            LinkRefusal.GRAVITY_TRACK_BRANCHING.key,
+            LinkRefusal.SWITCH_TAKES_ONLY_GRAVITY_TRACK.key,
+            LinkRefusal.SPINNER_TAKES_TRACK_ABOUT_IT.key,
+            LinkRefusal.SWITCH_TAKES_TRACK_AT_ITS_ENDS.key,
+            TurntableRefusal.ON_GRAVITY_TRACK.key,
+        )
+
+        fun isSaid(problem: String): Boolean = problem !in SHOWN_NOT_SAID
+
+        /** [player] told of [problem] laying track, where it is one that is said. */
+        fun tellOf(player: Player, problem: String, vararg about: Any) {
+            if (isSaid(problem)) player.sendOverlayMessage(message(problem, *about))
+        }
 
         /** Whether there is an anchor at [at]: a dock is one too. */
         fun isAnAnchor(level: Level, at: BlockPos): Boolean = TrackAnchorBlock.holdsTrack(level.getBlockState(at))
@@ -231,7 +254,10 @@ object TrackLaying {
         val startsAfresh = from == null
         val clicked = hit.blockPos
         val mode = modes[player.uuid] ?: LayingMode.SMOOTH
-        if (from != null && mode.isStraight && !Tracks.of(level).network.isATurntable(clicked)) {
+        val network = Tracks.of(level).network
+        val isAnUnsnappedAnchor = TrackItem.isAnAnchor(level, clicked) && clicked != from && !network.takesTrackAt(clicked, gauge)
+        if (isAnUnsnappedAnchor) return
+        if (from != null && mode.isStraight) {
             val target = if (TrackItem.isAnAnchor(level, clicked)) clicked else TrackItem.placementFor(player, hand, hit).takeIf { it.canPlace() }?.clickedPos
             if (target == null) return player.sendOverlayMessage(TrackItem.message("cannot_place"))
             if (target == from) return stopWith(player, "stopped")
@@ -239,10 +265,9 @@ object TrackLaying {
         }
         if (TrackItem.isAnAnchor(level, clicked)) {
             when {
-                Tracks.of(level).network.isATurntable(clicked) -> player.sendOverlayMessage(TrackItem.message(LinkRefusal.TURNTABLE_DECK.key))
                 from == null -> {
                     if (isSquaring(player)) squareToTheWorld(clicked, gauge, level)
-                    layFrom(player, clicked, gauge, level, "laying_from")
+                    layFrom(player, clicked, gauge, level)
                 }
                 from == clicked -> stopWith(player, "stopped")
                 else -> layTo(player, from, clicked, gauge, level, turnSet, known.leaving, WideEdges.sideOf(from, clicked, hit.location))
@@ -255,12 +280,12 @@ object TrackLaying {
         val startingTurn = TrackItem.startingTurn(gauge, player, hit, target, turnSet, isLone = from == null)
         val side = from?.let { WideEdges.sideOf(it, target, hit.location) } ?: 1
         val preview = from?.let { previewOf(it, target, gauge, startingTurn, level, known.leaving, side, isSquaring(player)) }
-        preview?.problem?.let { return player.sendOverlayMessage(TrackItem.message(it)) }
+        preview?.problem?.let { return TrackItem.tellOf(player, it) }
         val turn = preview?.edgeTurns?.get(target) ?: startingTurn
         if (from != null && !TrackSpent.hasEnough(player, gauge, 1)) return player.sendOverlayMessage(TrackItem.message("no_track"))
         if (!placeAnchor(player, hand, hit, target, level)) return player.sendOverlayMessage(TrackItem.message("cannot_place"))
         Tracks.of(level).turn(target, turn, level)
-        if (startsAfresh || from == null) layFrom(player, target, gauge, level, "laying_from") else layTo(player, from, target, gauge, level, turn, known.leaving, side)
+        if (startsAfresh || from == null) layFrom(player, target, gauge, level) else layTo(player, from, target, gauge, level, turn, known.leaving, side)
     }
 
     /**
@@ -288,7 +313,7 @@ object TrackLaying {
         if (deckEnd.kind == DeckEndKind.DECK) tracks.attachToDeck(deckEnd.pivot, deckEnd.heading, deckEnd.anchor, level)
         else tracks.attachAt(deckEnd, gauge, level)
         TrackSpent.settle(player, before, tracks.network)
-        if (from == null) return layFrom(player, deckEnd.anchor, gauge, level, "laying_from")
+        if (from == null) return layFrom(player, deckEnd.anchor, gauge, level)
         layTo(player, from, deckEnd.anchor, gauge, level, AnchorTurn.NONE, known.leaving)
     }
 
@@ -355,13 +380,13 @@ object TrackLaying {
                 }
                 val leavingHere = if (index == 0) leaving else Leaving.FREE_SIDE
                 val refusal = tracks.link(start, stop.at, gauge, level, leaving = leavingHere, lettingGoOf = course.onTheWay)
-                if (refusal != null) return player.sendOverlayMessage(TrackItem.message(refusal.key))
+                if (refusal != null) return TrackItem.tellOf(player, refusal.key)
                 start = stop.at
             }
         } finally {
             TrackSpent.settle(player, before, tracks.network)
         }
-        layFrom(player, start, gauge, level, "laid")
+        layFrom(player, start, gauge, level)
     }
 
     /** Lays a span from [from] to [to], wide track on the edge of the blocks to [side] of it where neither end says which. */
@@ -369,14 +394,14 @@ object TrackLaying {
         val tracks = Tracks.of(level)
         val squares = isSquaring(player)
         val preview = previewOf(from, to, gauge, turn, level, leaving, side, squares)
-        preview.problem?.let { return player.sendOverlayMessage(TrackItem.message(it)) }
+        preview.problem?.let { return TrackItem.tellOf(player, it) }
         if (!TrackSpent.hasEnough(player, gauge, 1)) return player.sendOverlayMessage(TrackItem.message("no_track"))
         for ((anchor, edgeTurn) in preview.edgeTurns) tracks.turn(anchor, edgeTurn, level)
         val before = tracks.network
         val refusal = tracks.link(from, to, gauge, level, leaving = leaving)
         TrackSpent.settle(player, before, tracks.network)
-        if (refusal != null) return player.sendOverlayMessage(TrackItem.message(refusal.key))
-        if (tracks.network.endsLayingAt(to)) stopWith(player, "laid") else layFrom(player, to, gauge, level, "laid")
+        if (refusal != null) return TrackItem.tellOf(player, refusal.key)
+        if (tracks.network.endsLayingAt(to)) stop(player) else layFrom(player, to, gauge, level)
     }
 
     /** Places an anchor at [target] as the player would by hand, at no cost; false where it could not be placed. */
@@ -385,9 +410,8 @@ object TrackLaying {
         return TrackItem.isAnAnchor(level, target)
     }
 
-    private fun layFrom(player: ServerPlayer, anchor: BlockPos, gauge: Gauge, level: ServerLevel, said: String) {
+    private fun layFrom(player: ServerPlayer, anchor: BlockPos, gauge: Gauge, level: ServerLevel) {
         tell(player, Laying(level.dimension(), anchor, gauge, AnchorTurn.NONE))
-        player.sendOverlayMessage(TrackItem.message(said))
     }
 
     private fun stopWith(player: ServerPlayer, said: String) {
@@ -406,7 +430,6 @@ object TrackLaying {
         val known = laying[player.uuid]?.takeIf { it.anchor != null } ?: return
         val leaving = if (known.leaving == Leaving.FREE_SIDE) Leaving.OTHER_SIDE else Leaving.FREE_SIDE
         tell(player, known.copy(leaving = leaving))
-        player.sendOverlayMessage(TrackItem.message(if (leaving == Leaving.OTHER_SIDE) "leaving_other_side" else "leaving_free_side"))
     }
 
     /** Where the anchor [player] was laying from is gone, leaves them laying from nothing, as though they had never begun. */

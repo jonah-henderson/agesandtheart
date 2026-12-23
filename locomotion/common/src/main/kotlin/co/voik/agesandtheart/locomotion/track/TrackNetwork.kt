@@ -668,6 +668,16 @@ class TrackNetwork(
     /** Whether a turntable pivots about the anchor at [anchor]. */
     fun isATurntable(anchor: BlockPos): Boolean = anchor in turntables
 
+    /**
+     * Whether track at [gauge] may be laid to or from [anchor]: not a turntable's, a spinner's or a switch's own, which take
+     * track only at their snap points, nor gravity track's with track on both sides, which branches only at a switch.
+     */
+    fun takesTrackAt(anchor: BlockPos, gauge: Gauge): Boolean {
+        val isAPivot = isATurntable(anchor) || anchor in spinners || anchor in switches
+        val isGravityTrackRunningThrough = gauge.isGravity && Side.entries.all { linksAt(End(anchor, it)).isNotEmpty() }
+        return !isAPivot && !isGravityTrackRunningThrough
+    }
+
     fun turntableAt(pivot: BlockPos): Turntable? = turntables[pivot]
 
     /** Whether [link] is one of a turntable's spokes. */
@@ -1205,8 +1215,11 @@ class TrackNetwork(
         /** How far apart two anchors may be linked, in blocks. */
         const val MAX_SPAN = 32.0
 
-        /** How far apart the track at two anchors joined by a transfer may be, in blocks. */
-        const val MAX_TRANSFER = 3.0
+        /**
+         * How far apart the track at two anchors joined by a transfer may be, in blocks: as far as a span, only so that track
+         * far apart is not joined by mistake. How far a car may move across one is a matter for each car (see LineRoutes).
+         */
+        const val MAX_TRANSFER = MAX_SPAN
 
         private const val TOO_SHORT = 1.0e-6
         private val UNAIMED = Vec3(0.0, 0.0, 1.0)

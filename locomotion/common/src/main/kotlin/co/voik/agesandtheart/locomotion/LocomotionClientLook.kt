@@ -16,11 +16,11 @@ object LocomotionClientLook {
     init {
         val builder = ModConfigSpec.Builder()
         turnsView = builder
-            .comment("[AI] Whether your view turns and leans as the rail car you are in does. Turn it off if riding makes you feel ill.")
+            .comment("Whether the camera view turns and leans with rail cars. Disable if motion-sensitive")
             .translation("config.${Locomotion.MOD_ID}.turns_view")
             .define("turnsView", true)
         showsTrackViewWhileHolding = builder
-            .comment("[AI] Whether the track view (docks' names and one-way arrows) shows whenever you hold track, an anchor or a one-way sign, as well as while its key has it on.")
+            .comment("Whether holding track blocks should automatically show the track overlay")
             .translation("config.${Locomotion.MOD_ID}.shows_track_view_while_holding")
             .define("showsTrackViewWhileHolding", true)
         SPEC = builder.build()

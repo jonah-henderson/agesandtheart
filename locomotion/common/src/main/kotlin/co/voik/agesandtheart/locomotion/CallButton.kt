@@ -20,6 +20,8 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.ButtonBlock
 import net.minecraft.world.level.block.EntityBlock
 import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.level.block.entity.BlockEntityTicker
+import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
 import net.minecraft.world.level.block.state.properties.BlockSetType
@@ -32,20 +34,31 @@ import java.util.function.Consumer
 
 /**
  * A button that calls the car to a dock, pressed or powered: the dock it was paired with, or else the nearest within reach.
- * It is still a button, and powers what it is on as one does.
+ * It is still a button, and powers what it is on as one does; it also stands pressed in while the car it called is coming.
  */
 class CallButtonBlock(properties: Properties) : ButtonBlock(BlockSetType.POLISHED_BLACKSTONE, PRESSED_TICKS, properties), EntityBlock {
 
     init {
-        registerDefaultState(defaultBlockState().setValue(TRIGGERED, false))
+        registerDefaultState(defaultBlockState().setValue(TRIGGERED, false).setValue(CALLING, false))
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
         super.createBlockStateDefinition(builder)
-        builder.add(TRIGGERED)
+        builder.add(TRIGGERED, CALLING)
     }
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = CallButtonBlockEntity(pos, state)
+
+    /** While it stands pressed in for a car it called, looks now and then whether that car is still coming, and lets go once it is not. */
+    override fun <T : BlockEntity> getTicker(level: Level, state: BlockState, type: BlockEntityType<T>): BlockEntityTicker<T>? {
+        if (level.isClientSide || !state.getValue(CALLING)) return null
+        return BlockEntityTicker { tickedIn, pos, ticked, entity ->
+            if (tickedIn !is ServerLevel || tickedIn.gameTime % CALL_LOOKED_AT_EVERY != 0L) return@BlockEntityTicker
+            val dock = (entity as? CallButtonBlockEntity)?.calledDock
+            val isStillComing = dock != null && RailLines.of(tickedIn).isACarComingTo(dock, tickedIn)
+            if (!isStillComing) tickedIn.setBlock(pos, ticked.setValue(CALLING, false), UPDATE_CLIENTS)
+        }
+    }
 
     override fun press(state: BlockState, level: Level, pos: BlockPos, player: Player?) {
         super.press(state, level, pos, player)
@@ -70,7 +83,12 @@ class CallButtonBlock(properties: Properties) : ButtonBlock(BlockSetType.POLISHE
             else -> paired.pos().takeIf { DockBlock.exitSideOf(level.getBlockState(it)) != null }
         } ?: return presser?.sendOverlayMessage(message("no_dock")) ?: Unit
         val called = RailLines.of(level).callTo(dock, level)
-        presser?.sendOverlayMessage(message(called.key))
+        called.key?.let { presser?.sendOverlayMessage(message(it)) }
+        val isComing = called == RailLines.Called.COMING || called == RailLines.Called.WAITING
+        val button = level.getBlockEntity(pos) as? CallButtonBlockEntity ?: return
+        if (!isComing) return
+        button.calledDock = dock
+        level.setBlock(pos, level.getBlockState(pos).setValue(CALLING, true), UPDATE_CLIENTS)
     }
 
     /** The dock nearest [pos] within reach, of those the track knows. */
@@ -80,6 +98,10 @@ class CallButtonBlock(properties: Properties) : ButtonBlock(BlockSetType.POLISHE
 
     companion object {
         val TRIGGERED: BooleanProperty = BlockStateProperties.TRIGGERED
+        val CALLING: BooleanProperty = BooleanProperty.create("calling")
+
+        /** How often a button stood pressed in for a car looks whether it is still coming, in ticks. */
+        private const val CALL_LOOKED_AT_EVERY = 10L
 
         private const val PRESSED_TICKS = 20
 
@@ -95,6 +117,9 @@ class CallButtonBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loco
 
     var pairedDock: GlobalPos? = null
         private set
+
+    /** The dock it last called a car to, while it stands pressed in for it; forgotten with the level, which lets it go. */
+    var calledDock: BlockPos? = null
 
     override fun applyImplicitComponents(components: DataComponentGetter) {
         super.applyImplicitComponents(components)

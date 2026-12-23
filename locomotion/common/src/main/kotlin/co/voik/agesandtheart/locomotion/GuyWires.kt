@@ -125,16 +125,12 @@ object GuyWires {
         return (0..<inventory.containerSize).sumOf { slot -> inventory.getItem(slot).takeIf { it.`is`(spool) }?.count ?: 0 }
     }
 
-    /** Why [player] may not string a wire from [from] to [to] with [spool], as a message; null where they may. */
-    fun problemOf(level: BlockGetter, player: Player, spool: ItemStack, from: Hook, to: Hook): Component? {
-        val isStrungAlready = (level.getBlockEntity(from.at) as? GuyWireHookBlockEntity)?.wires?.containsKey(to.at) == true
-        val needed = spoolsFor(from, to)
-        return when {
-            isStrungAlready -> message("already_strung")
-            spoolsHeld(player, spool.item) < needed -> message("needs_spools", needed)
-            else -> null
-        }
-    }
+    /** Whether [player] may string a wire from [from] to [to] with [spool]: not strung already, and holding spools enough. */
+    fun canString(level: BlockGetter, player: Player, spool: ItemStack, from: Hook, to: Hook): Boolean =
+        !isStrungAlready(level, from, to) && spoolsHeld(player, spool.item) >= spoolsFor(from, to)
+
+    private fun isStrungAlready(level: BlockGetter, from: Hook, to: Hook): Boolean =
+        (level.getBlockEntity(from.at) as? GuyWireHookBlockEntity)?.wires?.containsKey(to.at) == true
 
     /** What a spool used on the hook at [at] does: starts a wire there, lets go of one started there, or strings one to it. */
     fun useSpoolOn(at: BlockPos, stack: ItemStack, level: Level, player: Player): InteractionResult {
@@ -146,19 +142,20 @@ object GuyWires {
                 stack.set(LocomotionContent.GUY_WIRE_FROM, GlobalPos.of(level.dimension(), hook.at))
                 player.sendOverlayMessage(message("hooked"))
             }
-            started.at == hook.at -> letGo(stack, player)
+            started.at == hook.at -> letGo(stack)
             else -> string(started, hook, stack, level, player)
         }
         return InteractionResult.SUCCESS
     }
 
-    fun letGo(stack: ItemStack, player: Player) {
+    fun letGo(stack: ItemStack) {
         stack.remove(LocomotionContent.GUY_WIRE_FROM)
-        player.sendOverlayMessage(message("let_go"))
     }
 
+    /** A wire strung from [from] to [to] with [stack]; nothing where it is strung already, told so, or where too few spools are held, which the count beside the crosshair shows. */
     private fun string(from: Hook, to: Hook, stack: ItemStack, level: ServerLevel, player: Player) {
-        problemOf(level, player, stack, from, to)?.let { return player.sendOverlayMessage(it) }
+        if (isStrungAlready(level, from, to)) return player.sendOverlayMessage(message("already_strung"))
+        if (!canString(level, player, stack, from, to)) return
         val near = level.getBlockEntity(from.at) as? GuyWireHookBlockEntity ?: return
         val far = level.getBlockEntity(to.at) as? GuyWireHookBlockEntity ?: return
         val spools = spoolsFor(from, to)
@@ -493,21 +490,19 @@ class GuyWireHookBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loc
     }
 }
 
-/** Our own spools, which let go of a wire begun when used sneaking; other mods' coils let go when used on the same hook again. */
+/**
+ * Our own spools, which let go of a wire begun when used anywhere but on a hook, a block or the air; other mods' coils let go
+ * when used on the same hook again.
+ */
 class GuyWireSpoolItem(properties: Properties) : Item(properties) {
 
-    override fun useOn(context: UseOnContext): InteractionResult {
-        val player = context.player ?: return InteractionResult.PASS
-        return letGoIfSneaking(context.itemInHand, context.level, player)
-    }
+    override fun useOn(context: UseOnContext): InteractionResult = letGoOfAWireBegun(context.itemInHand)
 
-    override fun use(level: Level, player: Player, hand: InteractionHand): InteractionResult =
-        letGoIfSneaking(player.getItemInHand(hand), level, player)
+    override fun use(level: Level, player: Player, hand: InteractionHand): InteractionResult = letGoOfAWireBegun(player.getItemInHand(hand))
 
-    private fun letGoIfSneaking(stack: ItemStack, level: Level, player: Player): InteractionResult {
-        val isLettingGo = player.isSecondaryUseActive && stack.has(LocomotionContent.GUY_WIRE_FROM)
-        if (!isLettingGo) return InteractionResult.PASS
-        if (!level.isClientSide) GuyWires.letGo(stack, player)
+    private fun letGoOfAWireBegun(stack: ItemStack): InteractionResult {
+        if (!stack.has(LocomotionContent.GUY_WIRE_FROM)) return InteractionResult.PASS
+        GuyWires.letGo(stack)
         return InteractionResult.SUCCESS
     }
 }

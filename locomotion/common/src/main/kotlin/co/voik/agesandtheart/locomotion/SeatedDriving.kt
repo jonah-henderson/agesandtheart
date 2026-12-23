@@ -4,44 +4,70 @@ import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.Seat
 import co.voik.agesandtheart.locomotion.panel.PanelControl
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
-import co.voik.agesandtheart.locomotion.track.Steering
 import net.minecraft.core.BlockPos
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.player.Input
 import net.minecraft.world.phys.Vec3
 import java.util.UUID
 
 /**
- * A rider seated before a panel carrying a throttle and steering drives the car with their movement keys: forward pushes
- * the throttle forward and back pulls it back, and left and right turn the steering a step that way, each as a press on
- * the panel would. A key works once as it goes down.
+ * A rider seated before a panel carrying a throttle and steering drives the car with their movement keys: forward held moves
+ * the throttle lever on forward and back held moves it back, through stop and into reverse; left and right held move the
+ * steering lever that way. The car takes each notch as its lever reaches it, and a lever let go settles into the nearest.
  */
 class SeatedDriving {
     private val keysBefore = HashMap<UUID, Input>()
 
+    /** Whether it still remembers a rider's keys, who may have left with a lever held. */
+    val isHeedingAnyone: Boolean get() = keysBefore.isNotEmpty()
+
     /** [riders] of the car on line [lineId] heard at their keys, each seated in the seat [seatOf] says. */
-    fun heed(riders: List<ServerPlayer>, lineId: Int, body: CarBody, seatOf: (ServerPlayer) -> Seat?, heardAt: BlockPos) {
-        keysBefore.keys.retainAll(riders.map { it.uuid }.toSet())
+    fun heed(riders: List<ServerPlayer>, lineId: Int, body: CarBody, seatOf: (ServerPlayer) -> Seat?, level: ServerLevel) {
+        val lines = RailLines.of(level)
+        val riderIds = riders.map { it.uuid }.toSet()
+        val gone = keysBefore.filterKeys { it !in riderIds }
+        gone.values.forEach { keys -> letGo(lines, lineId, keys, Input.EMPTY, level) }
+        keysBefore.keys.retainAll(riderIds)
         for (rider in riders) {
             val keys = rider.lastClientInput
             val before = keysBefore.put(rider.uuid, keys) ?: Input.EMPTY
-            val lines = RailLines.of(rider.level())
             val line = lines[lineId] ?: return
-            val throttle = seatOf(rider)?.let { throttleBefore(it, body, line::panelAt) } ?: continue
-            fun pressed(isDown: (Input) -> Boolean) = isDown(keys) && !isDown(before)
-            when {
-                pressed(Input::forward) -> WorkPanelPayload.work(rider, lines, line, throttle, PanelControl.PUSHED_FORWARD, heardAt)
-                pressed(Input::backward) -> WorkPanelPayload.work(rider, lines, line, throttle, PanelControl.PULLED_BACK, heardAt)
-                pressed(Input::left) -> steer(rider, lines, line, towardTheLeft = true, heardAt)
-                pressed(Input::right) -> steer(rider, lines, line, towardTheLeft = false, heardAt)
-            }
+            seatOf(rider)?.let { throttleBefore(it, body, line::panelAt) } ?: continue
+            letGo(lines, lineId, before, keys, level)
+            hold(lines, lineId, before, keys, level)
         }
     }
 
-    private fun steer(rider: ServerPlayer, lines: RailLines, line: RailLine, towardTheLeft: Boolean, heardAt: BlockPos) {
-        val step = if (towardTheLeft) -1 else 1
-        val steered = Steering.entries[(line.steering.ordinal + step).coerceIn(0, Steering.entries.lastIndex)]
-        WorkPanelPayload.work(rider, lines, line, PanelControl.STEERING, steered.ordinal, heardAt)
+    /** Each lever whose keys were held in [before] and are not in [keys] let go. */
+    private fun letGo(lines: RailLines, lineId: Int, before: Input, keys: Input, level: ServerLevel) {
+        for (lever in Lever.entries) {
+            val wasHeld = heldWay(lever, before) != 0
+            val isHeld = heldWay(lever, keys) != 0
+            if (wasHeld && !isHeld) lines.letGoOfLever(lineId, lever, level)
+        }
+    }
+
+    /** Each lever whose keys in [keys] newly hold it one way moved on toward its end that way. */
+    private fun hold(lines: RailLines, lineId: Int, before: Input, keys: Input, level: ServerLevel) {
+        for (lever in Lever.entries) {
+            val way = heldWay(lever, keys)
+            val isNewlyHeld = way != 0 && way != heldWay(lever, before)
+            if (isNewlyHeld) lines.moveLever(lineId, lever, if (way > 0) lever.highest else lever.lowest, level)
+        }
+    }
+
+    /** Which way [keys] hold [lever]: up its notches, down them, or neither where both or none of its keys are down. */
+    private fun heldWay(lever: Lever, keys: Input): Int {
+        val (up, down) = when (lever) {
+            Lever.THROTTLE -> keys.forward to keys.backward
+            Lever.STEERING -> keys.right to keys.left
+        }
+        return when {
+            up == down -> 0
+            up -> 1
+            else -> -1
+        }
     }
 
     companion object {

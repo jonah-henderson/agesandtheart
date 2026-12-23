@@ -235,13 +235,14 @@ object LocomotionCommand {
         val named = stops.indexOfFirst { it.name.equals(said, ignoreCase = true) }.takeIf { it >= 0 }?.plus(1)
         val number = named ?: said.toIntOrNull() ?: return source.refuse("no_such_stop", said)
         val called = lines.sendToStop(line.id, number, source.level) ?: return source.refuse("no_such_stop", said)
-        val answer = CallButtonBlock.message(called.key)
-        if (called != RailLines.Called.COMING) {
-            source.sendFailure(answer)
-            return NOTHING_DONE
+        return when (called) {
+            RailLines.Called.COMING -> source.say("sent")
+            RailLines.Called.THERE_ALREADY -> source.refuse("there_already")
+            else -> {
+                called.key?.let { source.sendFailure(CallButtonBlock.message(it)) }
+                NOTHING_DONE
+            }
         }
-        source.sendSuccess({ answer }, false)
-        return DONE
     }
 
     /** The nearest car's stops, by name where they have one and by number otherwise. */
@@ -272,7 +273,7 @@ object LocomotionCommand {
         val pose = line.poseAt(source.level.gameTime.toDouble())
         val panel = body.panels.minByOrNull { pose.placeFromFloor(body.fromFloor(it.cell)).distanceToSqr(source.position) }
             ?: return source.refuse("no_panel")
-        Services.NETWORK.sendToPlayer(player, EditCarPanelPayload(line.id, panel.cell, line.panelAt(panel.cell), line.panelAbilities))
+        Services.NETWORK.sendToPlayer(player, EditCarPanelPayload(line.id, panel.cell, line.panelAt(panel.cell), RailLines.of(source.level).abilitiesOf(line, source.level)))
         return DONE
     }
 
