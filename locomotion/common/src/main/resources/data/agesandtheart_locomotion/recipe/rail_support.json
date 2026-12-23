@@ -1,0 +1,16 @@
+{
+  "_comment": "Iron bars laid as a boat's planks are, a bracket under the rail.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:iron_bars"
+  },
+  "pattern": [
+    "B B",
+    "BBB"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:rail_support",
+    "count": 2
+  }
+}

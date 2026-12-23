@@ -1,0 +1,15 @@
+{
+  "_comment": "Deretheni plates laid as a pressure plate's are, marking where a car stands at its docks.",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "P": "agesandtheart:pitchstone_plate"
+  },
+  "pattern": [
+    "PPP"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:stop_plate",
+    "count": 1
+  }
+}

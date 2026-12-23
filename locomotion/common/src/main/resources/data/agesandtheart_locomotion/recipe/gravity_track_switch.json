@@ -1,0 +1,19 @@
+{
+  "_comment": "Three ways of gravity track meeting at a redstone junction, thrown by its lever.",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "G": "agesandtheart_locomotion:gravity_track",
+    "L": "minecraft:lever",
+    "R": "minecraft:redstone"
+  },
+  "pattern": [
+    "G G",
+    "LR ",
+    " G "
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:gravity_track_switch",
+    "count": 1
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "_comment": "Eight iron wires wound about a stick, as Immersive Engineering winds its coils. A spool strings eight blocks of guy wire.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "W": "#c:wires/iron",
+    "S": "minecraft:stick"
+  },
+  "pattern": [
+    "WWW",
+    "WSW",
+    "WWW"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:iron_wire_spool",
+    "count": 1
+  }
+}

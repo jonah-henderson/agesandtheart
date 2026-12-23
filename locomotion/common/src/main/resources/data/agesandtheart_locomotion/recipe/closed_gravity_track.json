@@ -1,0 +1,17 @@
+{
+  "_comment": "Gravity track with a wire over the top, so a sphere cannot leave it.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "W": "#c:wires/iron",
+    "G": "agesandtheart_locomotion:gravity_track"
+  },
+  "pattern": [
+    "W",
+    "G"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:closed_gravity_track",
+    "count": 1
+  }
+}

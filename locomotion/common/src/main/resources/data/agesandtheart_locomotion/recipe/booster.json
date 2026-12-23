@@ -1,0 +1,19 @@
+{
+  "_comment": "Gravity track between gold, over a block of arc crystal wired in copper, that speeds a sphere on.",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "G": "agesandtheart_locomotion:gravity_track",
+    "B": "minecraft:gold_block",
+    "A": "agesandtheart:arc_crystal_block",
+    "W": "#c:wires/copper"
+  },
+  "pattern": [
+    "BGB",
+    "WAW"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:booster",
+    "count": 1
+  }
+}

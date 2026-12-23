@@ -1,0 +1,18 @@
+{
+  "_comment": "Made as vanilla's rails are, deretheni plates for the iron and an iron ingot for the stick. One track lays one span, up to 32 blocks.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "P": "agesandtheart:pitchstone_plate",
+    "B": "minecraft:iron_ingot"
+  },
+  "pattern": [
+    "P P",
+    "PBP",
+    "P P"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:standard_track",
+    "count": 4
+  }
+}

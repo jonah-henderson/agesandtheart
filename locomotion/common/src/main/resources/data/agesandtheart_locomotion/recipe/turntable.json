@@ -1,0 +1,20 @@
+{
+  "_comment": "Track over a block of arc crystal that turns it, on a temperstone footing.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "T": "agesandtheart_locomotion:standard_track",
+    "W": "#minecraft:planks",
+    "A": "agesandtheart:arc_crystal_block",
+    "S": "agesandtheart:temperstone"
+  },
+  "pattern": [
+    "TTT",
+    "WAW",
+    "SSS"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:turntable",
+    "count": 1
+  }
+}

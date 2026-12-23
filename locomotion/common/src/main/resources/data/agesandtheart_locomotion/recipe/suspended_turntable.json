@@ -1,0 +1,20 @@
+{
+  "_comment": "The turntable upside down: temperstone above, track hung beneath.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "T": "agesandtheart_locomotion:standard_track",
+    "W": "#minecraft:planks",
+    "A": "agesandtheart:arc_crystal_block",
+    "S": "agesandtheart:temperstone"
+  },
+  "pattern": [
+    "SSS",
+    "WAW",
+    "TTT"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:suspended_turntable",
+    "count": 1
+  }
+}

@@ -66,7 +66,9 @@ object LocomotionContent {
     private val STOP_PLATE_ID: Identifier = Locomotion.id("stop_plate")
     private val CARGO_PORT_ID: Identifier = Locomotion.id("cargo_port")
     private val GUY_WIRE_HOOK_ID: Identifier = Locomotion.id("guy_wire_hook")
+    val IRON_WIRE_ID: Identifier = Locomotion.id("iron_wire")
     val IRON_WIRE_SPOOL_ID: Identifier = Locomotion.id("iron_wire_spool")
+    val COPPER_WIRE_ID: Identifier = Locomotion.id("copper_wire")
     val COPPER_WIRE_SPOOL_ID: Identifier = Locomotion.id("copper_wire_spool")
     private val GUY_WIRE_FROM_ID: Identifier = Locomotion.id("guy_wire_from")
     private val RAIL_SUPPORT_ID: Identifier = Locomotion.id("rail_support")
@@ -335,7 +337,9 @@ object LocomotionContent {
     private val GUY_WIRE_HOOK_ITEMS: Map<HookMetal, Item> =
         GUY_WIRE_HOOKS.mapValues { (metal, block) -> BlockItem(block, properties(hookId(metal)).useBlockDescriptionPrefix()) }
 
+    val IRON_WIRE: Item = Item(properties(IRON_WIRE_ID))
     val IRON_WIRE_SPOOL: Item = GuyWireSpoolItem(properties(IRON_WIRE_SPOOL_ID))
+    val COPPER_WIRE: Item = Item(properties(COPPER_WIRE_ID))
     val COPPER_WIRE_SPOOL: Item = GuyWireSpoolItem(properties(COPPER_WIRE_SPOOL_ID))
 
     /** The hook a guy wire in hand was first used to put up, until the wire is strung from it. */
@@ -378,7 +382,7 @@ object LocomotionContent {
     val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, PAIRED_SPINNER_ID to PAIRED_SPINNER, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT, GUY_WIRE_FROM_ID to GUY_WIRE_FROM)
 
     val items: List<Pair<Identifier, Item>> =
-        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, HOLDING_DOCK_ID to HOLDING_DOCK, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, ONE_WAY_SIGN_ID to ONE_WAY_SIGN, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT, IRON_WIRE_SPOOL_ID to IRON_WIRE_SPOOL, COPPER_WIRE_SPOOL_ID to COPPER_WIRE_SPOOL, RAIL_SUPPORT_ID to RAIL_SUPPORT, UNMANNED_CRYSTALISER_ID to UNMANNED_CRYSTALISER, MOUNTED_CRYSTALISER_ID to MOUNTED_CRYSTALISER, DISMOUNT_STATION_ID to DISMOUNT_STATION, GRAVITY_TRACK_SWITCH_ID to GRAVITY_TRACK_SWITCH, BOOSTER_ID to BOOSTER, DETECTOR_ID to DETECTOR, SPINNER_ID to SPINNER, SPINNER_REMOTE_ID to SPINNER_REMOTE) +
+        listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, DOCK_ID to DOCK, HOLDING_DOCK_ID to HOLDING_DOCK, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, TRANSFER_ID to TRANSFER, ONE_WAY_SIGN_ID to ONE_WAY_SIGN, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT, IRON_WIRE_ID to IRON_WIRE, IRON_WIRE_SPOOL_ID to IRON_WIRE_SPOOL, COPPER_WIRE_ID to COPPER_WIRE, COPPER_WIRE_SPOOL_ID to COPPER_WIRE_SPOOL, RAIL_SUPPORT_ID to RAIL_SUPPORT, UNMANNED_CRYSTALISER_ID to UNMANNED_CRYSTALISER, MOUNTED_CRYSTALISER_ID to MOUNTED_CRYSTALISER, DISMOUNT_STATION_ID to DISMOUNT_STATION, GRAVITY_TRACK_SWITCH_ID to GRAVITY_TRACK_SWITCH, BOOSTER_ID to BOOSTER, DETECTOR_ID to DETECTOR, SPINNER_ID to SPINNER, SPINNER_REMOTE_ID to SPINNER_REMOTE) +
             TRACKS.map { (gauge, item) -> trackId(gauge) to item } + BOGEYS.map { (gauge, item) -> bogeyId(gauge) to item } +
             GUY_WIRE_HOOK_ITEMS.map { (metal, item) -> hookId(metal) to item }
 
@@ -386,7 +390,7 @@ object LocomotionContent {
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)
 
     val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, DOCK, HOLDING_DOCK, TURNTABLE, SUSPENDED_TURNTABLE, CALL_BUTTON) + TRACKS.values + TRANSFER + ONE_WAY_SIGN + INSTRUMENT_PANEL + BOGEYS.values + STOP_PLATE + CARGO_PORT + GUY_WIRE_HOOK_ITEMS.values +
-        IRON_WIRE_SPOOL + COPPER_WIRE_SPOOL + RAIL_SUPPORT + UNMANNED_CRYSTALISER + MOUNTED_CRYSTALISER + DISMOUNT_STATION + GRAVITY_TRACK_SWITCH + BOOSTER + DETECTOR + SPINNER + SPINNER_REMOTE
+        IRON_WIRE + IRON_WIRE_SPOOL + COPPER_WIRE + COPPER_WIRE_SPOOL + RAIL_SUPPORT + UNMANNED_CRYSTALISER + MOUNTED_CRYSTALISER + DISMOUNT_STATION + GRAVITY_TRACK_SWITCH + BOOSTER + DETECTOR + SPINNER + SPINNER_REMOTE
 
     private fun properties(id: Identifier): Item.Properties = Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))
 }

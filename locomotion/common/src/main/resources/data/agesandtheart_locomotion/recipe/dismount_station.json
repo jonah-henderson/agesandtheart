@@ -1,0 +1,19 @@
+{
+  "_comment": "Gravity track under a deretheni plate, braced by blaze rods, where a run ends and its sphere is swept away.",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "B": "minecraft:blaze_rod",
+    "P": "agesandtheart:pitchstone_plate",
+    "G": "agesandtheart_locomotion:gravity_track"
+  },
+  "pattern": [
+    "BP ",
+    "B  ",
+    " G "
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:dismount_station",
+    "count": 1
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "_comment": "An instrument panel in a deretheni case, about redstone, that sets a spinner's heading from afar.",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "I": "agesandtheart_locomotion:instrument_panel",
+    "P": "agesandtheart:pitchstone_plate",
+    "R": "minecraft:redstone"
+  },
+  "pattern": [
+    "PIP",
+    "PRP",
+    "PPP"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:spinner_remote",
+    "count": 1
+  }
+}

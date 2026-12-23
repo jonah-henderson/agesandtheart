@@ -1,0 +1,19 @@
+{
+  "_comment": "The one bogey, which takes the gauge of whatever track it is put to. The main cost of a car, which then runs itself without spending anything.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": "agesandtheart:pitchstone",
+    "A": "agesandtheart:arc_crystal_block",
+    "T": "agesandtheart:temperstone"
+  },
+  "pattern": [
+    "DDD",
+    "TAT",
+    "T T"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:bogey",
+    "count": 1
+  }
+}

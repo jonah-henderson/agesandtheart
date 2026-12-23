@@ -1,0 +1,17 @@
+{
+  "_comment": "Monorail rides on deretheni: a dangerous Age's plates over iron. One track lays one span, up to 32 blocks.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "P": "agesandtheart:pitchstone_plate",
+    "I": "minecraft:iron_ingot"
+  },
+  "pattern": [
+    "PPP",
+    "III"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:one_rail_track",
+    "count": 4
+  }
+}

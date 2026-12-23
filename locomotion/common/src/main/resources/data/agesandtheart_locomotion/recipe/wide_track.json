@@ -1,0 +1,16 @@
+{
+  "_comment": "Two monorail tracks with a deretheni plate between them. One track lays one span, up to 32 blocks.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "M": "agesandtheart_locomotion:one_rail_track",
+    "P": "agesandtheart:pitchstone_plate"
+  },
+  "pattern": [
+    "MPM"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:wide_track",
+    "count": 1
+  }
+}

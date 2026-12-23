@@ -1,0 +1,19 @@
+{
+  "_comment": "A chest between two hoppers, in deretheni, that passes a car's cargo to and from a station.",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "P": "agesandtheart:pitchstone_plate",
+    "H": "minecraft:hopper",
+    "C": "minecraft:chest"
+  },
+  "pattern": [
+    "PHP",
+    "PCP",
+    "PHP"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:cargo_port",
+    "count": 1
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "_comment": "Iron nuggets drawn out into wire. Other mods' iron wire stands in for it through #c:wires/iron.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "N": "minecraft:iron_nugget"
+  },
+  "pattern": [
+    "NNN"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:iron_wire",
+    "count": 1
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "_comment": "Iron wire bent into a cradle for a crystal sphere, on polished cinnabar. A novelty more than a way to travel, so cheap.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "W": "#c:wires/iron",
+    "C": "minecraft:polished_cinnabar"
+  },
+  "pattern": [
+    "W W",
+    "CWC"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:gravity_track",
+    "count": 4
+  }
+}

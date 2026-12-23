@@ -1,0 +1,6 @@
+{
+  "values": [
+    "#minecraft:cushions",
+    { "id": "#create:seats", "required": false }
+  ]
+}

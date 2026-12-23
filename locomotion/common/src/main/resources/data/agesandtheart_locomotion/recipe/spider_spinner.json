@@ -1,0 +1,19 @@
+{
+  "_comment": "Six ways of gravity track meeting over gold and a supercharged arc crystal, that turns a sphere to any of them.",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "G": "agesandtheart_locomotion:gravity_track",
+    "B": "minecraft:gold_block",
+    "C": "agesandtheart:charged_arc_crystal"
+  },
+  "pattern": [
+    "GGG",
+    "GGG",
+    "BCB"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:spider_spinner",
+    "count": 1
+  }
+}

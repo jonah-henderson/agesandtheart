@@ -1,0 +1,19 @@
+{
+  "_comment": "A deretheni button over a compass, in an iron housing, that finds a car for its dock.",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "P": "agesandtheart:pitchstone_plate",
+    "C": "minecraft:compass",
+    "N": "minecraft:iron_nugget"
+  },
+  "pattern": [
+    " P ",
+    "NCN",
+    " N "
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:call_button",
+    "count": 1
+  }
+}

@@ -94,6 +94,10 @@ object TrackLayingView {
     var layingFrom: BlockPos? = null
         private set
 
+    /** The track a straight course the next click would lay takes, a span each, and of which gauge; null outside straight mode. */
+    var spansNeeded: Pair<Gauge, Int>? = null
+        private set
+
     private var nextTurn = AnchorTurn.NONE
     private var leaving = Leaving.FREE_SIDE
 
@@ -162,6 +166,7 @@ object TrackLayingView {
     }
 
     fun forget() {
+        spansNeeded = null
         layingFrom = null
         nextTurn = AnchorTurn.NONE
         leaving = Leaving.FREE_SIDE
@@ -199,6 +204,7 @@ object TrackLayingView {
             else -> null
         }
         ghost = preview?.let { ghostOf(it, level) } ?: stub?.ghost
+        spansNeeded = if (mode.isStraight && gauge != null && preview != null) gauge to preview.alsoPlaced.size + 1 else null
         pressKeys(player, level)
         sayWhatIsSeen(minecraft, preview, level)
     }

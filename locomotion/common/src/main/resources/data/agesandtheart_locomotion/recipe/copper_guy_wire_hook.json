@@ -1,0 +1,18 @@
+{
+  "_comment": "An iron hook clad in copper, which carries arc crystal's charge along its wires.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "H": "agesandtheart_locomotion:iron_guy_wire_hook",
+    "N": "minecraft:copper_nugget"
+  },
+  "pattern": [
+    " N ",
+    "NHN",
+    " N "
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:copper_guy_wire_hook",
+    "count": 1
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "_comment": "A supercharged arc crystal over redstone, wired out to copper hooks, under a deretheni face.",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "P": "agesandtheart:pitchstone_plate",
+    "C": "agesandtheart:charged_arc_crystal",
+    "R": "minecraft:redstone",
+    "H": "#agesandtheart_locomotion:copper_guy_wire_hooks",
+    "W": "#c:wires/copper"
+  },
+  "pattern": [
+    "PPP",
+    "HCH",
+    "WRW"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:instrument_panel",
+    "count": 1
+  }
+}

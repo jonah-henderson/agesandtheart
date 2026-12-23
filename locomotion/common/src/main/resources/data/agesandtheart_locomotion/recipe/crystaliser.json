@@ -1,0 +1,20 @@
+{
+  "_comment": "Arc crystal and deretheni wired in copper, over a rime crystal, that forms crystal spheres.",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "D": "agesandtheart:pitchstone",
+    "A": "agesandtheart:arc_crystal_block",
+    "W": "#c:wires/copper",
+    "R": "#agesandtheart:rime_crystals"
+  },
+  "pattern": [
+    "DAW",
+    "  W",
+    " RW"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:crystaliser",
+    "count": 1
+  }
+}

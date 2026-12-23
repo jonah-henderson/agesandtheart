@@ -1,0 +1,7 @@
+{
+  "_comment": "Vanilla's string stands in until the item art.",
+  "model": {
+    "type": "minecraft:model",
+    "model": "minecraft:item/string"
+  }
+}

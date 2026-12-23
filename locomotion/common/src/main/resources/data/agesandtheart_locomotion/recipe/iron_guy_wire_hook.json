@@ -1,0 +1,17 @@
+{
+  "_comment": "A tripwire hook set on an iron ingot, to take a guy wire's pull.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "H": "minecraft:tripwire_hook",
+    "I": "minecraft:iron_ingot"
+  },
+  "pattern": [
+    "H",
+    "I"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:iron_guy_wire_hook",
+    "count": 1
+  }
+}

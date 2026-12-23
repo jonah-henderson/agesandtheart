@@ -1,0 +1,19 @@
+{
+  "_comment": "A crystaliser over a seat, wired round in copper, that forms its sphere about a rider.",
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "X": "agesandtheart_locomotion:crystaliser",
+    "W": "#c:wires/copper",
+    "S": "#agesandtheart_locomotion:seats"
+  },
+  "pattern": [
+    "WXW",
+    "WSW",
+    "WWW"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:crystaliser_harness",
+    "count": 1
+  }
+}

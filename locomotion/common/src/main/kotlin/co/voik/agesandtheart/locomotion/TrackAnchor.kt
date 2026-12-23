@@ -77,6 +77,12 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
         if (level is ServerLevel) Tracks.of(level).addAnchor(pos, level)
     }
 
+    /** A player breaking it is given back a track item for each span it ends, as those go with it. */
+    override fun playerWillDestroy(level: Level, pos: BlockPos, state: BlockState, player: Player): BlockState {
+        if (level is ServerLevel && !player.preventsBlockDrops()) TrackSpent.dropForSpansAt(level, pos, Tracks.of(level).network)
+        return super.playerWillDestroy(level, pos, state, player)
+    }
+
     override fun affectNeighborsAfterRemoval(state: BlockState, level: ServerLevel, pos: BlockPos, movedByPiston: Boolean) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston)
         val isStillAnAnchor = holdsTrack(level.getBlockState(pos))

@@ -1,0 +1,15 @@
+{
+  "_comment": "Copper nuggets drawn out into wire. Other mods' copper wire stands in for it through #c:wires/copper.",
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "N": "minecraft:copper_nugget"
+  },
+  "pattern": [
+    "NNN"
+  ],
+  "result": {
+    "id": "agesandtheart_locomotion:copper_wire",
+    "count": 1
+  }
+}
