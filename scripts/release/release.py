@@ -85,7 +85,16 @@ OPTIONAL_ENTRIES = {
     "agesandtheart_locomotion": "Build trains, lifts, elevators, and gravity tracks",
 }
 
-STEPS = ["tag", "worktrees", "checks", "build", "pack", "bundles", "smoke", "publish"]
+STEPS = ["tag", "worktrees", "build", "jars", "pack", "bundles", "smoke", "publish"]
+
+# What `:common:releaseTest` never reads. Its server is Fabric's with neither companion on it, and of the assets it reads
+# only the language files.
+UNREAD_BY_THE_SERVER_CHECKS = re.compile(
+    r"(imaging|locomotion|neoforge|scripts)/|common/src/main/resources/assets/\w+/(?!lang/)|[^/]+\.md$"
+)
+
+# A source file with one of these imports is the client's: a dedicated server has none of these classes.
+CLIENT_IMPORT = re.compile(r"^import (static )?(net\.minecraft\.client|com\.mojang\.blaze3d)\.", re.MULTILINE)
 
 # Which pack entry carries each library the catalog pins, and how to read its version off the jar's name.
 LIBRARY_PINS = [
@@ -439,13 +448,33 @@ class Release:
         for name in SERVER_RUN_FILES:
             shutil.copy2(ROOT / "fabric/runs/server" / name, server_run / name)
 
-    def run_checks(self) -> None:
-        companions = [f":{project}:fabric:compileKotlin" for project in COMPANIONS.values()]
-        self.gradle(self.codebase, "checks-compile", ":fabric:compileKotlin", *companions)
-        self.gradle(self.codebase, "checks", ":common:releaseTest", ":locomotion:common:test")
+    def build_and_check(self) -> None:
+        """The jars and the checks in one run of Gradle, the server checks only where something they read has changed."""
+        tasks = [":fabric:build", *[f":{project}:fabric:build" for project in COMPANIONS.values()], ":locomotion:common:test"]
+        last = self.state.get("last_tag")
+        read = self.changes_the_server_checks_read(last) if last else []
+        if last and not read:
+            say(f"leaving out the server checks: nothing they read has changed since {last}, which passed them")
+        else:
+            if read:
+                say(f"the server checks run: they read {len(read)} of the files changed since {last}, such as {read[0]}")
+            tasks.append(":common:releaseTest")
+        self.gradle(self.codebase, "build", *tasks)
 
-    def build_jars(self) -> None:
-        self.gradle(self.codebase, "build", ":fabric:build", *[f":{project}:fabric:build" for project in COMPANIONS.values()])
+    def changes_the_server_checks_read(self, last: str) -> list[str]:
+        """The files changed since the release tagged [last] that the server checks may read; any not known to be unread counts."""
+        commit = self.state["commit"]
+        changed = git("diff", "--name-only", "--no-renames", last, commit).splitlines()
+
+        def is_the_clients(path: str) -> bool:
+            if not path.endswith((".kt", ".java")) or "/src/main/" not in path:
+                return False
+            versions = [git("show", f"{revision}:{path}", check=False) for revision in (last, commit)]
+            return all(CLIENT_IMPORT.search(source) for source in versions if source)
+
+        return [path for path in changed if not UNREAD_BY_THE_SERVER_CHECKS.match(path) and not is_the_clients(path)]
+
+    def collect_jars(self) -> None:
         ours = self.codebase / f"fabric/build/libs/agesandtheart-fabric-{self.minecraft}-{self.build}.jar"
         companions = [self.codebase / f"{project}/fabric/build/libs/{prefix}-fabric-{self.minecraft}-{self.build}.jar"
                       for prefix, project in COMPANIONS.items()]
@@ -703,8 +732,8 @@ class Release:
         actions = {
             "tag": self.tag_commit,
             "worktrees": self.make_worktrees,
-            "checks": self.run_checks,
-            "build": self.build_jars,
+            "build": self.build_and_check,
+            "jars": self.collect_jars,
             "pack": self.assemble_pack,
             "bundles": self.make_bundles,
             "smoke": self.boot_the_server_bundle,

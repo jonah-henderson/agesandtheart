@@ -389,6 +389,8 @@ tasks.register<Test>("releaseTest") {
     systemProperty("agesandtheart.checks.servers", (project.findProperty("checks.servers") as String?) ?: "2")
     systemProperty("agesandtheart.checks.serverFolders", serverFolders.absolutePath)
     systemProperty("agesandtheart.checks.serverHeap", "2g")
+    // A release builds its jars in the same run, and compiling beside the servers slows the checks into failing.
+    mustRunAfter(":fabric:build", ":imaging:fabric:build", ":locomotion:fabric:build")
     doFirst { serverFolders.deleteRecursively() }
 }
 
