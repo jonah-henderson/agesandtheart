@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.body
 
+import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Mounting
 import net.minecraft.core.BlockPos
@@ -24,7 +25,7 @@ import net.minecraft.world.level.block.state.properties.EnumProperty
 /**
  * The wheels that hold a car to track of one [gauge], a block of the car's own. One put on track is [MOUNTED]: it stands in
  * the track's own cell, its wheels toward [RAIL] on the rails, the track running along [ALONG]. One put anywhere else is only
- * what it looks like.
+ * what it looks like, and the track wrench changes which gauge's bogey it looks like.
  */
 open class BogeyBlock(val gauge: Gauge, properties: Properties) : Block(properties) {
 
@@ -46,6 +47,10 @@ open class BogeyBlock(val gauge: Gauge, properties: Properties) : Block(properti
     /** As it stands on track, its rail toward [rail] and the track along [along]. */
     open fun mountedState(rail: Direction, along: Direction.Axis, partner: Direction? = null): BlockState =
         defaultBlockState().setValue(RAIL, rail).setValue(ALONG, along).setValue(MOUNTED, true)
+
+    /** Picked as the one bogey, whatever gauge it is. */
+    override fun getCloneItemStack(level: LevelReader, pos: BlockPos, state: BlockState, includeData: Boolean): ItemStack =
+        ItemStack(LocomotionContent.BOGEY)
 
     override fun rotate(state: BlockState, rotation: Rotation): BlockState {
         val along = state.getValue(ALONG)

@@ -254,12 +254,8 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         InteractionHand.entries.any { player.getItemInHand(it).item is BogeyItem }
     } == true
 
-    /** The bogey the player holds, where it is for [gauge], so a ghost looks like what would be put there; or else the plain one. */
-    private fun bogeyShownFor(gauge: Gauge): BogeyBlock? {
-        val player = Minecraft.getInstance().player
-        val held = InteractionHand.entries.mapNotNull { hand -> ((player?.getItemInHand(hand)?.item as? BogeyItem)?.block as? BogeyBlock) }
-        return held.firstOrNull { it.gauge == gauge } ?: LocomotionContent.bogeyFor(gauge)
-    }
+    /** The bogey a ghost on [gauge]'s track shows, as what would be put there. */
+    private fun bogeyShownFor(gauge: Gauge): BogeyBlock? = LocomotionContent.bogeyFor(gauge)
 
     /** Each dock's plan for a car, as last worked out, and when. */
     private class Planned(val plan: DockPlan?, val at: Long)

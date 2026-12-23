@@ -285,12 +285,15 @@ object LocomotionContent {
 
     private fun bogeyId(gauge: Gauge): Identifier = Locomotion.id("${gauge.serializedName}_bogey")
 
-    /** A bogey for each gauge cars ride, named for it: `narrow_bogey` and so on; wide's two blocks side by side. */
+    /** A bogey's block for each gauge cars ride, named for it: `narrow_bogey` and so on; wide's two blocks side by side. All are the one [BOGEY] item. */
     val BOGEY_BLOCKS: Map<Gauge, BogeyBlock> = Gauge.CAR_GAUGES.associateWith { gauge ->
         if (gauge == Gauge.WIDE) WideBogeyBlock(bogeyProperties(bogeyId(gauge))) else BogeyBlock(gauge, bogeyProperties(bogeyId(gauge)))
     }
 
-    val BOGEYS: Map<Gauge, BogeyItem> = BOGEY_BLOCKS.mapValues { (gauge, block) -> BogeyItem(block, properties(bogeyId(gauge)).useBlockDescriptionPrefix()) }
+    private val BOGEY_ID: Identifier = Locomotion.id("bogey")
+
+    /** The one bogey, which takes the gauge of the track it is put on, and placed anywhere else looks like the narrow one. */
+    val BOGEY: Item = BogeyItem(BOGEY_BLOCKS.getValue(Gauge.NARROW), properties(BOGEY_ID))
 
     /** The plain bogey for [gauge], where cars ride it. */
     fun bogeyFor(gauge: Gauge): BogeyBlock? = BOGEY_BLOCKS[gauge]
@@ -392,13 +395,13 @@ object LocomotionContent {
 
     val items: List<Pair<Identifier, Item>> =
         listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, TRACK_WRENCH_ID to TRACK_WRENCH, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT, IRON_WIRE_ID to IRON_WIRE, IRON_WIRE_SPOOL_ID to IRON_WIRE_SPOOL, COPPER_WIRE_ID to COPPER_WIRE, COPPER_WIRE_SPOOL_ID to COPPER_WIRE_SPOOL, RAIL_SUPPORT_ID to RAIL_SUPPORT, UNMANNED_CRYSTALISER_ID to UNMANNED_CRYSTALISER, MOUNTED_CRYSTALISER_ID to MOUNTED_CRYSTALISER, DISMOUNT_STATION_ID to DISMOUNT_STATION, GRAVITY_TRACK_SWITCH_ID to GRAVITY_TRACK_SWITCH, BOOSTER_ID to BOOSTER, DETECTOR_ID to DETECTOR, SPINNER_ID to SPINNER, SPINNER_REMOTE_ID to SPINNER_REMOTE) +
-            TRACKS.map { (gauge, item) -> trackId(gauge) to item } + BOGEYS.map { (gauge, item) -> bogeyId(gauge) to item } +
+            TRACKS.map { (gauge, item) -> trackId(gauge) to item } + (BOGEY_ID to BOGEY) +
             GUY_WIRE_HOOK_ITEMS.map { (metal, item) -> hookId(metal) to item }
 
     /** Ages and the Art's creative tab, where the companion's items are shown. */
     val TAB: ResourceKey<CreativeModeTab> = ResourceKey.create(Registries.CREATIVE_MODE_TAB, AgeCreativeTab.ID)
 
-    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, TRACK_WRENCH, TURNTABLE, SUSPENDED_TURNTABLE, CALL_BUTTON) + TRACKS.values + INSTRUMENT_PANEL + BOGEYS.values + STOP_PLATE + CARGO_PORT + GUY_WIRE_HOOK_ITEMS.values +
+    val shownInTheTab: List<Item> = listOf(TRACK_ANCHOR, TRACK_WRENCH, TURNTABLE, SUSPENDED_TURNTABLE, CALL_BUTTON) + TRACKS.values + INSTRUMENT_PANEL + BOGEY + STOP_PLATE + CARGO_PORT + GUY_WIRE_HOOK_ITEMS.values +
         IRON_WIRE + IRON_WIRE_SPOOL + COPPER_WIRE + COPPER_WIRE_SPOOL + RAIL_SUPPORT + UNMANNED_CRYSTALISER + MOUNTED_CRYSTALISER + DISMOUNT_STATION + GRAVITY_TRACK_SWITCH + BOOSTER + DETECTOR + SPINNER + SPINNER_REMOTE
 
     private fun properties(id: Identifier): Item.Properties = Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))

@@ -2,7 +2,6 @@ package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.body.Aim
-import co.voik.agesandtheart.locomotion.body.BogeyBlock
 import co.voik.agesandtheart.locomotion.body.BogeyItem
 import co.voik.agesandtheart.locomotion.body.BogeyPlacing
 import net.minecraft.client.Minecraft
@@ -25,9 +24,10 @@ object BogeyAimSeen {
     private fun workedOut(level: Level): BogeyPlacing.Placing? {
         val minecraft = Minecraft.getInstance()
         val player = minecraft.player ?: return null
-        val bogey = InteractionHand.entries.firstNotNullOfOrNull { (player.getItemInHand(it).item as? BogeyItem)?.block as? BogeyBlock } ?: return null
+        val holdsABogey = InteractionHand.entries.any { player.getItemInHand(it).item is BogeyItem }
+        if (!holdsABogey) return null
         val hit = minecraft.hitResult?.takeIf { it.type == HitResult.Type.BLOCK }
         val reachedABlockAt = hit?.location?.distanceTo(player.eyePosition)
-        return BogeyPlacing.aimed(Aim.of(player), bogey, LinesSeen.networkIn(level), level, reachedABlockAt)
+        return BogeyPlacing.aimed(Aim.of(player), LinesSeen.networkIn(level), level, reachedABlockAt)
     }
 }

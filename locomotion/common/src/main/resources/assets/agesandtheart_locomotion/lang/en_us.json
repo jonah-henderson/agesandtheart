@@ -406,5 +406,7 @@
   "wrench.agesandtheart_locomotion.hint.open_dock": "[AI] Open this dock's settings",
   "track.agesandtheart_locomotion.dock_needs_square": "[AI] Only an anchor squared to the world can be a dock: hold [%s] as you lay track to it",
   "track.agesandtheart_locomotion.dock_only_on_plain_anchor": "[AI] Only a plain anchor can be made a dock",
-  "wrench.agesandtheart_locomotion.tooltip": "[AI] [%s] to change mode"
+  "wrench.agesandtheart_locomotion.tooltip": "[AI] [%s] to change mode",
+  "item.agesandtheart_locomotion.bogey": "[AI] Bogey",
+  "wrench.agesandtheart_locomotion.hint.bogey_look": "[AI] Change this bogey's look"
 }

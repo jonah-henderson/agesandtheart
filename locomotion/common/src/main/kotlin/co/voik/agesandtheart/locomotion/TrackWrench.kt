@@ -1,12 +1,16 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.Aim
+import co.voik.agesandtheart.locomotion.body.BogeyBlock
+import co.voik.agesandtheart.locomotion.body.WideBogeyBlock
+import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.platform.Services
 import io.netty.buffer.ByteBuf
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.core.GlobalPos
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
@@ -65,6 +69,7 @@ sealed interface WrenchUse {
     data class SetWay(val link: Link, val toward: BlockPos?, val isFirstSet: Boolean, val at: Vec3) : WrenchUse
     data class MakeAnchor(val anchor: BlockPos, val kind: AnchorKind) : WrenchUse
     data class OpenSettings(val anchor: BlockPos, val isADock: Boolean) : WrenchUse
+    data class ChangeBogeyLook(val bogey: BlockPos, val to: Gauge, val partner: Direction?) : WrenchUse
     data class Refused(val key: String, val about: List<Any> = emptyList()) : WrenchUse
 
     /** What its hint says. */
@@ -86,6 +91,7 @@ sealed interface WrenchUse {
             },
         )
         is OpenSettings -> TrackWrench.message(if (isADock) "hint.open_dock" else "hint.open_anchor")
+        is ChangeBogeyLook -> TrackWrench.message("hint.bogey_look")
         is Refused -> TrackItem.message(key, *about.toTypedArray())
     }
 
@@ -95,8 +101,8 @@ sealed interface WrenchUse {
 /**
  * The tool for what is set on track and never used up. In its track mode it lays a transfer, used on one anchor then
  * another, and sets a span's way; in its docks mode it makes a squared anchor a dock, a dock a holding dock and a holding dock
- * a plain anchor again; in its settings mode it opens an anchor's screen or a dock's. Sneaking in the air, it lets go of
- * a transfer begun.
+ * a plain anchor again; in its settings mode it opens an anchor's screen or a dock's. In any mode it changes the look of a bogey
+ * put off the track to the next gauge's. Sneaking in the air, it lets go of a transfer begun.
  */
 class TrackWrenchItem(properties: Properties) : Item(properties) {
 
@@ -157,6 +163,7 @@ object TrackWrench {
      * one, and otherwise on the span aimed at nearer than a block reached [reachedABlockAt] away; null where it would do nothing.
      */
     fun useOf(stack: ItemStack, level: Level, network: TrackNetwork, aim: Aim, clicked: BlockPos?, reachedABlockAt: Double?): WrenchUse? {
+        if (clicked != null) bogeyLookUse(level, clicked)?.let { return it }
         val anchor = clicked?.takeIf { TrackItem.isAnAnchor(level, it) }
         return when (modeOf(stack)) {
             WrenchMode.TRACK -> if (anchor != null) transferUse(stack, level, network, anchor) else wayUse(network, aim, reachedABlockAt)
@@ -198,6 +205,26 @@ object TrackWrench {
         else -> WrenchUse.Refused("dock_only_on_plain_anchor")
     }
 
+    /**
+     * The next look of the bogey at [at], where it is one put off the track: the next gauge's bogey, wide's only where there is
+     * room beside it across its wheels for its partner.
+     */
+    private fun bogeyLookUse(level: Level, at: BlockPos): WrenchUse? {
+        val state = level.getBlockState(at)
+        val bogey = state.block as? BogeyBlock ?: return null
+        if (state.getValue(BogeyBlock.MOUNTED)) return null
+        val gauges = Gauge.CAR_GAUGES
+        val later = (1..gauges.size).map { gauges[(gauges.indexOf(bogey.gauge) + it) % gauges.size] }
+        val rail = state.getValue(BogeyBlock.RAIL)
+        val along = state.getValue(BogeyBlock.ALONG)
+        fun partnerFor(gauge: Gauge): Direction? = if (gauge != Gauge.WIDE) null else Direction.entries.firstOrNull { side ->
+            val isAcrossTheWheels = side.axis != along && side.axis != rail.axis
+            isAcrossTheWheels && level.getBlockState(at.relative(side)).canBeReplaced()
+        }
+        val to = later.first { it != Gauge.WIDE || partnerFor(it) != null }
+        return WrenchUse.ChangeBogeyLook(at, to, partnerFor(to))
+    }
+
     /** Whether [aim] runs level along one of north, south, east and west. */
     fun isSquaredToTheWorld(aim: Vec3): Boolean {
         val isLevel = abs(aim.y) < SQUARE_WITHIN
@@ -228,8 +255,24 @@ object TrackWrench {
                 val shown = if (use.isADock) EditStopPayload(use.anchor, Tracks.of(level).network.stopAt(use.anchor)) else ShowCarPayload(use.anchor)
                 Services.NETWORK.sendToPlayer(player, shown)
             }
+            is WrenchUse.ChangeBogeyLook -> changeLook(use, level)
             is WrenchUse.Refused -> player.sendOverlayMessage(use.hint)
         }
+    }
+
+    /** The bogey made the one of [use]'s gauge, its wheels and way kept; a wide one's partner put beside it, a wide one's taken away with it. */
+    private fun changeLook(use: WrenchUse.ChangeBogeyLook, level: ServerLevel) {
+        val was = level.getBlockState(use.bogey)
+        val bogey = LocomotionContent.bogeyFor(use.to) ?: return
+        val made = bogey.defaultBlockState().setValue(BogeyBlock.RAIL, was.getValue(BogeyBlock.RAIL)).setValue(BogeyBlock.ALONG, was.getValue(BogeyBlock.ALONG))
+        val partner = use.partner
+        if (partner == null) {
+            level.setBlock(use.bogey, made, Block.UPDATE_ALL)
+        } else {
+            level.setBlock(use.bogey, made.setValue(WideBogeyBlock.PARTNER, partner), Block.UPDATE_ALL)
+            level.setBlock(use.bogey.relative(partner), made.setValue(WideBogeyBlock.PARTNER, partner.opposite), Block.UPDATE_ALL)
+        }
+        level.playSound(null, use.bogey, SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 1.0f, 1.0f)
     }
 
     /** The anchor made the kind [use] says, its track kept; a dock's platform toward [player]. */

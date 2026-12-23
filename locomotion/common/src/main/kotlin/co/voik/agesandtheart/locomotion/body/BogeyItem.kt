@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.Docks
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailLines
 import co.voik.agesandtheart.locomotion.Locomotion
+import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.Tracks
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.BuildingSide
@@ -31,12 +32,13 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 /**
- * A bogey, put where it holds a car: aimed at the track through a dock with no bogey on its line yet, at the dock, on the
- * side of the track the player looks from, the dock remembering its scenery as it stands then; aimed at a ghost of a bogey
- * of its gauge a dock's car wants, where the ghost shows; aimed at other track of its gauge running square to the world,
- * beside it on the side the player looks from. Put anywhere else, it is only what it looks like.
+ * The one bogey, put where it holds a car as the block of the gauge there: aimed at the track through a dock with no bogey on
+ * its line yet, at the dock, on the side of the track the player looks from, the dock remembering its scenery as it stands
+ * then; aimed at a ghost of a bogey a dock's car wants, where the ghost shows; aimed at other car track running square to the
+ * world, beside it on the side the player looks from. Put anywhere else it is [lookedLike], only what it looks like, which
+ * the track wrench changes.
  */
-class BogeyItem(private val bogey: BogeyBlock, properties: Properties) : BlockItem(bogey, properties) {
+class BogeyItem(lookedLike: BogeyBlock, properties: Properties) : BlockItem(lookedLike, properties) {
 
     override fun useOn(context: UseOnContext): InteractionResult {
         val player = context.player ?: return super.useOn(context)
@@ -50,7 +52,7 @@ class BogeyItem(private val bogey: BogeyBlock, properties: Properties) : BlockIt
     /** Puts a bogey where it holds a car, where the player aims at such a place; null where they do not. */
     private fun placedForACar(level: Level, player: Player, hand: InteractionHand, reachedABlockAt: Double?): InteractionResult? {
         val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
-        val placing = BogeyPlacing.aimed(Aim.of(player), bogey, network, level, reachedABlockAt) ?: return null
+        val placing = BogeyPlacing.aimed(Aim.of(player), network, level, reachedABlockAt) ?: return null
         if (placing.refusal != null) {
             (player as? ServerPlayer)?.sendOverlayMessage(Component.translatable("bogey.${Locomotion.MOD_ID}.${placing.refusal}"))
             return InteractionResult.FAIL
@@ -108,11 +110,15 @@ object BogeyPlacing {
     /** What a bogey goes in, as it stands: the blocks it is; the plan of the empty dock it goes at, if it does; or why it cannot go where it is aimed. */
     class Placing(val states: Map<BlockPos, BlockState>, val refusal: String? = null, val emptyDock: DockPlan? = null)
 
-    /** Where a bogey of [bogey]'s kind aimed as [aim] goes to hold a car, with a block aimed at [reachedABlockAt] away if any. */
-    fun aimed(aim: Aim, bogey: BogeyBlock, network: TrackNetwork, level: Level, reachedABlockAt: Double?): Placing? {
+    /**
+     * Where a bogey aimed as [aim] goes to hold a car, with a block aimed at [reachedABlockAt] away if any, as the block of
+     * the gauge of the ghost or track it is aimed at.
+     */
+    fun aimed(aim: Aim, network: TrackNetwork, level: Level, reachedABlockAt: Double?): Placing? {
         val docks = docksNear(aim.eye, network, level)
-        atAGhost(aim, bogey, docks)?.let { return it }
-        val aimedAt = trackAimedAt(aim, bogey, network, reachedABlockAt) ?: return null
+        atAGhost(aim, docks)?.let { return it }
+        val aimedAt = trackAimedAt(aim, network, reachedABlockAt) ?: return null
+        val bogey = LocomotionContent.bogeyFor(aimedAt.link.gauge) ?: return null
         return atAnEmptyDock(aimedAt, aim, bogey, docks, network, level) ?: onTrack(aimedAt, aim, bogey)
     }
 
@@ -138,19 +144,21 @@ object BogeyPlacing {
     /** A point on the track a player aims at, which way the track runs there, and the link it is on. */
     class TrackAimedAt(val link: Link, val point: Vec3, val toward: Vec3)
 
-    /** Where the ghost of a bogey of [bogey]'s gauge that one of [docks]' cars wants stands, where the aim passes through it. */
-    private fun atAGhost(aim: Aim, bogey: BogeyBlock, docks: List<DockPlan>): Placing? {
+    /** Where the ghost of a bogey that one of [docks]' cars wants stands, where the aim passes through it. */
+    private fun atAGhost(aim: Aim, docks: List<DockPlan>): Placing? {
         fun isAimedAt(cell: BlockPos) = AABB(cell).clip(aim.eye, aim.end).isPresent
-        val ghost = docks.flatMap { it.ghosts }.firstOrNull { it.gauge == bogey.gauge && it.bogeys.keys.any(::isAimedAt) } ?: return null
+        val ghost = docks.flatMap { it.ghosts }.firstOrNull { it.bogeys.keys.any(::isAimedAt) } ?: return null
+        val bogey = LocomotionContent.bogeyFor(ghost.gauge) ?: return null
         return Placing(ghost.ghostOf(bogey))
     }
 
-    /** The track of [bogey]'s gauge nearest the aim, where the aim passes near enough to it. */
-    private fun trackAimedAt(aim: Aim, bogey: BogeyBlock, network: TrackNetwork, reachedABlockAt: Double?): TrackAimedAt? {
+    /** The car track nearest the aim, where the aim passes near enough to it. */
+    private fun trackAimedAt(aim: Aim, network: TrackNetwork, reachedABlockAt: Double?): TrackAimedAt? {
+        fun isCarTrack(link: Link) = LocomotionContent.bogeyFor(link.gauge) != null
         val nearest = network.links
-            .filter { it.gauge == bogey.gauge && isWithinReach(network.pointOf(it.from.anchor), network.pointOf(it.to.anchor), aim) }
+            .filter { isCarTrack(it) && isWithinReach(network.pointOf(it.from.anchor), network.pointOf(it.to.anchor), aim) }
             .flatMap { link -> pointsAlong(Track(network.pointsOf(link))).map { link to it } }
-            .mapNotNull { (link, along) -> passing(along.first, aim, reachedABlockAt, bogey.gauge)?.let { Triple(link, along, it) } }
+            .mapNotNull { (link, along) -> passing(along.first, aim, reachedABlockAt, link.gauge)?.let { Triple(link, along, it) } }
             .minByOrNull { it.third }
             ?: return null
         val (link, along) = nearest
