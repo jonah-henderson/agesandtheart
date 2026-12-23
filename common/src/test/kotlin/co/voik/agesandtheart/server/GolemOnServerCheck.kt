@@ -37,6 +37,18 @@ class GolemOnServerCheck : FunSpec({
 
     fun has(tag: String, effect: String) = passes("if entity @e[tag=$tag,nbt={active_effects:[{id:\"agesandtheart:$effect\"}]}]")
 
+    /**
+     * Sprints until [isDone], or for as long as a golem could need. It looks for something to fight at random moments, so no
+     * fixed time short of that is always enough.
+     */
+    fun sprintUntil(isDone: () -> Boolean) {
+        var sprinted = 0
+        while (sprinted < LONG_ENOUGH_TO_FELL_A_ZOMBIE && !isDone()) {
+            server.sprint(LOOKED_EVERY)
+            sprinted += LOOKED_EVERY
+        }
+    }
+
     fun clear(vararg tags: String) = tags.forEach { inWorld("kill @e[tag=$it]") }
 
     test("a golem fires at a zombie out of its reach until it falls, spending charge") {
@@ -57,7 +69,7 @@ class GolemOnServerCheck : FunSpec({
         inWorld("time set midnight")
         inWorld("summon agesandtheart:astrite_golem $x $Y $Z {Tags:[\"close_golem\"]}")
         zombie(x + 2, Z, "close_zombie")
-        server.sprint(A_SHOT_OR_TWO)
+        sprintUntil { !golemHasCharge("close_golem", FULL_CHARGE) }
         check(!golemHasCharge("close_golem", FULL_CHARGE)) { "a golem beside a zombie did not fire at it" }
         clear("close_golem", "close_zombie")
     }
@@ -97,9 +109,9 @@ class GolemOnServerCheck : FunSpec({
             inWorld("fill ${x + 4} $Y ${Z - 4} ${x + 4} ${Y + 4} ${Z + 4} minecraft:$glass")
             inWorld("summon agesandtheart:astrite_golem $x $Y $Z {Tags:[\"glazed_golem\"]}")
             zombie(x + 10, Z, "glazed_zombie")
-            server.sprint(TWO_SHOTS_AND_MORE)
-            val untouched = passes("if entity @e[tag=glazed_zombie,nbt={Health:20.0f}]")
-            check(untouched != firesThrough) {
+            fun isUntouched() = passes("if entity @e[tag=glazed_zombie,nbt={Health:20.0f}]")
+            sprintUntil { !isUntouched() }
+            check(isUntouched() != firesThrough) {
                 if (firesThrough) "a golem behind clear glass did not shoot the zombie past it"
                 else "a golem shot a zombie through stained glass"
             }
@@ -150,8 +162,8 @@ class GolemOnServerCheck : FunSpec({
             coloured(x, colour, "turning_${colour}_golem")
             zombie(x + 10, Z, "turning_${colour}_zombie")
             zombie(x + 10, Z + 3, "turning_${colour}_zombie")
-            server.sprint(TWO_SHOTS_AND_MORE)
             val unaffected = "@e[tag=turning_${colour}_zombie,nbt=!{active_effects:[{id:\"agesandtheart:$effect\"}]}]"
+            sprintUntil { !passes("if entity $unaffected") }
             check(!passes("if entity $unaffected")) { "a $colour golem left a zombie untouched while another was $effect" }
             clear("turning_${colour}_golem", "turning_${colour}_zombie")
         }
@@ -163,7 +175,7 @@ class GolemOnServerCheck : FunSpec({
         zombie(x + 10, Z, "orange_zombie")
         zombie(x + 10, Z + 2, "orange_zombie")
         zombie(x + 10, Z - 2, "orange_zombie")
-        server.sprint(A_SHOT_OR_TWO)
+        sprintUntil { !passes("if entity @e[tag=orange_zombie,nbt={Health:20.0f}]") }
         check(!passes("if entity @e[tag=orange_zombie,nbt={Health:20.0f}]")) { "an orange shot left a zombie by its aim untouched" }
         clear("orange_golem", "orange_zombie")
     }
@@ -171,19 +183,21 @@ class GolemOnServerCheck : FunSpec({
     test("a cyan shot freezes and a magenta one muddles") {
         coloured(CYAN_X, "cyan", "cyan_golem")
         zombie(CYAN_X + 10, Z, "cyan_zombie")
+        sprintUntil { isHurt("cyan_zombie") }
+        check(isHurt("cyan_zombie") && has("cyan_zombie", "immobilized")) { "a zombie shot cyan was not frozen" }
+        clear("cyan_golem", "cyan_zombie")
         coloured(MAGENTA_X, "magenta", "magenta_golem")
         zombie(MAGENTA_X + 10, Z, "magenta_zombie")
-        server.sprint(A_SHOT_OR_TWO)
-        check(isHurt("cyan_zombie") && has("cyan_zombie", "immobilized")) { "a zombie shot cyan was not frozen" }
+        sprintUntil { isHurt("magenta_zombie") }
         check(isHurt("magenta_zombie") && has("magenta_zombie", "confused")) { "a zombie shot magenta was not muddled" }
-        clear("cyan_golem", "cyan_zombie", "magenta_golem", "magenta_zombie")
+        clear("magenta_golem", "magenta_zombie")
     }
 
     test("a blue shot punts what it reaches far away") {
         val x = BLUE_X
         coloured(x, "blue", "blue_golem")
         inWorld("summon minecraft:zombie ${x + 4} $Y $Z {PersistenceRequired:1b,Tags:[\"punted_zombie\"]}")
-        server.sprint(A_SHOT_OR_TWO)
+        sprintUntil { !passes("positioned $x $Y $Z if entity @e[tag=punted_zombie,distance=..${PUNTED_PAST}]") }
         check(!passes("positioned $x $Y $Z if entity @e[tag=punted_zombie,distance=..${PUNTED_PAST}]")) {
             "a zombie shot blue was still near the golem"
         }
@@ -213,14 +227,11 @@ private const val FULL_CHARGE = 48
 /** Four shots at a shot a second, with time to find the zombie and turn to it. */
 private const val LONG_ENOUGH_TO_FELL_A_ZOMBIE = 160
 
-/** Time to find a zombie, turn to it and shoot it once or twice. */
-private const val A_SHOT_OR_TWO = 50
+/** How many ticks pass between looks at whether a golem has done what is waited for. */
+private const val LOOKED_EVERY = 10
 
 /** A plain charge's worth of shots at a shot every two seconds, and a little more. */
 private const val FILLING_FROM_EMPTY_IN_A_BEAM = FULL_CHARGE * 40 + 40
-
-/** Time to turn to a zombie and shoot twice, a second apart. */
-private const val TWO_SHOTS_AND_MORE = 80
 
 /** Further from the golem than a zombie walking toward it could be after a punt. */
 private const val PUNTED_PAST = 20
