@@ -1,13 +1,13 @@
 name = "Ages and the Art: Imaging"
-filename = "agesandtheart_imaging-fabric-26.3-0.32.0+26.3.jar"
+filename = "agesandtheart_imaging-fabric-26.3-0.33.0+26.3.jar"
 side = "both"
 
 [download]
-url = "https://github.com/jonah-henderson/agesandtheart/releases/download/v0.32.0-mc26.3/agesandtheart_imaging-fabric-26.3-0.32.0-26.3.jar"
+url = "https://github.com/jonah-henderson/agesandtheart/releases/download/v0.33.0-mc26.3/agesandtheart_imaging-fabric-26.3-0.33.0-26.3.jar"
 hash-format = "sha512"
-hash = "1cd02f282f49d438f3ec0c05d49e077051a5c91ae89d1d26988ceee447ad425fd5ceeccf09e98b423fc30b8707a5fdc5230fb9220ad6c78d5a01fb22755f0bf0"
+hash = "a18dc7c31fd90ba7175b4ee3bd44810aa2c9e729d0174594a1476049fbd734c11d39fde5cdda49f442ef2eec08dd277968af0072d029f46e96182c2963b077e7"
 
 [option]
 optional = true
 default = true
-description = "The image recorder: take pictures, hang them and project them. A server and the players on it must all have it or all go without."
+description = "Take pictures of your Ages and frame them up or project them"

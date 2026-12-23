@@ -2,12 +2,17 @@ hash-format = "sha256"
 
 [[files]]
 file = "mods/agesandtheart.pw.toml"
-hash = "e915a5029af2be87901d2f99a521b1a2ce4e646b056e70e2971781e286c9c276"
+hash = "6e3d86bef311bb0299863e6f17c78b0b05fd9ff415140004d6cd24c1e57599cc"
 metafile = true
 
 [[files]]
 file = "mods/agesandtheart_imaging.pw.toml"
-hash = "8d909dbf42a34e360d9d7506122d08e711dadbc5f16c7fb7ef22acbaca527ef3"
+hash = "f055571c0defb81651347f852b02265467d8d094e93c8887e02de26655d64d57"
+metafile = true
+
+[[files]]
+file = "mods/agesandtheart_locomotion.pw.toml"
+hash = "af88e58dfe2e7a3c010071bf0d0195940ac73b4ccd55b278874034a5cff6ac51"
 metafile = true
 
 [[files]]
