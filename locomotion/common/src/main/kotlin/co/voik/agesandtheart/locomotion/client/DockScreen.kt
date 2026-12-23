@@ -64,7 +64,7 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
             hints?.let { ContentTab(Component.translatable("hint.${Locomotion.MOD_ID}.anchor_title"), it.layout(font)) },
             ContentTab(text("tab.making"), makingTab()),
         )
-        val manager = TabManager({ addRenderableWidget(it) }, { removeWidget(it) }, { shownTab = tabs.indexOf(it) }, {})
+        val manager = TabManager({ addRenderableWidget(it) }, { removeWidget(it) }, { selected: Tab? -> shownTab = tabs.indexOf(selected) }, { _: Tab? -> })
         tabManager = manager
         val bar = MenuTabBar.builder(manager, width).addTabs(*tabs.toTypedArray()).build()
         tabBar = bar

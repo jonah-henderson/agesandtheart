@@ -181,7 +181,7 @@ data class ChangedBlock(val cell: BlockPos, val state: BlockState) {
         val CODEC: Codec<ChangedBlock> = RecordCodecBuilder.create { instance ->
             instance.group(
                 BlockPos.CODEC.fieldOf("cell").forGetter(ChangedBlock::cell),
-                BlockState.CODEC.fieldOf("state").forGetter(ChangedBlock::state),
+                SavedBlocks.STATE_OR_AIR.fieldOf("state").forGetter(ChangedBlock::state),
             ).apply(instance, ::ChangedBlock)
         }
     }

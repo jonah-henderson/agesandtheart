@@ -5,11 +5,15 @@ import co.voik.agesandtheart.locomotion.TrackAnchorBlock
 import co.voik.agesandtheart.locomotion.TrackAnchorBlockEntity
 import co.voik.agesandtheart.locomotion.TurntableBlock
 import net.minecraft.core.BlockPos
+import net.minecraft.core.component.DataComponents
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.ListTag
+import net.minecraft.nbt.NbtOps
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.Container
 import net.minecraft.world.Containers
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
@@ -75,12 +79,45 @@ object CarriedBlocks {
     /** [state], having held [data], dropped at [position] as if broken there, by [by] if anyone, with what it held. */
     fun drop(state: BlockState, data: CompoundTag?, position: BlockPos, level: ServerLevel, by: Player?) {
         val blockEntity = data?.let { BlockEntity.loadStatic(position, state, it, level.registryAccess()) }
-        if (blockEntity is Container && spillsWhenBroken(blockEntity)) Containers.dropContents(level, position, blockEntity)
-        Block.dropResources(state, level, position, blockEntity, by, by?.mainHandItem ?: net.minecraft.world.item.ItemStack.EMPTY)
+        val tool = by?.mainHandItem ?: ItemStack.EMPTY
+        val drops = Block.getDrops(state, level, position, blockEntity, by, tool)
+        drops.forEach { Block.popResource(level, position, it) }
+        state.spawnAfterBreak(level, position, tool, true)
+        spillHeld(blockEntity, data, drops, position, level)
     }
 
-    /** Whether [container] spills what it holds when broken, as vanilla's do but a shulker box, which keeps it. */
-    fun spillsWhenBroken(container: Container): Boolean = container !is ShulkerBoxBlockEntity
+    /**
+     * What [blockEntity], loaded from [data], held, dropped at [position] as breaking it in place would: a vanilla container's
+     * slots, but a shulker box's, which it keeps; and otherwise the stacks a mod's storage saves as its `Inventory`, as
+     * Create's item vault does, unless what the block itself dropped, [drops], carries its contents.
+     */
+    fun spillHeld(blockEntity: BlockEntity?, data: CompoundTag?, drops: List<ItemStack>, position: BlockPos, level: ServerLevel) {
+        if (blockEntity is Container) {
+            if (blockEntity !is ShulkerBoxBlockEntity) Containers.dropContents(level, position, blockEntity)
+            return
+        }
+        if (data == null || drops.any(::carriesContents)) return
+        storedStacks(data, level).forEach { Block.popResource(level, position, it) }
+    }
+
+    private const val INVENTORY = "Inventory"
+    private const val ITEMS = "Items"
+
+    /** The stacks [data] saves as its `Inventory`: a list of them, or a handler's `Items` within it. */
+    private fun storedStacks(data: CompoundTag, level: ServerLevel): List<ItemStack> {
+        val inventory = data.get(INVENTORY)
+        val stacks = when (inventory) {
+            is ListTag -> inventory.toList()
+            is CompoundTag -> inventory.getListOrEmpty(ITEMS).toList()
+            else -> emptyList()
+        }
+        val ops = level.registryAccess().createSerializationContext(NbtOps.INSTANCE)
+        return stacks.mapNotNull { ItemStack.CODEC.parse(ops, it).result().orElse(null) }.filterNot { it.isEmpty }
+    }
+
+    /** Whether [stack] carries a block's contents with it, as a shulker box or a block saved whole does. */
+    private fun carriesContents(stack: ItemStack): Boolean =
+        stack.has(DataComponents.CONTAINER) || stack.has(DataComponents.BUNDLE_CONTENTS) || stack.has(DataComponents.BLOCK_ENTITY_DATA)
 
     private fun carriedAt(level: BlockGetter, position: BlockPos): BlockState? = (level.getBlockEntity(position) as? TrackAnchorBlockEntity)?.carried
 }

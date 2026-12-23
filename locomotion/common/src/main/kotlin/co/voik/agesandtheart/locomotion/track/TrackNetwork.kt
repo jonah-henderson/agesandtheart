@@ -173,10 +173,10 @@ data class Turntable(
                 Codec.DOUBLE.fieldOf("reach").forGetter(Turntable::reach),
                 Gauge.CODEC.fieldOf("gauge").forGetter(Turntable::gauge),
                 Codec.INT.fieldOf("heading").forGetter(Turntable::heading),
-                BuiltInRegistries.BLOCK.byNameCodec().optionalFieldOf("platform").forGetter { Optional.ofNullable(it.platform) },
+                BuiltInRegistries.BLOCK.byNameCodec().lenientOptionalFieldOf("platform").forGetter { Optional.ofNullable(it.platform) },
                 Codec.BOOL.optionalFieldOf("suspended", false).forGetter(Turntable::isSuspended),
-                BuiltInRegistries.BLOCK.byNameCodec().optionalFieldOf("pin").forGetter { Optional.ofNullable(it.pin) },
-                BuiltInRegistries.BLOCK.byNameCodec().optionalFieldOf("ring").forGetter { Optional.ofNullable(it.ring) },
+                BuiltInRegistries.BLOCK.byNameCodec().lenientOptionalFieldOf("pin").forGetter { Optional.ofNullable(it.pin) },
+                BuiltInRegistries.BLOCK.byNameCodec().lenientOptionalFieldOf("ring").forGetter { Optional.ofNullable(it.ring) },
             ).apply(instance) { reach, gauge, heading, platform, isSuspended, pin, ring ->
                 Turntable(reach, gauge, heading, platform.orElse(null), isSuspended, pin.orElse(null), ring.orElse(null))
             }
@@ -1256,12 +1256,13 @@ class TrackNetwork(
 
         private data class AimHeld(val anchor: BlockPos, val aim: Vec3)
 
-        private data class SpanLook(val spanned: List<BlockPos>, val block: Block)
+        /** A span's look as saved: [block] is empty where the block it was given is no longer in the game. */
+        private data class SpanLook(val spanned: List<BlockPos>, val block: Optional<Block>)
 
         private val SPAN_LOOK_CODEC: Codec<SpanLook> = RecordCodecBuilder.create { instance ->
             instance.group(
                 BlockPos.CODEC.listOf().fieldOf("span").forGetter(SpanLook::spanned),
-                BuiltInRegistries.BLOCK.byNameCodec().fieldOf("block").forGetter(SpanLook::block),
+                BuiltInRegistries.BLOCK.byNameCodec().lenientOptionalFieldOf("block").forGetter(SpanLook::block),
             ).apply(instance, ::SpanLook)
         }
 
@@ -1306,7 +1307,7 @@ class TrackNetwork(
                     network.orientationBoundaries.map { (anchor, locksOn) -> OrientationBoundaryAt(anchor, locksOn) }
                 },
                 SPAN_LOOK_CODEC.listOf().optionalFieldOf("span_looks", emptyList()).forGetter { network ->
-                    network.spanLooks.map { (spanned, block) -> SpanLook(spanned.toList(), block) }
+                    network.spanLooks.map { (spanned, block) -> SpanLook(spanned.toList(), Optional.of(block)) }
                 },
                 RailSupports.SupportAt.CODEC.listOf().optionalFieldOf("supports", emptyList()).forGetter { network ->
                     network.supports.map { (cell, support) -> RailSupports.SupportAt(cell, support.spanned.toList(), support.grip, Optional.ofNullable(support.look)) }
@@ -1328,7 +1329,7 @@ class TrackNetwork(
                 TrackNetwork(
                     anchors.toSet(), links, turns.associate { it.anchor to it.turn }, transfers, stops.associate { it.anchor to it.stop },
                     held.associate { it.anchor to it.aim }, turntables.associate { it.pivot to it.turntable }, holdingDocks.toSet(),
-                    boundaries.associate { it.anchor to it.locksOn }, looks.associate { it.spanned.toSet() to it.block },
+                    boundaries.associate { it.anchor to it.locksOn }, looks.mapNotNull { look -> look.block.orElse(null)?.let { look.spanned.toSet() to it } }.toMap(),
                     supports.associate { it.cell to RailSupport(it.spanned.toSet(), it.grip, it.look.orElse(null)) },
                     stations.toSet(), switches.associate { it.anchor to it.setting },
                     boosters.associate { it.cell to Booster(it.spanned.toSet(), it.pushesToward, it.power) },

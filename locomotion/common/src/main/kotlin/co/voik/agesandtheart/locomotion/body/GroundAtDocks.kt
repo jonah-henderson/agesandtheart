@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.body
 
+import co.voik.agesandtheart.locomotion.SavedBlocks
 import co.voik.agesandtheart.locomotion.Locomotion
 import co.voik.agesandtheart.locomotion.track.BuildingSide
 import com.mojang.serialization.Codec
@@ -59,7 +60,7 @@ class Ground private constructor(val box: BoundingBox, private val palette: List
         val CODEC: Codec<Ground> = RecordCodecBuilder.create { instance ->
             instance.group(
                 BoundingBox.CODEC.fieldOf("box").forGetter(Ground::box),
-                BlockState.CODEC.listOf().fieldOf("palette").forGetter(Ground::palette),
+                SavedBlocks.STATE_OR_AIR.listOf().fieldOf("palette").forGetter(Ground::palette),
                 Codec.LONG_STREAM.fieldOf("packed").forGetter { LongStream.of(*it.packed) },
             ).apply(instance) { box, palette, packed -> Ground(box, palette, packed.toArray()) }
         }

@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.body
 
+import co.voik.agesandtheart.locomotion.SavedBlocks
 import co.voik.agesandtheart.locomotion.InstrumentPanelBlock
 import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.LocomotionTags
@@ -281,7 +282,7 @@ class CarBody(
          */
         val CODEC: Codec<CarBody> = RecordCodecBuilder.create { instance ->
             instance.group(
-                BlockState.CODEC.listOf().fieldOf("palette").forGetter { it.palette },
+                SavedBlocks.STATE_OR_AIR.listOf().fieldOf("palette").forGetter { it.palette },
                 Codec.INT_STREAM.fieldOf("cells").forGetter { IntStream.of(*it.packedCells) },
                 BodyCushion.CODEC.listOf().optionalFieldOf("cushions", emptyList()).forGetter(CarBody::cushions),
                 HeldByACell.CODEC.listOf().optionalFieldOf("block_entities", emptyList())

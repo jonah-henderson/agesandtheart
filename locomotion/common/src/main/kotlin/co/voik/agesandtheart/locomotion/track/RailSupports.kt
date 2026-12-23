@@ -77,7 +77,7 @@ object RailSupports {
                     BlockPos.CODEC.fieldOf("cell").forGetter(SupportAt::cell),
                     BlockPos.CODEC.listOf().fieldOf("span").forGetter(SupportAt::spanned),
                     SupportGrip.CODEC.fieldOf("grip").forGetter(SupportAt::grip),
-                    BuiltInRegistries.BLOCK.byNameCodec().optionalFieldOf("look").forGetter(SupportAt::look),
+                    BuiltInRegistries.BLOCK.byNameCodec().lenientOptionalFieldOf("look").forGetter(SupportAt::look),
                 ).apply(instance, ::SupportAt)
             }
         }

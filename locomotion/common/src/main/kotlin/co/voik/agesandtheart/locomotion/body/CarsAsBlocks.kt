@@ -23,8 +23,7 @@ import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.world.level.LevelReader
 import net.minecraft.world.level.material.FluidState
 import net.minecraft.world.level.material.Fluids
-import net.minecraft.world.Container
-import net.minecraft.world.Containers
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.Blocks
@@ -315,8 +314,10 @@ object CarsAsBlocks {
             val position = worldOf(cell)
             val data = body.blockEntities[cell]
             val blockEntity = data?.let { BlockEntity.loadStatic(position, state, it, level.registryAccess()) }
-            if (blockEntity is Container && CarriedBlocks.spillsWhenBroken(blockEntity)) Containers.dropContents(level, position, blockEntity)
-            Block.dropResources(state, level, position, blockEntity)
+            val drops = Block.getDrops(state, level, position, blockEntity)
+            drops.forEach { Block.popResource(level, position, it) }
+            state.spawnAfterBreak(level, position, ItemStack.EMPTY, true)
+            CarriedBlocks.spillHeld(blockEntity, data, drops, position, level)
         }
         for (cushion in body.cushions) {
             val dropped = EntityTypes.CUSHION.create(level, EntitySpawnReason.LOAD) ?: continue

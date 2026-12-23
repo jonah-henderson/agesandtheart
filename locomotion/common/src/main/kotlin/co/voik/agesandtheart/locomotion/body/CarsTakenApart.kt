@@ -3,8 +3,6 @@ package co.voik.agesandtheart.locomotion.body
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.Registries
 import net.minecraft.server.level.ServerLevel
-import net.minecraft.world.Container
-import net.minecraft.world.Containers
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.enchantment.Enchantments
@@ -22,9 +20,11 @@ object CarsTakenApart {
         val droppedAt = BlockPos.containing(at)
         val tool = carefulHand(level)
         for ((cell, state) in body.blocks) {
-            val blockEntity = body.blockEntities[cell]?.let { BlockEntity.loadStatic(droppedAt, state, it, level.registryAccess()) }
-            for (stack in Block.getDrops(state, level, droppedAt, blockEntity, null, tool)) Block.popResource(level, droppedAt, stack)
-            if (blockEntity is Container && CarriedBlocks.spillsWhenBroken(blockEntity)) Containers.dropContents(level, droppedAt, blockEntity)
+            val data = body.blockEntities[cell]
+            val blockEntity = data?.let { BlockEntity.loadStatic(droppedAt, state, it, level.registryAccess()) }
+            val drops = Block.getDrops(state, level, droppedAt, blockEntity, null, tool)
+            drops.forEach { Block.popResource(level, droppedAt, it) }
+            CarriedBlocks.spillHeld(blockEntity, data, drops, droppedAt, level)
         }
     }
 
