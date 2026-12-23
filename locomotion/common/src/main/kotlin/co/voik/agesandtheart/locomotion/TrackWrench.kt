@@ -154,7 +154,7 @@ object TrackWrench {
     /** The name of the key that squares the ends of laid track to the world, as `TrackKeys` maps it. */
     private const val SQUARE_TO_THE_WORLD_KEY = "key.${Locomotion.MOD_ID}.square_to_the_world"
 
-    /** How near level and along the grid an anchor's aim must be for it to count as squared to the world. */
+    /** How near level and along the grid, or upright, an anchor's aim must be for it to count as squared to the world. */
     private const val SQUARE_WITHIN = 1.0e-3
 
     fun modeOf(stack: ItemStack): WrenchMode = stack.get(LocomotionContent.WRENCH_MODE) ?: WrenchMode.TRACK
@@ -230,11 +230,12 @@ object TrackWrench {
         return WrenchUse.ChangeBogeyLook(at, to, partnerFor(to))
     }
 
-    /** Whether [aim] runs level along one of north, south, east and west. */
+    /** Whether [aim] runs level along one of north, south, east and west, or straight up or down. */
     fun isSquaredToTheWorld(aim: Vec3): Boolean {
         val isLevel = abs(aim.y) < SQUARE_WITHIN
         val isAlongTheGrid = max(abs(aim.x), abs(aim.z)) > 1 - SQUARE_WITHIN
-        return isLevel && isAlongTheGrid
+        val isUpright = abs(aim.y) > 1 - SQUARE_WITHIN
+        return isUpright || (isLevel && isAlongTheGrid)
     }
 
     /** Does [use], made with [stack] by [player]. */
