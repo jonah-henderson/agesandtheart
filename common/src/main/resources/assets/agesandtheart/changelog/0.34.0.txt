@@ -1,0 +1,6 @@
+[feature] gravity track spheres may now jump between tracks
+[feature] added a catch cone piece to facilitate this
+[feature] rail cars are smarter about rotating to make transfers if they can
+[bugfix] improved positioning of transfer hint ghost bogeys
+[feature] more colours for instrument panel lamps
+[feature] added a flat instrument panel that can be placed on walls, ceilings, floors
