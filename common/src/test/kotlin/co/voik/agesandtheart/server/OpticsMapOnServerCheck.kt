@@ -37,25 +37,29 @@ class OpticsMapOnServerCheck : FunSpec({
     val corner = X + 20 to Z
     val receiver = X + 20 to Z - 10
 
+    /** In a chunk of its own, over the border from the emitter's, so it is waited for as they are. */
+    val capacitor = X + 2 to Z - 1
+    val line = arrayOf(emitter, corner, receiver, capacitor)
+
     test("an unlit line runs the same once unloaded, each block with what it held") {
-        for ((x, z) in listOf(emitter, corner, receiver)) load(x, z)
+        for ((x, z) in line) load(x, z)
         inWorld("fill $X $Y ${Z - 12} ${X + 22} $Y $Z minecraft:air")
         set(emitter.first, emitter.second, "agesandtheart:astrite_emitter[facing=east]{crystal:\"red\"}")
         set(X + 10, Z, "minecraft:blue_stained_glass")
         set(corner.first, corner.second, "agesandtheart:astrite_reflector[mirror=north_west]")
         set(receiver.first, receiver.second, "agesandtheart:astrite_receiver[facing=south]")
-        set(X + 2, Z - 1, "agesandtheart:astrite_capacitor[facing=east]{stored:1234}")
+        set(capacitor.first, capacitor.second, "agesandtheart:astrite_capacitor[facing=east]{stored:1234}")
         server.sprint(SETTLING_TICKS)
         val end = "ends against: ${receiver.first} $Y ${receiver.second}"
         told(emitter.first, emitter.second) shouldContain end
 
-        unload(emitter, corner, receiver) { listOf(emitter, corner, receiver).none { (x, z) -> "remembered: nothing" in told(x, z) } }
+        unload(*line) { line.none { (x, z) -> "remembered: nothing" in told(x, z) } }
         val unloaded = told(emitter.first, emitter.second)
         unloaded shouldContain "not loaded"
         unloaded shouldContain end
         unloaded shouldContain "crystal=RED"
         told(X + 10, Z) shouldContain "blue_stained_glass"
-        told(X + 2, Z - 1) shouldContain "stored=1234"
+        told(capacitor.first, capacitor.second) shouldContain "stored=1234"
         isLoaded(emitter.first, emitter.second) shouldBe false
     }
 

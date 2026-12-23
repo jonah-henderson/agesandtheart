@@ -256,8 +256,8 @@ the word and laid first, and `WordFileCheck` holds that every authored word writ
 ./gradlew :common:test -Pfast              # and without the specs that need Minecraft's registries
 ./gradlew :common:test --tests "*Grammar*" # one spec
 ./gradlew :common:serverTest               # boots a real server, drives it over RCON, ~2min
-./gradlew :common:longTest                 # the checks that take ten seconds or more, ~2min
-./gradlew :common:releaseTest              # serverTest and longTest together, on two servers — before a release, ~4.5min
+./gradlew :common:longTest                 # the few checks that take ten seconds or more
+./gradlew :common:releaseTest              # serverTest and longTest together, on two servers — before a release, ~2.5min
 ./gradlew :common:landformTest             # the shape of the rock — opt-in, ~220s, and it only *warns*
 ./gradlew :common:occasionalTest           # by hand now and then: the long book draw, the hollow sweep, ~1min
 ```
@@ -292,6 +292,11 @@ nothing another left behind. The processor is the limit, not memory: `-Pchecks.s
 checks that are sensitive to load. Its per-spec times are in `common/build/check-servers/timings.txt`; Gradle's own are
 wrong for specs that ran at once.
 **Iterate on one loader**; `-Pchecks.loader=neoforge` and the unfiltered run are what a merge is for.
+
+**A server check guards what nobody would notice by playing** (Jonah, 2026-12-23): a crash or a hang, saved data lost, a
+failure that says nothing (a data file that does not load, a progression item in a chest), or rules too many and too
+tangled to walk. That an Age generates what its book says is looked at in the game, and gets a walk entry instead. A
+ruling is not by itself a reason for a check.
 
 **`landformTest` warns rather than fails, deliberately** (`ignoreFailures`), and
 `common/src/test/kotlin/.../worldgen/Landforms.kt` carries the whole argument — read it before moving a

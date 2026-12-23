@@ -1,13 +1,12 @@
 package co.voik.agesandtheart.server
 
-import co.voik.agesandtheart.RUNS_LONG_TAG
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 
 /**
  * Villagers leave a lectern holding a book of ours alone (`VillagersAtOurLecterns`): an unemployed one does not take
- * it, and a librarian gives it up when a linking book is laid on it. Each check is a walled pen of its own in the sky,
- * far enough from the others that no villager's job-site search reaches another's lectern.
+ * it, and a librarian gives it up when a linking book is laid on it. Each villager has a walled pen of its own in the sky,
+ * far enough from the other that no villager's job-site search reaches another's lectern.
  */
 @Tags(NEEDS_SERVER)
 class VillagerLecternsOnServerCheck : FunSpec({
@@ -38,34 +37,30 @@ class VillagerLecternsOnServerCheck : FunSpec({
 
     fun holdsAJobSite(tag: String) = passes("if data entity ${villager(tag)} Brain.memories.\"minecraft:job_site\"")
 
-    /** Sprints until [tag] is a librarian or [MOST_TICKS] have passed, answering which. */
-    fun becomesALibrarian(tag: String): Boolean {
-        repeat(MOST_TICKS / TICKS_PER_LOOK) {
+    /** Sprints until [tag] is a librarian or [MOST_TICKS] have passed, answering how many it took, or null for never. */
+    fun ticksToBecomeALibrarian(tag: String): Int? =
+        (TICKS_PER_LOOK..MOST_TICKS step TICKS_PER_LOOK).firstOrNull {
             server.sprint(TICKS_PER_LOOK)
-            if (isLibrarian(tag)) return true
+            isLibrarian(tag)
         }
-        return false
-    }
 
-    test("a villager takes a lectern holding a book and quill") {
-        penWith("quill", QUILL_X, "minecraft:writable_book")
-        check(becomesALibrarian("quill")) { "the villager never took the lectern, so nothing below shows anything" }
-    }
+    test("a villager takes a lectern holding a book and quill, but not one holding a linking book, and gives up its own once a descriptive book is laid on it") {
+        penWith(QUILL, QUILL_X, "minecraft:writable_book")
+        penWith(LINKING, LINKING_X, "agesandtheart:linking_book")
+        val taken = checkNotNull(ticksToBecomeALibrarian(QUILL)) { "the villager never took the lectern, so nothing below shows anything" }
+        // The other pen has had as long to take its own, and gets as long again.
+        server.sprint(taken)
+        check(!isLibrarian(LINKING)) { "the villager took a lectern holding a linking book" }
+        check(!holdsAJobSite(LINKING)) { "the villager holds the lectern as its job site" }
 
-    test("a villager does not take a lectern holding a linking book").config(tags = setOf(RUNS_LONG_TAG)) {
-        penWith("linking", LINKING_X, "agesandtheart:linking_book")
-        check(!becomesALibrarian("linking")) { "the villager took a lectern holding a linking book" }
-        check(!holdsAJobSite("linking")) { "the villager holds the lectern as its job site" }
-    }
-
-    test("a librarian gives up its lectern when a descriptive book is laid on it") {
-        penWith("leaving", LEAVING_X, "minecraft:writable_book")
-        check(becomesALibrarian("leaving")) { "the villager never took the lectern" }
-        inWorld("data modify block ${LEAVING_X + LECTERN_OFF} $Y $Z Book set value {id:\"agesandtheart:descriptive_book\",count:1}")
+        inWorld("data modify block ${QUILL_X + LECTERN_OFF} $Y $Z Book set value {id:\"agesandtheart:descriptive_book\",count:1}")
         server.sprint(LETTING_GO_TICKS)
-        check(!holdsAJobSite("leaving")) { "the librarian kept a lectern holding a descriptive book" }
+        check(!holdsAJobSite(QUILL)) { "the librarian kept a lectern holding a descriptive book" }
     }
 })
+
+private const val QUILL = "quill"
+private const val LINKING = "linking"
 
 // Out of every other check's way: the shared server's forced chunks and wanderers stay put between specs, and a
 // villager beside the warden's box kept it from ever digging down.
@@ -73,7 +68,6 @@ private const val Y = 200
 private const val Z = -7000
 private const val QUILL_X = -7000
 private const val LINKING_X = -7300
-private const val LEAVING_X = -7600
 
 /** Half the pen's width, walls included. */
 private const val PEN = 5

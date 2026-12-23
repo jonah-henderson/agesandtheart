@@ -11,7 +11,7 @@ import kotlin.math.ceil
  * receiver's receiving face, bounced over a wall, split and merged, light shared across a conduit network and carried
  * by one of its collectors, colours mixed in one, stripes keeping conduits apart and redstone blocking one, a capacitor
  * storing light and a cluster sharing its store, a receiver joining networks by any side but its receiving face and
- * sharing a beam between them, an emitter joining networks by any of its sides and taking a beam at any but its front, redstone putting an emitter out, a creature in a beam's way stopping it, white light burning a zombie out of the sky as daylight does, a laser brought back into its own network adding nothing, emitters
+ * sharing a beam between them, an emitter joining networks by any of its sides and taking a beam at any but its front, redstone putting an emitter out, a creature in a beam's way stopping it, a laser brought back into its own network adding nothing, emitters
  * chained network to network and a ring of them carrying only what is given, a laser refracted by a rime crystal,
  * lasers armed by arc crystal hurting and burning, and a dispersion lens fed only at its back laying light, its glass
  * showing the colour it shines, mixing colours where two meet, and burning what it lights.
@@ -420,30 +420,6 @@ class BeamOnServerCheck : FunSpec({
         inWorld("kill @e[tag=behind]")
     }
 
-    /**
-     * A collector's light focused east at a zombie under a roof, so only the laser reaches it, through [between] where it
-     * is not air, with [wearing] on its head; and whether the zombie was hurt over [DAYLIGHT_TICKS].
-     */
-    fun zombieBurnt(x: Int, tag: String, between: String = "air", wearing: String? = null): Boolean {
-        bench(x)
-        set(x, Z, "agesandtheart:astrite_collector[facing=east]")
-        set(x + 2, Z, "agesandtheart:astrite_emitter[facing=east]")
-        set(x + 4, Z, between)
-        setAt(x + 6, Y + 2, Z, "minecraft:stone")
-        val helmet = wearing?.let { ",equipment:{head:{id:\"$it\",count:1}}" } ?: ""
-        inWorld("summon minecraft:zombie ${x + 6} $Y $Z {NoAI:1b,NoGravity:1b,Tags:[\"$tag\"]$helmet}")
-        server.sprint(DAYLIGHT_TICKS)
-        val burnt = !passes("if entity @e[tag=$tag,nbt={Health:20.0f}]")
-        inWorld("kill @e[tag=$tag]")
-        return burnt
-    }
-
-    test("a laser of sunlight burns a zombie out of the sky, unless it wears a helmet or the light is coloured") {
-        check(zombieBurnt(DAYLIGHT_X, "in_daylight")) { "a white laser did not burn a zombie under a roof" }
-        check(!zombieBurnt(HELMETED_X, "helmeted", wearing = "minecraft:leather_helmet")) { "a white laser burnt a zombie wearing a helmet" }
-        check(!zombieBurnt(STAINED_X, "in_red_light", between = "minecraft:red_stained_glass")) { "a red laser burnt a zombie" }
-    }
-
     test("a laser hurts a pig standing in it once arc crystal is set beside its emitter") {
         val x = HARMING_X
         bench(x)
@@ -472,27 +448,6 @@ class BeamOnServerCheck : FunSpec({
         check(passes("if entity @e[type=item,$near,nbt={Item:{id:\"minecraft:cooked_porkchop\"}}]")) { "a pig a laser killed dropped no cooked porkchop" }
         check(!passes("if entity @e[type=item,$near,nbt={Item:{id:\"minecraft:porkchop\"}}]")) { "a pig a laser killed dropped raw porkchop" }
         inWorld("kill @e[type=item,$near]")
-    }
-
-    test("a laser armed by charged arc crystal burns through stone to a receiver, spending one block's charge on the ninth") {
-        val x = BURNING_X
-        bench(x)
-        inWorld("forceload add ${x + 12} ${Z - 2} ${x + 24} ${Z + 2}")
-        set(x, Z, "agesandtheart:astrite_collector[facing=east]")
-        set(x + 2, Z, "agesandtheart:astrite_emitter[facing=east]")
-        set(x + 2, Z + 1, "agesandtheart:arc_crystal_block[charge=7]")
-        set(x + 2, Z + 2, "agesandtheart:arc_crystal_block[charge=7]")
-        inWorld("fill ${x + 3} ${Y - 1} $Z ${x + 21} ${Y - 1} $Z minecraft:glass")
-        inWorld("fill ${x + 4} $Y $Z ${x + 19} $Y $Z minecraft:stone")
-        set(x + 20, Z, "agesandtheart:astrite_receiver[facing=west]")
-        server.sprint(BURNING_SIXTEEN_STONE_TICKS)
-        check(passes("if blocks ${x + 4} $Y $Z ${x + 19} $Y $Z ${x + 4} ${Y + 1} $Z all")) { "the stone was not all burnt away" }
-        fun chargedAt(z: Int, charge: Int) = passes("if block ${x + 2} $Y $z agesandtheart:arc_crystal_block[charge=$charge]")
-        val oneBlockSpentOnce = (chargedAt(Z + 1, 6) && chargedAt(Z + 2, 7)) || (chargedAt(Z + 1, 7) && chargedAt(Z + 2, 6))
-        check(oneBlockSpentOnce) { "sixteen blocks burnt did not spend exactly one charge of one block" }
-        check(passes("if entity @e[type=item,nbt={Item:{id:\"minecraft:cobblestone\"}}]")) { "burnt stone dropped no cobblestone" }
-        check(lit(x + 20, Z)) { "the receiver past the stone was burnt or not lit" }
-        inWorld("kill @e[type=item]")
     }
 
     test("a dispersion lens lays light before the wall its cone reaches, and takes it away once it is no longer fed") {
@@ -525,25 +480,6 @@ class BeamOnServerCheck : FunSpec({
         check(passes("if block ${x + 7} $Y $Z agesandtheart:dispersed_light")) { "a conduit at a lens's back did not feed it" }
     }
 
-    test("two dispersion lenses lighting the same air mix their colours, and one going dark leaves the other's") {
-        val x = DISPERSED_MIXED_X
-        bench(x)
-        set(x, Z, "agesandtheart:astrite_collector[facing=east]")
-        set(x + 1, Z, "minecraft:red_stained_glass")
-        set(x + 2, Z, "agesandtheart:astrite_disperser[facing=east,aperture=0]")
-        set(x + 8, Z, "minecraft:stone")
-        set(x + 7, Z + 8, "agesandtheart:astrite_collector[facing=north]")
-        set(x + 7, Z + 7, "minecraft:blue_stained_glass")
-        set(x + 7, Z + 6, "agesandtheart:astrite_disperser[facing=north,aperture=0]")
-        set(x + 7, Z - 1, "minecraft:stone")
-        server.sprint(SETTLING_TICKS)
-        val sharedLight = "${x + 7} $Y $Z agesandtheart:dispersed_light"
-        check(passes("if block $sharedLight[colour=magenta]")) { "red and blue light laid in one place did not mix to magenta" }
-        set(x + 7, Z + 8, "minecraft:air")
-        server.sprint(SETTLING_TICKS)
-        check(passes("if block $sharedLight[colour=red]")) { "the red lens's light did not stay red once the blue went dark" }
-    }
-
     test("a burning laser spread by a dispersion lens burns what it lights, more slowly than the laser, a charge a step") {
         val x = SPREAD_BURNING_X
         bench(x)
@@ -573,10 +509,8 @@ private const val BOUNCED_X = -9700
 private const val SPLIT_X = -9800
 private const val MERGED_X = -9900
 private const val HARMING_X = -10000
-private const val BURNING_X = -10100
 private const val DISPERSED_X = -10200
 private const val SPREAD_BURNING_X = -10300
-private const val DISPERSED_MIXED_X = -10400
 private const val COOKING_X = -10500
 private const val REFRACTED_X = -10600
 private const val TURNED_X = -10700
@@ -591,19 +525,10 @@ private const val CHAINED_X = -11500
 private const val RING_X = -11600
 private const val STOPPED_X = -11700
 private const val SHIELDED_X = -11800
-private const val DAYLIGHT_X = -11900
-private const val HELMETED_X = -12000
-private const val STAINED_X = -12100
 private const val CROWDED_X = -12200
 private const val SHARED_BY_RECEIVER_X = -12300
 private const val LENS_BACK_X = -12400
 private const val FED_ASIDE_X = -12500
-
-/** Long enough that daylight's one chance in twenty-five a tick all but surely catches. */
-private const val DAYLIGHT_TICKS = 200
-
-/** Sixteen stone at a full laser's thirty ticks apiece, and room to spare. */
-private const val BURNING_SIXTEEN_STONE_TICKS = 560
 
 /** A full laser burns stone in thirty ticks, and the arc is counted every ten; spread, it takes sixty. */
 private const val LONGER_THAN_A_LASER_BURNS_STONE_TICKS = 40

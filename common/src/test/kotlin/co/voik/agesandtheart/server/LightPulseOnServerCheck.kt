@@ -6,8 +6,7 @@ import io.kotest.core.spec.style.FunSpec
 /**
  * Riding light in astrite boots (`optics/LightPulse`), by villagers put straight into it, since getting in is a player's
  * to do: round a reflector, on through a receiver into a conduit, back out of its dead end in solid rock and all the way
- * to where the light comes from; nowhere once it has gone out; and thrown out of a dispersion lens, farther the narrower it
- * is, or turned back by one with no room before it.
+ * to where the light comes from; nowhere once it has gone out; and turned back by a dispersion lens with no room before it.
  */
 @Tags(NEEDS_SERVER)
 class LightPulseOnServerCheck : FunSpec({
@@ -89,18 +88,6 @@ class LightPulseOnServerCheck : FunSpec({
         Regex("""(-?[\d.]+)d""").find(inWorld("data get entity @e[tag=$name,limit=1] Pos[0]"))?.groupValues?.get(1)?.toDouble()
             ?: error("nothing is called $name")
 
-    test("a dispersion lens throws its rider out of its front, farther the narrower it is") {
-        val thrown = listOf(NARROWEST to LENS_Z, WIDEST to LENS_Z + 40).map { (aperture, z) ->
-            intoALens(LENS_X, z, aperture)
-            rideIntoTheLens("$THROWN$aperture", LENS_X, z)
-            server.sprint(TICKS_BACK)
-            eastOf("$THROWN$aperture") - (LENS_X + 5)
-        }
-        val (far, near) = thrown
-        check(far > 8.0) { "the narrowest lens threw its rider only $far blocks" }
-        check(near in 0.5..4.0) { "the widest lens set its rider down $near blocks off" }
-    }
-
     test("a lens with no room before it throws nobody through what stands there") {
         val z = LENS_Z + 80
         intoALens(LENS_X, z, NARROWEST)
@@ -115,8 +102,6 @@ class LightPulseOnServerCheck : FunSpec({
         const val LENS_X = 3000
         const val LENS_Z = 3100
         const val NARROWEST = 0
-        const val WIDEST = 3
-        const val THROWN = "thrown_light_rider_"
         const val KEPT_IN = "kept_in_light_rider"
         const val Y = 180
         const val Z = 3000

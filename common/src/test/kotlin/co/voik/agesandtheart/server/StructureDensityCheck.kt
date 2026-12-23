@@ -64,34 +64,4 @@ class StructureDensityCheck : FunSpec({
         val sealed = server.run("execute in agesandtheart:fissuressealed run locate structure agesandtheart:star_fissure")
         check(!sealed.contains("nearest", ignoreCase = true)) { "'no star_fissure' left a fissure: $sealed" }
     }
-
-    /** Sprawling or shrunk, a village's pieces are still laid ([co.voik.agesandtheart.generation.JigsawSizes]). */
-    test("villages sized colossal or minuscule are still built") {
-        for (size in listOf("colossal", "minuscule")) {
-            val written = server.run("age write sized$size 5 $size villages plains age")
-            check(written.contains("Created Age")) { "'$size villages' was not written: $written" }
-            val found = server.run("execute in agesandtheart:sized$size run locate structure #minecraft:village")
-            check(found.contains("nearest", ignoreCase = true)) { "no village in '$size villages': $found" }
-        }
-    }
-
-    /** Buried, or lost — buried and abandoned — a village is still laid ([co.voik.agesandtheart.generation.StructureHeights]). */
-    test("buried and lost villages are still built") {
-        for (fate in listOf("buried", "lost")) {
-            val written = server.run("age write sunk$fate 5 $fate villages plains age")
-            check(written.contains("structures.height=")) { "'$fate villages' set no height: $written" }
-            val found = server.run("execute in agesandtheart:sunk$fate run locate structure #minecraft:village")
-            check(found.contains("nearest", ignoreCase = true)) { "no village in '$fate villages': $found" }
-        }
-    }
-
-    /** Eroded or ashen, a village is still laid ([co.voik.agesandtheart.generation.StructureWeathering]). */
-    test("eroded and ashen villages are still built") {
-        for (weather in listOf("eroded", "ashen")) {
-            val written = server.run("age write weathered$weather 5 $weather villages plains age")
-            check(written.contains("Created Age")) { "'$weather villages' was not written: $written" }
-            val found = server.run("execute in agesandtheart:weathered$weather run locate structure #minecraft:village")
-            check(found.contains("nearest", ignoreCase = true)) { "no village in '$weather villages': $found" }
-        }
-    }
 })

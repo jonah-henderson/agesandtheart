@@ -159,10 +159,8 @@ val SPECS_BY_FEATURE: Map<String, List<String>> = mapOf(
         "co.voik.agesandtheart.worldgen.*",
         "co.voik.agesandtheart.server.BiomeFootingCheck",
         "co.voik.agesandtheart.server.GenerationCheck",
-        "co.voik.agesandtheart.server.GeometricOnServerCheck",
         "co.voik.agesandtheart.server.FormationOnServerCheck",
         "co.voik.agesandtheart.server.StructureDensityCheck",
-        "co.voik.agesandtheart.server.ChamberLakesOnVanillasRockCheck",
     ),
     "aspects" to listOf("co.voik.agesandtheart.age.aspect.*"),
     "consequence" to listOf(
@@ -174,7 +172,6 @@ val SPECS_BY_FEATURE: Map<String, List<String>> = mapOf(
         "co.voik.agesandtheart.age.phenomena.*",
         "co.voik.agesandtheart.server.TempestCheck",
         "co.voik.agesandtheart.server.OvergrowthOnServerCheck",
-        "co.voik.agesandtheart.server.OvergrownGroundOnServerCheck",
         "co.voik.agesandtheart.server.DelugeSeaOnServerCheck",
     ),
     "advancements" to listOf("co.voik.agesandtheart.advancement.*"),

@@ -19,6 +19,7 @@ class CompounderOnServerCheck : FunSpec({
     fun build(x: Int, vararg neighbours: Pair<Int, String>, repaired: Boolean = true) {
         // Each test's own chunk, which must tick for a signal to be answered.
         server.run("forceload add $x 0")
+        server.waitUntil("the compounder's chunk at $x loading") { server.run("execute if loaded ${at(x)}").startsWith("Test passed") }
         server.run("setblock ${at(x)} agesandtheart:fusion_compounder[facing=east,repaired=$repaired]")
         for ((offset, block) in neighbours) server.run("setblock $x $COMPOUNDER_Y $offset $block")
     }

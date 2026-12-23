@@ -18,6 +18,8 @@ class StationOnServerCheck : FunSpec({
 
     fun build(x: Int, station: String, vararg neighbours: Pair<Int, String>) {
         server.run("forceload add $x 0")
+        // A sprint is over in a moment, and a station whose chunk is not ticking yet would sit through all of it.
+        server.waitUntil("the chunk of the $station at $x loading") { server.run("execute if loaded ${at(x)}").startsWith("Test passed") }
         server.run("setblock ${at(x)} agesandtheart:$station")
         for ((offset, block) in neighbours) server.run("setblock $x $STATION_Y $offset $block")
     }

@@ -26,6 +26,9 @@ class CoconutOnServerCheck : FunSpec({
 
     test("a buried coconut grows a palm on the ground over it, and one left open stays a coconut") {
         server.run("forceload add $BURIED_X $Z $OPEN_X $Z")
+        server.waitUntil("the coconuts' chunks loading") {
+            listOf(BURIED_X, OPEN_X).all { x -> passes("execute if loaded $x $COCONUT_Y $Z") }
+        }
         plant(BURIED_X, buried = true)
         plant(OPEN_X, buried = false)
         server.run("gamerule random_tick_speed $QUICK_TICKS")
