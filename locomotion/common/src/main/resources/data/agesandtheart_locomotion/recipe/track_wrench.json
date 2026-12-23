@@ -1,7 +1,7 @@
 {
   "_comment": "Deretheni jaws on a stick handle. The one tool for track's settings, never used up.",
   "type": "minecraft:crafting_shaped",
-  "category": "tools",
+  "category": "equipment",
   "key": {
     "P": "agesandtheart:pitchstone_plate",
     "S": "minecraft:stick"

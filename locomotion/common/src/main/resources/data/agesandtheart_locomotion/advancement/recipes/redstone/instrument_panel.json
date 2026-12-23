@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_bogey": {
+      "conditions": {
+        "items": [
+          {
+            "items": "agesandtheart_locomotion:bogey"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipes": "agesandtheart_locomotion:instrument_panel"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_bogey"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "agesandtheart_locomotion:instrument_panel"
+    ]
+  }
+}

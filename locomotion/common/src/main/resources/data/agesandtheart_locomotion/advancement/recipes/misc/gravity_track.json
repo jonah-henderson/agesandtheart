@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_track_wrench": {
+      "conditions": {
+        "items": [
+          {
+            "items": "agesandtheart_locomotion:track_wrench"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipes": "agesandtheart_locomotion:gravity_track"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_track_wrench"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "agesandtheart_locomotion:gravity_track"
+    ]
+  }
+}

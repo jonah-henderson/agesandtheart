@@ -1,0 +1,10 @@
+{
+  "values": [
+    "agesandtheart_locomotion:one_rail_track",
+    "agesandtheart_locomotion:narrow_track",
+    "agesandtheart_locomotion:standard_track",
+    "agesandtheart_locomotion:wide_track",
+    "agesandtheart_locomotion:gravity_track",
+    "agesandtheart_locomotion:closed_gravity_track"
+  ]
+}
