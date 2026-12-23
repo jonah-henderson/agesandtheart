@@ -1,11 +1,11 @@
 name = "Ages and the Art: Locomotion"
-filename = "agesandtheart_locomotion-fabric-26.3-0.34.0+26.3.jar"
+filename = "agesandtheart_locomotion-fabric-26.3-0.34.1+26.3.jar"
 side = "both"
 
 [download]
-url = "https://github.com/jonah-henderson/agesandtheart/releases/download/v0.34.0-mc26.3/agesandtheart_locomotion-fabric-26.3-0.34.0-26.3.jar"
+url = "https://github.com/jonah-henderson/agesandtheart/releases/download/v0.34.1-mc26.3/agesandtheart_locomotion-fabric-26.3-0.34.1-26.3.jar"
 hash-format = "sha512"
-hash = "ba87279a61b50d1ec177c6cbbe40224385a93ad30b35193c0d9f74cdaa66fb4fbbdd3c11e69d9524917ff1f79fd67773aa1186efd8c1a1d95dc06e1e6ffa7ba8"
+hash = "44ed7ccb7951a9235ca82576894d7e1b1c25abf582218ab1560fd4b2f5488f022e5d40caa3918342736b68dcbb9db3b236f5770b4fab2517a8b48f5dcf3283f9"
 
 [option]
 optional = true
