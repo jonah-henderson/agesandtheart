@@ -146,8 +146,11 @@ export JAVA_HOME="$HOME/.sdkman/candidates/java/25.0.4-tem"; export PATH="$JAVA_
 # The server checks — boots a real server, drives it over RCON, asserts in Kotest
 ./gradlew :common:serverTest
 
-# The checks that take ten seconds or more, run before a release (see "Tests")
+# The checks that take ten seconds or more (see "Tests")
 ./gradlew :common:longTest
+
+# Both of those together on two servers side by side, which is what a release runs
+./gradlew :common:releaseTest
 
 # The landform shape checks — opt-in, and they *warn* rather than fail (see "Tests")
 ./gradlew :common:landformTest
@@ -246,14 +249,15 @@ down; the script runs it. **The codec owns the value and `WordFile` the file**: 
 the word and laid first, and `WordFileCheck` holds that every authored word writes back byte for byte.
 `--rewrite` puts the corpus back in that layout and is run by hand, like `:common:grammars`.
 
-**Tests:** **Kotest**, in five tasks split by what they cost and what they are worth.
+**Tests:** **Kotest**, in six tasks split by what they cost and what they are worth.
 
 ```bash
 ./gradlew :common:test                     # the loop — everything but landforms and the server, ~40s
 ./gradlew :common:test -Pfast              # and without the specs that need Minecraft's registries
 ./gradlew :common:test --tests "*Grammar*" # one spec
 ./gradlew :common:serverTest               # boots a real server, drives it over RCON, ~2min
-./gradlew :common:longTest                 # the checks that take ten seconds or more — before a release, ~2min
+./gradlew :common:longTest                 # the checks that take ten seconds or more, ~2min
+./gradlew :common:releaseTest              # serverTest and longTest together, on two servers — before a release, ~4.5min
 ./gradlew :common:landformTest             # the shape of the rock — opt-in, ~220s, and it only *warns*
 ./gradlew :common:occasionalTest           # by hand now and then: the long book draw, the hollow sweep, ~1min
 ```
@@ -272,7 +276,7 @@ keep in step. A feature with nothing in a given task runs nothing rather than fa
 fair thing to say to `serverTest`. A misspelled one lists what it should have been.
 
 **A check is under ten seconds or it is long** (Jonah, 2026-10-20): `RUNS_LONG` on the spec or the one test,
-and only `longTest` runs it, before a release; while developing, what it checks is looked at in the game. A
+and only `longTest` and `releaseTest` run it; while developing, what it checks is looked at in the game. A
 test another reads from takes its spec with it. Measured 2026-10-20 at 2m05s for `serverTest` and 2m13s for
 `longTest`, from eleven minutes for the two together. **What made a fresh Age cost seconds was strongholds**:
 every level searches 128 places for their rings when it opens, on the pool chunks generate on, so `DrivenServer`
@@ -283,6 +287,10 @@ neighbours through generation with it.
 generated — **not once their entities are**, so a creature summoned straight after is out of sight of `@e` — and
 `DrivenServer.waitUntil` asks until a chunk counts as loaded, which is what to wait on before summoning or
 counting. `sprint` and `step` return when the server says the ticks have run.
+**`releaseTest` runs its specs two at a time**, each on whichever server is free (`CheckServers`), so a spec may count on
+nothing another left behind. The processor is the limit, not memory: `-Pchecks.servers=3` is barely faster and fails
+checks that are sensitive to load. Its per-spec times are in `common/build/check-servers/timings.txt`; Gradle's own are
+wrong for specs that ran at once.
 **Iterate on one loader**; `-Pchecks.loader=neoforge` and the unfiltered run are what a merge is for.
 
 **`landformTest` warns rather than fails, deliberately** (`ignoreFailures`), and

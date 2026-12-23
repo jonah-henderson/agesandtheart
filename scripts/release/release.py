@@ -442,7 +442,7 @@ class Release:
     def run_checks(self) -> None:
         companions = [f":{project}:fabric:compileKotlin" for project in COMPANIONS.values()]
         self.gradle(self.codebase, "checks-compile", ":fabric:compileKotlin", *companions)
-        self.gradle(self.codebase, "checks", ":common:serverTest", ":common:longTest", ":locomotion:common:test")
+        self.gradle(self.codebase, "checks", ":common:releaseTest", ":locomotion:common:test")
 
     def build_jars(self) -> None:
         self.gradle(self.codebase, "build", ":fabric:build", *[f":{project}:fabric:build" for project in COMPANIONS.values()])

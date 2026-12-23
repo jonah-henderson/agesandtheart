@@ -38,6 +38,19 @@ class LaunchSpec(
         return process
     }
 
+    /**
+     * The same launch in [folder], set up as the usual one is and holding at most [heap] of memory. For servers running
+     * side by side, since each rewrites its folder's `server.properties` and logs into it.
+     */
+    fun inFolderOfItsOwn(folder: File, heap: String): LaunchSpec {
+        folder.mkdirs()
+        for (name in SET_UP_BY) {
+            val setting = workingDirectory.resolve(name)
+            if (setting.exists()) setting.copyRecursively(folder.resolve(name), overwrite = true)
+        }
+        return LaunchSpec(folder.absoluteFile, mainClass, jvmArguments + "-Xmx$heap", arguments, which)
+    }
+
     /** Beside the launch spec, so it is found where the thing that produced it lives. */
     val outputFile: File = File(workingDirectory, "$which-boot.log")
 
@@ -45,10 +58,10 @@ class LaunchSpec(
         /**
          * **Three ways a launched server is stopped, because one is never enough.**
          *
-         * A caller closing tidily is the first and the only one that saves anything — `DrivenServer.close`
-         * and `PreviewServer.close` both stop the server over RCON and wait for it. The other two are here
-         * because a tool is not always closed tidily, and a Minecraft server left running holds a world
-         * lock, a port, and a core.
+         * A caller closing tidily is the first and the only one that saves anything — `PreviewServer.close` stops
+         * the server over RCON and waits for it. The checks want nothing saved, so theirs end by the second. The
+         * other two are here because a tool is not always closed tidily, and a Minecraft server left running holds
+         * a world lock, a port, and a core.
          *
          * - **A shutdown hook**, registered by [start] for every process it makes. Covers an exception, a
          *   `System.exit`, a Ctrl-C and a `SIGTERM` — which between them are how a killed Gradle run, a
@@ -90,6 +103,9 @@ class LaunchSpec(
             fun one(key: String) = all(key).singleOrNull() ?: error("$spec names no single $key")
             return LaunchSpec(File(one("workingDir")), one("mainClass"), all("jvmArg"), all("arg"), which)
         }
+
+        /** What a server's run folder must hold before it starts. */
+        private val SET_UP_BY = listOf("eula.txt", "server.properties", "config", "defaultconfigs", "mods")
 
         /**
          * Which loader's server is started — Fabric unless told otherwise.

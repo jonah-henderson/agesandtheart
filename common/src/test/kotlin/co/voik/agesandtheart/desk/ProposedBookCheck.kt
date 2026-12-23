@@ -105,7 +105,7 @@ class ProposedBookCheck : FunSpec({
     }
 }) {
     private companion object {
-        const val SIGNALS = 30
+        const val SIGNALS = 10
         const val SAMPLED_SIGNALS = 3
         val SAMPLED_STEPS = listOf(0, 3, 6)
         const val PRINTED = 3

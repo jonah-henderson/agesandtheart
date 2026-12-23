@@ -2,6 +2,12 @@ package co.voik.agesandtheart.server
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import io.kotest.core.annotation.Tags
+import io.kotest.core.extensions.SpecExtension
+import io.kotest.core.spec.Spec
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -15,16 +21,13 @@ import java.io.File
  * would sit waiting on the outer build's locks, so the launch is read from the spec `:fabric:exportServerLaunch`
  * writes and the JVM is started directly.
  *
- * **It writes to a throwaway world and puts `server.properties` back.** A check must never be able to touch
- * a world somebody cares about, and the file is the server's, not ours — see [close].
+ * **It writes to a throwaway world and puts `server.properties` back** as this JVM ends. A check must never be able
+ * to touch a world somebody cares about, and the file is the server's, not ours — see [RunningServer].
  */
-class DrivenServer private constructor(
-    private val started: ServerLaunch.Started,
-    private val world: File,
-    private val bootLog: File,
-) : AutoCloseable {
+class DrivenServer private constructor(lent: () -> RunningServer) {
 
-    private val rcon: Rcon get() = started.rcon
+    private val running by lazy(lent)
+    private val rcon: Rcon get() = running.started.rcon
 
     /** [command] run on the server, and its output verbatim. `/age write …`, without the slash. */
     fun run(command: String): String = rcon.run(command)
@@ -92,7 +95,7 @@ class DrivenServer private constructor(
      * carries on, so nothing a command can ask will ever reveal it — the recipe simply is not there, the
      * loot modifier simply never fires. This is the only place a check can see it. See `BootLogCheck`.
      */
-    fun saidSoFar(): String = if (bootLog.isFile) bootLog.readText() else ""
+    fun saidSoFar(): String = if (running.bootLog.isFile) running.bootLog.readText() else ""
 
     /**
      * Where an Age's saved chunks live, so a check can ask whether they are really there.
@@ -100,7 +103,7 @@ class DrivenServer private constructor(
      * The world itself stays private: what a check has business with is one dimension's folder, and handing
      * out the root would make it possible to assert against — or worse, reach into — the rest of the save.
      */
-    fun savedChunksOf(age: String): File = world.resolve("dimensions/agesandtheart/$age")
+    fun savedChunksOf(age: String): File = running.world.resolve("dimensions/agesandtheart/$age")
 
     /**
      * [command] run in structured form, parsed. The `json` literal goes straight after the subcommand
@@ -114,31 +117,11 @@ class DrivenServer private constructor(
         return parsed.asJsonObject
     }
 
-    init {
-        // Without this a killed run leaves a server holding a world lock and a port, a `server.properties`
-        // still carrying the harness's RCON settings, and a `checks-…` world.
-        started.tidyUpIfKilled { discard(world) }
-    }
-
-    /**
-     * Stops the server and removes the world this run made.
-     *
-     * **The only thing here that deletes anything**, and only past [ServerLaunch.isOursToRemove]. The deletion
-     * comes last, after the process has exited: a running server holds the region files open and would write
-     * them out again underneath us.
-     */
-    override fun close() {
-        started.stop()
-        discard(world)
-    }
-
     companion object {
-        private const val RCON_PASSWORD = "agesandtheart-checks"
-
         /**
-         * What a world this harness made is called. **Load-bearing rather than cosmetic**: [discard] will
-         * remove nothing whose name does not start with it, so a world a person named can never be reached
-         * however the level ends up configured.
+         * What a world this harness made is called. **Load-bearing rather than cosmetic**: nothing whose name does
+         * not start with it is ever removed, so a world a person named can never be reached however the level ends
+         * up configured.
          */
         const val CHECKS_WORLD_PREFIX = "checks-"
 
@@ -155,6 +138,43 @@ class DrivenServer private constructor(
         /** Five seconds in all, which a short sprint finishes well within however busy the server is. */
         private const val PATIENT_TRIES = 20
         private const val BETWEEN_TRIES_MILLIS = 250L
+
+        /**
+         * The server this spec drives, lent to it by [CheckServers] and started when the first check to borrow it asks
+         * it something. Specs share a few servers rather than starting one each, which would cost a minute a spec, and
+         * need no isolating from each other because each names its own Ages.
+         */
+        val shared: DrivenServer get() = DrivenServer(CheckServers::lentToThisSpec)
+    }
+}
+
+/**
+ * One server the checks run, in a world of its own that is removed as this JVM ends.
+ *
+ * **The world is one nobody has used**: an Age cannot be written twice, so a check that reuses a world sees "Age 'x'
+ * already exists" and — worse — a later assertion reading `/age list` finds *last* run's Age and passes on it. Found
+ * exactly that way.
+ */
+class RunningServer private constructor(val started: ServerLaunch.Started, val world: File, val bootLog: File) {
+
+    init {
+        // Without this a finished run leaves a server holding a world lock and a port, a `server.properties`
+        // still carrying the harness's RCON settings, and a `checks-…` world.
+        started.tidyUpIfKilled { discard(world) }
+    }
+
+    companion object {
+        private const val RCON_PASSWORD = "agesandtheart-checks"
+
+        /** A server started from [launch], up and answering. */
+        fun start(launch: LaunchSpec): RunningServer {
+            val level = "${DrivenServer.CHECKS_WORLD_PREFIX}${System.currentTimeMillis()}"
+            val world = launch.workingDirectory.resolve(level)
+            withoutStrongholds(world)
+            val port = ServerLaunch.freePort()
+            val started = ServerLaunch.start(launch, ServerLaunch.settingsFor(level, port, RCON_PASSWORD), port, RCON_PASSWORD)
+            return RunningServer(started, world, launch.outputFile)
+        }
 
         /**
          * A data pack in the new world giving the stronghold nowhere to stand. Every level searches 128 places for
@@ -181,45 +201,65 @@ class DrivenServer private constructor(
          * else is left exactly alone and said out loud rather than silently skipped.
          */
         private fun discard(world: File) {
-            if (!ServerLaunch.isOursToRemove(world, CHECKS_WORLD_PREFIX)) {
+            if (!ServerLaunch.isOursToRemove(world, DrivenServer.CHECKS_WORLD_PREFIX)) {
                 println("drive: leaving '${world.absolutePath}' alone — it is not a world this run created")
                 return
             }
             check(world.deleteRecursively()) { "could not remove the check world at ${world.absolutePath}" }
         }
+    }
+}
 
-        /**
-         * A server, up and answering. The caller closes it — Kotest's `autoClose` or a `use` block.
-         *
-         * [level] is the world it writes to, and **a run must name one nobody has used**: an Age cannot be
-         * written twice, so a check that reuses a world sees "Age 'x' already exists" and — worse — a later
-         * assertion reading `/age list` finds *last* run's Age and passes on it. Found exactly that way.
-         *
-         * A fresh world every run would fill a disk, so [close] removes it again. It must therefore be
-         * named with [CHECKS_WORLD_PREFIX], which is what makes it safe to remove.
-         */
-        fun start(level: String): DrivenServer {
-            val launch = LaunchSpec.read()
-            withoutStrongholds(launch.workingDirectory.resolve(level))
-            val port = ServerLaunch.freePort()
-            val started = ServerLaunch.start(
-                launch,
-                ServerLaunch.settingsFor(level, port, RCON_PASSWORD),
-                port,
-                RCON_PASSWORD,
-            )
-            return DrivenServer(started, launch.workingDirectory.resolve(level), launch.outputFile)
+/**
+ * The servers the specs are run on, side by side: `-Pchecks.servers` of them, each lent to one spec at a time and
+ * handed on to the next as it ends, so no server is left idle while there are specs to run.
+ */
+object CheckServers : SpecExtension {
+
+    /** How many there are, which is how many specs run at once (`ProjectConfig`). */
+    val count: Int = System.getProperty("agesandtheart.checks.servers")?.toInt() ?: 1
+
+    private val serverFolders by lazy { File(System.getProperty("agesandtheart.checks.serverFolders")) }
+
+    private val free = Channel<Lazy<RunningServer>>(count).also { servers ->
+        repeat(count) { number -> servers.trySend(lazy { RunningServer.start(launchOf(number)) }) }
+    }
+
+    private val lent = ThreadLocal<Lazy<RunningServer>?>()
+
+    fun lentToThisSpec(): RunningServer = checkNotNull(lent.get()) { "only a spec tagged $NEEDS_SERVER is lent a server" }.value
+
+    override suspend fun intercept(spec: Spec, execute: suspend (Spec) -> Unit) {
+        val startedAt = System.nanoTime()
+        if (NEEDS_SERVER in spec.javaClass.getAnnotation(Tags::class.java)?.values.orEmpty()) lendingAServer { execute(spec) } else execute(spec)
+        note(spec, seconds = (System.nanoTime() - startedAt) / NANOS_PER_SECOND)
+    }
+
+    private suspend fun lendingAServer(execute: suspend () -> Unit) {
+        val server = free.receive()
+        try {
+            withContext(lent.asContextElement(server)) { execute() }
+        } finally {
+            free.send(server)
         }
+    }
 
-        /**
-         * The one server every check shares, started when the first of them asks and stopped when the JVM
-         * ends.
-         *
-         * Starting one per spec is the obvious shape and costs a minute a spec; there is nothing to isolate
-         * between them, because each names its own Ages. `serverTest` runs specs one at a time for the same
-         * reason — two servers would fight over one `server.properties`.
-         */
-        val shared: DrivenServer by lazy { start("checks-${System.currentTimeMillis()}") }
+    /**
+     * Adds how long [spec] took to `timings.txt` beside the servers' folders. Kotest reports specs that run at once only
+     * one after another, so in Gradle's own results their times are wrong.
+     */
+    @Synchronized
+    private fun note(spec: Spec, seconds: Double) {
+        if (count > 1) serverFolders.apply { mkdirs() }.resolve("timings.txt").appendText("%6.1f  %s%n".format(seconds, spec.javaClass.simpleName))
+    }
+
+    private const val NANOS_PER_SECOND = 1e9
+
+    /** One server uses the loader's own run folder; several each need one of their own. */
+    private fun launchOf(number: Int): LaunchSpec {
+        val usual = LaunchSpec.read()
+        if (count == 1) return usual
+        return usual.inFolderOfItsOwn(serverFolders.resolve("server-$number"), System.getProperty("agesandtheart.checks.serverHeap"))
     }
 }
 

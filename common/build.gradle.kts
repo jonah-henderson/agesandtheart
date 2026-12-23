@@ -317,8 +317,8 @@ tasks.named<Test>("test") {
 }
 
 /**
- * What a task that may drive a real server needs: the loader's launch written down, the loader named, and one server
- * driven in sequence.
+ * What a task that may drive a real server needs: the loader's launch written down, and the loader named. One server,
+ * driven in sequence, unless the task asks for more (`releaseTest`).
  *
  * It depends on the loader's `exportServerLaunch` because [co.voik.agesandtheart.server.DrivenServer]
  * starts the server itself rather than through Gradle — a nested build would wait forever on this one's
@@ -347,8 +347,6 @@ fun Test.drivesAServer(tags: String) {
 
     systemProperty("kotest.tags", tags)
     narrowedToFeature()
-    // One server, driven in sequence — so this task deliberately does *not* name `ConcurrentSpecs`.
-    // Specs running together would each start a server and fight over one `server.properties` and one world.
     maxHeapSize = "2g"
 
     testLogging {
@@ -370,13 +368,31 @@ tasks.register<Test>("serverTest") {
 }
 
 /**
- * The checks that take ten seconds or more — `./gradlew :common:longTest`, run before a release. Most need a
- * server, so this drives one; what they check is seen in the game while developing (`RunsLong.kt`).
+ * The checks that take ten seconds or more — `./gradlew :common:longTest`; a release runs them in `releaseTest`. Most
+ * need a server, so this drives one; what they check is seen in the game while developing (`RunsLong.kt`).
  */
 tasks.register<Test>("longTest") {
     group = "verification"
     description = "Runs the checks that take ten seconds or more, before a release. -Pchecks.loader=neoforge for the other side."
     drivesAServer("$RUNS_LONG_TAG & !$NEEDS_LANDFORMS_TAG & !$RUNS_OCCASIONALLY_TAG")
+}
+
+/**
+ * Every check a release needs that `test` leaves out: `serverTest`'s and `longTest`'s together, on several servers side
+ * by side. Each spec takes whichever server is free (`CheckServers`), and each server has a run folder of its own.
+ *
+ * **Two by default**, `-Pchecks.servers=3` for more. The processor is what runs out: measured 2026-12-23 on eight cores,
+ * a third server took 25 seconds off 275, slowed every check by a third, and failed one that two had passed.
+ */
+tasks.register<Test>("releaseTest") {
+    group = "verification"
+    description = "Runs serverTest's and longTest's checks together, on -Pchecks.servers servers side by side (2)."
+    drivesAServer("($NEEDS_SERVER_TAG | $RUNS_LONG_TAG) & !$NEEDS_LANDFORMS_TAG & !$RUNS_OCCASIONALLY_TAG")
+    val serverFolders = layout.buildDirectory.dir("check-servers").get().asFile
+    systemProperty("agesandtheart.checks.servers", (project.findProperty("checks.servers") as String?) ?: "2")
+    systemProperty("agesandtheart.checks.serverFolders", serverFolders.absolutePath)
+    systemProperty("agesandtheart.checks.serverHeap", "2g")
+    doFirst { serverFolders.deleteRecursively() }
 }
 
 /**

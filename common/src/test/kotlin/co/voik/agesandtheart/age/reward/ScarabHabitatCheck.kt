@@ -1,10 +1,12 @@
 package co.voik.agesandtheart.age.reward
 
+import co.voik.agesandtheart.NEEDS_REGISTRIES
 import co.voik.agesandtheart.age.AgeComposition
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Features
 import co.voik.agesandtheart.age.aspect.Terrain
 import co.voik.agesandtheart.worldgen.biome.ClimateAxis
+import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 import net.minecraft.resources.Identifier
 
@@ -14,6 +16,7 @@ import net.minecraft.resources.Identifier
  * The other two — a jungle to stand in and mud with sand beside it — are questions about a world and are
  * walked rather than checked here.
  */
+@Tags(NEEDS_REGISTRIES)
 class ScarabHabitatCheck : FunSpec({
 
     /** Warmth is asked for in the book, never lent by vanilla's range (Jonah, 2026-10-23). */
@@ -113,7 +116,7 @@ class ScarabHabitatCheck : FunSpec({
         private const val TEMPERATE = "-0.25..0.45"
         private const val SEARING = "0.55..1"
 
-        private val TORCHFLOWERS = ScarabHabitat.TORCHFLOWERS.toString()
+        private val TORCHFLOWERS by lazy { ScarabHabitat.TORCHFLOWERS.toString() }
         private const val JUNGLE = "minecraft:jungle"
         private const val DESERT = "minecraft:desert"
 
