@@ -11,14 +11,17 @@ import co.voik.agesandtheart.age.aspect.Span
 import co.voik.agesandtheart.age.aspect.Spawns
 import co.voik.agesandtheart.age.aspect.Structures
 import co.voik.agesandtheart.datapack.PerReload
+import co.voik.agesandtheart.worldgen.biome.BiomeHome
 import co.voik.agesandtheart.worldgen.biome.BiomeWeighing
 import com.mojang.serialization.Codec
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Holder
+import net.minecraft.core.registries.Registries
 import net.minecraft.server.MinecraftServer
 import net.minecraft.tags.StructureTags
 import net.minecraft.util.StringRepresentable
 import net.minecraft.world.level.biome.Biome
+import net.minecraft.world.level.biome.TheEndBiomeSource
 import net.minecraft.world.level.levelgen.feature.TreeFeature
 import net.minecraft.world.level.levelgen.structure.StructureSet
 import java.util.concurrent.ConcurrentHashMap
@@ -134,13 +137,15 @@ data class SpendingSetting(
             weighing: BiomeWeighing,
         ): Set<Showing> {
             val biomeOptions = composition.optionsFor(Aspect.BIOMES, 0)
-            val biomes = template.biomesOf(
-                server,
+            val biomes = template.biomeEntries(
+                server.registryAccess(),
                 Biomes.preferencesIn(biomeOptions),
                 Biomes.keepsOnlyNamed(biomeOptions),
                 seed,
+                BiomeHome.of(server),
                 weighing,
-            ).possibleBiomes()
+            )?.mapTo(LinkedHashSet()) { it.second }
+                ?: TheEndBiomeSource.create(server.registryAccess().lookupOrThrow(Registries.BIOME)).possibleBiomes()
             return buildSet {
                 if (growsTrees(server, composition, biomes, seed)) add(Showing.TREES)
                 if (buildsVillages(server, composition, template, biomes)) add(Showing.VILLAGES)

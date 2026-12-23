@@ -138,10 +138,10 @@ class MonsterCensus(
             weighing: BiomeWeighing,
         ): List<Patch> {
             val lookup = registries.lookupOrThrow(Registries.BIOME)
-            val table = template.biomeTable(registries, preferences, keepsOnlyNamed, seed, homes, weighing)
+            val written = template.biomeEntries(registries, preferences, keepsOnlyNamed, seed, homes, weighing)
                 ?: return TheEndBiomeSource.create(lookup).possibleBiomes().mapNotNull { patchOf(it, 1.0) }
             val scaled = preferences.filterNot { it.removes }.associate { it.biome to it.weight }
-            val entries = table.values().groupingBy { it.second }.eachCount()
+            val entries = written.groupingBy { it.second }.eachCount()
             return entries.mapNotNull { (biome, count) ->
                 val weight = biome.unwrapKey().orElse(null)?.identifier()?.let(scaled::get) ?: BiomePreference.ORDINARY
                 patchOf(biome, count * weight)

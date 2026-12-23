@@ -19,9 +19,8 @@ import net.minecraft.server.MinecraftServer
 object Rewards {
 
     /** Every reward [recipe] earns on [server], in no particular order of worth. */
-    fun earnedBy(server: MinecraftServer, recipe: AgeRecipe): List<String> {
+    fun earnedBy(server: MinecraftServer, recipe: AgeRecipe, danger: Danger = Danger.of(server, recipe)): List<String> {
         val composition = recipe.composition ?: return emptyList()
-        val danger = Danger.of(server, recipe)
         val sky = AgeGeneration.skySpec(recipe)
         return buildList {
             if (danger.paysOut) add(DERETHENI)

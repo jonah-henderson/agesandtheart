@@ -14,6 +14,7 @@ import co.voik.agesandtheart.worldgen.field.SurfacingStrategy
 import co.voik.agesandtheart.worldgen.biome.BiomePreference
 import co.voik.agesandtheart.worldgen.biome.BiomeHome
 import co.voik.agesandtheart.worldgen.biome.BiomeWeighing
+import com.mojang.datafixers.util.Pair
 import com.mojang.serialization.Codec
 import net.minecraft.core.Holder
 import net.minecraft.core.HolderGetter
@@ -245,28 +246,33 @@ enum class AgeTemplate(
         seed: Long,
         weighing: BiomeWeighing = BiomeWeighing.AS_FIRST_WRITTEN,
     ): BiomeSource {
-        val table = biomeTable(server.registryAccess(), preferences, keepsOnlyNamed, seed, BiomeHome.of(server), weighing)
-            ?: return TheEndBiomeSource.create(server.registryAccess().lookupOrThrow(Registries.BIOME))
-        return MultiNoiseBiomeSource.createFromList(table)
+        val registries = server.registryAccess()
+        val table = climateTable(registries) ?: return TheEndBiomeSource.create(registries.lookupOrThrow(Registries.BIOME))
+        val biomes = registries.lookupOrThrow(Registries.BIOME)
+        val applied = BiomePreference.applied(table, preferences, keepsOnlyNamed, biomes, seed, BiomeHome.of(server), weighing, waterIn(biomes))
+        return MultiNoiseBiomeSource.createFromList(applied)
     }
 
-    /** The climate table [biomesOf] looks biomes up in, the book's preferences applied, or null for the End's. */
-    fun biomeTable(
+    /**
+     * The entries of the climate table [biomesOf] looks biomes up in, the book's preferences applied, or null for the
+     * End's. For what only counts them: a biome source to be searched is far dearer to make.
+     */
+    fun biomeEntries(
         registries: HolderLookup.Provider,
         preferences: List<BiomePreference>,
         keepsOnlyNamed: Boolean,
         seed: Long,
         homes: Map<Identifier, BiomeHome>,
         weighing: BiomeWeighing = BiomeWeighing.AS_FIRST_WRITTEN,
-    ): Climate.ParameterList<Holder<Biome>>? {
-        val list = biomeList ?: return null
-        val table = registries
-            .lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
-            .getOrThrow(list)
-            .value()
-            .parameters()
+    ): List<Pair<Climate.ParameterPoint, Holder<Biome>>>? {
+        val table = climateTable(registries) ?: return null
         val biomes = registries.lookupOrThrow(Registries.BIOME)
-        return BiomePreference.applied(table, preferences, keepsOnlyNamed, biomes, seed, homes, weighing, waterIn(biomes))
+        return BiomePreference.entriesApplied(table.values(), preferences, keepsOnlyNamed, biomes, seed, homes, weighing, waterIn(biomes))
+    }
+
+    /** The climate table this world's biomes come from before a book says anything, or null for the End, which has none. */
+    private fun climateTable(registries: HolderLookup.Provider): Climate.ParameterList<Holder<Biome>>? = biomeList?.let { list ->
+        registries.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST).getOrThrow(list).value().parameters()
     }
 
     /**

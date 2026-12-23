@@ -82,6 +82,24 @@ data class BiomePreference(
             weighing: BiomeWeighing = BiomeWeighing.AS_FIRST_WRITTEN,
             water: Set<Identifier> = emptySet(),
         ): Climate.ParameterList<Holder<Biome>> {
+            val entries = entriesApplied(table.values(), preferences, keepsOnlyNamed, biomes, seed, homes, weighing, water)
+            return if (entries === table.values()) table else Climate.ParameterList(entries)
+        }
+
+        /**
+         * The same over a table's entries alone, for what only counts them. A [Climate.ParameterList] grows a tree to be
+         * searched as it is made, which over the overworld's thousands of entries costs more than all of this does.
+         */
+        fun entriesApplied(
+            table: List<Pair<Climate.ParameterPoint, Holder<Biome>>>,
+            preferences: List<BiomePreference>,
+            keepsOnlyNamed: Boolean,
+            biomes: HolderGetter<Biome>,
+            seed: Long,
+            homes: Map<Identifier, BiomeHome> = emptyMap(),
+            weighing: BiomeWeighing = BiomeWeighing.AS_FIRST_WRITTEN,
+            water: Set<Identifier> = emptySet(),
+        ): List<Pair<Climate.ParameterPoint, Holder<Biome>>> {
             if (preferences.isEmpty() && !keepsOnlyNamed) return table
             val named = preferences.filterNot { it.removes }.map { it.biome }.toSet()
             val removed = preferences.filter { it.removes }.map { it.biome }.toSet()
@@ -116,22 +134,22 @@ data class BiomePreference(
             // climate cube and a narrower one is it answering less, and only the second needs the entry
             // *replaced*: adding a shrunken copy beside the original leaves the original covering exactly
             // what it did, so "fewer swamps" would read as no change at all.
-            val standing = table.values().map { entry ->
+            val standing = table.map { entry ->
                 val weight = weights[idOf(entry.second)] ?: unnamedWeight
                 if (weight == ORDINARY) entry else Pair(entry.first.scaledBy(weight), entry.second)
             }
-            val alreadyHere = table.values().mapNotNull { idOf(it.second) }.toSet()
+            val alreadyHere = table.mapNotNull { idOf(it.second) }.toSet()
             // **A description brings nothing in** — see [BiomePreference.onlyWhereItGrows]. It has already
             // done its work above, scaling wherever the biome stands; there is nothing here for it.
             val introduces = { preference: BiomePreference ->
                 !preference.removes && !preference.onlyWhereItGrows && preference.biome !in alreadyHere
             }
             val added = weighed.filter(introduces)
-                .flatMap { preference -> entriesFor(preference, table.values(), biomes, seed, homes[preference.biome]) }
+                .flatMap { preference -> entriesFor(preference, table, biomes, seed, homes[preference.biome]) }
             val takers = preferences.filter { !it.removes && !it.onlyWhereItGrows && it.weight > ORDINARY }.map { it.biome }.toSet()
             val landTaken = if (weighing.namesTakeTheLand && takers.isNotEmpty()) {
                 val spokenOf = preferences.map { it.biome }.toSet()
-                takenByTheNamed(table.values(), standing, added, takers, spokenOf + water, seed)
+                takenByTheNamed(table, standing, added, takers, spokenOf + water, seed)
             } else {
                 standing
             }
@@ -143,7 +161,7 @@ data class BiomePreference(
                 Constants.LOG.warn("An Age narrowed its biomes down to none; the narrowing is ignored")
                 return table
             }
-            return Climate.ParameterList(rankedWhereTheyOverlap(kept, weighed, alreadyHere))
+            return rankedWhereTheyOverlap(kept, weighed, alreadyHere)
         }
 
         /**

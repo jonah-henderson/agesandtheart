@@ -339,8 +339,8 @@ internal object CorpusInstruments {
         }
         for (draft in drafts) {
             val recipe = recipeOf(draft)
-            val rewards = recipe?.let { Rewards.earnedBy(server, it) }.orEmpty()
-            val danger = recipe?.let { Danger.of(server, it).score } ?: 0.0
+            val danger = recipe?.let { Danger.of(server, it) }
+            val rewards = if (recipe != null && danger != null) Rewards.earnedBy(server, recipe, danger) else emptyList()
             val fields = mapOf(
                 "seed" to draft.seed,
                 "pages" to draft.pages,
@@ -353,7 +353,7 @@ internal object CorpusInstruments {
                 "flaws" to draft.instability?.flaws.orEmpty().map { it.toString() },
                 "failure" to draft.failure,
                 "rewards" to rewards,
-                "danger" to danger,
+                "danger" to (danger?.score ?: 0.0),
             )
             val earning = if (rewards.isEmpty()) "" else " — earns ${rewards.joinToString(", ")}"
             report.entry("book", fields) {
