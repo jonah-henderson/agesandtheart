@@ -15,9 +15,11 @@ import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.builder.ArgumentBuilder
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import com.mojang.serialization.JsonOps
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Holder
 import net.minecraft.core.HolderLookup
 import net.minecraft.core.Registry
 import net.minecraft.core.RegistryAccess
@@ -26,6 +28,7 @@ import net.minecraft.core.registries.Registries
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
+import net.minecraft.server.MinecraftServer
 import net.minecraft.tags.TagKey
 import net.minecraft.world.RandomizableContainer
 import net.minecraft.world.item.ItemStack
@@ -38,17 +41,18 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams
 internal object LootInstruments {
 
     /**
-     * `/age loot [<times>]` — every container pages are put in, opened [times] times over through vanilla's own
-     * table: how often one held a page or a notebook against the chance it was given, and how many it held. Proof that the
-     * injection reaches each table on this loader, which a list of targets cannot be.
+     * `/age loot [<times> [<finds>]]` — every container pages are put in, opened [times] times over through vanilla's own
+     * table, or until it has held writing [finds] times: how often one held a page or a notebook against the chance it was
+     * given, and how many it held. Proof that the injection reaches each table on this loader, which a list of targets
+     * cannot be. A container with a treasure map in it searches for the map's structure at each opening, which is slow.
      */
     fun addTo(age: LiteralArgumentBuilder<CommandSourceStack>) {
         age.then(
             Commands.literal(LOOT_LITERAL)
-                .opening(DEFAULT_TIMES, ::runLoot) { context -> Report.prose(context.source) }
+                .openingUntilFound { context -> Report.prose(context.source) }
                 .then(
                     Commands.literal(Report.STRUCTURED_LITERAL)
-                        .opening(DEFAULT_TIMES, ::runLoot) { context -> Report.structured(context.source) },
+                        .openingUntilFound { context -> Report.structured(context.source) },
                 ),
         )
         age.then(
@@ -96,7 +100,7 @@ internal object LootInstruments {
     private const val LOOT_LITERAL = "loot"
     private const val FENCED_LITERAL = "fenced"
     private const val DEFAULT_FENCED_TIMES = 100
-    private const val CHEST_TABLES = "chests/"
+    private const val FINDS_ARGUMENT = "finds"
     private const val CONTAINERS_LITERAL = "containers"
     private const val RADIUS_ARGUMENT = "radius"
     private const val MOST_RADIUS = 32
@@ -117,9 +121,38 @@ internal object LootInstruments {
                     },
             )
 
+    private fun <T : ArgumentBuilder<CommandSourceStack, T>> T.openingUntilFound(reportFor: ReportFor): T {
+        fun times(context: CommandContext<CommandSourceStack>) = IntegerArgumentType.getInteger(context, TIMES_ARGUMENT)
+        val finds = Commands.argument(FINDS_ARGUMENT, IntegerArgumentType.integer(1, MOST_TIMES)).executes { context ->
+            runLoot(context, times(context), IntegerArgumentType.getInteger(context, FINDS_ARGUMENT), reportFor(context))
+        }
+        return executes { context -> runLoot(context, DEFAULT_TIMES, Int.MAX_VALUE, reportFor(context)) }
+            .then(
+                Commands.argument(TIMES_ARGUMENT, IntegerArgumentType.integer(1, MOST_TIMES))
+                    .executes { context -> runLoot(context, times(context), Int.MAX_VALUE, reportFor(context)) }
+                    .then(finds),
+            )
+    }
+
     /**
-     * `/age fenced [<times>]` — every chest table opened [times] times over, and each word a page or notebook from
-     * it carried that no found page may (`PageWordFunction.canBeFound`). Silent where a table carried none. Then
+     * The chest tables that write a page or a notebook themselves. Any other table with writing in it nests one of these.
+     */
+    private fun tablesThatWrite(server: MinecraftServer): List<Holder.Reference<LootTable>> {
+        val written = listOf(AgeContent.PAGE, AgeContent.NOTEBOOK).map { "\"${BuiltInRegistries.ITEM.getKey(it)}\"" }
+        val lookup = server.reloadableRegistries().lookup()
+        val ops = lookup.createSerializationContext(JsonOps.INSTANCE)
+        fun writes(table: LootTable): Boolean {
+            val text = LootTable.DIRECT_CODEC.encodeStart(ops, table).getOrThrow().toString()
+            return written.any { it in text }
+        }
+        return lookup.lookupOrThrow(Registries.LOOT_TABLE).listElements().toList()
+            .filter { it.value().paramSet == LootContextParamSets.CHEST && writes(it.value()) }
+            .sortedBy { it.key().identifier().toString() }
+    }
+
+    /**
+     * `/age fenced [<times>]` — every chest table that writes pages opened [times] times over, and each word a page or notebook
+     * from it carried that no found page may (`PageWordFunction.canBeFound`). Silent where a table carried none. Then
      * everything tagged `cannot_appear_in_loot` that the draw would still accept, which the first half cannot see.
      */
     private fun runFenced(context: CommandContext<CommandSourceStack>, times: Int, report: Report): Int {
@@ -133,16 +166,12 @@ internal object LootInstruments {
             val word = vocabulary.word(id) ?: return false
             return !PageWordFunction.canBeFound(word, vocabulary, registries)
         }
-        val lootTables: HolderLookup.RegistryLookup<LootTable> =
-            server.reloadableRegistries().lookup().lookupOrThrow(Registries.LOOT_TABLE)
-        val chestTables = lootTables.listElementIds().toList()
-            .filter { it.identifier().path.startsWith(CHEST_TABLES) }
-            .sortedBy { it.identifier().toString() }
-        report.say { "Every chest table opened $times times, with nobody opening it; words no found page may carry:" }
+        val writingTables = tablesThatWrite(server)
+        report.say { "Every chest table that writes pages opened $times times, with nobody opening it; words no found page may carry:" }
         val seen = mutableSetOf<Identifier>()
-        for (key in chestTables) {
-            val table = server.reloadableRegistries().getLootTable(key)
-            val written = (1..times).flatMap { table.getRandomItems(params) }.flatMap(::wordsOn).toSet()
+        for (table in writingTables) {
+            val key = table.key()
+            val written = (1..times).flatMap { table.value().getRandomItems(params) }.flatMap(::wordsOn).toSet()
             seen += written
             val fenced = written.filter(::mayNotBeFound)
             if (fenced.isEmpty()) continue
@@ -155,9 +184,9 @@ internal object LootInstruments {
         val leaking = fence.filter { id -> vocabulary.word(id)?.let { PageWordFunction.canBeFound(it, vocabulary, registries) } == true }
         for (id in leaking) report.entry("leaks", mapOf("word" to id.toString())) { "  fenced, yet a found page may carry it: $id" }
         report.only("fence", fence.size)
-        report.only("tables", chestTables.size)
+        report.only("tables", writingTables.size)
         report.only("words", seen.size)
-        report.say { "${chestTables.size} tables opened, ${seen.size} different words found in them." }
+        report.say { "${writingTables.size} tables opened, ${seen.size} different words found in them." }
         report.finish()
         return SUCCESS
     }
@@ -180,16 +209,17 @@ internal object LootInstruments {
         else -> emptyList()
     }
 
-    private fun runLoot(context: CommandContext<CommandSourceStack>, times: Int, report: Report): Int {
+    private fun runLoot(context: CommandContext<CommandSourceStack>, times: Int, finds: Int, report: Report): Int {
         val source = context.source
         val params = LootParams.Builder(source.level)
             .withParameter(LootContextParams.ORIGIN, source.position)
             .create(LootContextParamSets.CHEST)
         val targets = PageLoot.TARGETS.filter { it.injected in PageLoot.PAGE_TABLES }
-        report.say { "Every page container opened $times times, with nobody opening it:" }
+        val until = if (finds == Int.MAX_VALUE) "" else ", or until it held writing $finds times"
+        report.say { "Every page container opened $times times$until, with nobody opening it:" }
         for (target in targets) {
             val table = source.server.reloadableRegistries().getLootTable(target.table)
-            val opened = openedTimes(table, params, times)
+            val opened = openedTimes(table, params, times, finds)
             val path = target.table.identifier().path
             report.entry(
                 "containers",
@@ -199,22 +229,24 @@ internal object LootInstruments {
                     "found" to opened.found,
                     "pages" to opened.pages,
                     "notebooks" to opened.notebooks,
-                    "times" to times,
+                    "times" to opened.times,
                 ),
-            ) { sayingOf(path, target, opened, times) }
+            ) { sayingOf(path, target, opened) }
         }
         report.finish()
         return SUCCESS
     }
 
-    /** How many openings held writing of either kind, and how much of each there was. */
-    private data class Opened(val found: Int, val pages: Int, val notebooks: Int)
+    /** How many openings there were, how many held writing of either kind, and how much of each there was. */
+    private data class Opened(val times: Int, val found: Int, val pages: Int, val notebooks: Int)
 
-    private fun openedTimes(table: LootTable, params: LootParams, times: Int): Opened {
+    private fun openedTimes(table: LootTable, params: LootParams, times: Int, finds: Int): Opened {
+        var opened = 0
         var found = 0
         var pages = 0
         var notebooks = 0
-        repeat(times) {
+        while (opened < times && found < finds) {
+            opened++
             val items = table.getRandomItems(params)
             val heldPages = items.filter { it.`is`(AgeContent.PAGE) }.sumOf { it.count }
             val heldNotebooks = items.filter { it.`is`(AgeContent.NOTEBOOK) }.sumOf { it.count }
@@ -222,11 +254,11 @@ internal object LootInstruments {
             pages += heldPages
             notebooks += heldNotebooks
         }
-        return Opened(found, pages, notebooks)
+        return Opened(opened, found, pages, notebooks)
     }
 
-    private fun sayingOf(path: String, target: PageLootTarget, opened: Opened, times: Int): String {
-        val share = opened.found.toDouble() / times
+    private fun sayingOf(path: String, target: PageLootTarget, opened: Opened): String {
+        val share = opened.found.toDouble() / opened.times
         val perFind = if (opened.found == 0) 0.0 else opened.pages.toDouble() / opened.found
         val reached = if (opened.found == 0) "  — NEVER" else ""
         return "  %s: %.0f%% held writing (given %.0f%%), %.1f pages a time, %d notebook(s)$reached"
