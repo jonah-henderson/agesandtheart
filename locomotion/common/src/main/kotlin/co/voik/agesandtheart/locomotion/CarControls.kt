@@ -94,8 +94,10 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         PanelControl.SPEED_LIMIT -> offerSpeedLimit()
         PanelControl.DOORS_AT_DOCKS -> toggleDoorsAtDocks()
         PanelControl.DOOR_BUTTONS -> workDoors(button)
-        PanelControl.NEXT_STOP, PanelControl.SPEED_GAUGE -> null
-        PanelControl.RED_LAMP, PanelControl.AMBER_LAMP, PanelControl.GREEN_LAMP, PanelControl.BLUE_LAMP, PanelControl.WHITE_LAMP -> null
+        PanelControl.NEXT_STOP, PanelControl.SPEED_GAUGE,
+        PanelControl.RED_LAMP, PanelControl.ORANGE_LAMP, PanelControl.YELLOW_LAMP, PanelControl.GREEN_LAMP,
+        PanelControl.CYAN_LAMP, PanelControl.BLUE_LAMP, PanelControl.MAGENTA_LAMP, PanelControl.WHITE_LAMP,
+        -> null
     }
 
     private fun tell(what: String, vararg about: Any) = rider.sendOverlayMessage(CallButtonBlock.message(what, *about))

@@ -9,8 +9,10 @@ data class PlacedControl(val control: PanelControl, val column: Int, val row: In
     val bottom: Int get() = row + control.rows
 
     /** How it looks showing [readings], as [PanelControl.partsShowing] has it and a lamp lit as it is set. */
-    fun partsShowing(readings: PanelReadings?): List<ControlPart> =
-        if (readings != null && control.isALamp) ControlLooks.lampShowing(control, lamp.isLitBy(readings)) else control.partsShowing(readings)
+    fun partsShowing(readings: PanelReadings?): List<ControlPart> {
+        val lampColour = control.lampColour
+        return if (readings != null && lampColour != null) ControlLooks.lamp(lampColour, lamp.isLitBy(readings)) else control.partsShowing(readings)
+    }
 
     /** A lamp with its setting moved on a click. */
     fun withLampMovedOn(): PlacedControl = copy(lamp = lamp.next)

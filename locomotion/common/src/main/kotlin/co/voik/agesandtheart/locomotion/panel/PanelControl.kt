@@ -1,9 +1,11 @@
 package co.voik.agesandtheart.locomotion.panel
 
+import co.voik.agesandtheart.content.RimeColour
 import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.Steering
 import com.mojang.serialization.Codec
+import com.mojang.serialization.DataResult
 import kotlin.math.PI
 import net.minecraft.util.StringRepresentable
 
@@ -47,7 +49,7 @@ data class ControlText(val left: Double, val top: Double, val right: Double, val
 
 /**
  * A control a panel may carry, [columns] cells across and [rows] deep, drawn as its [parts]. Every one is free to place:
- * the palette is how a player builds controls nobody pre-baked.
+ * the palette is how a player builds controls nobody pre-baked. A lamp comes in each rime crystal's colour, its [lampColour].
  */
 enum class PanelControl(
     private val key: String,
@@ -55,6 +57,7 @@ enum class PanelControl(
     val columns: Int,
     val rows: Int,
     val parts: List<ControlPart>,
+    val lampColour: RimeColour? = null,
 ) : StringRepresentable {
     SINGLE_STICK_THROTTLE("single_stick_throttle", PanelCategory.CONTROLS, 1, 2, ControlLooks.singleStick()),
     TWIN_STICK_THROTTLE("twin_stick_throttle", PanelCategory.CONTROLS, 2, 2, ControlLooks.twinStick()),
@@ -74,16 +77,23 @@ enum class PanelControl(
     DOOR_BUTTONS("door_buttons", PanelCategory.CONTROLS, 2, 2, ControlLooks.doorButtons()),
     NEXT_STOP("next_stop", PanelCategory.INFORMATION, 2, 1, ControlLooks.nextStop()),
     SPEED_GAUGE("speed_gauge", PanelCategory.INFORMATION, 1, 1, ControlLooks.speedGauge()),
-    RED_LAMP("red_lamp", PanelCategory.DECORATION, 1, 1, ControlLooks.lamp(ControlLooks.RED)),
-    AMBER_LAMP("amber_lamp", PanelCategory.DECORATION, 1, 1, ControlLooks.lamp(ControlLooks.AMBER)),
-    GREEN_LAMP("green_lamp", PanelCategory.DECORATION, 1, 1, ControlLooks.lamp(ControlLooks.GREEN)),
-    BLUE_LAMP("blue_lamp", PanelCategory.DECORATION, 1, 1, ControlLooks.lamp(ControlLooks.BLUE)),
-    WHITE_LAMP("white_lamp", PanelCategory.DECORATION, 1, 1, ControlLooks.lamp(ControlLooks.WHITE)),
+    RED_LAMP(RimeColour.RED),
+    ORANGE_LAMP(RimeColour.ORANGE),
+    YELLOW_LAMP(RimeColour.YELLOW),
+    GREEN_LAMP(RimeColour.GREEN),
+    CYAN_LAMP(RimeColour.CYAN),
+    BLUE_LAMP(RimeColour.BLUE),
+    MAGENTA_LAMP(RimeColour.MAGENTA),
+    WHITE_LAMP(RimeColour.WHITE),
     ;
+
+    /** A lamp of [lampColour]. */
+    constructor(lampColour: RimeColour) :
+        this("${lampColour.key}_lamp", PanelCategory.DECORATION, 1, 1, ControlLooks.lamp(lampColour), lampColour)
 
     override fun getSerializedName(): String = key
 
-    val isALamp: Boolean get() = this in LAMPS
+    val isALamp: Boolean get() = lampColour != null
 
     val isAThrottle: Boolean get() = this in THROTTLES
 
@@ -93,19 +103,21 @@ enum class PanelControl(
     /** What a display among them writes showing [readings]. */
     fun textsShowing(readings: PanelReadings?): List<ControlText> = readings?.let { ControlLooks.writing(this, it) }.orEmpty()
 
-    /**
-     * Which of its buttons a press on [part] at [down] cells from its far edge is: a stick pushed forward from its far half
-     * and pulled back from its near half, a lift's button its stop's number, and anything else its only button.
-     */
+    /** Whether it would do anything on what [abilities] tells of. */
     fun appliesTo(abilities: PanelAbilities): Boolean = when (this) {
         SWING_LOCK -> abilities.canSwing
         TURN_ROUND -> abilities.canTurnRound
         SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE, STATION_SELECTOR, LIFT_BUTTONS, LIFT_KEYPAD, GO, STOP, STEERING,
-        PRIORITY, LOCK_ORIENTATION, COMPENSATION, SPEED_LIMIT, DOORS_AT_DOCKS, DOOR_BUTTONS, NEXT_STOP, SPEED_GAUGE, RED_LAMP, AMBER_LAMP, GREEN_LAMP, BLUE_LAMP, WHITE_LAMP,
+        PRIORITY, LOCK_ORIENTATION, COMPENSATION, SPEED_LIMIT, DOORS_AT_DOCKS, DOOR_BUTTONS, NEXT_STOP, SPEED_GAUGE,
+        RED_LAMP, ORANGE_LAMP, YELLOW_LAMP, GREEN_LAMP, CYAN_LAMP, BLUE_LAMP, MAGENTA_LAMP, WHITE_LAMP,
         -> true
     }
 
-    /** Which button a press on [part] works, [across] and [down] its cells from the control's near left corner. */
+    /**
+     * Which of its buttons a press on [part] works, [across] and [down] its cells from the control's far left corner: a stick
+     * is pushed forward from its far half and pulled back from its near half, a lift's button is its stop's number, and
+     * anything else has only one.
+     */
     fun buttonPressed(part: ControlPart, across: Double, down: Double): Int = when (this) {
         in THROTTLES -> if (down < rows / 2.0) PUSHED_FORWARD else PULLED_BACK
         STEERING -> if (across < columns / 2.0) STEERED_LEFT else STEERED_RIGHT
@@ -119,10 +131,18 @@ enum class PanelControl(
         const val STEERED_LEFT = 0
         const val STEERED_RIGHT = 1
 
-        val CODEC: Codec<PanelControl> = StringRepresentable.fromEnum(PanelControl::values)
+        /** What a control was saved as before it was renamed. The yellow lamp was amber in 0.33.0. */
+        private val FORMER_KEYS = mapOf("amber_lamp" to YELLOW_LAMP)
+
+        val CODEC: Codec<PanelControl> = Codec.withAlternative(
+            StringRepresentable.fromEnum(PanelControl::values),
+            Codec.STRING.comapFlatMap(::byFormerKey, PanelControl::getSerializedName),
+        )
+
+        private fun byFormerKey(key: String): DataResult<PanelControl> =
+            FORMER_KEYS[key]?.let { DataResult.success(it) } ?: DataResult.error { "No panel control is called $key" }
 
         private val THROTTLES = setOf(SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE)
-        private val LAMPS = setOf(RED_LAMP, AMBER_LAMP, GREEN_LAMP, BLUE_LAMP, WHITE_LAMP)
     }
 }
 
@@ -343,8 +363,15 @@ internal object ControlLooks {
         square(0.5, 0.5, 0.05, 0.7, 0.9, SLOT),
     )
 
-    fun lamp(colour: Int, isLit: Boolean = true) =
-        listOf(plate(1, 1), square(0.5, 0.5, 0.3, PLATE_HIGH, 0.8, SILVER), square(0.5, 0.5, 0.22, 0.8, 1.3, if (isLit) colour else dimmed(colour), glows = isLit))
+    /** A lamp of [colour], lit or not. */
+    fun lamp(colour: RimeColour, isLit: Boolean = true): List<ControlPart> {
+        val lit = 0xFF000000.toInt() or colour.tint
+        return listOf(
+            plate(1, 1),
+            square(0.5, 0.5, 0.3, PLATE_HIGH, 0.8, SILVER),
+            square(0.5, 0.5, 0.22, 0.8, 1.3, if (isLit) lit else dimmed(lit), glows = isLit),
+        )
+    }
 
     private const val UNLIT = 0xFF4A3A22.toInt()
     private const val DIMMED_TO = 0.35
@@ -379,19 +406,10 @@ internal object ControlLooks {
         PanelControl.DOORS_AT_DOCKS -> toggle(WHITE, guarded = false, isOn = readings.opensDoorsAtDocks)
         PanelControl.NEXT_STOP -> nextStop(isLive = true)
         PanelControl.SPEED_GAUGE -> speedGauge(turned = GAUGE_SWEEP * readings.speedShare)
-        PanelControl.RED_LAMP, PanelControl.AMBER_LAMP, PanelControl.GREEN_LAMP, PanelControl.BLUE_LAMP, PanelControl.WHITE_LAMP -> lampShowing(control, isLit = true)
-        PanelControl.STATION_SELECTOR, PanelControl.GO, PanelControl.STOP, PanelControl.DOOR_BUTTONS -> control.parts
-    }
-
-    /** A lamp in its own colour, lit or not. */
-    fun lampShowing(control: PanelControl, isLit: Boolean): List<ControlPart> = lamp(lampColourOf(control), isLit)
-
-    private fun lampColourOf(control: PanelControl): Int = when (control) {
-        PanelControl.RED_LAMP -> RED
-        PanelControl.AMBER_LAMP -> AMBER
-        PanelControl.GREEN_LAMP -> GREEN
-        PanelControl.BLUE_LAMP -> BLUE
-        else -> WHITE
+        PanelControl.STATION_SELECTOR, PanelControl.GO, PanelControl.STOP, PanelControl.DOOR_BUTTONS,
+        PanelControl.RED_LAMP, PanelControl.ORANGE_LAMP, PanelControl.YELLOW_LAMP, PanelControl.GREEN_LAMP,
+        PanelControl.CYAN_LAMP, PanelControl.BLUE_LAMP, PanelControl.MAGENTA_LAMP, PanelControl.WHITE_LAMP,
+        -> control.parts
     }
 
     /** What [control] writes on its screen showing [readings]. */
