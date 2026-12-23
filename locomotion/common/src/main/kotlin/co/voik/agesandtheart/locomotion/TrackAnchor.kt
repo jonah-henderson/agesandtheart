@@ -26,7 +26,6 @@ import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import co.voik.agesandtheart.locomotion.body.GroundAtDocks
 import co.voik.agesandtheart.locomotion.track.StopSettings
-import co.voik.agesandtheart.platform.Services
 import net.minecraft.core.component.DataComponentGetter
 import net.minecraft.core.component.DataComponentMap
 import net.minecraft.core.component.DataComponents
@@ -90,10 +89,9 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
     }
 
     /**
-     * A dock used on an anchor that is not one makes it a dock, its track kept, its platform toward whoever used it; a holding
-     * dock used on a plain anchor makes it a holding dock; and a turntable used on one makes it a turntable's pivot, where it
-     * ends a straight span as a deck's half. A turntable's pivot is not made anything else. Track used on any anchor is left to the
-     * track, so that laying to a switch or a spinner never throws or sets it.
+     * A turntable used on an anchor makes it a turntable's pivot, where it ends a straight span as a deck's half; a turntable's
+     * pivot is not made anything else. Track and the track wrench used on any anchor are left to the item, so that laying to a
+     * switch or a spinner never throws or sets it.
      */
     override fun useItemOn(
         stack: ItemStack,
@@ -104,32 +102,13 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
         hand: InteractionHand,
         hit: BlockHitResult,
     ): InteractionResult {
-        if (stack.`is`(LocomotionContent.TRACK_ANCHOR)) {
-            if (level is ServerLevel && player is ServerPlayer) {
-                val shown = if (state.block is DockBlock) EditStopPayload(pos, Tracks.of(level).network.stopAt(pos)) else ShowCarPayload(pos)
-                Services.NETWORK.sendToPlayer(player, shown)
-            }
-            return InteractionResult.SUCCESS
+        return when {
+            stack.item is TrackItem || stack.item is TrackWrenchItem -> InteractionResult.PASS
+            state.block is TurntableBlock -> super.useItemOn(stack, state, level, pos, player, hand, hit)
+            stack.`is`(LocomotionContent.TURNTABLE) -> placedATurntable(stack, level, pos, player, isSuspended = false)
+            stack.`is`(LocomotionContent.SUSPENDED_TURNTABLE) -> placedATurntable(stack, level, pos, player, isSuspended = true)
+            else -> super.useItemOn(stack, state, level, pos, player, hand, hit)
         }
-        val made = when {
-            stack.item is TrackItem -> return InteractionResult.PASS
-            state.block is TurntableBlock -> return super.useItemOn(stack, state, level, pos, player, hand, hit)
-            stack.`is`(LocomotionContent.DOCK) && state.block !is DockBlock ->
-                LocomotionContent.DOCK_BLOCK.defaultBlockState().setValue(DockBlock.FACING, player.direction.opposite)
-            stack.`is`(LocomotionContent.HOLDING_DOCK) && state.block === LocomotionContent.TRACK_ANCHOR_BLOCK ->
-                LocomotionContent.HOLDING_DOCK_BLOCK.defaultBlockState()
-            stack.`is`(LocomotionContent.TURNTABLE) -> return placedATurntable(stack, level, pos, player, isSuspended = false)
-            stack.`is`(LocomotionContent.SUSPENDED_TURNTABLE) -> return placedATurntable(stack, level, pos, player, isSuspended = true)
-            else -> return super.useItemOn(stack, state, level, pos, player, hand, hit)
-        }
-        if (level is ServerLevel) {
-            level.setBlock(pos, made, UPDATE_ALL)
-            made.block.setPlacedBy(level, pos, made, player, stack)
-            val sound = made.soundType
-            level.playSound(null, pos, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch * PLACED_PITCH)
-            stack.consume(1, player)
-        }
-        return InteractionResult.SUCCESS
     }
 
     /**
@@ -156,7 +135,6 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
     companion object {
         private val SHAPE: VoxelShape = box(5.0, 5.0, 5.0, 11.0, 11.0, 11.0)
         private const val TURNTABLE_PITCH = 0.6f
-        private const val PLACED_PITCH = 0.8f
 
         /** Whether [state] holds track: an anchor, or a dock. */
         fun holdsTrack(state: BlockState): Boolean = state.block is TrackAnchorBlock
@@ -170,11 +148,11 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
             return isLookingForAnchors(player) || isNamingADock || hasTheViewOn
         }
 
-        /** Whether [player] holds what works anchors, and so is shown them: track, a transfer, an anchor, a dock, a holding dock or a turntable. */
+        /** Whether [player] holds what works anchors, and so is shown them: track, the track wrench, an anchor or a turntable. */
         fun isLookingForAnchors(player: Player): Boolean = InteractionHand.entries.any { hand ->
             val item = player.getItemInHand(hand).item
-            item is TrackItem || item is TransferItem || item == LocomotionContent.TRACK_ANCHOR || item == LocomotionContent.DOCK ||
-                item == LocomotionContent.HOLDING_DOCK || item == LocomotionContent.TURNTABLE || item == LocomotionContent.SUSPENDED_TURNTABLE
+            item is TrackItem || item is TrackWrenchItem || item == LocomotionContent.TRACK_ANCHOR ||
+                item == LocomotionContent.TURNTABLE || item == LocomotionContent.SUSPENDED_TURNTABLE
         }
     }
 }
@@ -239,12 +217,6 @@ class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
         hand: InteractionHand,
         hit: BlockHitResult,
     ): InteractionResult {
-        if (stack.`is`(LocomotionContent.DOCK)) {
-            if (level is ServerLevel && player is ServerPlayer) {
-                Services.NETWORK.sendToPlayer(player, EditStopPayload(pos, Tracks.of(level).network.stopAt(pos)))
-            }
-            return InteractionResult.SUCCESS
-        }
         val name = stack.get(DataComponents.CUSTOM_NAME)
         if (!stack.`is`(Items.NAME_TAG) || name == null) return super.useItemOn(stack, state, level, pos, player, hand, hit)
         if (level is ServerLevel) {

@@ -1,26 +1,5 @@
 {
   "type": "minecraft:block",
-  "pools": [
-    {
-      "rolls": 1,
-      "condition": {
-        "type": "minecraft:survives_explosion"
-      },
-      "entries": [
-        {
-          "type": "minecraft:item",
-          "name": "agesandtheart_locomotion:dock",
-          "modifier": {
-            "type": "minecraft:copy_components",
-            "include": [
-              "minecraft:custom_name",
-              "agesandtheart_locomotion:stop_doors"
-            ],
-            "source": "block_entity"
-          }
-        }
-      ]
-    }
-  ],
+  "pools": [],
   "random_sequence": "agesandtheart_locomotion:blocks/dock"
 }

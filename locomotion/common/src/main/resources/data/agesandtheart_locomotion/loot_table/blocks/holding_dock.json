@@ -1,18 +1,5 @@
 {
   "type": "minecraft:block",
-  "pools": [
-    {
-      "rolls": 1,
-      "condition": {
-        "type": "minecraft:survives_explosion"
-      },
-      "entries": [
-        {
-          "type": "minecraft:item",
-          "name": "agesandtheart_locomotion:holding_dock"
-        }
-      ]
-    }
-  ],
+  "pools": [],
   "random_sequence": "agesandtheart_locomotion:blocks/holding_dock"
 }

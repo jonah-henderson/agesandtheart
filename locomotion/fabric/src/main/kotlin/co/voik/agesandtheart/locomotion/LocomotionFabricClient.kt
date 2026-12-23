@@ -41,6 +41,7 @@ import co.voik.agesandtheart.locomotion.client.DetectorTint
 import net.minecraft.client.gui.screens.MenuScreens
 import co.voik.agesandtheart.locomotion.client.TrackBeingLaid
 import co.voik.agesandtheart.locomotion.client.WireBeingStrung
+import co.voik.agesandtheart.locomotion.client.WrenchHint
 import co.voik.agesandtheart.locomotion.client.CarPreviewRenderer
 import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
@@ -61,6 +62,7 @@ fun initClient() {
     MenuScreens.register(LocomotionContent.CARGO_PORT_MENU) { menu, inventory, title -> CargoPortScreen(menu, inventory, title) }
     HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, WireBeingStrung.HUD_LAYER, WireBeingStrung::draw)
     HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TrackBeingLaid.HUD_LAYER, TrackBeingLaid::draw)
+    HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, WrenchHint.HUD_LAYER, WrenchHint::draw)
     PictureInPictureRendererRegistry.register { CarPreviewRenderer() }
     ClientTickEvents.END_CLIENT_TICK.register(ViewInCar::tick)
     ClientTickEvents.END_CLIENT_TICK.register(CarSounds::tick)

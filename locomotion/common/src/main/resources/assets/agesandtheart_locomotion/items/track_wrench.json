@@ -1,0 +1,7 @@
+{
+  "_comment": "minecraft:item/iron_hoe stands in until the model pass.",
+  "model": {
+    "type": "minecraft:model",
+    "model": "minecraft:item/iron_hoe"
+  }
+}

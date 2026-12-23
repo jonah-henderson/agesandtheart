@@ -25,6 +25,5 @@ object Locomotion {
     fun serverStopped() {
         LinesTold.forget()
         TrackLaying.forget()
-        TransferLaying.forget()
     }
 }

@@ -44,6 +44,7 @@ import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent
 import co.voik.agesandtheart.locomotion.client.DetectorTint
 import co.voik.agesandtheart.locomotion.client.TrackBeingLaid
 import co.voik.agesandtheart.locomotion.client.WireBeingStrung
+import co.voik.agesandtheart.locomotion.client.WrenchHint
 import co.voik.agesandtheart.locomotion.client.CarPreviewRenderer
 import co.voik.agesandtheart.locomotion.client.CarPreviewState
 import net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent
@@ -85,6 +86,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
         eventBus.addListener { event: RegisterGuiLayersEvent ->
             event.registerAbove(VanillaGuiLayers.CROSSHAIR, WireBeingStrung.HUD_LAYER, WireBeingStrung::draw)
             event.registerAbove(VanillaGuiLayers.CROSSHAIR, TrackBeingLaid.HUD_LAYER, TrackBeingLaid::draw)
+            event.registerAbove(VanillaGuiLayers.CROSSHAIR, WrenchHint.HUD_LAYER, WrenchHint::draw)
         }
         eventBus.addListener { event: RegisterPictureInPictureRenderersEvent ->
             event.register(CarPreviewState::class.java) { CarPreviewRenderer() }

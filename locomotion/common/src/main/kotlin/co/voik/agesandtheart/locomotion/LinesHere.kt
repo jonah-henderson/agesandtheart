@@ -46,6 +46,7 @@ object LocomotionPayloads {
         Payloads.Serverbound(SwitchSidePayload.TYPE, SwitchSidePayload.STREAM_CODEC, SwitchSidePayload::handle),
         Payloads.Serverbound(LayingModePayload.TYPE, LayingModePayload.STREAM_CODEC, LayingModePayload::handle),
         Payloads.Serverbound(SquaringPayload.TYPE, SquaringPayload.STREAM_CODEC, SquaringPayload::handle),
+        Payloads.Serverbound(NextWrenchModePayload.TYPE, NextWrenchModePayload.STREAM_CODEC, NextWrenchModePayload::handle),
         Payloads.Serverbound(WorkPanelPayload.TYPE, WorkPanelPayload.STREAM_CODEC, WorkPanelPayload::handle),
         Payloads.Clientbound(ChooseStopPayload.TYPE, ChooseStopPayload.STREAM_CODEC),
         Payloads.Serverbound(GoToStopPayload.TYPE, GoToStopPayload.STREAM_CODEC, GoToStopPayload::handle),

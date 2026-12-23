@@ -141,6 +141,6 @@ object CarControlsView {
     private fun sideName(side: DoorSide): Component = Component.translatable("dock.${Locomotion.MOD_ID}.side.${side.serializedName}")
 
     private fun isForBuilding(item: Item): Boolean =
-        item is TrackItem || item is BogeyItem || item === LocomotionContent.TRACK_ANCHOR || item === LocomotionContent.DOCK ||
+        item is TrackItem || item is BogeyItem || item === LocomotionContent.TRACK_ANCHOR || item === LocomotionContent.TRACK_WRENCH ||
             item === LocomotionContent.TURNTABLE || item === LocomotionContent.SUSPENDED_TURNTABLE
 }
