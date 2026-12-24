@@ -41,8 +41,8 @@ object Sampling {
     }
 
     /**
-     * Offers [visit] a position in each loaded chunk near one of the [watchers], this tick, at vanilla's own
-     * rate.
+     * Offers [visit] a position in each chunk near one of the [watchers] that [isLoadedAllRound], this tick, at
+     * vanilla's own rate.
      *
      * The position is a *column* — an `(x, z)` with no meaningful height — because every caller so far wants
      * either the surface ([skyward]) or somewhere derived from it, and choosing a height here would be
@@ -56,12 +56,20 @@ object Sampling {
                     val chunk = level.chunkSource.getChunkNow(x, z) ?: continue
                     repeat(times) {
                         if (level.random.nextInt(BETWEEN_CHUNK_SAMPLES) != 0) return@repeat
+                        if (!isLoadedAllRound(level, x, z)) return@repeat
                         visit(chunk, level.getBlockRandomPos(x shl CHUNK_BITS, 0, z shl CHUNK_BITS, CHUNK_WIDTH))
                     }
                 }
             }
         }
     }
+
+    /**
+     * Whether the chunk at [chunkX], [chunkZ] and the eight round it are all loaded, so a block changed at its edge, and
+     * the neighbours told of it, wait on no chunk: reading one that is not loaded holds the server until it is generated.
+     */
+    fun isLoadedAllRound(level: ServerLevel, chunkX: Int, chunkZ: Int): Boolean =
+        (chunkX - 1..chunkX + 1).all { x -> (chunkZ - 1..chunkZ + 1).all { z -> level.chunkSource.getChunkNow(x, z) != null } }
 
     /**
      * The lowest position above the ground at [at]'s column — **and therefore the sky test**.

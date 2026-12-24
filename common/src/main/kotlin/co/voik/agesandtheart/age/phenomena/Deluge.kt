@@ -252,6 +252,8 @@ object Deluge {
             val packed = inView[sweep.nextOf(inView.size)]
             lookedAt++
             val chunk = level.chunkSource.getChunkNow(ChunkPos.getX(packed), ChunkPos.getZ(packed)) ?: continue
+            // The sea at a chunk's edge looks into the chunk beside it, so one at the rim of what is loaded waits its turn.
+            if (!Sampling.isLoadedAllRound(level, chunk.pos.x, chunk.pos.z)) continue
             if (raiseIn(level, chunk, standing, sea)) {
                 raisedChunks++
                 floatTheBoatsIn(level, chunk, standing)

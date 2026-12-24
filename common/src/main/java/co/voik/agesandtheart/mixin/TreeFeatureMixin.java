@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.feature.TreeFeature;
 import net.minecraft.world.level.levelgen.feature.foliageplacers.FoliagePlacer;
@@ -14,6 +15,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -27,6 +29,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *
  * <p>The trunk setter beside it bends a tree in the wind ({@link FlagTrees}), the two setters then moving each block
  * before vanilla records it, so the decorations and the leaves' distances follow the bent tree.
+ *
+ * <p>Vanilla then writes each leaf's distance from the trunk, and may come to one twice. In a structure built of another
+ * block the first writing can turn a leaf into that block, which has no distance to write: it is left as it is.
  */
 @Mixin(TreeFeature.class)
 public abstract class TreeFeatureMixin {
@@ -54,6 +59,17 @@ public abstract class TreeFeatureMixin {
     )
     private BiConsumer<BlockPos, BlockState> agesandtheart$bentTrunk(BiConsumer<BlockPos, BlockState> setter) {
         return FlagTrees.trunk(setter);
+    }
+
+    @Redirect(
+        method = "updateLeaves",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/world/level/block/state/BlockState;setValue(Lnet/minecraft/world/level/block/state/properties/Property;Ljava/lang/Comparable;)Ljava/lang/Object;"
+        )
+    )
+    private static <T extends Comparable<T>, V extends T> Object agesandtheart$distanceWhereItHasOne(BlockState state, Property<T> distance, V value) {
+        return state.hasProperty(distance) ? state.setValue(distance, value) : state;
     }
 
     @Inject(method = "place", at = @At("HEAD"))
