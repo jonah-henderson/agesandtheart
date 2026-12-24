@@ -166,9 +166,13 @@ object BlinkPortals {
         ghostSize.forget()
     }
 
-    /** Every portal in sight, and the ghost of one being aimed; from `LevelRendererMixin`, the pose at the camera. */
+    /**
+     * Every portal in sight, and the ghost of one being aimed; from `LevelRendererMixin`, the pose at the camera. Only in
+     * the player's own level, which is where they all are.
+     */
     fun submit(poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {
         val minecraft = Minecraft.getInstance()
+        if (!LevelBeingDrawn.isThePlayersOwn()) return
         val partialTick = minecraft.deltaTracker.getGameTimeDeltaPartialTick(false)
         val openHere = open.filter { it.level === minecraft.level && !isInTheFaceOf(minecraft, it, camera) }
         if (openHere.isNotEmpty()) {

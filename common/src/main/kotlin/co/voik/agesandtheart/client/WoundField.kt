@@ -3,6 +3,7 @@ package co.voik.agesandtheart.client
 import co.voik.agesandtheart.age.consequence.Wounds
 import co.voik.agesandtheart.location
 import co.voik.agesandtheart.math.mix64
+import co.voik.ephemeris.client.OffscreenLevelRender
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.Minecraft
@@ -53,7 +54,8 @@ import kotlin.math.sin
 object WoundField {
 
     /**
-     * Draw them, at the seam where the block entities used to be drawn.
+     * Draw them, at the seam where the block entities used to be drawn: the wounds of the level being drawn, a linking
+     * panel's as well as the player's own.
      *
      * The pose arrives camera-relative and untranslated — `LevelRenderer.submitBlockEntities` pushes and
      * pops around each entity, so by its return the stack is back at the world's own transform. Every
@@ -61,7 +63,7 @@ object WoundField {
      * field go into one submission instead of one per position.
      */
     fun submit(poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {
-        val level = Minecraft.getInstance().level ?: return
+        val level = OffscreenLevelRender.levelBeingDrawn() ?: return
         val now = System.currentTimeMillis()
         // Gathered before submitting: the lambda below runs inside the buffer's own bookkeeping, and
         // walking the index there would hold it open for the length of the walk.

@@ -95,9 +95,13 @@ object StarFissureVeil {
         BelowTheLid.forget()
     }
 
-    /** Draw it, at the seam the wounds are drawn from — the pose is camera-relative and untranslated. */
+    /**
+     * Draw it, at the seam the wounds are drawn from — the pose is camera-relative and untranslated. Only over the level
+     * being fallen out of, the player's own.
+     */
     fun submit(poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {
         val (tear, opening) = showing ?: return
+        if (!LevelBeingDrawn.isThePlayersOwn()) return
         val lidY = tear.y + A_BLOCK
         val eye = Eye(camera, closeness(lidY - camera.y))
         val floorY = camera.y - DROPS_BELOW

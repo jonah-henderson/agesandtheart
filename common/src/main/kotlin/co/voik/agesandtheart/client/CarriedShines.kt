@@ -69,6 +69,8 @@ object CarriedShines {
 
     fun submit(poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {
         if (told.isEmpty()) return
+        // What is told of is in the player's own level, and a linking panel may be drawing another.
+        if (!LevelBeingDrawn.isThePlayersOwn()) return
         val moment = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)
         for (place in told.keys.toList()) {
             val shining = shiningAt(place, moment) ?: continue

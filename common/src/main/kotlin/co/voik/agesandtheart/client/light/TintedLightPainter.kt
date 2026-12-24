@@ -2,6 +2,7 @@ package co.voik.agesandtheart.client.light
 
 import co.voik.agesandtheart.Constants
 import com.mojang.blaze3d.vertex.QuadInstance
+import net.minecraft.client.renderer.block.BlockAndTintGetter
 import net.minecraft.client.resources.model.geometry.BakedQuad
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
@@ -24,23 +25,22 @@ import net.minecraft.util.LightCoordsUtil
 object TintedLightPainter {
 
     /** Whether there is nothing to paint — the free question, asked before a quad is even wrapped. */
-    fun isIdle(): Boolean = !TintedLights.anythingIsPlaced() || !ColouredLightField.holdsAnything()
+    private fun isIdle(): Boolean = !TintedLights.anythingIsPlaced() || !ColouredLightField.holdsAnything()
+
+    /** Whether no block seen through [level] can take any colour: there is none, or it is another level's, as in a linking panel. */
+    fun hasNothingFor(level: BlockAndTintGetter): Boolean = isIdle() || !ColouredLightField.isOf(level)
 
     /**
-     * Paints [instance] for the face of the block at [pos], or leaves it alone — vanilla's chunk mesher,
+     * Paints [instance] for the face of the block at [pos] in [level], or leaves it alone — vanilla's chunk mesher,
      * where a quad's geometry and its lighting are two objects.
      */
-    fun paint(pos: BlockPos, quad: BakedQuad, instance: QuadInstance) {
-        if (isIdle()) return
+    fun paint(level: BlockAndTintGetter, pos: BlockPos, quad: BakedQuad, instance: QuadInstance) {
+        if (hasNothingFor(level)) return
         paintCorners(pos, vanillaQuads.get().over(quad, instance))
     }
 
-    fun paint(pos: BlockPos, quad: LitQuad) {
-        if (isIdle()) return
-        paintCorners(pos, quad)
-    }
-
-    private fun paintCorners(pos: BlockPos, quad: LitQuad) {
+    /** Paints [quad] of the block at [pos], for a caller that has asked [hasNothingFor] of the block's level. */
+    fun paintCorners(pos: BlockPos, quad: LitQuad) {
         for (corner in 0..<CORNERS) {
             val litByBlocks = LightCoordsUtil.smoothBlock(quad.lightAt(corner))
             if (litByBlocks <= UNLIT) continue

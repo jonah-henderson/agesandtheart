@@ -90,7 +90,6 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
             drawn.blockState = body.blocks.getValue(cell)
             drawn.biome = biome
             drawn.cardinalLighting = shades
-            drawn.lightEngine = lit.level.lightEngine
             Drawn(body.fromFloor(cell), drawn)
         }
     }
@@ -131,7 +130,8 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
 
     /**
      * A cell that sees the rest of its body as its neighbours, so vanilla culls the faces between them and shades them
-     * together; and that takes its light from the car's, as the body would be lit standing where it is.
+     * together; and that takes its light from the car's, as the body would be lit standing where it is. It has no light
+     * engine: its position is its cell, and the level's light there is some other block's.
      */
     private class CellView(val lit: CarLit) : MovingBlockRenderState() {
         override fun getBlockState(pos: BlockPos): BlockState = lit.standing.body.blocks[pos] ?: Blocks.AIR.defaultBlockState()

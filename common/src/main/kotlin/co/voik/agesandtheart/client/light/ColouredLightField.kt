@@ -3,6 +3,7 @@ package co.voik.agesandtheart.client.light
 import co.voik.agesandtheart.BlockLightFlood
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap
 import net.minecraft.client.Minecraft
+import net.minecraft.client.renderer.block.BlockAndTintGetter
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.SectionPos
@@ -50,6 +51,12 @@ object ColouredLightField {
     data class Corner(val brightest: Int, val red: Float, val green: Float, val blue: Float)
 
     fun holdsAnything(): Boolean = fields.isNotEmpty()
+
+    /**
+     * Whether a block seen through [view] stands in the level the floods are of. Told by its light engine, the one thing a
+     * section being compiled, a level and a block drawn as it moves all have of the level they are in.
+     */
+    fun isOf(view: BlockAndTintGetter): Boolean = floodedIn.get()?.lightEngine === view.lightEngine
 
     /** [at] now casts [colour], with its light level in the alpha, or casts nothing — its flood redone or dropped. */
     fun sourceChanged(level: Level, at: BlockPos, colour: Int?) {
@@ -173,7 +180,8 @@ object ColouredLightField {
         return true
     }
 
-    /** The level the floods are of. Weak, so a level the client has left is not held for them. */
+    /** The level the floods are of. Weak, so a level the client has left is not held for them; the mesher's workers read it. */
+    @Volatile
     private var floodedIn = WeakReference<Level>(null)
 
     /** Every source within [reach] of ([x], [z]) across, at any height, to be redone at the end of the tick. */

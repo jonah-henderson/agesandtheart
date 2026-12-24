@@ -88,7 +88,7 @@ private class TintingBlockRenderer(private val inner: AltModelBlockRenderer) : A
         model: BlockStateModel,
         seed: Long,
     ) {
-        if (TintedLightPainter.isIdle()) {
+        if (TintedLightPainter.hasNothingFor(level)) {
             inner.tesselateBlock(emitter, x, y, z, level, pos, state, model, seed)
             return
         }
@@ -109,7 +109,7 @@ private class TintingBlockRenderer(private val inner: AltModelBlockRenderer) : A
     }
 
     override fun transform(quad: MutableQuadView): Boolean {
-        TintedLightPainter.paint(at, corners.over(quad, originX, originY, originZ))
+        TintedLightPainter.paintCorners(at, corners.over(quad, originX, originY, originZ))
         return true
     }
 }

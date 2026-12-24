@@ -6,8 +6,8 @@ import co.voik.agesandtheart.client.AgeRenderTypes
 import co.voik.agesandtheart.client.DeepWaterFog
 import co.voik.agesandtheart.location
 import co.voik.ephemeris.Rgba
+import co.voik.ephemeris.client.OffscreenLevelRender
 import com.mojang.blaze3d.vertex.PoseStack
-import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.core.BlockPos
 import net.minecraft.tags.TagKey
@@ -174,13 +174,13 @@ object DeepLights {
     }
 
     /**
-     * Draw every indexed light near the camera, in one submission.
+     * Draw every indexed light near the camera in the level being drawn, in one submission.
      *
      * The pose arrives camera-relative and untranslated, exactly as `WoundField` documents, so each light
      * is written at its own offset from the camera and the whole field is one piece of geometry.
      */
     fun submit(poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {
-        val level = Minecraft.getInstance().level ?: return
+        val level = OffscreenLevelRender.levelBeingDrawn() ?: return
         // **Only from inside the deep**, which is both the design and the early-out that makes this free
         // everywhere else. A sea lantern is an ordinary block in an ordinary world and must stay one — a
         // hundred and twenty blocks of unfogged bloom over somebody's overworld base is not a feature. It
