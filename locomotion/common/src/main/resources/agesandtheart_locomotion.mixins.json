@@ -15,6 +15,7 @@
     "client.EntityRendererLightMixin",
     "client.LevelRendererMixin",
     "client.LocalPlayerMixin",
+    "client.MinecraftMixin",
     "client.MouseHandlerMixin"
   ],
   "injectors": {

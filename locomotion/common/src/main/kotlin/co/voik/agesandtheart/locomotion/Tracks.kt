@@ -42,6 +42,10 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         if (anchor in network.anchors) change(network.withoutAnchor(anchor), level)
     }
 
+    fun removeSpan(link: Link, level: ServerLevel) {
+        if (link in network.links) change(network.withoutSpan(link), level)
+    }
+
     fun turn(anchor: BlockPos, turn: AnchorTurn, level: ServerLevel) {
         val isAChange = anchor in network.anchors && network.turnOf(anchor) != turn
         if (isAChange) change(network.withTurn(anchor, turn), level)

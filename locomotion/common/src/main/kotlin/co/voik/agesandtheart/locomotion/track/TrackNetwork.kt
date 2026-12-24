@@ -319,6 +319,27 @@ class TrackNetwork(
         },
     )
 
+    /**
+     * The network without [link]. The track left keeps its shape: every anchor that would aim itself otherwise for want of the
+     * span holds the way it was aimed. A transfer left with no track to leave goes too.
+     */
+    fun withoutSpan(link: Link): TrackNetwork {
+        val linksLeft = links - link
+        val bare = link.spanned.filter { anchor -> linksLeft.none { it.touches(anchor) } }
+        val cut = with(links = linksLeft, transfers = transfers.filterNot { transfer -> bare.any(transfer::touches) })
+        return cut.holdingAimsOf(this)
+    }
+
+    /** The network with every anchor that aims itself otherwise than it did [before] holding the way it was aimed then. */
+    private tailrec fun holdingAimsOf(before: TrackNetwork): TrackNetwork {
+        val moved = anchors.filter { anchor ->
+            anchor !in heldAims && automaticAimOf(anchor).distanceToSqr(before.automaticAimOf(anchor)) > AIM_MOVED
+        }
+        if (moved.isEmpty()) return this
+        // One held may have the end of track across from it aim round the arc it now begins, so the rest are looked at again.
+        return with(heldAims = heldAims + moved.associateWith(before::automaticAimOf)).holdingAimsOf(before)
+    }
+
     /** The side of the anchor at [anchor] on which a car's orientation is locked, where it bounds one; and unlocked on the other. */
     fun orientationBoundaryAt(anchor: BlockPos): Side? = orientationBoundaries[anchor]
 
@@ -1243,6 +1264,9 @@ class TrackNetwork(
 
         private const val TOO_SHORT = 1.0e-6
         private val UNAIMED = Vec3(0.0, 0.0, 1.0)
+
+        /** How far, squared, the end of an anchor's aim moves before it counts as aimed otherwise. */
+        private const val AIM_MOVED = 1.0e-12
         private val EASTWARD = Vec3(1.0, 0.0, 0.0)
 
         /** How far from its middle a spinner throws a ball, to where its exits' track begins. */

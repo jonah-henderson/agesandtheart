@@ -179,7 +179,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
                 val towardPoint = network.pointOf(toward)
                 pieces.last().at.distanceTo(towardPoint) < pieces.first().at.distanceTo(towardPoint)
             }
-            GhostSpan(link.gauge, ridden?.mounting?.hold, pieces, TrackLook.of(isGhost = false, isWrong = drawn.isWrong), network.lookOf(link)?.let(BlockTextures::of), oneWayToItsEnd)
+            GhostSpan(link.gauge, ridden?.mounting?.hold, pieces, TrackLook.of(isGhost = false, isWrong = drawn.isWrong), network.lookOf(link)?.let(BlockTextures::of), oneWayToItsEnd, TrackMining.stageOf(link, level))
         } + transfers.map { across ->
             GhostSpan(Gauge.ONE_RAIL, null, TrackDrawing.piecesOf(across, level), TrackLook.TRANSFER)
         }
@@ -329,6 +329,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.carriedByItsRenderer?.let { DetachedBlockEntities.submit(it, poseStack, collector, camera) }
         for (span in state.spans) {
             TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look, span.texture)
+            span.crackedTo?.let { TrackDrawing.submitCracks(span.pieces, span.gauge, span.hold, it, state.origin, poseStack, collector) }
             val oneWayToItsEnd = span.oneWayToItsEnd ?: continue
             TrackDrawing.submitOneWayMarks(span.pieces, span.gauge, span.hold, oneWayToItsEnd, state.origin, poseStack, collector)
             if (state.isInTheTrackView) TrackDrawing.submitOneWayArrows(span.pieces, oneWayToItsEnd, state.origin, poseStack, collector)

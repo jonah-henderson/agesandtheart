@@ -6,9 +6,14 @@ import co.voik.agesandtheart.locomotion.track.Mounting
 import co.voik.agesandtheart.locomotion.track.RailSpot
 import co.voik.agesandtheart.locomotion.track.Track
 import com.mojang.blaze3d.vertex.PoseStack
+import com.mojang.blaze3d.vertex.SheetedDecalTextureGenerator
+import com.mojang.blaze3d.vertex.VertexConsumer
+import net.minecraft.client.renderer.SubmitNodeCollection
 import net.minecraft.client.renderer.SubmitNodeCollector
+import net.minecraft.client.renderer.feature.CustomFeatureRenderer
 import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.client.renderer.rendertype.RenderTypes
+import net.minecraft.client.resources.model.ModelBakery
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.resources.Identifier
@@ -108,36 +113,67 @@ object TrackDrawing {
         look: TrackLook = TrackLook.LAID,
         texture: Identifier? = null,
     ) {
+        val renderType = if (texture != null && !look.isGhost) RenderTypes.entitySolid(texture) else renderTypeFor(look, gauge)
+        collector.submitCustomGeometry(poseStack, renderType) { pose, buffer -> draw(pieces, gauge, hold, origin, look.colour, pose, buffer) }
+    }
+
+    /**
+     * Vanilla's cracks at [stage] over the whole of a span drawn as [submit] draws it, a block of them to a block of track. They
+     * go where vanilla's own go on a solid block, after it and with the solid things: as custom geometry they would be sorted
+     * with the translucent, which improved transparency draws another way.
+     */
+    fun submitCracks(
+        pieces: List<TrackPiece>,
+        gauge: Gauge,
+        hold: Hold?,
+        stage: Int,
+        origin: Vec3,
+        poseStack: PoseStack,
+        collector: SubmitNodeCollector,
+    ) {
+        val afterTheTrack = collector.order(1) as? SubmitNodeCollection ?: return
+        val cracks = CustomFeatureRenderer.Submit(poseStack.last().copy(), ModelBakery.DESTROY_TYPES[stage]) { pose, buffer ->
+            draw(pieces, gauge, hold, origin, Boxes.WHITE, pose, SheetedDecalTextureGenerator(buffer, pose, 1.0f))
+        }
+        afterTheTrack.solid.submit(cracks)
+    }
+
+    /** The boxes [pieces] are drawn as: rails, what ties them together and the clamps at their ends. */
+    private fun draw(
+        pieces: List<TrackPiece>,
+        gauge: Gauge,
+        hold: Hold?,
+        origin: Vec3,
+        colour: Int,
+        pose: PoseStack.Pose,
+        buffer: VertexConsumer,
+    ) {
         val rails = RailsDrawn.of(gauge, hold)
-        val colour = look.colour
         fun at(piece: TrackPiece, across: Double, down: Double) =
             piece.at.add(piece.right.scale(across)).subtract(piece.up.scale(down)).subtract(origin)
         fun at(piece: TrackPiece, rail: RailSpot) = at(piece, rail.across, rails.drop - rail.up)
-        val renderType = if (texture != null && !look.isGhost) RenderTypes.entitySolid(texture) else renderTypeFor(look, gauge)
-        collector.submitCustomGeometry(poseStack, renderType) { pose, buffer ->
-            pieces.zipWithNext().forEachIndexed { index, (from, to) ->
-                for (rail in gauge.rails) {
-                    Boxes.beam(pose, buffer, at(from, rail), at(to, rail), from.right, gauge.thickness, from.light, to.light, colour)
-                }
-                val hasATie = gauge.hasTwoRails && index % PIECES_TO_A_TIE == 0
-                if (hasATie && gauge.isGravity) {
-                    val onward = to.at.subtract(from.at).normalize()
-                    for ((start, end) in ribAbout(gauge).zipWithNext()) {
-                        Boxes.beam(pose, buffer, at(from, start), at(from, end), onward, TIE_THICKNESS, from.light, from.light, colour)
-                    }
-                } else if (hasATie) {
-                    val onward = to.at.subtract(from.at).normalize()
-                    val left = at(from, -rails.tieHalfLength, rails.tieDrop)
-                    Boxes.beam(pose, buffer, left, left.add(from.right.scale(2 * rails.tieHalfLength)), onward, TIE_THICKNESS, from.light, from.light, colour)
-                }
+        pieces.zipWithNext().forEachIndexed { index, (from, to) ->
+            for (rail in gauge.rails) {
+                Boxes.beam(pose, buffer, at(from, rail), at(to, rail), from.right, gauge.thickness, from.light, to.light, colour)
             }
-            if (pieces.size < 2) return@submitCustomGeometry
-            for ((end, next) in listOf(pieces[0] to pieces[1], pieces.last() to pieces[pieces.size - 2])) {
-                val inward = next.at.subtract(end.at).normalize().scale(CLAMP_HALF_LENGTH)
-                for (rail in gauge.rails) {
-                    val clampedAt = at(end, rail)
-                    Boxes.beam(pose, buffer, clampedAt, clampedAt.add(inward), end.right, gauge.thickness * CLAMP_THICKENS_BY, end.light, end.light, colour)
+            val hasATie = gauge.hasTwoRails && index % PIECES_TO_A_TIE == 0
+            if (hasATie && gauge.isGravity) {
+                val onward = to.at.subtract(from.at).normalize()
+                for ((start, end) in ribAbout(gauge).zipWithNext()) {
+                    Boxes.beam(pose, buffer, at(from, start), at(from, end), onward, TIE_THICKNESS, from.light, from.light, colour)
                 }
+            } else if (hasATie) {
+                val onward = to.at.subtract(from.at).normalize()
+                val left = at(from, -rails.tieHalfLength, rails.tieDrop)
+                Boxes.beam(pose, buffer, left, left.add(from.right.scale(2 * rails.tieHalfLength)), onward, TIE_THICKNESS, from.light, from.light, colour)
+            }
+        }
+        if (pieces.size < 2) return
+        for ((end, next) in listOf(pieces[0] to pieces[1], pieces.last() to pieces[pieces.size - 2])) {
+            val inward = next.at.subtract(end.at).normalize().scale(CLAMP_HALF_LENGTH)
+            for (rail in gauge.rails) {
+                val clampedAt = at(end, rail)
+                Boxes.beam(pose, buffer, clampedAt, clampedAt.add(inward), end.right, gauge.thickness * CLAMP_THICKENS_BY, end.light, end.light, colour)
             }
         }
     }
