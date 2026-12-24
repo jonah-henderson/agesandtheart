@@ -116,14 +116,20 @@ public abstract class LivingEntityMixin {
     }
 
     /**
-     * Lets a climber take hold of a wall, and notes and charges their climb. After the move, like the blades
-     * above, for the same reason: only then do the player's collisions and known movement say what they did.
+     * Lets a climber take hold of a wall, and notes and charges their climb, once they have moved: by the start of a
+     * tick on the server, whose player's move came with their packet, and by its end on the client.
      *
-     * @see co.voik.agesandtheart.content.Temperstone#afterTheMove
+     * @see co.voik.agesandtheart.content.Temperstone#beforeTheTick
      */
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void agesandtheart$climbedBeforeTheTick(CallbackInfo callback) {
+        Temperstone.beforeTheTick((LivingEntity) (Object) this);
+    }
+
+    /** @see co.voik.agesandtheart.content.Temperstone#afterTheTick */
     @Inject(method = "tick", at = @At("TAIL"))
-    private void agesandtheart$afterTheClimb(CallbackInfo callback) {
-        Temperstone.afterTheMove((LivingEntity) (Object) this);
+    private void agesandtheart$climbedInTheTick(CallbackInfo callback) {
+        Temperstone.afterTheTick((LivingEntity) (Object) this);
     }
 
     /**

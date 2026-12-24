@@ -33,15 +33,28 @@ object Temperstone {
      */
     @JvmStatic
     fun climbing(entity: LivingEntity): Boolean =
-        wearing(entity) && (onTemperstone(entity) || entity in holding)
+        wearing(entity) && (onTemperstone(entity) || entity in holdingOn(entity))
 
     /**
-     * A climber's tick, after their move: takes or lets go of a wall, notes a climb of temperstone for the
-     * advancements, and wears the boots for a climb of anything else. Runs on both sides, since the client climbs
-     * and the server charges.
+     * The start of a climber's tick, which on the server is after their move: it arrived with their packet. The server
+     * then moves them itself with no input, which forgets that they were pushing into a wall.
      */
     @JvmStatic
-    fun afterTheMove(entity: LivingEntity) {
+    fun beforeTheTick(entity: LivingEntity) {
+        if (!entity.level().isClientSide) afterTheMove(entity)
+    }
+
+    /** The end of a climber's tick, which on the client is after their move. */
+    @JvmStatic
+    fun afterTheTick(entity: LivingEntity) {
+        if (entity.level().isClientSide) afterTheMove(entity)
+    }
+
+    /**
+     * Takes or lets go of a wall, notes a climb of temperstone for the advancements, and wears the boots for a climb of
+     * anything else. Runs on both sides, since the client climbs and the server charges.
+     */
+    private fun afterTheMove(entity: LivingEntity) {
         takeHold(entity)
         noteClimbing(entity)
         wearFromClimbing(entity)
@@ -60,6 +73,7 @@ object Temperstone {
      * drop the climber.
      */
     private fun takeHold(entity: LivingEntity) {
+        val holding = holdingOn(entity)
         val pushing = entity.horizontalCollision
         val holds = wearing(entity) &&
             againstAnything(entity) &&
@@ -147,17 +161,23 @@ object Temperstone {
      */
     private fun wearFromClimbing(entity: LivingEntity) {
         if (entity !is ServerPlayer) return
-        if (entity !in holding || onTemperstone(entity) || entity.onGround()) return
+        if (entity !in holdingOn(entity) || onTemperstone(entity) || entity.onGround()) return
         val climbed = entity.knownMovement.length()
         if (entity.random.nextDouble() * BLOCKS_PER_POINT >= climbed) return
         entity.getItemBySlot(EquipmentSlot.FEET).hurtAndBreak(ONE_POINT, entity, EquipmentSlot.FEET)
     }
 
     /**
-     * The climbers holding on to a wall that is not temperstone. Weak, so a player who leaves takes their entry
-     * with them; shared by the client and server threads of a single-player game, hence synchronised.
+     * The climbers holding on to a wall that is not temperstone, as each side has them: a player is equal to their other
+     * self in a single-player game, so one set would mix the two. Weak, so a player who leaves takes their entry with them.
      */
-    private val holding: MutableSet<LivingEntity> = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+    private val holdingOnTheClient = nobodyYet()
+    private val holdingOnTheServer = nobodyYet()
+
+    private fun nobodyYet(): MutableSet<LivingEntity> = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+
+    private fun holdingOn(entity: LivingEntity): MutableSet<LivingEntity> =
+        if (entity.level().isClientSide) holdingOnTheClient else holdingOnTheServer
 
     /** A ladder's slide, borrowed so going down feels like something players already know. */
     private const val LADDER_RATE = 0.15
