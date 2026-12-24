@@ -91,7 +91,8 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
 
     /**
      * Its name and the doors that open there: a square for each side of the car, in pairs across from each other, left over
-     * right, front over back and top over bottom, beside all of them and none.
+     * right, front over back and top over bottom, beside all of them and none. Beneath them, a warning where a car would stop
+     * over a rail support.
      */
     private fun stopColumn(): LinearLayout {
         val layout = LinearLayout.vertical().spacing(SPACING)
@@ -118,6 +119,8 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
         quick.addChild(none)
         doorsRow.addChild(quick)
         layout.addChild(doorsRow)
+        val isOverASupport = Minecraft.getInstance().level?.let { CarHints.wouldStopOverASupport(it, dock) } == true
+        if (isOverASupport) layout.addChild(MultiLineTextWidget(text("over_a_support").copy().withStyle(ChatFormatting.YELLOW), font).setMaxWidth(COLUMN))
         return layout
     }
 

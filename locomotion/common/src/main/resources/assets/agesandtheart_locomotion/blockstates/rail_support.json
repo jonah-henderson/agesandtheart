@@ -126,6 +126,260 @@
     },
     {
       "when": {
+        "grips": "north",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_cap_north"
+      }
+    },
+    {
+      "when": {
+        "grips": "north",
+        "north": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_leg_north"
+      }
+    },
+    {
+      "when": {
+        "grips": "north",
+        "up": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_up_north"
+      }
+    },
+    {
+      "when": {
+        "grips": "north",
+        "down": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_down_north"
+      }
+    },
+    {
+      "when": {
+        "grips": "north",
+        "east": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_east_north"
+      }
+    },
+    {
+      "when": {
+        "grips": "north",
+        "west": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_west_north"
+      }
+    },
+    {
+      "when": {
+        "grips": "east",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_cap_north",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "grips": "east",
+        "east": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_leg_north",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "grips": "east",
+        "up": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_up_north",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "grips": "east",
+        "down": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_down_north",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "grips": "east",
+        "south": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_east_north",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "grips": "east",
+        "north": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_west_north",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "grips": "south",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_cap_north",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "grips": "south",
+        "south": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_leg_north",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "grips": "south",
+        "up": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_up_north",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "grips": "south",
+        "down": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_down_north",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "grips": "south",
+        "west": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_east_north",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "grips": "south",
+        "east": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_west_north",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "grips": "west",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_cap_north",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "grips": "west",
+        "west": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_leg_north",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "grips": "west",
+        "up": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_up_north",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "grips": "west",
+        "down": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_down_north",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "grips": "west",
+        "north": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_east_north",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "grips": "west",
+        "south": "true",
+        "looked": "false"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/rail_support_arm_west_north",
+        "y": 270
+      }
+    },
+    {
+      "when": {
         "looked": "true"
       },
       "apply": {

@@ -550,7 +550,7 @@ class TrackNetwork(
     /** The stretch of the span between [spanned] that a block in [cell] beneath it works, on the span itself. */
     private fun stretchBeneath(cell: BlockPos, spanned: Set<BlockPos>): Pair<Link, ClosedFloatingPointRange<Double>>? {
         val link = links.firstOrNull { it.spanned == spanned } ?: return null
-        val place = RailSupports.placeOf(spanTrackOf(link), cell, SupportGrip.BOTTOM) ?: return null
+        val place = RailSupports.placeOf(spanTrackOf(link), link.gauge, cell, SupportGrip.BOTTOM) ?: return null
         return link to (place.along - BENEATH_TRACK_REACH)..(place.along + BENEATH_TRACK_REACH)
     }
 
@@ -822,7 +822,7 @@ class TrackNetwork(
     fun supportPlaceOf(cell: BlockPos, support: RailSupport): SupportPlace? {
         val link = linkSpanning(support.spanned) ?: return null
         if (support.grip !in RailSupports.gripsOn(link.gauge)) return null
-        return RailSupports.placeOf(spanTrackOf(link), cell, support.grip)
+        return RailSupports.placeOf(spanTrackOf(link), link.gauge, cell, support.grip)
     }
 
     fun withSupport(cell: BlockPos, support: RailSupport): TrackNetwork = with(supports = supports + (cell to support))

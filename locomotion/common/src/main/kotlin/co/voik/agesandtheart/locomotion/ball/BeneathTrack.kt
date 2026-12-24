@@ -34,7 +34,7 @@ interface SnapsToGravityTrack {
 abstract class BeneathTrackItem(block: Block, properties: Properties) : BlockItem(block, properties), SnapsToGravityTrack {
 
     override fun placesAlong(network: TrackNetwork, link: Link): List<BlockPos> =
-        RailSupports.placesAlong(network.spanTrackOf(link), listOf(SupportGrip.BOTTOM)).map(SupportPlace::cell)
+        RailSupports.placesAlong(network.spanTrackOf(link), link.gauge, listOf(SupportGrip.BOTTOM)).map(SupportPlace::cell)
 
     /** Records the block about to go in [cell] beneath [link], put by [aim], and gives the state it goes in as. */
     abstract fun placedAt(level: ServerLevel, cell: BlockPos, link: Link, aim: Aim, network: TrackNetwork): BlockState

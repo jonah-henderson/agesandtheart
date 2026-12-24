@@ -170,7 +170,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         }
         state.supports = spans.flatMap { (link, track) ->
             val gripping = network.supports.filterValues { it.spanned == link.spanned }
-            RailSupportDrawing.shownOn(track, link.gauge, riddenOn(link)?.mounting?.hold, gripping, level)
+            RailSupportDrawing.shownOn(track, link.gauge, riddenOn(link), gripping, level)
         }
         state.housings = spans.flatMap { (link, track) -> BeneathTrackHousings.shownOn(link, track, network, level) }
         state.spans = spans.map { (link, track) ->

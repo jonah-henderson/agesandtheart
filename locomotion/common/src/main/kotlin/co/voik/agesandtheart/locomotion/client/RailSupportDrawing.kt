@@ -1,16 +1,17 @@
 package co.voik.agesandtheart.locomotion.client
 
+import co.voik.agesandtheart.locomotion.KnownMounting
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailSupportBlock
 import co.voik.agesandtheart.locomotion.RailSupportItem
 import co.voik.agesandtheart.locomotion.SupportPlacing
 import co.voik.agesandtheart.locomotion.body.Aim
 import co.voik.agesandtheart.locomotion.track.Gauge
-import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.RailSupport
 import co.voik.agesandtheart.locomotion.track.RailSupports
 import co.voik.agesandtheart.locomotion.track.SupportPlace
 import co.voik.agesandtheart.locomotion.track.Track
+import co.voik.agesandtheart.locomotion.track.TrackFrame
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.SubmitNodeCollector
@@ -20,6 +21,7 @@ import net.minecraft.resources.Identifier
 import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.level.Level
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import java.util.WeakHashMap
@@ -31,8 +33,9 @@ class SupportPart(val corners: List<Vec3>)
 class SupportShown(val parts: List<SupportPart>, val light: Int, val texture: Identifier)
 
 /**
- * A support's bracket round each rail of its span, closing round the half toward the support, and a spar from its cap to
- * each bracket, drawn with the span in iron; or, where it has a look set by hand, in that look, its squared part with them.
+ * A support's bracket round each rail it holds, closing round the half toward the support, a spar from its cap to each
+ * bracket, and its arms on to any posts beside it, drawn with the span in iron; or, where it has a look set by hand, in
+ * that look, its squared part with them.
  */
 object RailSupportDrawing {
     private const val BRACKET_LENGTH = 0.3
@@ -44,12 +47,12 @@ object RailSupportDrawing {
 
     private val placesMade = WeakHashMap<Track, List<SupportPlace>>()
 
-    /** The supports [supports] gripping [track], laid at [gauge] and ridden by a car held as [hold] if any is. */
-    fun shownOn(track: Track, gauge: Gauge, hold: Hold?, supports: Map<BlockPos, RailSupport>, level: Level): List<SupportShown> {
+    /** The supports [supports] gripping [track], laid at [gauge] and ridden by a car as [ridden] says if any is. */
+    fun shownOn(track: Track, gauge: Gauge, ridden: KnownMounting?, supports: Map<BlockPos, RailSupport>, level: Level): List<SupportShown> {
         if (supports.isEmpty()) return emptyList()
-        val places = placesMade.getOrPut(track) { RailSupports.placesAlong(track, RailSupports.gripsOn(gauge)) }
+        val places = placesMade.getOrPut(track) { RailSupports.placesAlong(track, gauge) }
         return supports.mapNotNull { (cell, support) ->
-            places.firstOrNull { it.cell == cell && it.grip == support.grip }?.let { shownAt(it, support, track, gauge, hold, level) }
+            places.firstOrNull { it.cell == cell && it.grip == support.grip }?.let { shownAt(it, support, track, gauge, ridden, level) }
         }
     }
 
@@ -57,44 +60,53 @@ object RailSupportDrawing {
     private fun squaredPartOf(cell: BlockPos, level: Level): List<SupportPart> {
         val state = level.getBlockState(cell)
         if (state.block !is RailSupportBlock) return emptyList()
-        return state.getShape(level, cell).toAabbs().map { box ->
-            val moved = box.move(cell)
-            val bottom = listOf(Vec3(moved.minX, moved.minY, moved.minZ), Vec3(moved.maxX, moved.minY, moved.minZ), Vec3(moved.maxX, moved.minY, moved.maxZ), Vec3(moved.minX, moved.minY, moved.maxZ))
-            SupportPart(bottom + bottom.map { Vec3(it.x, moved.maxY, it.z) })
-        }
+        return state.getShape(level, cell).toAabbs().map { partOf(it.move(cell)) }
     }
 
-    private fun shownAt(place: SupportPlace, support: RailSupport, track: Track, gauge: Gauge, hold: Hold?, level: Level): SupportShown {
-        val piece = TrackDrawing.pieceAt(track, place.along, level)
+    /** The arms of the support in [cell] on to the posts it joins, which its block leaves short of them. */
+    private fun armsToPosts(cell: BlockPos, level: Level): List<SupportPart> {
+        val state = level.getBlockState(cell)
+        return if (state.block is RailSupportBlock) RailSupportBlock.gapsToPosts(state, cell, level).map(::partOf) else emptyList()
+    }
+
+    private fun partOf(box: AABB): SupportPart {
+        val bottom = listOf(Vec3(box.minX, box.minY, box.minZ), Vec3(box.maxX, box.minY, box.minZ), Vec3(box.maxX, box.minY, box.maxZ), Vec3(box.minX, box.minY, box.maxZ))
+        return SupportPart(bottom + bottom.map { Vec3(it.x, box.maxY, it.z) })
+    }
+
+    private fun shownAt(place: SupportPlace, support: RailSupport, track: Track, gauge: Gauge, ridden: KnownMounting?, level: Level): SupportShown {
+        val laid = TrackDrawing.pieceAt(track, place.along, level)
+        val piece = ridden?.takeIf { it.mounting.isBeside }?.let { TrackDrawing.facingACarBeside(listOf(laid), it.mounting, it.besideFacing).single() } ?: laid
         val toward = piece.up.cross(piece.right).normalize()
         val capFace = RailSupportBlock.capFaceOf(place.cell, place.grip)
-        val drop = TrackDrawing.railDropOf(gauge, hold)
+        val drop = TrackDrawing.railDropOf(gauge, ridden?.mounting?.hold)
         val halfRail = gauge.thickness / 2
-        val gripped = if (gauge.isGravity) gauge.rails.filter { it.up < Gauge.BALL_DIAMETER / 2 } else gauge.rails
-        val parts = gripped.flatMap { rail ->
+        val held = RailSupports.heldBy(place.grip, gauge, TrackFrame(piece.right, piece.up))
+        val towardTheSupport = held.towardTheSupport
+        val across = held.across
+        val parts = held.rails.flatMap { rail ->
             val railMiddle = piece.at.add(piece.right.scale(rail.across)).subtract(piece.up.scale(drop - rail.up))
-            val towardTheSupport = if (piece.up.dot(capFace.subtract(railMiddle)) < 0) piece.up.reverse() else piece.up
             val plateMiddle = railMiddle.add(towardTheSupport.scale(halfRail + BRACKET_THICKNESS / 2))
-            val plate = slab(plateMiddle, toward, piece.right, towardTheSupport, BRACKET_LENGTH / 2, halfRail + BRACKET_THICKNESS, BRACKET_THICKNESS / 2)
+            val plate = slab(plateMiddle, toward, across, towardTheSupport, BRACKET_LENGTH / 2, halfRail + BRACKET_THICKNESS, BRACKET_THICKNESS / 2)
             val cheekDepth = halfRail + BRACKET_THICKNESS
             val cheeks = listOf(-1.0, 1.0).map { side ->
-                val cheekMiddle = railMiddle.add(piece.right.scale(side * (halfRail + BRACKET_THICKNESS / 2))).add(towardTheSupport.scale(cheekDepth / 2))
-                slab(cheekMiddle, toward, piece.right, towardTheSupport, BRACKET_LENGTH / 2, BRACKET_THICKNESS / 2, cheekDepth / 2)
+                val cheekMiddle = railMiddle.add(across.scale(side * (halfRail + BRACKET_THICKNESS / 2))).add(towardTheSupport.scale(cheekDepth / 2))
+                slab(cheekMiddle, toward, across, towardTheSupport, BRACKET_LENGTH / 2, BRACKET_THICKNESS / 2, cheekDepth / 2)
             }
             val bracketFoot = railMiddle.add(towardTheSupport.scale(halfRail + BRACKET_THICKNESS))
-            listOf(plate) + cheeks + listOfNotNull(spar(capFace, bracketFoot, piece.right))
+            listOf(plate) + cheeks + listOfNotNull(spar(capFace, bracketFoot, across))
         }
         val look = support.look
         val squaredPart = if (look != null) squaredPartOf(place.cell, level) else emptyList()
         val texture = look?.let(BlockTextures::of) ?: TEXTURE
-        return SupportShown(squaredPart + parts, LightCoordsUtil.getLightCoords(level, place.cell), texture)
+        return SupportShown(squaredPart + armsToPosts(place.cell, level) + parts, LightCoordsUtil.getLightCoords(level, place.cell), texture)
     }
 
-    private fun spar(from: Vec3, to: Vec3, right: Vec3): SupportPart? {
+    private fun spar(from: Vec3, to: Vec3, acrossTheRail: Vec3): SupportPart? {
         val length = to.distanceTo(from)
         if (length < TOO_SHORT_FOR_A_SPAR) return null
         val along = to.subtract(from).normalize()
-        val across = Track.perpendicularTo(along, right)
+        val across = Track.perpendicularTo(along, acrossTheRail)
         val rise = across.cross(along)
         return slab(from.add(to).scale(0.5), along, across, rise, length / 2, SPAR_THICKNESS / 2, SPAR_THICKNESS / 2)
     }

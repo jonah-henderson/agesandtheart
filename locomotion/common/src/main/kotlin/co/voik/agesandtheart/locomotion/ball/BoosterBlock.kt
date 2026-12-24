@@ -57,7 +57,7 @@ class BoosterItem(private val booster: BoosterBlock, properties: Properties) : B
     override fun placedAt(level: ServerLevel, cell: BlockPos, link: Link, aim: Aim, network: TrackNetwork): BlockState {
         val isPowered = level.hasNeighborSignal(cell)
         val track = network.spanTrackOf(link)
-        val along = RailSupports.placeOf(track, cell, SupportGrip.BOTTOM)?.along ?: 0.0
+        val along = RailSupports.placeOf(track, link.gauge, cell, SupportGrip.BOTTOM)?.along ?: 0.0
         val facesTowardItsEnd = track.towardAt(along).dot(aim.look) >= 0
         val pushesToward = if (facesTowardItsEnd) link.to.anchor else link.from.anchor
         Tracks.of(level).addBooster(cell, Booster(link.spanned, pushesToward, BoosterPower(isPowered)), level)

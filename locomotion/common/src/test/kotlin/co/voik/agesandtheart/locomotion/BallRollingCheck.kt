@@ -541,7 +541,7 @@ class BallRollingCheck : FunSpec({
     /** [network] with a booster in every cell beneath its first span, powered as [isPowered] says, pushing toward [toward]. */
     fun boostedAll(network: TrackNetwork, isPowered: Boolean, toward: BlockPos): TrackNetwork {
         val link = network.links.first()
-        return RailSupports.placesAlong(network.spanTrackOf(link), listOf(SupportGrip.BOTTOM)).fold(network) { boosted, place ->
+        return RailSupports.placesAlong(network.spanTrackOf(link), link.gauge, listOf(SupportGrip.BOTTOM)).fold(network) { boosted, place ->
             boosted.withBooster(place.cell, Booster(link.spanned, toward, BoosterPower(isPowered)))
         }
     }
@@ -598,7 +598,7 @@ class BallRollingCheck : FunSpec({
     test("a detector is told of every ball over it, however fast, and kept with its span") {
         val laid = laid(Gauge.GRAVITY, levelStart, levelEnd)
         val link = laid.links.first()
-        val places = RailSupports.placesAlong(laid.spanTrackOf(link), listOf(SupportGrip.BOTTOM))
+        val places = RailSupports.placesAlong(laid.spanTrackOf(link), link.gauge, listOf(SupportGrip.BOTTOM))
         val cell = places[places.size / 2].cell
         val watched = laid.withDetector(cell, link.spanned)
         for (speed in listOf(0.3, 1.0, 1.9)) {

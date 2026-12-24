@@ -131,6 +131,7 @@
   "dock.agesandtheart_locomotion.no_doors": "None",
   "dock.agesandtheart_locomotion.nothing_detected": "Nothing detected",
   "dock.agesandtheart_locomotion.no_doors_explained": "Cargo only, no doors open",
+  "dock.agesandtheart_locomotion.over_a_support": "[AI] A car that stops here overlaps a rail support, so it will stay a car and not turn into blocks",
   "dock.agesandtheart_locomotion.side.back": "Back",
   "dock.agesandtheart_locomotion.side.bottom": "Bottom",
   "dock.agesandtheart_locomotion.side.front": "Front",

@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.sounds.SoundSource
+import net.minecraft.tags.BlockTags
 import net.minecraft.util.RandomSource
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
@@ -23,7 +24,10 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.LevelReader
 import net.minecraft.world.level.ScheduledTickAccess
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.FenceGateBlock
+import net.minecraft.world.level.block.IronBarsBlock
 import net.minecraft.world.level.block.PipeBlock
+import net.minecraft.world.level.block.SupportType
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
 import net.minecraft.world.level.block.state.properties.BooleanProperty
@@ -35,9 +39,10 @@ import net.minecraft.world.phys.shapes.Shapes
 import net.minecraft.world.phys.shapes.VoxelShape
 
 /**
- * A rail support's squared part: a cap at the top of its cell, under the rail it grips, or at the bottom, over it, with arms
- * out to the solid blocks and the supports gripping the same way beside it and a leg to what is beyond it, away from the
- * rail. Its bracket and spars are drawn with the span. It is kept by the track, and pops off when its span goes or moves off it.
+ * A rail support's squared part: a cap against the side of its cell the rail it grips is on, with arms out to what is beside
+ * it and a leg to what is beyond it, away from the rail: whatever a fence, a wall or a pane would join, and the supports
+ * gripping the same way. Its bracket and spars are drawn with the span, and its arms on to a post in the next cell. It is
+ * kept by the track, and pops off when its span goes or moves off it.
  */
 class RailSupportBlock(properties: Properties) : Block(properties) {
 
@@ -93,46 +98,59 @@ class RailSupportBlock(properties: Properties) : Block(properties) {
         private fun joinedToward(direction: Direction): BooleanProperty =
             requireNotNull(PipeBlock.PROPERTY_BY_DIRECTION[direction]) { "every direction has a property" }
 
-        /** The way from a support gripping [grip] away from its rail. */
-        fun awayFromTheRail(grip: SupportGrip): Direction = when (grip) {
-            SupportGrip.BOTTOM -> Direction.DOWN
-            SupportGrip.TOP -> Direction.UP
-        }
-
-        /** Whether a support gripping [grip] in [cell] joins what is toward [direction]: a solid face, or a support. */
+        /** Whether a support gripping [grip] in [cell] joins what is toward [direction]. */
         private fun joins(level: BlockGetter, cell: BlockPos, direction: Direction, grip: SupportGrip): Boolean {
-            val isUpOrDown = direction.axis.isVertical
-            if (isUpOrDown && direction != awayFromTheRail(grip)) return false
+            if (direction == grip.away.opposite) return false
             val neighbourCell = cell.relative(direction)
             val neighbour = level.getBlockState(neighbourCell)
-            val isASupportGrippingAlike = neighbour.block is RailSupportBlock && (isUpOrDown || neighbour.getValue(GRIPS) == grip)
-            val isASolidFace = !Block.isExceptionForConnection(neighbour) && neighbour.isFaceSturdy(level, neighbourCell, direction.opposite)
-            return isASupportGrippingAlike || isASolidFace
+            if (neighbour.block is RailSupportBlock) return direction == grip.away || neighbour.getValue(GRIPS) == grip
+            val hasAFaceToMeet = !isExceptionForConnection(neighbour) && neighbour.isFaceSturdy(level, neighbourCell, direction.opposite, supportWanted(direction))
+            return hasAFaceToMeet || isAPostToward(neighbour, direction)
         }
 
-        /** Its parts in pixels, for a support gripping the bottom of its rail; one gripping the top is the same upside down. */
-        private const val CAP_LOW = 5.0
-        private const val CAP_HIGH = 11.0
-        private const val CAP_BOTTOM = 11.0
-        private const val ARM_LOW = 6.0
-        private const val ARM_HIGH = 10.0
-        private const val ARM_BOTTOM = 12.0
-        private const val ARM_TOP = 15.0
-        private const val LEG_LOW = 6.0
-        private const val LEG_HIGH = 10.0
+        /** What is above or below need only hold up a post, as a fence's top does; what is beside must be a whole face, as fences ask. */
+        private fun supportWanted(direction: Direction): SupportType = if (direction.axis.isVertical) SupportType.CENTER else SupportType.FULL
+
+        /** Whether [neighbour], toward [direction], is a post, or a pane or a gate, that a fence, a wall or a pane would join from beside it. */
+        private fun isAPostToward(neighbour: BlockState, direction: Direction): Boolean {
+            if (direction.axis.isVertical) return false
+            val block = neighbour.block
+            val isAGateAcross = block is FenceGateBlock && FenceGateBlock.connectsToDirection(neighbour, direction)
+            return neighbour.`is`(BlockTags.FENCES) || neighbour.`is`(BlockTags.WALLS) || block is IronBarsBlock || isAGateAcross
+        }
+
+        /** Its parts in pixels: how far off its cell's sides each keeps, and how far toward the rail or a neighbour it reaches, from the far side of the cell. */
+        private const val CAP_INSET = 5.0
+        private const val CAP_FROM = 11.0
+        private const val ARM_INSET = 6.0
+        private const val ARM_FROM_THE_FAR_SIDE = 12.0
+        private const val ARM_TO_THE_RAIL_SIDE = 15.0
         private const val CELL = 16.0
+        private const val HALF_A_CELL = 0.5
 
-        private fun boxUpright(grip: SupportGrip, x1: Double, y1: Double, z1: Double, x2: Double, y2: Double, z2: Double): VoxelShape = when (grip) {
-            SupportGrip.BOTTOM -> Block.box(x1, y1, z1, x2, y2, z2)
-            SupportGrip.TOP -> Block.box(x1, CELL - y2, z1, x2, CELL - y1, z2)
+        /** A part reaching [from] to [to] pixels across its cell [toward] a side of it. */
+        private class Reach(val toward: Direction, val from: Double, val to: Double) {
+            val isPositive: Boolean get() = toward.axisDirection == Direction.AxisDirection.POSITIVE
+            val least: Double get() = if (isPositive) from else CELL - to
+            val most: Double get() = if (isPositive) to else CELL - from
         }
 
-        private fun armToward(direction: Direction, grip: SupportGrip): VoxelShape = when (direction) {
-            Direction.NORTH -> boxUpright(grip, ARM_LOW, ARM_BOTTOM, 0.0, ARM_HIGH, ARM_TOP, CAP_LOW)
-            Direction.SOUTH -> boxUpright(grip, ARM_LOW, ARM_BOTTOM, CAP_HIGH, ARM_HIGH, ARM_TOP, CELL)
-            Direction.WEST -> boxUpright(grip, 0.0, ARM_BOTTOM, ARM_LOW, CAP_LOW, ARM_TOP, ARM_HIGH)
-            Direction.EAST -> boxUpright(grip, CAP_HIGH, ARM_BOTTOM, ARM_LOW, CELL, ARM_TOP, ARM_HIGH)
-            Direction.UP, Direction.DOWN -> boxUpright(grip, LEG_LOW, 0.0, LEG_LOW, LEG_HIGH, CAP_BOTTOM, LEG_HIGH)
+        /** A box as each of [reaches] says, and [inset] pixels off its cell's sides any other way. */
+        private fun boxOf(inset: Double, vararg reaches: Reach): VoxelShape {
+            fun along(axis: Direction.Axis) = reaches.firstOrNull { it.toward.axis == axis }
+            fun least(axis: Direction.Axis) = along(axis)?.least ?: inset
+            fun most(axis: Direction.Axis) = along(axis)?.most ?: (CELL - inset)
+            return Block.box(
+                least(Direction.Axis.X), least(Direction.Axis.Y), least(Direction.Axis.Z),
+                most(Direction.Axis.X), most(Direction.Axis.Y), most(Direction.Axis.Z),
+            )
+        }
+
+        private fun capOf(grip: SupportGrip): VoxelShape = boxOf(CAP_INSET, Reach(grip.away.opposite, CAP_FROM, CELL))
+
+        private fun armToward(direction: Direction, grip: SupportGrip): VoxelShape {
+            if (direction == grip.away) return boxOf(ARM_INSET, Reach(grip.away.opposite, 0.0, CAP_FROM))
+            return boxOf(ARM_INSET, Reach(direction, CAP_FROM, CELL), Reach(grip.away.opposite, ARM_FROM_THE_FAR_SIDE, ARM_TO_THE_RAIL_SIDE))
         }
 
         private val SHAPES = HashMap<BlockState, VoxelShape>()
@@ -140,19 +158,40 @@ class RailSupportBlock(properties: Properties) : Block(properties) {
         private fun shapeOf(state: BlockState): VoxelShape = synchronized(SHAPES) {
             SHAPES.getOrPut(state) {
                 val grip = state.getValue(GRIPS)
-                val cap = boxUpright(grip, CAP_LOW, CAP_BOTTOM, CAP_LOW, CAP_HIGH, CELL, CAP_HIGH)
-                Direction.entries.filter { state.getValue(joinedToward(it)) }.fold(cap) { shape, direction -> Shapes.or(shape, armToward(direction, grip)) }
+                Direction.entries.filter { state.getValue(joinedToward(it)) }.fold(capOf(grip)) { shape, direction -> Shapes.or(shape, armToward(direction, grip)) }
             }
         }
 
-        /** The face of [grip]'s cap its spars leave from, in [cell]: the top of one gripping the bottom of its rail. */
-        fun capFaceOf(cell: BlockPos, grip: SupportGrip): Vec3 = when (grip) {
-            SupportGrip.BOTTOM -> Vec3(cell.x + 0.5, cell.y + 1.0, cell.z + 0.5)
-            SupportGrip.TOP -> Vec3(cell.x + 0.5, cell.y.toDouble(), cell.z + 0.5)
-        }
+        /** The middle of the face of [grip]'s cap its spars leave from, in [cell]: the side of its cell its rail is on. */
+        fun capFaceOf(cell: BlockPos, grip: SupportGrip): Vec3 = Vec3.atCenterOf(cell).subtract(grip.away.unitVec3.scale(HALF_A_CELL))
 
         /** Where [grip]'s cap stands in [cell], in the world. */
-        fun capOf(cell: BlockPos, grip: SupportGrip): AABB = boxUpright(grip, CAP_LOW, CAP_BOTTOM, CAP_LOW, CAP_HIGH, CELL, CAP_HIGH).bounds().move(cell)
+        fun capOf(cell: BlockPos, grip: SupportGrip): AABB = capOf(grip).bounds().move(cell)
+
+        /**
+         * What each arm of the support standing in [cell] as [state] is short of the post beside it that it joins, in the world:
+         * no fence puts out an arm to a support, so the support's goes on to its post.
+         */
+        fun gapsToPosts(state: BlockState, cell: BlockPos, level: BlockGetter): List<AABB> {
+            val grip = state.getValue(GRIPS)
+            return Direction.entries.filter { state.getValue(joinedToward(it)) }.mapNotNull { direction ->
+                val neighbourCell = cell.relative(direction)
+                val neighbour = level.getBlockState(neighbourCell)
+                if (!isAPostToward(neighbour, direction)) return@mapNotNull null
+                val arm = armToward(direction, grip).bounds().move(cell)
+                val length = arm.max(direction.axis) - arm.min(direction.axis)
+                val outward = direction.unitVec3
+                val from = arm.center.add(outward.scale(length / 2))
+                val middle = from.add(outward.scale(HALF_A_CELL))
+                val met = neighbour.getShape(level, neighbourCell).clip(from, middle, neighbourCell)?.location ?: middle
+                val gap = met.distanceTo(from)
+                val toItsEnd = outward.scale(-length)
+                val endOfTheArm = arm.contract(toItsEnd.x, toItsEnd.y, toItsEnd.z)
+                if (gap < SMALLEST_GAP) null else endOfTheArm.expandTowards(outward.scale(gap))
+            }
+        }
+
+        private const val SMALLEST_GAP = 1.0 / 64
     }
 }
 
@@ -209,7 +248,7 @@ object SupportPlacing {
         fun isNear(place: SupportPlace) = place.cell.distToCenterSqr(aim.eye) < (aim.reach + 1) * (aim.reach + 1)
         fun isFree(place: SupportPlace) = place.cell !in network.supports && level.getBlockState(place.cell).canBeReplaced()
         return network.links.filter { !network.isASpoke(it) && isWithinReach(it) }.flatMap { link ->
-            RailSupports.placesAlong(network.spanTrackOf(link), RailSupports.gripsOn(link.gauge)).filter { isNear(it) && isFree(it) }.map { Free(link, it) }
+            RailSupports.placesAlong(network.spanTrackOf(link), link.gauge, near = aim.eye, within = aim.reach + 1).filter { isNear(it) && isFree(it) }.map { Free(link, it) }
         }
     }
 

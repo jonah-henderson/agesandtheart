@@ -71,12 +71,7 @@ object TrackDrawing {
     /** [track] as it is drawn [along] it. */
     fun pieceAt(track: Track, along: Double, level: Level): TrackPiece {
         val at = track.pointAt(along)
-        val toward = track.towardAt(along)
-        val levelRight = track.rightAt(along)
-        val levelUp = levelRight.cross(toward)
-        val roll = track.rollAt(along)
-        val right = levelRight.scale(cos(roll)).subtract(levelUp.scale(sin(roll)))
-        val up = levelUp.scale(cos(roll)).add(levelRight.scale(sin(roll)))
+        val (right, up) = track.frameAt(along)
         return TrackPiece(at, right, up, LightCoordsUtil.getLightCoords(level, BlockPos.containing(at)))
     }
 

@@ -11,6 +11,7 @@ import co.voik.agesandtheart.locomotion.RailLine
 import co.voik.agesandtheart.locomotion.RestingPlaces
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
+import co.voik.agesandtheart.locomotion.body.CarsAsBlocks
 import co.voik.agesandtheart.locomotion.body.Squared
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarRoom
@@ -113,7 +114,18 @@ object CarHints {
         return LineRoutes.to(line, anchor, LinesSeen.networkIn(level), body, here)
     }
 
-    private fun workedOut(anchor: BlockPos, hint: CarHint, seen: RailLine, body: CarBody, level: Level): Shown? {
+    /** Whether a car on track that reaches [dock] would stop there over a rail support, and so stay a car. */
+    fun wouldStopOverASupport(level: Level, dock: BlockPos): Boolean = carsThrough(level, dock).any { line ->
+        val body = CarBodyOf.line(level, line)
+        val squared = stoodAt(dock, towardTheNext = 0.0, line, body, level)?.let { Squared.of(it.pose, body) }
+        squared != null && CarsAsBlocks.overlapsASupport(body, squared, level)
+    }
+
+    /** A car stood as [pose], held on leg [legIndex] of [line]. */
+    private class Stood(val line: RailLine, val legIndex: Int, val pose: CarPose)
+
+    /** Where the car on [seen], built of [body], would stand at [anchor], or [towardTheNext] of the way on from it. */
+    private fun stoodAt(anchor: BlockPos, towardTheNext: Double, seen: RailLine, body: CarBody, level: Level): Stood? {
         val line = throughAnchor(seen, anchor, body, level) ?: return null
         val legIndex = line.legs.indexOfFirst { anchor in it.route }.takeIf { it >= 0 } ?: return null
         val leg = line.legs[legIndex]
@@ -128,16 +140,21 @@ object CarHints {
         } else {
             anchorAt
         }
-        val toward = hint.towardTheNext
-        val neighbour = if (toward >= 0) index + 1 else index - 1
+        val neighbour = if (towardTheNext >= 0) index + 1 else index - 1
         val neighbourAt = leg.route.getOrNull(neighbour)?.let { leg.track.distanceToPoint(neighbour) } ?: anchorAt
-        val movedBy = (neighbourAt - anchorAt) * abs(toward)
-        val heldAt = if (isADock && toward == 0.0) standsHereAt else RestingPlaces.withItsBogeysOnTheTrack(line, body, legIndex, standsHereAt + movedBy)
+        val movedBy = (neighbourAt - anchorAt) * abs(towardTheNext)
+        val heldAt = if (isADock && towardTheNext == 0.0) standsHereAt else RestingPlaces.withItsBogeysOnTheTrack(line, body, legIndex, standsHereAt + movedBy)
         val state = CarState(standingAt = heldAt, facesOnward = line.facesOnwardOn(legIndex))
         val onTrack = CarPose.of(leg.track, line.holdingFor(leg.mounting), state, time, isHeldRigid = true, besideFacing = leg.besideFacing)
-        val pose = line.lockNow(time)?.applyTo(onTrack, state, time) ?: onTrack
+        return Stood(line, legIndex, line.lockNow(time)?.applyTo(onTrack, state, time) ?: onTrack)
+    }
+
+    private fun workedOut(anchor: BlockPos, hint: CarHint, seen: RailLine, body: CarBody, level: Level): Shown? {
+        val stood = stoodAt(anchor, hint.towardTheNext, seen, body, level) ?: return null
+        val line = stood.line
+        val pose = stood.pose
         val (cells, world) = if (hint.showsWhatIsInTheWay) inTheWay(line, body, pose, level) else emptySet<BlockPos>() to emptySet()
-        val missing = if (hint.showsMissingBogeys) missingBogeys(anchor, line, legIndex, body, level) else emptyList()
+        val missing = if (hint.showsMissingBogeys) missingBogeys(anchor, line, stood.legIndex, body, level) else emptyList()
         return Shown(body, pose, cells, world, missing)
     }
 

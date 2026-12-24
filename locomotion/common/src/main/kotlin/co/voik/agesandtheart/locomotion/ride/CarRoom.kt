@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.ride
 
+import co.voik.agesandtheart.locomotion.RailSupportBlock
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.Holding
 import co.voik.agesandtheart.locomotion.track.Track
@@ -114,19 +115,25 @@ object CarRoom {
                 metUnloaded = true
                 return Looked(null, section)
             }
-            return Looked(level.getBlockState(position).getCollisionShape(level, position).takeUnless { it.isEmpty }, section)
+            return Looked(shapeInTheWay(level, position), section)
         }
     }
 
     /** How far along the track a scan first and last looked in a section. */
     class SectionMet(val first: Double, var last: Double)
 
+    /** What the block at [position] collides with, if a car minds it: never a rail support, which cars pass over. */
+    private fun shapeInTheWay(level: BlockGetter, position: BlockPos): VoxelShape? {
+        val state = level.getBlockState(position)
+        if (state.block is RailSupportBlock) return null
+        return state.getCollisionShape(level, position).takeUnless { it.isEmpty }
+    }
+
     /** Whether [point] is inside what a block in [level] collides with; never where [isLoaded] says no. */
     fun isInsideABlock(point: Vec3, level: BlockGetter, isLoaded: (BlockPos) -> Boolean): Boolean {
         val position = BlockPos.containing(point)
         if (!isLoaded(position)) return false
-        val shape = level.getBlockState(position).getCollisionShape(level, position)
-        if (shape.isEmpty) return false
+        val shape = shapeInTheWay(level, position) ?: return false
         val within = point.subtract(Vec3.atLowerCornerOf(position))
         return shape.toAabbs().any { it.contains(within) }
     }

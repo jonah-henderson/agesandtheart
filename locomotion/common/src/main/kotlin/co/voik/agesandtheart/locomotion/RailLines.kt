@@ -560,6 +560,9 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     /** The lines whose cars have been seen standing as blocks since the level opened. */
     private val seenStanding = mutableSetOf<Int>()
 
+    /** The lines whose cars have come to rest at a dock, as blocks or as they are, and not set off since. */
+    private val arrivedAtDocks = mutableSetOf<Int>()
+
     /** Doors to be opened or shut in a moment, by line: at once, clients would never see them as they were, nor see them move. */
     private val doorsDue = mutableMapOf<Int, DoorsDue>()
 
@@ -1674,11 +1677,13 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
 
     /**
      * Sets the car on [line] down as blocks where it has come to rest square to the world: at a dock, or anywhere on track
-     * running along an axis, but for one only waiting to go on.
+     * running along an axis, but for one only waiting to go on. One that cannot stand as blocks there, past the world's top or
+     * bottom or over a rail support, stays a car, and at a dock opens its doors as it is.
      */
     private fun setDownWhereSquare(line: RailLine, pose: CarPose, level: ServerLevel) {
         val standingCars = StandingCars.of(level)
         val time = level.gameTime.toDouble()
+        if (!line.isAtRest(time)) arrivedAtDocks -= line.id
         if (standingCars[line.id] != null || !line.isAtRest(time)) return
         val dock = dockStoodAt(line, level)
         val isToStay = line.waiting == null && RestingPlaces.isTrackSquareAt(line, line.car.distanceAt(line.track, time))
@@ -1688,12 +1693,20 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val box = squared.worldBoxOf(body.box)
         if (!level.hasChunksAt(box.minX(), box.minZ(), box.maxX(), box.maxZ())) return
         val standsInTheWorld = box.minY() >= level.minY && box.maxY() <= level.maxY
-        if (!standsInTheWorld) return
-        val platform = dock?.let { DockBlock.exitSideOf(level.getBlockState(it)) }
-        standingCars.keep(CarsAsBlocks.setDown(line.id, body, squared, line::panelAt, platform, level))
-        savedTogether.carChanged(body.blocks.keys.map(squared::worldOf))
-        seenStanding += line.id
-        if (dock == null || line.body?.opensDoorsAtDocks == false) return
+        val mayStandAsBlocks = standsInTheWorld && !CarsAsBlocks.overlapsASupport(body, squared, level)
+        if (mayStandAsBlocks) {
+            val platform = dock?.let { DockBlock.exitSideOf(level.getBlockState(it)) }
+            standingCars.keep(CarsAsBlocks.setDown(line.id, body, squared, line::panelAt, platform, level))
+            savedTogether.carChanged(body.blocks.keys.map(squared::worldOf))
+            seenStanding += line.id
+        }
+        val hasJustDocked = dock != null && arrivedAtDocks.add(line.id)
+        if (hasJustDocked) openDoorsSoon(line, dock, body, level)
+    }
+
+    /** Has the car on [line], just come to [dock], open the doors that dock opens in a moment, if it does. */
+    private fun openDoorsSoon(line: RailLine, dock: BlockPos, body: CarBody, level: ServerLevel) {
+        if (line.body?.opensDoorsAtDocks == false) return
         val opened = doorsOpenedAt(dock, body, level)
         if (opened.isNotEmpty()) doorsDue[line.id] = DoorsDue(opened, opens = true, level.gameTime + DOORS_OPEN_AFTER)
     }
@@ -1704,8 +1717,8 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         for ((id, doors) in due) {
             doorsDue.remove(id)
             val line = byId[id] ?: continue
-            val isStanding = StandingCars.of(level)[id] != null
-            if (isStanding == doors.opens) setDoors(line, doors.cells, doors.opens, level)
+            val isAtItsDock = id in arrivedAtDocks
+            if (isAtItsDock == doors.opens) setDoors(line, doors.cells, doors.opens, level)
         }
     }
 

@@ -1,6 +1,8 @@
 package co.voik.agesandtheart.locomotion.body
 
+import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
+import co.voik.agesandtheart.locomotion.RailSupportBlock
 import co.voik.agesandtheart.locomotion.InstrumentPanelBlockEntity
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.Locomotion
@@ -81,6 +83,10 @@ object CarsAsBlocks {
         for (cushion in body.cushions) putDown(cushion, squared, level)
         return StandingCar(lineId, squared)
     }
+
+    /** Whether any block of [body], standing as [squared] puts it, would stand where a rail support does. */
+    fun overlapsASupport(body: CarBody, squared: Squared, level: BlockGetter): Boolean =
+        body.blocks.keys.any { level.getBlockState(squared.worldOf(it)).block is RailSupportBlock }
 
     /** What looking for a standing car found. */
     sealed interface Finding
@@ -187,7 +193,8 @@ object CarsAsBlocks {
             .filter { BlockPos.containing(it.position().subtract(0.0, CUSHION_RESTS_ON, 0.0)) in positions }
     }
 
-    private fun isSomething(state: BlockState): Boolean = !state.isAir && state.block !is LiquidBlock
+    /** Whether [state] may be a car's: not air or liquid, nor a rail support, which is the track's. */
+    private fun isSomething(state: BlockState): Boolean = !state.isAir && state.block !is LiquidBlock && state.block !is RailSupportBlock
 
     /** Whether there is a block at [position] that may be a car's: one an anchor carries, or any but an anchor. */
     private fun isACarsBlock(position: BlockPos, level: ServerLevel): Boolean = CarriedBlocks.carsStateAt(level, position)?.let(::isSomething) == true

@@ -6,6 +6,8 @@ import net.minecraft.world.phys.Vec3
 import java.util.Optional
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * A point track passes through, the way it runs there, a unit long, and how far it is rolled to the right, in radians; and
@@ -23,6 +25,9 @@ data class TrackPoint(val at: Vec3, val toward: Vec3, val roll: Double = 0.0, va
         }
     }
 }
+
+/** Which ways are [right] and [up] of track where it runs, each a unit long. */
+data class TrackFrame(val right: Vec3, val up: Vec3)
 
 /**
  * Track through each of [points] in turn, read by distance along the whole of it. Past either end it runs on straight,
@@ -73,6 +78,17 @@ class Track(val points: List<TrackPoint>) {
         val index = share.toInt().coerceIn(0, rights.size - 2)
         val between = rights[index].lerp(rights[index + 1], share - index)
         return perpendicularTo(towardAt(within), between)
+    }
+
+    /** Which ways are right and up at [distance], rolled as it is. */
+    fun frameAt(distance: Double): TrackFrame {
+        val levelRight = rightAt(distance)
+        val levelUp = levelRight.cross(towardAt(distance))
+        val roll = rollAt(distance)
+        return TrackFrame(
+            right = levelRight.scale(cos(roll)).subtract(levelUp.scale(sin(roll))),
+            up = levelUp.scale(cos(roll)).add(levelRight.scale(sin(roll))),
+        )
     }
 
     private val rights: List<Vec3> by lazy {
