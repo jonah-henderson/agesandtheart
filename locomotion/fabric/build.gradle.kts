@@ -16,11 +16,6 @@ dependencies {
 
     // The config port's API, for the companion's own settings; Ages and the Art's jar brings the port itself.
     compileOnly(libs.forgeConfigApiPort.fabric)
-
-    // Mod Menu and Cloth Config on this run too, since a dev-only dependency of Ages and the Art's own run is not
-    // carried to a project depending on it. Never in the jar.
-    localRuntime(libs.modmenu)
-    localRuntime(libs.clothConfig.fabric)
 }
 
 loom {
@@ -32,15 +27,16 @@ loom {
         accessWidenerPath.set(aw)
     }
     runs {
-        named("client") {
-            client()
-            displayName = "Fabric Client (Locomotion)"
-            runDirectory = layout.projectDirectory.dir("runs/client")
-        }
+        // Played through `:fabric:dev`, beside Imaging.
+        remove(getByName("client"))
         named("server") {
             server()
             displayName = "Fabric Server (Locomotion)"
             runDirectory = layout.projectDirectory.dir("runs/server")
         }
     }
+}
+
+tasks.named("dev") {
+    setDependsOn(listOf(":imaging:fabric:runClient"))
 }

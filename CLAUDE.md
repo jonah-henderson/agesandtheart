@@ -128,7 +128,7 @@ export JAVA_HOME="$HOME/.sdkman/candidates/java/25.0.4-tem"; export PATH="$JAVA_
 ./gradlew :neoforge:runClient
 
 # The same, without the Ephemeris version requirement — for when the catalog is ahead of the Ephemeris checkout. On
-# Fabric it also loads the camera companion (Ages and the Art: Imaging), in the same game folder
+# Fabric it also loads both companions, Imaging and Locomotion, in the same game folder: the client to play in
 ./gradlew :fabric:dev
 ./gradlew :neoforge:dev
 
@@ -533,8 +533,14 @@ The sky Mixins left with Ephemeris and are `co.voik.ephemeris.mixin.client.*` no
 own `common`, `fabric` and `neoforge` on the same convention plugins, its identity in `imaging/mod.properties`, and the
 same version as Ages and the Art, since both are built from the same release tags, and it requires exactly that
 version. It compiles against Ages and the Art and never the other way round: nothing in the main mod may name it.
-`./gradlew :fabric:dev` runs both, in `fabric/runs/client`, through the companion's own `runClient`. Its Loom project leaves the main mod's access widener to the loader
+`./gradlew :fabric:dev` runs it, Ages and the Art and Locomotion together, in `fabric/runs/client`, through Imaging's own `runClient`. Its Loom project leaves the main mod's access widener to the loader
 (`enableTransitiveAccessWideners = false`), since Loom would read it off the unprocessed template.
+
+## Ages and the Art: Locomotion
+
+**The rail cars are the other companion, `agesandtheart_locomotion`, in `locomotion/`** (`notes/rail-cars.md`), laid out as
+Imaging is and under the same rules. It has no client run of its own: play it through `:fabric:dev`. Its offline checks are
+`./gradlew :locomotion:common:test`.
 
 ## Ages / runtime dimensions
 

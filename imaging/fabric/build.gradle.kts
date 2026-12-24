@@ -21,6 +21,10 @@ dependencies {
     // and the Art's own run is not carried to a project depending on it. Never in the jar.
     localRuntime(libs.modmenu)
     localRuntime(libs.clothConfig.fabric)
+
+    // The other companion, so `:fabric:dev` plays with both. Only on this project's runs: neither companion is compiled
+    // against the other, and a player may have either alone.
+    localRuntime(project(":locomotion:fabric"))
 }
 
 loom {
@@ -34,13 +38,13 @@ loom {
     runs {
         named("client") {
             client()
-            displayName = "Fabric Client (Imaging)"
+            displayName = "Fabric Client (with companions)"
             // Ages and the Art's own game folder, so `:fabric:dev`, which runs this, plays the same worlds.
             runDirectory = rootProject.layout.projectDirectory.dir("fabric/runs/client")
         }
         named("server") {
             server()
-            displayName = "Fabric Server (Imaging)"
+            displayName = "Fabric Server (with companions)"
             runDirectory = layout.projectDirectory.dir("runs/server")
         }
     }
