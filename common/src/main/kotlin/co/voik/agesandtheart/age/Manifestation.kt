@@ -3,6 +3,7 @@ package co.voik.agesandtheart.age
 import co.voik.agesandtheart.Constants
 import co.voik.agesandtheart.datapack.PerReload
 import co.voik.agesandtheart.datapack.ResourceParsing
+import com.google.common.collect.MapMaker
 import com.mojang.serialization.Codec
 import com.mojang.serialization.DataResult
 import com.mojang.serialization.codecs.RecordCodecBuilder
@@ -745,7 +746,16 @@ data class Spending(
         }
 
         /** The same, for a recipe — which is where every caller actually starts. */
-        fun of(server: MinecraftServer, recipe: AgeRecipe): Spending {
+        fun of(server: MinecraftServer, recipe: AgeRecipe): Spending =
+            ofEachRecipe.of(server).computeIfAbsent(recipe) { drawnFor(server, it) }
+
+        /**
+         * Every Age's spending, by its recipe as one object rather than by what it says: the tick asks for it every tick,
+         * and reading a whole composition to look it up cost more than everything else asked of the Age.
+         */
+        private val ofEachRecipe = PerReload { MapMaker().weakKeys().makeMap<AgeRecipe, Spending>() }
+
+        private fun drawnFor(server: MinecraftServer, recipe: AgeRecipe): Spending {
             val drawnSoFar = alreadyDrawn.of(server)
             if (drawnSoFar.size > MOST_REMEMBERED) drawnSoFar.clear()
             val setting = SpendingSetting.of(server, recipe.composition, recipe.template, recipe.seed, recipe.generatorVersion)
@@ -759,8 +769,8 @@ data class Spending(
         private data class Drawn(val flaws: Int, val pages: Int, val seed: Long, val setting: SpendingSetting)
 
         /**
-         * Held per datapack load because the tick asks for every Age's spending every tick, and a draw always
-         * comes out the same.
+         * Held per datapack load because a draw always comes out the same, and recipes that differ only in what a draw
+         * does not read share one.
          */
         private val alreadyDrawn = PerReload { ConcurrentHashMap<Drawn, Spending>() }
 

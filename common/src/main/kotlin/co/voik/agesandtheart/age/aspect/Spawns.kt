@@ -374,14 +374,15 @@ object Spawns {
         // **Asked per biome, because a claim may be confined to one** (`in <biome>`). Remembered for the same
         // reason the feature settings are: the answer is the same every time and the question is asked
         // once per spawn attempt.
-        val here = ConcurrentHashMap<Identifier, Skew>()
+        val here = ConcurrentHashMap<Identifier, Asked>()
         // And so is **which creatures could arrive at all**, on the same argument: the registry lookup,
         // the pass filter and the entry itself are the same answer every time, and only a *position*
         // decides whether one of them may be tried here.
         val couldArrive = ConcurrentHashMap<Arrivals, List<Arriving>>()
-        val everywhere = LIVES.skewOf(claims)
-        fun askedIn(biome: Identifier?): Skew =
-            biome?.let { here.computeIfAbsent(it) { where -> LIVES.skewOf(claims, where) } } ?: everywhere
+        val lastNarrowed = ConcurrentHashMap<Arrivals, Narrowed>()
+        val everywhere = Asked(LIVES.skewOf(claims))
+        fun askedIn(biome: Identifier?): Asked =
+            biome?.let { here.computeIfAbsent(it) { where -> Asked(LIVES.skewOf(claims, where)) } } ?: everywhere
         return object : Living {
             override fun at(
                 biome: Identifier?,
@@ -390,21 +391,23 @@ object Spawns {
                 offered: WeightedList<MobSpawnSettings.SpawnerData>,
             ): WeightedList<MobSpawnSettings.SpawnerData> {
                 val asked = askedIn(biome)
-                val kept = narrowed(offered, asked)
-                val candidates = couldArrive.computeIfAbsent(Arrivals(biome, category)) {
-                    resolved(asked, category, spawning, livesSomewhere)
+                val arrivals = Arrivals(biome, category)
+                val kept = lastNarrowed[arrivals]?.takeIf { it.offered === offered }?.kept
+                    ?: narrowed(offered, asked).also { lastNarrowed[arrivals] = Narrowed(offered, it) }
+                val candidates = couldArrive.computeIfAbsent(arrivals) {
+                    resolved(asked.skew, category, spawning, livesSomewhere)
                 }
                 return added(kept, candidates, where)
             }
 
             override fun rungOf(creature: Identifier, biome: Identifier?): Double {
-                val asked = askedIn(biome)
-                val isStruck = creature.toString() in asked.struck
-                val named = asked.wanted.firstOrNull { it.id == creature }?.density
+                val skew = askedIn(biome).skew
+                val isStruck = creature.toString() in skew.struck
+                val named = skew.wanted.firstOrNull { it.id == creature }?.density
                 return when {
                     isStruck -> 0.0
                     named != null -> named
-                    asked.startsFromNothing -> 0.0
+                    skew.startsFromNothing -> 0.0
                     else -> Rung.ORDINARY
                 }
             }
@@ -461,20 +464,16 @@ object Spawns {
      */
     private fun narrowed(
         offered: WeightedList<MobSpawnSettings.SpawnerData>,
-        asked: Skew,
+        asked: Asked,
     ): WeightedList<MobSpawnSettings.SpawnerData> {
-        if (asked.isSilent) return offered
-        val struck = asked.struck.mapNotNull(Identifier::tryParse).toSet()
-        val weights = asked.wanted
-            .mapNotNull { claim -> claim.id?.let { it to claim.density } }
-            .toMap()
-        val emptied = asked.startsFromNothing
+        if (asked.skew.isSilent) return offered
+        val emptied = asked.skew.startsFromNothing
         val kept = offered.unwrap().mapNotNull { entry ->
             val id = idOf(entry.value().type())
-            val asked = weights[id]
-            val leftOutOfAnOnly = emptied && asked == null
-            if (id in struck || leftOutOfAnOnly) return@mapNotNull null
-            if (asked == null || Rung.isOrdinary(asked)) entry else Weighted(entry.value(), howOften(entry, asked))
+            val rung = asked.rungs[id]
+            val leftOutOfAnOnly = emptied && rung == null
+            if (id in asked.struck || leftOutOfAnOnly) return@mapNotNull null
+            if (rung == null || Rung.isOrdinary(rung)) entry else Weighted(entry.value(), howOften(entry, rung))
         }
         return WeightedList.of(kept)
     }
@@ -547,6 +546,18 @@ object Spawns {
 
     /** Which biome's list, and which of vanilla's passes — what a set of arrivals is the answer to. */
     private data class Arrivals(val biome: Identifier?, val category: MobCategory)
+
+    /** What the sentence asks of one biome, its creatures' names read once rather than at every spawn attempt. */
+    private class Asked(val skew: Skew) {
+        val struck: Set<Identifier> = skew.struck.mapNotNull(Identifier::tryParse).toSet()
+        val rungs: Map<Identifier, Double> = skew.wanted.mapNotNull { claim -> claim.id?.let { it to claim.density } }.toMap()
+    }
+
+    /** The last list [offered] in a biome and pass, and what was [kept] of it: a biome hands over the same list every time. */
+    private class Narrowed(
+        val offered: WeightedList<MobSpawnSettings.SpawnerData>,
+        val kept: WeightedList<MobSpawnSettings.SpawnerData>,
+    )
 
     /** One creature the sentence asked for, taken as far as a question with no position in it can go. */
     private class Arriving(

@@ -66,6 +66,18 @@ class SpawnsCheck : FunSpec({
         check(narrowedBy("", offered) === offered) { "an Age that said nothing rebuilt the list anyway" }
     }
 
+    test("a structure's own list and its biome's are each narrowed, asked for by turns") {
+        val living = Spawns.livingIn(Options(mapOf(Spawns.LIVES.name to listOf("minecraft:zombie[except]"))))
+        val meadow = aMeadow()
+        val structure = WeightedList.of(meadow.unwrap().filter { it.value().type() != EntityTypes.COW })
+        fun left(offered: WeightedList<MobSpawnSettings.SpawnerData>) =
+            kinds(living.at(null, MobCategory.MONSTER, Spawns.Situation(BlockPos.ZERO, true, ANY_LIGHT_WILL_DO), offered))
+        repeat(2) {
+            check(left(meadow) == listOf("cow", "sheep", "spider")) { "the biome's list came out as ${left(meadow)}" }
+            check(left(structure) == listOf("sheep", "spider")) { "the structure's list came out as ${left(structure)}" }
+        }
+    }
+
     test("except strikes one out and leaves the rest") {
         val narrowed = narrowedBy("minecraft:zombie[except]")
         check(kinds(narrowed) == listOf("cow", "sheep", "spider")) { "'except zombie' left ${kinds(narrowed)}" }
