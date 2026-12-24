@@ -1,15 +1,16 @@
-[feature] [AI] every landform now takes a deep sea: flat, windswept and geometric land is drowned, mountains become fjords, floating islands hang over a sea with a floor, and solid rock has flooded caverns
-[feature] [AI] deep seas have trenches in their floor, away from the shore, so an abyss is always near
-[feature] [AI] deep sea vents are spread more evenly through the abyss
-[bugfix] [AI] fixed Ages promising gloomgrit where there was no abyss to find it in (new Ages only)
-[bugfix] [AI] fixed kelp and other sea plants leaving pockets of ordinary water where the abyss had risen over them
-[feature] [AI] rail cars close their doors when they leave a station
-[feature] [AI] rail cars turn back into blocks wherever they stop on straight track, not only at stations
-[bugfix] [AI] fixed rail cars losing blocks at the height limit: they stop as near the station as they fit
-[bugfix] [AI] fixed falling when logging back in after leaving the game in a moving rail car
-[bugfix] [AI] fixed being pulled out of a fast rail car on a slow connection
-[bugfix] [AI] fixed being kicked for flying while riding a rail car or held up by a tornado
-[bugfix] [AI] fixed temperstone climbers not wearing on servers
-[bugfix] [AI] fixed fall damage after climbing down with temperstone climbers
-[bugfix] [AI] fixed two crashes, one while generating trees in structures and one when a deluge reached the edge of loaded chunks
-[performance] [AI] improved server performance with many Ages
+[feature] rail cars revert to blocks everywhere they can, not only at stations
+[feature] show all obstructions on track for a given rail car
+[feature] [AI] Create's mixer makes phasmium grains with half the gloomgrit; by hand, they are now crafted in a cross around the glowstone
+[bugfix] gloomgrit vents should now generate more reliably in Ages that meet the criteria 
+[bugfix] rail cars close their doors when they leave a station
+[bugfix] fixed plants surviving rising abysses
+[bugfix] fixed rail cars being able to move above the height limit and then losing blocks
+[bugfix] fixed being placed in midair when logging out on a moving rail car
+[bugfix] made it less likely to phase out of a moving rail car on a slow connection
+[bugfix] fixed some incorrect rail car collision checks
+[bugfix] fixed being kicked out by the server for flying when riding a rail car or being flung by a tornado
+[bugfix] fixed temperstone climbers not costing durability
+[bugfix] fixed descending with temperstone climbers accumulating fall damage resulting in instantly exploding when returning to standing
+[bugfix] fixed some terrain generation crashes
+[performance] improved handling of many Ages open simultaneously
+[performance] improved generation time for Ages with deep seas
