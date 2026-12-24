@@ -27,6 +27,9 @@ object CarDoors {
         return isOfAKindThatOpens && state.hasProperty(BlockStateProperties.OPEN)
     }
 
+    /** Whether [state], a door, is one people go through: a door or a gate, and not a trapdoor, often left open for its looks. */
+    fun isInADoorway(state: BlockState): Boolean = !state.`is`(BlockTags.TRAPDOORS)
+
     fun isOpen(state: BlockState): Boolean = state.getValue(BlockStateProperties.OPEN)
 
     /** Every door of [body], by its cell, on the side of the car it is in; a door's two halves each. */

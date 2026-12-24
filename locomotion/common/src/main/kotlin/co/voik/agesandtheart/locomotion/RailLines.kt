@@ -817,6 +817,10 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val time = level.gameTime
         if (!line.isAtRest(time.toDouble()) || isHeld(line, level)) return false
         val routed = goingOnward(line, level, isBackwards) ?: return false
+        if (isBoundForADockItCannotStandAt(routed, level)) {
+            tellNear(line, level, PAST_THE_HEIGHT_LIMIT_KEY)
+            return false
+        }
         if (isBookedByAnother(routed, level) || !hasItsCushionsLoaded(line, level)) return waitToGo(line, Waiting(isBackwards = isBackwards))
         val departure = departing(routed, level) ?: return false
         val headed = headedFor(routed, level, departure)
@@ -881,7 +885,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val lastLeg = routed.legs.lastIndex
         val reached = runs.last().chain.anchors.last()
         val end = LineRoutes.boundAt(routed, reached)?.takeIf { isStop(reached) } ?: Bound(lastLeg, routed.legs[lastLeg].track.length)
-        val stop = if (network.isATurntable(reached)) end else RestingPlaces.at(routed, body, end, isOnward = true)
+        val stop = if (network.isATurntable(reached)) end else RestingPlaces.at(routed, body, end, isOnward = true, world = level)
         val isThereAlready = stop.leg == routed.onLeg && abs(routed.car.distanceAt(routed.track, time) - stop.at) < AT_A_DOCK
         return if (isThereAlready) null else routed.copy(bound = stop)
     }
@@ -896,6 +900,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         HELD(HELD_KEY),
         CANNOT_LEAVE("car_cannot_leave"),
         CANNOT_REACH("car_cannot_reach"),
+        PAST_THE_HEIGHT_LIMIT(PAST_THE_HEIGHT_LIMIT_KEY),
         NO_CAR("no_car"),
     }
 
@@ -979,6 +984,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val isThereAlready = stop.leg == line.onLeg && abs(line.car.distanceAt(line.track, time) - stop.at) < AT_A_DOCK
         if (isThereAlready) return Called.THERE_ALREADY
         if (isHeld(line, level)) return Called.HELD
+        if (!restsInTheWorld(line, stop, level)) return Called.PAST_THE_HEIGHT_LIMIT
         val inTheWay = inTheWayOf(line.copy(bound = stop), level)
         val cleared = if (inTheWay.lines.isEmpty()) Clearance(inTheWay.going) else clearanceFor(line, dock, inTheWay, level, mayMakeWay)
         if (cleared == null) {
@@ -998,6 +1004,17 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         return Called.COMING
     }
 
+    /** Whether the car on [line] would rest at [stop] wholly between the bottom and the top of the world, as blocks can. */
+    private fun restsInTheWorld(line: RailLine, stop: Bound, level: ServerLevel): Boolean =
+        RestingPlaces.standsInside(line, bodyOf(line, level), stop.leg, stop.at, level)
+
+    /** Whether [line] is bound for a dock with nowhere at it that its car stands inside the world. */
+    private fun isBoundForADockItCannotStandAt(line: RailLine, level: ServerLevel): Boolean {
+        val stop = line.bound ?: return false
+        val isADock = dockUnder(line, stop.leg, stop.at, level, Tracks.of(level).network::isADock) != null
+        return isADock && !restsInTheWorld(line, stop, level)
+    }
+
     /** The line whose car is on track that reaches [anchor], across spans and transfers, if any. */
     fun lineReaching(anchor: BlockPos, level: ServerLevel): RailLine? {
         val reached = Routes.reachedInOrder(Tracks.of(level).network, anchor).toSet()
@@ -1006,7 +1023,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
 
     /** Where the car on [line] comes to rest at [stop], as [RestingPlaces.at] has it, arriving onward along the line where [isOnward]. */
     private fun restingPlaceAt(line: RailLine, stop: Bound, level: ServerLevel, isOnward: Boolean): Bound =
-        RestingPlaces.at(line, bodyOf(line, level), stop, isOnward)
+        RestingPlaces.at(line, bodyOf(line, level), stop, isOnward, level)
 
     /**
      * A car about to leave: [line] as it leaves, built of [body]; and, where it stood as blocks, what was found of it to take
@@ -1076,6 +1093,8 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         turnDecksFor(headed, level)
         val found = departure.found
         if (found == null) {
+            val toShut = doorsShutOnLeaving(departure.line, departure.body, level)
+            if (toShut.isNotEmpty()) doorsDue[headed.id] = DoorsDue(toShut, opens = false, level.gameTime + DOORS_SHUT_AFTER)
             keep(headed.copy(waiting = null))
             return
         }
@@ -1623,6 +1642,8 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val squared = Squared.of(pose, body) ?: return
         val box = squared.worldBoxOf(body.box)
         if (!level.hasChunksAt(box.minX(), box.minZ(), box.maxX(), box.maxZ())) return
+        val standsInTheWorld = box.minY() >= level.minY && box.maxY() <= level.maxY
+        if (!standsInTheWorld) return
         val platform = DockBlock.exitSideOf(level.getBlockState(dock))
         standingCars.keep(CarsAsBlocks.setDown(line.id, body, squared, line::panelAt, platform, level))
         savedTogether.carChanged(body.blocks.keys.map(squared::worldOf))
@@ -1649,12 +1670,23 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         return body.doors.filterValues { it in sides }.keys
     }
 
-    /** [found], the car on [line] leaving, with the doors its dock opened to be shut again as it goes. */
+    /**
+     * The doors of [body], the car on [line], that shut as it leaves its dock: every open door and gate, whoever opened it,
+     * and the open trapdoors its dock opened. None where it stands at no dock.
+     */
+    private fun doorsShutOnLeaving(line: RailLine, body: CarBody, level: ServerLevel): Set<BlockPos> {
+        val dock = dockStoodAt(line, level) ?: return emptySet()
+        val openedByTheDock = if (line.body?.opensDoorsAtDocks == false) emptySet() else doorsOpenedAt(dock, body, level)
+        return body.doors.keys.filterTo(mutableSetOf()) { cell ->
+            val state = body.blocks.getValue(cell)
+            CarDoors.isOpen(state) && (cell in openedByTheDock || CarDoors.isInADoorway(state))
+        }
+    }
+
+    /** [found], the car on [line] leaving, with the doors it leaves open to be shut as it goes. */
     private fun shutOnLeaving(line: RailLine, found: CarsAsBlocks.Found, level: ServerLevel): CarsAsBlocks.Found {
-        if (line.body?.opensDoorsAtDocks == false) return found
-        val dock = dockStoodAt(line, level) ?: return found
         val body = found.body
-        val toShut = doorsOpenedAt(dock, body, level).filter { CarDoors.isOpen(body.blocks.getValue(it)) }
+        val toShut = doorsShutOnLeaving(line, body, level)
         if (toShut.isEmpty()) return found
         val shut = toShut.associateWith { CarDoors.turned(body.blocks.getValue(it), open = false) }
         val leaving = CarBody(body.blocks + shut, body.cushions, body.blockEntities)
@@ -2336,6 +2368,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         StandingCars.of(level).all.filter { it.lineId !in byId }.forEach { StandingCars.of(level).forget(it.lineId) }
         tellDocksStoodAt(level)
         savedTogether.tick(level)
+        StandingRiders.of(level).tick(this, level)
     }
 
     /**
@@ -2457,6 +2490,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
 
         /** What a rider is told of a car held at its dock. */
         const val HELD_KEY = "car_held"
+        const val PAST_THE_HEIGHT_LIMIT_KEY = "car_past_the_height_limit"
         private const val NOTCH_CLICK_VOLUME = 0.3f
         private const val NOTCH_CLICK_PITCH = 0.9f
 

@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
 import net.minecraft.core.Direction
 import net.minecraft.world.level.BlockGetter
+import net.minecraft.world.level.LevelHeightAccessor
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.VoxelShape
 import kotlin.math.abs
@@ -26,7 +27,7 @@ object CarRoom {
     /**
      * Where [car] going along [track] from [from] to [to] first meets a block in its room, and the last place before it that it
      * fits; null where it meets none, its orientation locked where [lockAlong] says. Blocks where [isLoaded] says no are
-     * taken as open.
+     * taken as open; the top and bottom of the world are taken as solid, but for a car past one already, which may come back.
      */
     fun firstBlocked(
         track: Track,
@@ -40,6 +41,7 @@ object CarRoom {
     ): Blocked? {
         val samples = ceil(abs(to - from) / SAMPLE_LENGTH).toInt().coerceAtLeast(1)
         var lastClear: Double? = null
+        var mayStandOut = 0.0
         for (sample in 0..samples) {
             val along = from + (to - from) * sample / samples
             probe.along = along
@@ -47,12 +49,23 @@ object CarRoom {
             val standing = CarState(standingAt = along, facesOnward = lock?.facesOnward ?: true)
             val onTrack = CarPose.of(track, car.holding, standing, 0.0, besideFacing = car.besideFacing)
             val pose = lock?.applyTo(onTrack, standing, 0.0) ?: onTrack
-            val isBlocked = car.body.roomPoints.any { probe.isInsideABlock(pose.placeFromFloor(it)) }
+            if (sample == 0) mayStandOut = standsOutOfTheWorld(car.body, pose, level)
+            val isBlocked = car.body.roomPoints.any { point ->
+                val placed = pose.placeFromFloor(point)
+                outOfTheWorld(placed, level) > mayStandOut || probe.isInsideABlock(placed)
+            }
             if (isBlocked) return Blocked(along, lastClear, pose)
             lastClear = along
         }
         return null
     }
+
+    /** How far past the top or bottom of [level] the furthest of [body]'s room is, standing as [pose]; nothing where it is all inside. */
+    fun standsOutOfTheWorld(body: CarBody, pose: CarPose, level: LevelHeightAccessor): Double =
+        body.roomPoints.maxOfOrNull { outOfTheWorld(pose.placeFromFloor(it), level) } ?: 0.0
+
+    private fun outOfTheWorld(point: Vec3, level: LevelHeightAccessor): Double =
+        maxOf(point.y - (level.maxY + 1), level.minY - point.y, 0.0)
 
     /** Where a car is first blocked, [distance] along its track and standing as [pose]; and the last place before it that it fits, if any. */
     class Blocked(val distance: Double, val lastClear: Double?, val pose: CarPose)

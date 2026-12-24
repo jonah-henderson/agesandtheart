@@ -123,7 +123,7 @@ object CarHints {
         val heldAt = if (isADock) {
             val here = line.car.distanceAt(line.track, time)
             val dock = Bound(legIndex, anchorAt)
-            RestingPlaces.at(line, body, dock, RestingPlaces.isHeadedOnward(line, dock, here)).at
+            RestingPlaces.at(line, body, dock, RestingPlaces.isHeadedOnward(line, dock, here), level).at
         } else {
             val toward = hint.towardTheNext
             val neighbour = if (toward >= 0) index + 1 else index - 1

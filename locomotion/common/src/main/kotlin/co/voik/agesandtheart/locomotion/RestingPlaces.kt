@@ -1,7 +1,11 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.ride.CarPose
+import co.voik.agesandtheart.locomotion.ride.CarState
+import net.minecraft.world.level.LevelHeightAccessor
 import kotlin.math.abs
+import kotlin.math.ceil
 
 /**
  * Where a car comes to rest on its line: worked out alike on the server, which sends it there, and on a client, which shows
@@ -9,20 +13,47 @@ import kotlin.math.abs
  */
 object RestingPlaces {
     private const val SAME_PLACE = 1.0e-4
+    private const val HALF_A_BLOCK = 0.5
 
     /**
      * Where the car on [line], built of [body], comes to rest at [stop], arriving onward along the line where [isOnward]: with
      * its stop plate's cell there; where it has none, its leading end's, the end toward the way it goes, or for a car held
      * beside its track the cell over its floor, as though a plate lay there. So it stands square at a dock squared to the
-     * world. Never so near an end of the line that a bogey would leave the track.
+     * world. Never so near an end of the line that a bogey would leave the track; and where it would stand partly past the
+     * top or bottom of [world], back the way it came by as many whole blocks as it takes to stand inside, still at the stop.
      */
-    fun at(line: RailLine, body: CarBody, stop: Bound, isOnward: Boolean): Bound {
+    fun at(line: RailLine, body: CarBody, stop: Bound, isOnward: Boolean, world: LevelHeightAccessor): Bound {
         val leg = line.legs.getOrNull(stop.leg) ?: return stop
         val holding = line.holdingFor(leg.mounting)
         val ahead = aheadAlongTheTrack(leg, stop.at, line.facesOnwardOn(stop.leg))
         val linedUp = body.stopPlateAhead(holding) ?: body.floorAhead(holding).takeIf { leg.mounting.isBeside }
         val heldAt = if (linedUp != null) stop.at - ahead * linedUp else stop.at - leadingEnd(alongTheTrack(body.endsAhead(holding), ahead), isOnward)
-        return stop.copy(at = withItsBogeysOnTheTrack(line, body, stop.leg, heldAt))
+        val resting = withItsBogeysOnTheTrack(line, body, stop.leg, heldAt)
+        return stop.copy(at = nearestInside(line, body, stop, resting, isOnward, world) ?: resting)
+    }
+
+    /** The nearest place to [resting], back the way the car came, that it stands inside [world] and is still at [stop]; null where there is none. */
+    private fun nearestInside(line: RailLine, body: CarBody, stop: Bound, resting: Double, isOnward: Boolean, world: LevelHeightAccessor): Double? {
+        if (standsInside(line, body, stop.leg, resting, world)) return resting
+        val back = if (isOnward) -1.0 else 1.0
+        val ends = endsAlongTheTrack(line, body, stop.leg, resting)
+        val itsLength = ceil(ends.endInclusive - ends.start).toInt() + 1
+        fun isStillAtTheStop(at: Double): Boolean {
+            val endsThere = endsAlongTheTrack(line, body, stop.leg, at)
+            return stop.at - at in (endsThere.start - HALF_A_BLOCK)..(endsThere.endInclusive + HALF_A_BLOCK)
+        }
+        fun isOnTheTrack(at: Double) = abs(withItsBogeysOnTheTrack(line, body, stop.leg, at) - at) < SAME_PLACE
+        return (1..itsLength).map { resting + back * it }
+            .firstOrNull { isOnTheTrack(it) && isStillAtTheStop(it) && standsInside(line, body, stop.leg, it, world) }
+    }
+
+    /** Whether the car on [line], built of [body], stands wholly between the bottom and the top of [world], as blocks can, held at [at] on leg [legIndex]. */
+    fun standsInside(line: RailLine, body: CarBody, legIndex: Int, at: Double, world: LevelHeightAccessor): Boolean {
+        val leg = line.legs.getOrNull(legIndex) ?: return true
+        val standing = CarState(standingAt = at, facesOnward = line.facesOnwardOn(legIndex))
+        val pose = CarPose.of(leg.track, line.holdingFor(leg.mounting), standing, 0.0, besideFacing = leg.besideFacing)
+        val heights = body.corners.map { pose.placeFromFloor(it).y }
+        return heights.min() >= world.minY - SAME_PLACE && heights.max() <= world.maxY + 1 + SAME_PLACE
     }
 
     /** Whether the car on [line], standing [here] along its leg, would go onward along the line to reach [stop]: the way it faces, where it is there already. */
