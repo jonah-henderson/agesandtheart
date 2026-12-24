@@ -1,0 +1,10 @@
+[bugfix] fixed some circumstances where you could fall through rail car as it starts moving
+[bugfix] fixed some blocks not getting rendered when part of rail cars
+[bugfix] fixed some blocks not playing their animations when part of rail cars
+[bugfix] fixed cars losing their settings and items in onboard inventories when broken
+[bugfix] fixed lasers vanishing at a distance even when render distance is up
+[bugfix] fixed mirrors showing wrong reflections in some circumstances
+[bugfix] fixed linking panels showing some effects from the Age you are in
+[bugfix] fixed framed images from flickering when many are close together
+[bugfix] fixed some ordering issues of transparent items (meteor trails, slide carousel beams) when Improved Transparency is off
+[bugfix] fixed internal clean up potentially causing crashes on exit
