@@ -1,0 +1,2 @@
+[bugfix] fixed track wrenches not allowing stations on vertical aligned track
+[bugfix] allow mining rails directly instead of needing to open the track overlay and mine a track anchor
