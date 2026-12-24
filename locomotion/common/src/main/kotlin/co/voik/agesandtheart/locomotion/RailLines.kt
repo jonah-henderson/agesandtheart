@@ -185,6 +185,9 @@ data class LineBody(
     }
 }
 
+/** The doors in [cells] of a car, to be opened or shut at game time [at]. */
+private class DoorsDue(val cells: Set<BlockPos>, val opens: Boolean, val at: Long)
+
 /** A block of a car's body changed on board in transit, as a door opened by hand: its [cell] and the [state] it is now. */
 data class ChangedBlock(val cell: BlockPos, val state: BlockState) {
     companion object {
@@ -556,6 +559,9 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
 
     /** The lines whose cars have been seen standing as blocks since the level opened. */
     private val seenStanding = mutableSetOf<Int>()
+
+    /** Doors to be opened or shut in a moment, by line: at once, clients would never see them as they were, nor see them move. */
+    private val doorsDue = mutableMapOf<Int, DoorsDue>()
 
     /** Whether waiting cars are being tried, so a send among them does not try them again first. */
     private var isTryingTheWaiting = false
@@ -1592,7 +1598,8 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val id = if (before != null && isUnchanged) before.id else CarBodies.of(level).add(found.body)
         val abilities = abilitiesWith(line.panelAbilities, found.body)
         val panels = found.body.panels.map { LinePanel(it.cell, (found.panels[it.cell] ?: line.panelAt(it.cell)).tidied(abilities)) }
-        return LineBody(id, found.body.holdings, panels, opensDoorsAtDocks = before?.opensDoorsAtDocks ?: true)
+        if (found.stillOpen.isNotEmpty()) doorsDue[line.id] = DoorsDue(found.stillOpen.keys, opens = false, level.gameTime + DOORS_SHUT_AFTER)
+        return LineBody(id, found.body.holdings, panels, changed = found.stillOpen, opensDoorsAtDocks = before?.opensDoorsAtDocks ?: true)
     }
 
     /** Seats in line [id]'s car whoever sat on each of its cushions as it stood as blocks, each on that cushion. */
@@ -1622,7 +1629,18 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         seenStanding += line.id
         if (line.body?.opensDoorsAtDocks == false) return
         val opened = doorsOpenedAt(dock, body, level)
-        for (cell in opened) CarDoors.setInTheWorld(level, squared.worldOf(cell), open = true)
+        if (opened.isNotEmpty()) doorsDue[line.id] = DoorsDue(opened, opens = true, level.gameTime + DOORS_OPEN_AFTER)
+    }
+
+    /** Opens the doors of each car that has stood at its dock a moment, and shuts those of each that has just left one. */
+    private fun workTheDoorsDue(level: ServerLevel) {
+        val due = doorsDue.filterValues { level.gameTime >= it.at }
+        for ((id, doors) in due) {
+            doorsDue.remove(id)
+            val line = byId[id] ?: continue
+            val isStanding = StandingCars.of(level)[id] != null
+            if (isStanding == doors.opens) setDoors(line, doors.cells, doors.opens, level)
+        }
     }
 
     /** The doors of [body] that [dock] opens: those on the sides of the car it says, as the car faces. */
@@ -1631,19 +1649,16 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         return body.doors.filterValues { it in sides }.keys
     }
 
-    /** [found], the car on [line] leaving, with the doors its dock opened shut again, heard shutting. */
+    /** [found], the car on [line] leaving, with the doors its dock opened to be shut again as it goes. */
     private fun shutOnLeaving(line: RailLine, found: CarsAsBlocks.Found, level: ServerLevel): CarsAsBlocks.Found {
         if (line.body?.opensDoorsAtDocks == false) return found
         val dock = dockStoodAt(line, level) ?: return found
         val body = found.body
         val toShut = doorsOpenedAt(dock, body, level).filter { CarDoors.isOpen(body.blocks.getValue(it)) }
         if (toShut.isEmpty()) return found
-        val standing = StandingCars.of(level)[line.id]
-        val first = toShut.first()
-        if (standing != null) CarDoors.heard(level, Vec3.atCenterOf(standing.squared.worldOf(first)), body.blocks.getValue(first), open = false)
         val shut = toShut.associateWith { CarDoors.turned(body.blocks.getValue(it), open = false) }
         val leaving = CarBody(body.blocks + shut, body.cushions, body.blockEntities)
-        return CarsAsBlocks.Found(leaving, found.blocks, found.cushions, found.panels)
+        return CarsAsBlocks.Found(leaving, found.blocks, found.cushions, found.panels, stillOpen = toShut.associateWith(body.blocks::getValue))
     }
 
     /**
@@ -2292,6 +2307,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
             tryTheWaiting(level)
         }
         forgetCarsWithNoBogeyLeft(level)
+        workTheDoorsDue(level)
         moveLevers(level)
         val isTimeToLookAhead = level.gameTime % LOOKED_AHEAD_EVERY == 0L
         for (seen in all) {
@@ -2460,6 +2476,12 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         private const val KNOCK_VOLUME = 0.6f
         private const val KNOCK_PITCH = 0.6f
         private const val HALF = 0.5
+
+        /** How long a car stands at its dock before its doors open, in ticks: past when clients draw its blocks and not its body. */
+        private const val DOORS_OPEN_AFTER = 6L
+
+        /** How long after leaving a car's doors shut, in ticks. */
+        private const val DOORS_SHUT_AFTER = 2L
 
         /** How often a car waiting for its way to clear looks again, in ticks. */
         private const val WAITING_TRIED_EVERY = 20L

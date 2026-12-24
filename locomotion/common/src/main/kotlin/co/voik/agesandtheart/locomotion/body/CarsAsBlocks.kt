@@ -95,8 +95,17 @@ object CarsAsBlocks {
         }
     }
 
-    /** A car found as it stands, to be taken up: its [body], the blocks it is in the world, its cushions there, and what its panels carry. */
-    class Found(val body: CarBody, val blocks: Set<BlockPos>, val cushions: Map<Cushion, BodyCushion>, val panels: Map<BlockPos, PanelLayout>) : Finding
+    /**
+     * A car found as it stands, to be taken up: its [body], the blocks it is in the world, its cushions there, and what its
+     * panels carry. Its doors to be shut once it is under way are shut in its body, and are in [stillOpen] as they stand.
+     */
+    class Found(
+        val body: CarBody,
+        val blocks: Set<BlockPos>,
+        val cushions: Map<Cushion, BodyCushion>,
+        val panels: Map<BlockPos, PanelLayout>,
+        val stillOpen: Map<BlockPos, BlockState> = emptyMap(),
+    ) : Finding
 
     /** The car [standing], built of [before] as it was set down, as it stands now to be taken up; or why it cannot be. */
     fun find(standing: StandingCar, before: CarBody, level: ServerLevel): Finding {
