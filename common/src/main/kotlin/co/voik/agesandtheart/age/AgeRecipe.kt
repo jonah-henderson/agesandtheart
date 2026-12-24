@@ -174,7 +174,7 @@ data class AgeRecipe(
          * Bumped by hand whenever a change to generation would make the same recipe produce different
          * terrain. What moved at each version: `notes/generator-versions.md`.
          */
-        const val CURRENT_GENERATOR_VERSION = 31
+        const val CURRENT_GENERATOR_VERSION = 32
 
         val MAP_CODEC: MapCodec<AgeRecipe> = RecordCodecBuilder.mapCodec { instance ->
             instance.group(
@@ -234,7 +234,8 @@ data class AgeRecipe(
                         .let {
                             if (version <= FormerWaterEasing.LAST_GENERATOR_OF_THE_FORMER_WATER_EASING) FormerWaterEasing.carriedOver(it)
                             else it
-                        },
+                        }
+                        .let { if (version <= FormerDepths.LAST_GENERATOR_OF_THE_FORMER_DEPTHS) FormerDepths.carriedOver(it) else it },
                     seed = seed,
                     character = character,
                     // An Age written before the page count was kept reads it off the pages it was laid with,

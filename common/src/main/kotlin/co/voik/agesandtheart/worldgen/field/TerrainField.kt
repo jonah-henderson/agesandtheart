@@ -94,6 +94,7 @@ enum class FieldKind(private val makeCodec: (Codec<TerrainField>) -> MapCodec<ou
     RIDGE({ Ridge.CODEC }),
     CANYON({ Canyon.CODEC }),
     WANDERING_CANYONS({ WanderingCanyons.CODEC }),
+    SEA_TRENCHES({ self -> SeaTrenches.codec(self) }),
     CELL_CANYON({ CellCanyon.CODEC }),
     DRAINAGE({ Drainage.CODEC }),
     MOUNTAIN_RANGE({ MountainRange.CODEC }),

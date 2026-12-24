@@ -7,7 +7,9 @@ import co.voik.agesandtheart.age.FormerEasing
 import co.voik.agesandtheart.age.FormerIslands
 import co.voik.agesandtheart.age.FormerBareWindswept
 import co.voik.agesandtheart.age.FormerUnspacedShapes
+import co.voik.agesandtheart.age.FormerDepths
 import co.voik.agesandtheart.age.FormerUncutSnow
+import co.voik.agesandtheart.age.aspect.Sea
 import co.voik.agesandtheart.age.FormerIslandWear
 import co.voik.agesandtheart.age.FormerUnsaidWear
 import co.voik.agesandtheart.age.FormerWear
@@ -278,6 +280,19 @@ class LandVarietyCheck : FunSpec({
         check(read(last, windy = true).optionsFor(Aspect.AIR).isTrue(Atmosphere.FORMER_UNCUT_SNOW)) { "the old windy Age cut its snow" }
         check(!read(last + 1, windy = true).optionsFor(Aspect.AIR).isTrue(Atmosphere.FORMER_UNCUT_SNOW)) { "a new windy Age kept its snow smooth" }
         check(!read(last, windy = false).optionsFor(Aspect.AIR).isTrue(Atmosphere.FORMER_UNCUT_SNOW)) { "an old Age with no wind was marked" }
+    }
+
+    test("a deep sea written before generator 32 stands where its depth drew it, and a new one at its full height") {
+        fun raiseIn(version: Int): Int {
+            val deep = AgeComposition(terrains = listOf(Terrain.HILLS)).withOptions(Aspect.SEA, Sea.DEPTH.name, listOf("0.85..0.85"))
+            val recipe = AgeRecipe(AgeWorld.Composed(deep), seed = SEED, generatorVersion = version)
+            val saved = AgeRecipe.CODEC.encodeStart(JsonOps.INSTANCE, recipe).getOrThrow()
+            val read = AgeRecipe.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow().composition ?: error("no composition")
+            return Sea.raiseOverOurRock(read.optionsFor(Aspect.SEA), SEED)
+        }
+        val last = FormerDepths.LAST_GENERATOR_OF_THE_FORMER_DEPTHS
+        check(raiseIn(last) == Sea.ABYSSAL_RAISE) { "the old Age's sea moved to ${raiseIn(last)} blocks up" }
+        check(raiseIn(last + 1) > Sea.ABYSSAL_RAISE) { "a new Age's deep sea still stands only as far up as its depth drew" }
     }
 
     test("an Age written before the banks were held still wears through them, and a new one does not") {

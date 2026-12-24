@@ -594,6 +594,12 @@ instrument(
 )
 
 instrument(
+    "abyss", "documentation", "co.voik.agesandtheart.preview.AbyssSurveyKt",
+    "What a deep sea makes of each landform: how much stands dry, how much is abyss enough for a vent, and how far off the nearest is. " +
+        "Takes a radius, a step, a number of seeds and landform keys, e.g. --args=\"800 37 3 gentle sheer\"",
+)
+
+instrument(
     "vanillasea", "documentation", "co.voik.agesandtheart.preview.VanillaSeaSurveyKt",
     "How much of vanilla's land a raised sea leaves above water, and how deep an abyss each line gives.",
 )

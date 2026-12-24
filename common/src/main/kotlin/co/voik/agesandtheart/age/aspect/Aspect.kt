@@ -385,7 +385,7 @@ enum class Aspect(
                 PlanetaryRingsAspect.RINGSDENSITY,
                 Prism.COLOURS_CYCLING, Prism.COLOUR_CYCLE_PACE,
             )
-            SEA -> listOf(Sea.DEPTH, Sea.CLIMBING, Sea.POROSITY)
+            SEA -> listOf(Sea.DEPTH, Sea.CLIMBING, Sea.POROSITY, Sea.FORMER_DEPTHS)
             // What holds of every landform and every creature, whichever is seated or lives there.
             TERRAIN -> listOf(
                 Terrain.TORN, Terrain.POROSITY, Terrain.INCONGRUOUS, Terrain.FORMER_SIZES, Terrain.VARIETY, Terrain.FORMER_LAND, Terrain.PATCHWORK,

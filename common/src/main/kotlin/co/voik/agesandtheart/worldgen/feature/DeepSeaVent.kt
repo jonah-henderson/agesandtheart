@@ -6,6 +6,7 @@ import net.minecraft.server.level.ColumnPos
 import co.voik.agesandtheart.generation.AgeChunkGenerator
 import co.voik.agesandtheart.content.HadalfishArrivals
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.util.RandomSource
 import net.minecraft.world.level.WorldGenLevel
 import net.minecraft.world.level.block.Blocks
@@ -60,10 +61,13 @@ object DeepSeaVent : Feature {
         random: RandomSource,
         origin: BlockPos,
     ): Boolean {
-        val floor = level.getHeight(Heightmap.Types.OCEAN_FLOOR, origin.x, origin.z)
-        val chimneyHeight = SHORTEST_CHIMNEY + random.nextInt(TALLEST_CHIMNEY - SHORTEST_CHIMNEY + 1)
+        val line = (generator as? AgeChunkGenerator)?.abyssPlane ?: return false
+        val floor = floorOfTheAbyss(level, origin.x, origin.z, line)
+        val deepWaterOverTheFloor = line - floor + 1
+        if (random.nextDouble() >= oddsOver(deepWaterOverTheFloor)) return false
+        val wantedHeight = SHORTEST_CHIMNEY + random.nextInt(TALLEST_CHIMNEY - SHORTEST_CHIMNEY + 1)
+        val chimneyHeight = minOf(wantedHeight, tallestUnder(deepWaterOverTheFloor))
         if (!standsInOpenAbyss(level, origin.x, origin.z, floor, chimneyHeight)) return false
-        if (!isDeepEnoughForTheTry(generator, floor, random)) return false
         val vent = Silhouette(random, leansFrom = floor)
         val chamberHeight = SHALLOWEST_CHAMBER + random.nextInt(DEEPEST_CHAMBER - SHALLOWEST_CHAMBER + 1)
         val chamberTop = floor - NECK_BLOCKS - 1
@@ -78,6 +82,15 @@ object DeepSeaVent : Feature {
         hangTheLanterns(level, origin, vent, floor, chimneyHeight, random)
         HadalfishArrivals.keepOneByTheVent(level, random, BlockPos(origin.x, floor + chimneyHeight, origin.z))
         return true
+    }
+
+    /** The first block over the ground under the sea, or under the abyss itself where rock roofs it over the [line]. */
+    private fun floorOfTheAbyss(level: WorldGenLevel, x: Int, z: Int, line: Int): Int {
+        val top = level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z)
+        if (top <= line) return top
+        val at = BlockPos.MutableBlockPos(x, line, z)
+        while (at.y > level.minY && level.getFluidState(at).`is`(DeepWater.DEEP_WATER)) at.move(Direction.DOWN)
+        return at.y + 1
     }
 
     /**
@@ -102,14 +115,18 @@ object DeepSeaVent : Feature {
     }
 
     /**
-     * **Likelier the deeper the abyss over it** (Jonah, 2026-10-19), so trenches and fissures hold more of them: a try
-     * is kept in proportion to the deep water over the floor, every one of them at [SURELY_FROM] blocks and up.
+     * How often a try at a vent is kept under this much deep water: likelier the deeper, so trenches and fissures hold more
+     * of them, from [ODDS_IN_THE_SHALLOWEST] to every one of them at [SURELY_FROM] blocks and up; never where not even a
+     * stub of a chimney fits.
      */
-    private fun isDeepEnoughForTheTry(generator: ChunkGenerator, floor: Int, random: RandomSource): Boolean {
-        val line = (generator as? AgeChunkGenerator)?.abyssPlane ?: return false
-        val deepWaterOverTheFloor = line - floor + 1
-        return random.nextDouble() * SURELY_FROM < deepWaterOverTheFloor
+    fun oddsOver(deepWaterOverTheFloor: Int): Double {
+        if (tallestUnder(deepWaterOverTheFloor) < SHORTEST_THAT_FITS) return 0.0
+        val depthShare = (deepWaterOverTheFloor / SURELY_FROM).coerceAtMost(1.0)
+        return ODDS_IN_THE_SHALLOWEST + (1.0 - ODDS_IN_THE_SHALLOWEST) * depthShare
     }
+
+    /** The tallest chimney this much deep water covers with [CLEAR_OVER_THE_MOUTH] to spare. */
+    private fun tallestUnder(deepWaterOverTheFloor: Int): Int = deepWaterOverTheFloor - CLEAR_OVER_THE_MOUTH - 1
 
     /**
      * Stone under the vent wherever the sea bed falls away beneath it (Jonah, 2026-10-19): on a slope or a ledge
@@ -332,6 +349,10 @@ object DeepSeaVent : Feature {
     private const val LEAN_PER_BLOCK = 0.18
 
     private const val SHORTEST_CHIMNEY = 7
+
+    /** The shortest a chimney is cut down to where the abyss is too shallow for the one it drew. */
+    private const val SHORTEST_THAT_FITS = 4
+    private const val ODDS_IN_THE_SHALLOWEST = 0.5
 
     /** Blocks of deep water over the floor at and past which every try at a vent is kept. */
     private const val SURELY_FROM = 48.0

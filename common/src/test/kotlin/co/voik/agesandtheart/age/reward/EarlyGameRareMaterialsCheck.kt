@@ -128,6 +128,17 @@ class EarlyGameRareMaterialsCheck : FunSpec({
         }
     }
 
+    test("a deep sea vents over any land it covers, and over a void only where the book names it") {
+        for (terrain in listOf(Terrain.MOUNTAINOUS, Terrain.FLATLANDS, Terrain.SOLID)) {
+            check(EarlyGameRareMaterials.ventsTheAbyss(abyssal().drowning().copy(terrains = listOf(terrain)), SEED, Spending.NOTHING)) {
+                "$terrain was promised nothing, where a deep sea is given to every landform"
+            }
+        }
+        val hanging = abyssal().drowning().copy(terrains = listOf(Terrain.VOID), seaNamed = false)
+        check(!EarlyGameRareMaterials.ventsTheAbyss(hanging, SEED, Spending.NOTHING)) { "a void with no sea named was promised gloomgrit" }
+        check(EarlyGameRareMaterials.ventsTheAbyss(hanging.copy(seaNamed = true), SEED, Spending.NOTHING)) { "a named deep sea under a void was promised nothing" }
+    }
+
     /** A deluge the Age fell into is still a sea rising over you, as an inflicted blizzard still freezes. */
     test("a deluge instability inflicted counts") {
         val inflicted = Spending(

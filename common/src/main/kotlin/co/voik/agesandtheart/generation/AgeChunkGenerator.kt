@@ -678,10 +678,14 @@ class AgeChunkGenerator(
      *   Asked at the abyss line rather than at the surface, because the biome that matters is the one down
      *   where the water would be.
      *
+     * A cavern of ours the sea was let into under solid rock ([AgeRock.Ours.abyssUnderRock]) needs neither.
+     *
      * [biomeAtTheLine] is the biome at the abyss line. The fill and the settling tick read it off the chunk,
      * which is safe there: `BIOMES` runs before `NOISE`, so the biomes are settled by the time either asks.
      */
     private fun abyssBelongsIn(biomeAtTheLine: Holder<Biome>, ours: AgeRock.Ours, worldX: Int, worldZ: Int): Boolean {
+        val isInAFloodedCavern = ours.abyssUnderRock?.columnSpans(worldX, worldZ)?.contains(abyssLine) == true
+        if (isInAFloodedCavern) return true
         // **The biome first, because it is an array read and the other is a whole field tree.** This runs
         // per column of the fill, and the landform of a volcanic Age is the most expensive thing in it.
         if (biomeAtTheLine.`is`(DeepWater.NO_ABYSS)) return false

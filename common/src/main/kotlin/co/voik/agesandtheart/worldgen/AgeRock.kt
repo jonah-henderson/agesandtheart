@@ -49,6 +49,11 @@ sealed interface AgeRock {
          * and its bedrock roof find the underside of a lid without being told it is there.
          */
         val ground: TerrainField? = null,
+        /**
+         * Caverns under rock the sea stands in as it does over a sea floor, so the abyss does too; null for almost every
+         * Age. Not serialised: like the biomes' own copy, it is rebuilt from the recipe.
+         */
+        val abyssUnderRock: TerrainField? = null,
     ) : AgeRock {
         override val kind = Kind.OURS
 

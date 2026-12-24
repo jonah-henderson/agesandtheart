@@ -92,8 +92,7 @@ object EarlyGameRareMaterials {
      *
      * **The abyss is judged from the recipe, not found in the world**, so the survey can promise it at the
      * desk. Whether a given stretch of floor is deep enough is still the vent's own to check, and it refuses
-     * any column that is not deep water from foot to mouth — so a raised sea over high ground promises vents
-     * that stand only where the floor falls away.
+     * any column that is not deep water from foot to mouth.
      */
     fun ventsTheAbyss(
         composition: AgeComposition,
@@ -105,13 +104,14 @@ object EarlyGameRareMaterials {
      * Whether the sea is water and stands high enough over its ground to hold an abyss.
      *
      * Deep water only ever replaces a plain water sea, and only where the water over it is deeper than any
-     * vanilla ocean. [Sea.ABYSSAL_RAISE] is where `deep` begins, which is where it was measured to start
-     * growing deep water on the flat-floored landforms — nothing short of it grows any on any landform.
+     * vanilla ocean. [Sea.ABYSSAL_RAISE] is where `deep` begins, and from there up every landform has a sea with an abyss in
+     * it, near enough to find (`:common:abyss`). Land hanging in the void takes one only where the book names its sea.
      */
     fun holdsAnAbyss(composition: AgeComposition, seed: Long): Boolean {
         val isWater = Sea.areWater(composition.seas)
         val raise = Sea.depthShift(composition.optionsFor(Aspect.SEA, 0), seed)
-        return isWater && raise >= Sea.ABYSSAL_RAISE
+        val someLandTakesTheSea = composition.seaNamed || composition.terrains.any { it.hasGroundBeneath }
+        return isWater && raise >= Sea.ABYSSAL_RAISE && someLandTakesTheSea
     }
 
     /**
@@ -339,11 +339,10 @@ object EarlyGameRareMaterials {
 
 
     /**
-     * One chunk in this many tries for a vent, each kept as the abyss is deep there (`DeepSeaVent`): a third of
-     * them over the sixteen blocks of abyss vanilla's terrain averages, which is the one in thirty-two this was
-     * before depth counted, and all of them in a trench.
+     * One chunk in this many tries for a vent, each kept as the abyss is deep there (`DeepSeaVent.oddsOver`): from a
+     * vent every hundred blocks or so in the shallowest abyss one fits in, to one every eighty in a trench.
      */
-    private const val VENT_RARITY = 12
+    const val VENT_RARITY = 24
 
     /**
      * How much raw stone an Age that bakes it holds.

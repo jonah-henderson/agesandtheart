@@ -49,6 +49,8 @@ data class BiomeBand(
      * own sea and moves with each territory's: a territory with a higher sea raises it, and one with none has no band.
      */
     val sea: SeaFill? = null,
+    /** Space under rock that the band fills although [above] is over it — caverns the sea stands in. */
+    val alsoIn: TerrainField? = null,
 ) {
 
     /** [above]'s columns, remembered: a band is asked per quart cell, many levels to a column. */
@@ -59,7 +61,8 @@ data class BiomeBand(
         val roof = roofAt(blockX, blockZ) ?: return null
         if (blockY !in floorY..roof) return null
         val bed = aboveColumns?.at(blockX, blockZ)?.highestSolidY
-        if (bed != null && blockY <= bed) return null
+        val isUnderTheBed = bed != null && blockY <= bed
+        if (isUnderTheBed && alsoIn?.columnSpans(blockX, blockZ)?.contains(blockY) != true) return null
         return biome
     }
 
@@ -71,7 +74,7 @@ data class BiomeBand(
 
     companion object {
         /**
-         * **[above] and [sea] are deliberately not serialised.** A field tree is rebuilt from the recipe on every open
+         * **[above], [sea] and [alsoIn] are deliberately not serialised.** A field tree is rebuilt from the recipe on every open
          * and the band is built beside it, so writing one down would be a second description of the same
          * rock — and the two could disagree.
          */

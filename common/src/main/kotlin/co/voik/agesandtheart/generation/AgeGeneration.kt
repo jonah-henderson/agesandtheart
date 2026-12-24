@@ -104,6 +104,8 @@ import co.voik.agesandtheart.age.Seam
 import co.voik.agesandtheart.age.Spending
 import co.voik.agesandtheart.age.Spread
 import co.voik.agesandtheart.worldgen.FormationLookup
+import co.voik.agesandtheart.worldgen.DeepSeaBed
+import co.voik.agesandtheart.worldgen.field.SeaTrenches
 
 /**
  * Turns an [AgeRecipe] into the generator that builds its world — a pure function of the recipe (plus the
@@ -148,8 +150,16 @@ object AgeGeneration {
 
         val table = terrainTableOf(composition, seed)
         // An Age laid out by the table sets its landforms at one sea; one written before keeps each at its own.
+        val seaOptions = composition.optionsFor(Aspect.SEA, 0)
+        val seaIsDeep = Sea.isDeep(seaOptions, seed) && composition.seas.any { !it.isEmpty }
+        val seaShift = Sea.raiseOverOurRock(seaOptions, seed)
         val sea = table?.let {
-            Terrain.seaSettingFor(composition.terrains, { member -> composition.optionsFor(Aspect.TERRAIN, member) }, { saltFor(seed, it) })
+            Terrain.seaSettingFor(
+                composition.terrains,
+                { member -> composition.optionsFor(Aspect.TERRAIN, member) },
+                { saltFor(seed, it) },
+                deepRaise = seaShift.takeIf { seaIsDeep },
+            )
         }
         val ground = laidOut(character.mapFor(Aspect.TERRAIN, landmass, seed, torn), table, composition, seed)
         // **Null where the rock is vanilla's, and this is the one place that is decided**: no field is
@@ -165,7 +175,6 @@ object AgeGeneration {
         val grounds = if (composition.terrains.any { it.isVanillas }) null else groundsOf(composition, window, seed, table, sea, FormationLookup.of(server.registryAccess()))
         val merged = landmass.seam == Seam.MERGED
         val waterlines = waterlinesOf(composition, seed, sea)
-        val seaShift = Sea.depthShift(composition.optionsFor(Aspect.SEA, 0), seed)
         // A sea of nothing leaves open air under its level, where a drowned river would still be seen.
         val everySeaFillsBelowItsLevel = composition.seas.isNotEmpty() && composition.seas.none { it.isEmpty }
         val leavesDrownedWaterOut = everySeaFillsBelowItsLevel && !composition.anyMemberSays(Aspect.TERRAIN, Terrain.FORMER_WATER_EASING)
@@ -179,7 +188,10 @@ object AgeGeneration {
             seaLevels = if (leavesDrownedWaterOut) waterlines.map { it?.plus(seaShift) ?: SeaFill.NO_SEA } else emptyList(),
         )
         val drawnSeam = DrawnSeam.of(landmass, composition.terrains)
-        val ourGround = grounds?.let { ourGround(composition, it, drawnSeam, territories, window, seed, torn, overlay, dislocation) }
+        val seaIsWater = Sea.areWater(composition.seas)
+        val deepSea = SeaFill.Territories(ground, waterlines.map { it?.plus(seaShift) ?: SeaFill.NO_SEA })
+            .takeIf { sea?.deepRaise != null && seaIsWater }
+        val ourGround = grounds?.let { ourGround(composition, it, drawnSeam, territories, window, seed, torn, overlay, dislocation, deepSea) }
 
         val chasm = ourGround?.chasm
         val standing = ourGround?.standing
@@ -237,13 +249,12 @@ object AgeGeneration {
         val vanillasCavesTaken = onVanillasOverworld && composition.underground != Underground.NOISE_CAVES
         // **Vanilla's rock pours its own sea**, so the book's depth moves its level rather than a fill of ours,
         // and where the sea's top stands is read off that level — the abyss and its wreckage are laid against it.
-        val writtenSeaShift = Sea.depthShift(composition.optionsFor(Aspect.SEA, 0), seed)
+        val writtenSeaShift = Sea.depthShift(seaOptions, seed)
         val vanillasSeaShift = Sea.raiseOnVanillasRock(writtenSeaShift)
         val vanillasSeaFluid = composition.seas.firstOrNull()?.substance() ?: vanillasRockSettings.value().defaultFluid()
         // **An abyss on vanilla's rock only where a deep sea was asked for** (Jonah, 2026-10-17), where a rock of
         // ours has one wherever its sea runs deep enough.
         // **And only in a sea of water** (Jonah, 2026-10-19), on either rock — see [Sea.areWater].
-        val seaIsWater = Sea.areWater(composition.seas)
         val vanillasAbyssAsked = writtenSeaShift >= Sea.ABYSSAL_RAISE && seaIsWater
         // **A rock that pours no sea of its own takes one only where a book names it** (Jonah, 2026-10-17): the End's
         // sea level is the bottom of its own noise, so it never pours one, and a named sea is laid by the overlay
@@ -252,7 +263,7 @@ object AgeGeneration {
         val seaUnderVanillasVoid = ourGround == null && vanillasPoursNoSea && composition.seaNamed && !vanillasSeaFluid.isAir
         val seaSurfaceY = seaFill.surfaceY ?: when {
             ourGround != null || vanillasSeaFluid.isAir -> null
-            vanillasPoursNoSea -> if (seaUnderVanillasVoid) window.minY + SEA_UNDER_THE_VOID - 1 else null
+            vanillasPoursNoSea -> if (seaUnderVanillasVoid) seaUnderTheVoidTopsOutAt(window, seaIsDeep) else null
             else -> vanillasRockSettings.value().seaLevel() + vanillasSeaShift - 1
         }
         // **The abyss on vanilla's rock is laid into each chunk once its rock is poured**, rather than banded by the
@@ -367,7 +378,10 @@ object AgeGeneration {
                     abyssLineOf(seaSurfaceY, window)
                         ?.takeIf { ourGround != null && seaIsWater }
                         ?.let { line ->
-                            BiomeBand(abyssBiome(server), window.minY, line, ourGround?.rock?.landform, seaFill.takeIf { table != null })
+                            BiomeBand(
+                                abyssBiome(server), window.minY, line, ourGround?.rock?.landform, seaFill.takeIf { table != null },
+                                alsoIn = ourGround?.rock?.abyssUnderRock,
+                            )
                         },
                 ),
             )
@@ -504,7 +518,7 @@ object AgeGeneration {
             // builds into its own shape ([ourGround]); vanilla's overworld and End have none of their own.
             overlay = if (ourGround == null) {
                 overlay.alsoRaising(roofOverVanillasRock(composition, window, seed))
-                    .let { if (seaUnderVanillasVoid) it.withASeaUnderTheVoid(window, vanillasSeaFluid) else it }
+                    .let { if (seaUnderVanillasVoid) it.withASeaUnderTheVoid(window, vanillasSeaFluid, seaIsDeep, seed) else it }
                     .let { if (vanillasUnderground == null) it else it.cutBeneath(vanillasUnderground, vanillasSeaFluid) }
             } else {
                 Overlay.NONE
@@ -766,7 +780,8 @@ object AgeGeneration {
     private fun waterlinesOf(composition: AgeComposition, seed: Long, sea: Terrain.SeaSetting?): List<Int?> {
         val everyLandformFloats = composition.terrains.all { it.takesASeaOnlyWhenNamed }
         return composition.terrains.mapIndexed { member, terrain ->
-            val withheld = terrain.takesASeaOnlyWhenNamed && !composition.seaNamed && !everyLandformFloats
+            val waitsToBeNamed = terrain.takesASeaOnlyWhenNamed || terrain == Terrain.VOID
+            val withheld = waitsToBeNamed && !composition.seaNamed && !everyLandformFloats
             if (withheld) null
             else terrain.waterlineAt(composition.optionsFor(Aspect.TERRAIN, member), saltFor(seed, member), sea)
         }
@@ -805,6 +820,23 @@ object AgeGeneration {
         val landform: TerrainField get() = rock.landform
     }
 
+    /**
+     * The trenches in the floor of a [deepSea], cut into [land] wherever the sea covers it; null where the sea is not deep.
+     * Land hanging in the void has none, its whole sea bed being an abyss.
+     */
+    fun trenchesIn(land: TerrainField, composition: AgeComposition, deepSea: SeaFill.Territories?, seed: Long): TerrainField? {
+        val hasASeaFloor = composition.terrains.any { it.hasGroundBeneath }
+        if (deepSea == null || !hasASeaFloor) return null
+        return SeaTrenches(
+            ground = land,
+            sea = deepSea,
+            abyssUnder = DeepWater.DEEPEST_VANILLA_SEA,
+            roofed = composition.terrains.map { it.roofsTheWorld },
+            lowestBedY = DeepSeaBed.LOWEST_Y,
+            seed = seed xor TRENCH_SALT,
+        )
+    }
+
     /** [OurGround] for an Age with a landform of its own — the only path that builds a field. */
     private fun ourGround(
         composition: AgeComposition,
@@ -823,13 +855,17 @@ object AgeGeneration {
          */
         volcanic: Overlay,
         dislocation: Dislocation,
+        /** Where each territory's sea stands, where it is a deep one of water. */
+        deepSea: SeaFill.Territories?,
     ): OurGround {
         val ground = territories.map
         // Weathering is not applied here at all: a landform that wants wind carries it inside its own
         // field, where the profile and the shape were designed together. There is no Age-wide pass.
         val weathered = territories.divided(grounds.map { it.shape }, keepsFloor = true)
         // The fault comes last, over the finished rock — see [Fault].
-        val shape = Dislocated.over(faulted(weathered, drawnSeam, ground, seed, torn), dislocation)
+        val land = Dislocated.over(faulted(weathered, drawnSeam, ground, seed, torn), dislocation)
+        val trenches = trenchesIn(land, composition, deepSea, seed)
+        val shape = if (trenches == null) land else Subtract(land, trenches)
         val riftCut = riftVolume(drawnSeam, ground, torn)
         // **A world shut overhead needs something to shut it.** A template's roof is part of its rock, so
         // naming a landform took it away and left `sealed=always` saying only what the dimension type says
@@ -867,10 +903,11 @@ object AgeGeneration {
             // for the other. What that space wants is the same three-way `WaterTable` a carved cave meets.
             AgeRock.Ours(
                 field = standingRock,
-                hollows = openedBy(hollowedRock(grounds, territories)?.let { Dislocated.over(it, dislocation) }, riftCut),
+                hollows = openedBy(openedBy(hollowedRock(grounds, territories)?.let { Dislocated.over(it, dislocation) }, riftCut), trenches),
                 // The land kept apart from the lid, since a ceiling is not ground however solid it is. A
                 // cone is ground, so it stays in — what this separates is the roof, not everything added.
                 ground = Union(listOfNotNull(shape, cones)).takeIf { lid != null },
+                abyssUnderRock = trenches?.takeIf { composition.terrains.any { it.roofsTheWorld } },
             ),
             chasm = keptDry(riftCut, grounds, territories),
             standing = withLakes(carriedWater(composition, drawnSeam, territories, seed, torn), grounds, territories),
@@ -912,7 +949,7 @@ object AgeGeneration {
 
     /**
      * [rock] with the chasm taken back out of it — **the rift has to be cut from the hollow as well as
-     * from the shape**, and forgetting it flooded every rift in the mod.
+     * from the shape**, and forgetting it flooded every rift in the mod. A trench is cut from it the same way.
      *
      * A terrain with noise caves hands over its *uncut* rock as the hollow, because a carved cave meets
      * the water table on its way out and has to answer to one. The rift is opened afterwards, at the Age
@@ -1028,6 +1065,7 @@ object AgeGeneration {
     /** How far either side of a seam two reconciled landforms are eased into one another. */
     private const val RECONCILED_BLOCKS = 96.0
 
+    private const val TRENCH_SALT = 0x7E2C_4E5L
     private const val TABLE_SALT = 0x7AB1_E5EEDL
     private const val SASTRUGI_SALT = 0x5A57_7275_6769L
 
@@ -1053,10 +1091,20 @@ object AgeGeneration {
 
     private val WATER = Blocks.WATER.defaultBlockState()
 
-    /** A sea poured under the void of vanilla's rock: a floor at the bottom of the world, and the sea over it. */
-    private fun Overlay.withASeaUnderTheVoid(window: VerticalWindow, fluid: BlockState): Overlay =
-        alsoRaising(Slab(lowY = window.minY, highY = window.minY))
-            .alsoPouring(StandingFluid(Slab(lowY = window.minY + 1, highY = window.minY + SEA_UNDER_THE_VOID - 1), fluid))
+    /** A sea poured under the void of vanilla's rock: a floor at the bottom of the world, thick where the sea is deep, and the sea over it. */
+    private fun Overlay.withASeaUnderTheVoid(window: VerticalWindow, fluid: BlockState, isDeep: Boolean, seed: Long): Overlay {
+        val worldFloor = Slab(lowY = window.minY, highY = window.minY)
+        val floor = if (isDeep) Union(listOf(worldFloor, DeepSeaBed.under(seed))) else worldFloor
+        val water = Slab(lowY = window.minY + 1, highY = seaUnderTheVoidTopsOutAt(window, isDeep))
+        // An overlay's fluids are laid over its rock, so the bed is left out of the water.
+        return alsoRaising(floor).alsoPouring(StandingFluid(Subtract(water, floor), fluid))
+    }
+
+    private fun seaUnderTheVoidTopsOutAt(window: VerticalWindow, isDeep: Boolean): Int =
+        if (isDeep) DEEP_SEA_UNDER_VANILLAS_VOID else window.minY + SEA_UNDER_THE_VOID - 1
+
+    /** The surface of a deep sea under the End, whose islands reach no lower than this. */
+    private const val DEEP_SEA_UNDER_VANILLAS_VOID = 0
 
     /** How deep a sea laid under a world's void stands, floor included — tangled's and skyborne's own. */
     private const val SEA_UNDER_THE_VOID = 16

@@ -374,6 +374,12 @@ object DeepWater {
         val at = BlockPos.MutableBlockPos()
         val originX = chunk.pos.minBlockX
         val originZ = chunk.pos.minBlockZ
+        // Once a column rather than once a block: the answer reads the whole shape of the ground there.
+        val reached = arrayOfNulls<Boolean>(SECTION_COLUMNS)
+        fun reaches(x: Int, z: Int): Boolean {
+            val column = (x shl SECTION_BITS) or z
+            return reached[column] ?: abyssReaches(originX + x, originZ + z).also { reached[column] = it }
+        }
         for (index in chunk.getSectionIndex(chunk.minY)..chunk.getSectionIndex(top)) {
             val section = chunk.getSection(index)
             if (section.hasOnlyAir()) continue
@@ -383,7 +389,7 @@ object DeepWater {
                 for (x in 0..SECTION_TOP) {
                     for (z in 0..SECTION_TOP) {
                         at.set(originX + x, y, originZ + z)
-                        if (!abyssReaches(at.x, at.z)) continue
+                        if (!reaches(x, z)) continue
                         val here = chunk.getBlockState(at)
                         if (isStillWater(here) || here.`is`(KEPT_OUT)) chunk.setBlockState(at, deep)
                         // A wreck's stairs and slabs, which vanilla left dry: `SimpleWaterloggedBlock`
@@ -419,6 +425,8 @@ object DeepWater {
     private const val SECTION_BITS = 4
 
     private const val SECTION_TOP = 15
+
+    private const val SECTION_COLUMNS = 256
 
     /**
      * Take the pressure out of the water under air the generator has just laid at ([x], [y], [z]).
@@ -506,6 +514,24 @@ object DeepWater {
         Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, deep.getValue(LiquidBlock.LEVEL))
 
     /**
+     * Whether [state] is something living in water that the abyss breaks as it rises over it: what is [KEPT_OUT] and holds
+     * water or could. A solid block of coral does neither, and is left standing for whoever built with it.
+     */
+    private fun isDrownedByTheDeep(state: BlockState): Boolean {
+        val standsInWater = state.fluidState.`is`(FluidTags.WATER) || DeepWaterLogging.couldHold(state)
+        return state.`is`(KEPT_OUT) && standsInWater
+    }
+
+    /**
+     * Breaks what lives in the water at [at] and all of it standing on that, the highest first: a stalk of kelp cut at its
+     * foot would come apart on its own and strew the sea with items.
+     */
+    private fun clearTheStalkFrom(level: ServerLevel, at: BlockPos) {
+        val stalk = generateSequence(at, BlockPos::above).takeWhile { isDrownedByTheDeep(level.getBlockState(it)) }.toList()
+        for (position in stalk.asReversed()) level.destroyBlock(position, false)
+    }
+
+    /**
      * Take [at] into the abyss, whether it is still ordinary water, a block holding some, or the ordinary
      * part of a whirlpool. Both [DeepWaterBlock] and [DeepBubbleColumnBlock] spread the abyss through this.
      *
@@ -514,12 +540,22 @@ object DeepWater {
      * placed in the deep, a wreck opened into — and generation's own sweep has already done the interiors
      * ([settleTheAbyss]).
      *
+     * **What lives in the water it takes is broken**, dropping nothing: kelp left standing as a rising
+     * sea carried the abyss over it kept a pocket of ordinary water round itself.
+     *
      * **A whirlpool is taken in like the water it holds**, and ticks to carry the spread on up and down
      * itself: one raised through ordinary water before the abyss reached it would otherwise stand
      * ordinary through the deep for good.
      */
     fun takeIn(level: ServerLevel, at: BlockPos) {
         val state = level.getBlockState(at)
+        if (isDrownedByTheDeep(state)) {
+            if (!standsAt(level, at)) return
+            clearTheStalkFrom(level, at)
+            level.setBlockAndUpdate(at, deepWater())
+            level.scheduleTick(at, deepWater().block, TAKEN_IN_SETTLES_IN)
+            return
+        }
         if (DeepWaterLogging.couldHold(state)) {
             if (standsAt(level, at)) level.setBlockAndUpdate(at, DeepWaterLogging.holding(state))
             return

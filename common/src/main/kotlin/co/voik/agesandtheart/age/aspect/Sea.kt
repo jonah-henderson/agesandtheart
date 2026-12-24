@@ -48,7 +48,7 @@ data class Sea(override val id: Identifier) : RegistryReference {
      */
     fun over(waterline: Int?, options: Options, seed: Long): SeaFill {
         if (waterline == null || isEmpty) return SeaFill.NONE
-        return SeaFill.of(substance(), level = waterline + depthShift(options, seed))
+        return SeaFill.of(substance(), level = waterline + raiseOverOurRock(options, seed))
     }
 
     companion object {
@@ -102,7 +102,7 @@ data class Sea(override val id: Identifier) : RegistryReference {
             terrainMap: RegionMap = RegionMap.whole(),
         ): SeaFill {
             if (waterline == null || seas.all { it.isEmpty }) return SeaFill.NONE
-            val shift = depthShift(options, seed)
+            val shift = raiseOverOurRock(options, seed)
             val levels = waterlines.map { it?.plus(shift) ?: SeaFill.NO_SEA }
             return SeaFill(
                 seas.map { it.substance() },
@@ -193,6 +193,27 @@ data class Sea(override val id: Identifier) : RegistryReference {
 
         /** The least raise `deep` writes (`art/word/deep.json`, 0.85 on the cubic), in blocks over the terrain's waterline. */
         const val ABYSSAL_RAISE = 59
+
+        /** Whether a deep sea is as it was before generator 32. Set on every Age with a depth written before then. */
+        val FORMER_DEPTHS = Parameter.flag(
+            "former_depths",
+            help = "Whether a deep sea stands only as far up as its depth drew, over land with a sea of its own, and has no trenches.",
+        )
+
+        /**
+         * How far over its landforms a deep sea stands, on a rock of ours: [DEEP_RAISE] however much of the dial it was
+         * written at, so that every one puts its sea floor in the abyss (`:common:abyss`).
+         */
+        fun raiseOverOurRock(options: Options, seed: Long): Int {
+            val written = depthShift(options, seed)
+            return if (isDeep(options, seed)) maxOf(written, DEEP_RAISE) else written
+        }
+
+        /** Whether a sea is written deep enough to be made one: an abyss under it, a sea in land that has none, and trenches in its floor. */
+        fun isDeep(options: Options, seed: Long): Boolean =
+            depthShift(options, seed) >= ABYSSAL_RAISE && !options.isTrue(FORMER_DEPTHS)
+
+        private const val DEEP_RAISE = 90
 
         /**
          * The raise a book's depth puts on vanilla's own sea, which is less than on a rock of ours: vanilla's land is

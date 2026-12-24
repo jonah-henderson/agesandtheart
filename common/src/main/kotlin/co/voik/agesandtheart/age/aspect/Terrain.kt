@@ -5,6 +5,7 @@ import co.voik.agesandtheart.worldgen.CanyonField
 import co.voik.agesandtheart.worldgen.CanyonlandsField
 import co.voik.agesandtheart.worldgen.CliffField
 import co.voik.agesandtheart.worldgen.CraterlandsField
+import co.voik.agesandtheart.worldgen.DeepSeaBed
 import co.voik.agesandtheart.worldgen.ErodedField
 import co.voik.agesandtheart.worldgen.YardangsField
 import co.voik.agesandtheart.worldgen.FlatlandsField
@@ -42,6 +43,7 @@ import co.voik.agesandtheart.worldgen.field.TerrainField
 import co.voik.agesandtheart.worldgen.field.Relieved
 import kotlin.math.pow
 import co.voik.agesandtheart.worldgen.field.TerrainTable
+import co.voik.agesandtheart.worldgen.field.Union
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
 import com.mojang.serialization.Codec
@@ -564,7 +566,26 @@ enum class Terrain(
      * whose water is a river on a floor that size moves.
      */
     fun waterlineAt(options: Options, salt: Long, sea: SeaSetting? = null): Int? =
-        if (sea != null && movesToTheSea(options, salt, sea)) sea.level else ownWaterlineAt(options, salt)
+        when {
+            sea == null -> ownWaterlineAt(options, salt)
+            movesToTheSea(options, salt, sea) -> sea.level
+            sea.deepRaise != null -> deepSeaSurfaceY?.let { it + 1 - sea.deepRaise } ?: ownWaterlineAt(options, salt)
+            else -> ownWaterlineAt(options, salt)
+        }
+
+    /**
+     * Where the surface of a deep sea stands over a landform that is not moved to meet it, or null for one that is: in the
+     * mountains at the height of their valleys' rivers, which leaves the basins an abyss and the peaks an archipelago of
+     * fjords, and under land hanging in the void as high as leaves the land hanging.
+     */
+    private val deepSeaSurfaceY: Int? get() = when (this) {
+        MOUNTAINOUS -> DEEP_SEA_AMONG_THE_MOUNTAINS
+        SKYLANDS, INVERSE_CAVES, VOID -> DEEP_SEA_UNDER_THE_VOID
+        else -> null
+    }
+
+    /** Whether this landform is a plain with no sea of its own, which a deep one covers whole. */
+    private val isDrownedByADeepSea: Boolean get() = this == FLATLANDS || this == GEOMETRIC || this == YARDANGS
 
     private fun ownWaterlineAt(options: Options, salt: Long): Int? = when (this) {
         CANYON -> CanyonField.riverLevel(scaleOf(options, salt))
@@ -598,15 +619,18 @@ enum class Terrain(
         if (footing(options, salt) == null) return false
         val own = ownWaterlineAt(options, salt)
         val hasASeaOfItsOwn = own != null && own > VerticalWindow.MIN_Y
-        return hasASeaOfItsOwn || sea.isShared
+        val isAPlainUnderADeepSea = isDrownedByADeepSea && sea.deepRaise != null
+        return hasASeaOfItsOwn || sea.isShared || isAPlainUnderADeepSea
     }
 
     /** How this landform is moved to [sea], or null where it keeps its own heights. */
     private fun liftTo(options: Options, salt: Long, sea: SeaSetting?): Lift? {
         if (sea == null || !movesToTheSea(options, salt, sea)) return null
         val footing = footing(options, salt) ?: return null
-        val squeeze = footing.topY?.let { topY -> Lift.squeezeToFit(footing.datumY, sea.level, topY) } ?: 1.0
-        return Lift(footing.datumY, sea.level, squeeze).takeUnless { it.isNone }
+        val isAPlainUnderADeepSea = isDrownedByADeepSea && sea.deepRaise != null
+        val datumY = if (isAPlainUnderADeepSea) footing.datumY + PLAINS_LIE_UNDER_THE_SHORE else footing.datumY
+        val squeeze = footing.topY?.let { topY -> Lift.squeezeToFit(datumY, sea.level, topY) } ?: 1.0
+        return Lift(datumY, sea.level, squeeze).takeUnless { it.isNone }
     }
 
     /** The height of this landform's that belongs at an Age's sea, and the highest it builds where that is near the top. */
@@ -616,8 +640,11 @@ enum class Terrain(
      * The one sea an Age laid out by the table sets its landforms at: each standing on ground with a sea of its own is
      * moved so that sea stands at [level], and where the sea [isShared] — more than one territory, one with a sea of its
      * own — so is every other, so every territory pours the same sea and no seam has two to wall apart.
+     *
+     * [deepRaise] is how far over [level] the sea is then raised where it is written deep, and null where it is not: a deep
+     * sea covers land that takes none otherwise.
      */
-    data class SeaSetting(val level: Int, val isShared: Boolean)
+    data class SeaSetting(val level: Int, val isShared: Boolean, val deepRaise: Int? = null)
 
     /**
      * Whether this landform takes a sea only when a book names one. Its unspoken sea is none rather than the
@@ -711,7 +738,9 @@ enum class Terrain(
         formations: FormationLookup = FormationLookup.NONE,
     ): Ground {
         val built = relieved(build(options, salt, table, formations), options, salt).let { field -> liftTo(options, salt, sea)?.over(field) ?: field }
-        val uncut = varied(built, options, salt, isRock = true, table, sea)
+        val land = varied(built, options, salt, isRock = true, table, sea)
+        val hangsOverADeepSea = sea?.deepRaise != null && !hasGroundBeneath
+        val uncut = if (hangsOverADeepSea) Union(listOf(land, DeepSeaBed.under(salt))) else land
         // **A landform with no room under it carries nothing**, whatever was asked for — the same shape as
         // a preset ignoring a material it cannot be made of, and the reason the ceiling is declared here.
         val ceiling = undergroundCeiling(options, salt, sea) ?: return Ground(uncut)
@@ -1392,7 +1421,12 @@ enum class Terrain(
          * The sea an Age laid out by the table sets [members] at, each with the options and salt [optionsOf] and
          * [saltOf] give it: shared where more than one landform divides the Age and one of them has a sea of its own.
          */
-        fun seaSettingFor(members: List<Terrain>, optionsOf: (Int) -> Options, saltOf: (Int) -> Long): SeaSetting {
+        fun seaSettingFor(
+            members: List<Terrain>,
+            optionsOf: (Int) -> Options,
+            saltOf: (Int) -> Long,
+            deepRaise: Int? = null,
+        ): SeaSetting {
             fun hasASeaOfItsOwn(member: Int): Boolean {
                 val terrain = members[member]
                 val standsOnGround = terrain.footing(optionsOf(member), saltOf(member)) != null
@@ -1400,8 +1434,17 @@ enum class Terrain(
                 return standsOnGround && own != null && own > VerticalWindow.MIN_Y
             }
             val isDivided = members.size > 1
-            return SeaSetting(ONE_SEA_LEVEL, isShared = isDivided && members.indices.any(::hasASeaOfItsOwn))
+            return SeaSetting(ONE_SEA_LEVEL, isShared = isDivided && members.indices.any(::hasASeaOfItsOwn), deepRaise)
         }
+
+        /** The surface of a deep sea in the mountains, about where their valleys' rivers run. */
+        private const val DEEP_SEA_AMONG_THE_MOUNTAINS = 64
+
+        /** The surface of a deep sea under land hanging in the void, about where the skylands' undersides end. */
+        private const val DEEP_SEA_UNDER_THE_VOID = 50
+
+        /** How far under where its shore would be a plain lies in a deep sea, so that the abyss over it has room for a vent. */
+        private const val PLAINS_LIE_UNDER_THE_SHORE = 12
 
         /** Left whole, so the bedrock a cave might otherwise open through stays bedrock. */
         private const val BEDROCK_MARGIN = 5
