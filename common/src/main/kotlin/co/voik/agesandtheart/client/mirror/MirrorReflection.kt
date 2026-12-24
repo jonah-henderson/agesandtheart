@@ -12,12 +12,11 @@ import com.mojang.renderpearl.api.textures.GpuTextureView
 import net.minecraft.client.DeltaTracker
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet
+import net.minecraft.client.renderer.state.level.ChunkLoadingRenderState
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.core.Direction
-import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4f
 import org.joml.Vector4f
@@ -61,6 +60,9 @@ internal fun acrossAndUp(facing: Direction): Pair<Vec3, Vec3> = when (facing.axi
  */
 object MirrorReflection {
     private const val REACH_CHUNKS = 8
+
+    /** How many chunks past the render distance the client's chunk cache holds, as `ClientChunkCache` works out its size. */
+    private const val HELD_PAST_THE_RENDER_DISTANCE = 3
     private const val BLOCKS_PER_CHUNK = 16
     private const val TARGET_WIDTH = 512
     private const val NANOS_PER_MILLI = 1_000_000.0
@@ -71,7 +73,12 @@ object MirrorReflection {
     private var target: TextureTarget? = null
     private val painter = PreviewPainter()
     private var probeTickedAt = Long.MIN_VALUE
-    private var toldOfTheLoadedChunks = false
+
+    /** What the reflection's renderer has not been told: it draws only while a mirror is in view, and chunks come and go meanwhile. */
+    private val unheardNews = ChunkNews()
+
+    /** Whether the renderer was built for textures or settings that have since changed. */
+    private var isOutOfDate = false
 
     private val choice = MirrorChoice()
 
@@ -107,10 +114,15 @@ object MirrorReflection {
         return (clip.x / clip.w * HALF + HALF) to (clip.y / clip.w * HALF + HALF)
     }
 
-    /** A block changed in [level]: the reflection's renderer is told too, since the level tells only its own. */
-    fun blockChanged(level: ClientLevel, pos: BlockPos, oldState: BlockState, newState: BlockState) {
+    /** A section of the player's level is to be meshed again. */
+    fun sectionChanged(sectionX: Int, sectionY: Int, sectionZ: Int) {
         val reflecting = world ?: return
-        if (reflecting.level === level) reflecting.extractor.setBlockDirty(pos, oldState, newState)
+        if (reflecting.level === Minecraft.getInstance().level) reflecting.extractor.setSectionDirty(sectionX, sectionY, sectionZ)
+    }
+
+    /** Resources were reloaded or a video setting changed, and every level is to be meshed afresh. */
+    fun everythingChanged() {
+        isOutOfDate = true
     }
 
     /** Draws this frame's reflection, between the player's extraction and the drawing of the world. */
@@ -119,6 +131,8 @@ object MirrorReflection {
         drawnPlane = null
         val minecraft = Minecraft.getInstance()
         val level = minecraft.level ?: return forget()
+        if (isOutOfDate) forget()
+        if (world != null) unheardNews.hear(playersChunkNews(minecraft))
         if (plane == null) return
         val playersCamera = minecraft.gameRenderer.mainCamera()
         val eye = playersCamera.position()
@@ -144,7 +158,7 @@ object MirrorReflection {
 
         isDrawing = true
         try {
-            sharingTheChunkNews(level, minecraft) {
+            tellingTheChunkNews(level, minecraft) {
                 painter.paint(
                     reflectingWorld, reflectedCamera, reflectingTarget, reach, delta,
                     advanceLight = {},
@@ -162,64 +176,55 @@ object MirrorReflection {
         report(System.nanoTime() - started)
     }
 
-    /** Lets go of the renderer and its target, on leaving a level. */
+    /** Lets go of the renderer, on leaving a level or when it is out of date; the next mirror seen makes another. */
     fun forget() {
         world?.close()
         world = null
         camera = null
         drawnPlane = null
-        toldOfTheLoadedChunks = false
+        unheardNews.clear()
+        isOutOfDate = false
     }
 
     /**
-     * Runs [render] with the reflection's renderer told which chunks have come and gone, and the player's left as
-     * vanilla would leave it.
+     * Runs [render] with the reflection's renderer told of every chunk that has come or gone since it last drew, and the
+     * player's news left as vanilla would leave it.
      *
      * **The chunk cache keeps one set of chunk-loading news**, and an extraction takes it and flips to a fresh one
      * (`flipUpdateTrackingSets`). The player's extraction has just taken this frame's, and its renderer reads it only
-     * later, when the world is drawn; a renderer told nothing of chunks draws no ground at all. So the reflection's is
-     * handed a copy of the same news, and every chunk already loaded the first time it looks, and afterwards the cache
-     * is flipped back and the player's news, which the reflection's flip emptied, put back.
+     * later, when the world is drawn. So the reflection's is left in the cache for its own extraction to take, and
+     * afterwards the cache is flipped back and the player's, which the reflection's flip emptied, put back.
      */
-    private fun <T> sharingTheChunkNews(level: ClientLevel, minecraft: Minecraft, render: () -> T): T {
+    private fun <T> tellingTheChunkNews(level: ClientLevel, minecraft: Minecraft, render: () -> T): T {
         val cache = level.chunkSource
-        val players = minecraft.gameRenderer.gameRenderState().levelRenderState.chunkLoadingRenderState
-        val addedEmptySections = LongOpenHashSet(players.addedEmptySections)
-        val removedEmptySections = LongOpenHashSet(players.removedEmptySections)
-        val addedLoadedChunks = LongOpenHashSet(players.addedLoadedChunks)
-        val removedLoadedChunks = LongOpenHashSet(players.removedLoadedChunks)
-        cache.addedEmptySections().addAll(addedEmptySections)
-        cache.removedEmptySections().addAll(removedEmptySections)
-        cache.addedLoadedChunks().addAll(addedLoadedChunks)
-        cache.removedLoadedChunks().addAll(removedLoadedChunks)
-        if (!toldOfTheLoadedChunks) {
-            tellOfTheLoadedChunks(level, minecraft)
-            toldOfTheLoadedChunks = true
-        }
+        val players = playersChunkNews(minecraft)
+        val playersCopy = ChunkNews().also { it.hear(players) }
+        unheardNews.tell(cache)
+        unheardNews.clear()
         try {
             return render()
         } finally {
             val reflectionFlipped = cache.addedLoadedChunks() === players.addedLoadedChunks
             if (reflectionFlipped) cache.flipUpdateTrackingSets()
-            players.addedEmptySections.addAll(addedEmptySections)
-            players.removedEmptySections.addAll(removedEmptySections)
-            players.addedLoadedChunks.addAll(addedLoadedChunks)
-            players.removedLoadedChunks.addAll(removedLoadedChunks)
+            playersCopy.putBackInto(players)
         }
     }
 
-    /** Every chunk loaded within the render distance, and its empty sections, as news of their arriving. */
-    private fun tellOfTheLoadedChunks(level: ClientLevel, minecraft: Minecraft) {
-        val cache = level.chunkSource
+    private fun playersChunkNews(minecraft: Minecraft): ChunkLoadingRenderState =
+        minecraft.gameRenderer.gameRenderState().levelRenderState.chunkLoadingRenderState
+
+    /** Every chunk the client holds, and its empty sections, as news of their arriving. */
+    private fun hearOfEveryChunk(level: ClientLevel, minecraft: Minecraft) {
+        unheardNews.clear()
         val centre = ChunkPos.containing(minecraft.gameRenderer.mainCamera().blockPosition())
-        val radius = minecraft.options.getEffectiveRenderDistance()
+        val radius = minecraft.options.getEffectiveRenderDistance() + HELD_PAST_THE_RENDER_DISTANCE
         for (x in centre.x - radius..centre.x + radius) {
             for (z in centre.z - radius..centre.z + radius) {
-                val chunk = cache.getChunk(x, z, false) ?: continue
-                cache.addedLoadedChunks().add(ChunkPos.pack(x, z))
+                val chunk = level.chunkSource.getChunk(x, z, false) ?: continue
+                unheardNews.arrivedChunks.add(ChunkPos.pack(x, z))
                 for (index in chunk.sections.indices) {
                     if (!chunk.sections[index].hasOnlyAir()) continue
-                    cache.addedEmptySections().add(SectionPos.asLong(x, level.getSectionYFromSectionIndex(index), z))
+                    unheardNews.emptiedSections.add(SectionPos.asLong(x, level.getSectionYFromSectionIndex(index), z))
                 }
             }
         }
@@ -230,6 +235,7 @@ object MirrorReflection {
         if (existing != null && existing.level === level) return existing
         forget()
         val window = minecraft.window
+        hearOfEveryChunk(level, minecraft)
         return PreviewWorld.over(level, window.width, window.height).also { world = it }
     }
 
