@@ -1,0 +1,14 @@
+[feature] [AI] every landform now takes a deep sea: flat, windswept and geometric land is drowned, mountains become fjords, floating islands hang over a sea with a floor, and solid rock has flooded caverns
+[feature] [AI] deep seas have trenches in their floor, away from the shore, so an abyss is always near
+[feature] [AI] deep sea vents are spread more evenly through the abyss
+[bugfix] [AI] fixed Ages promising gloomgrit where there was no abyss to find it in (new Ages only)
+[bugfix] [AI] fixed kelp and other sea plants leaving pockets of ordinary water where the abyss had risen over them
+[feature] [AI] rail cars close their doors when they leave a station
+[bugfix] [AI] fixed rail cars losing blocks at the height limit: they stop as near the station as they fit
+[bugfix] [AI] fixed falling when logging back in after leaving the game in a moving rail car
+[bugfix] [AI] fixed being pulled out of a fast rail car on a slow connection
+[bugfix] [AI] fixed being kicked for flying while riding a rail car or held up by a tornado
+[bugfix] [AI] fixed temperstone climbers not wearing on servers
+[bugfix] [AI] fixed fall damage after climbing down with temperstone climbers
+[bugfix] [AI] fixed two crashes, one while generating trees in structures and one when a deluge reached the edge of loaded chunks
+[performance] [AI] improved server performance with many Ages
