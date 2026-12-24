@@ -1,6 +1,9 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.ride.CarFrame
+import co.voik.agesandtheart.locomotion.ride.CarPose
+import co.voik.agesandtheart.locomotion.ride.RideClock
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.Level
@@ -15,8 +18,14 @@ import java.util.concurrent.ConcurrentHashMap
  * ([CarFrame]). A player is their own client's to move, as vanilla has it, so the server never bumps players into cars.
  */
 object MovingCarCollision {
-    /** How far from a car's box a player is still taken to be aboard it, by a server whose car is a moment from theirs. */
+    /** How far from a car's box a player is still taken to be aboard it. */
     private const val ABOARD_WITHIN = 2.0
+
+    /** How many ticks apart a car's places are looked at for a rider whose client has it elsewhere: close enough that none is stepped over. */
+    private const val LOOKED_AT_EVERY = 2
+
+    /** How far from a player a car may be, in blocks, and their client still have them in it. */
+    private const val ABOARD_WITHIN_REACH = 160.0
 
     /** How far a car's blocks may stand outside its entity box, which may lag them by a tick, for it to be passed over. */
     private const val NEAR_ITS_BOX = 2.0
@@ -71,9 +80,26 @@ object MovingCarCollision {
     @JvmStatic
     fun isAboard(entity: Entity): Boolean = carAboard(entity) != null
 
-    /** The moving car [entity] is in or on, near enough, as this side has it. */
-    fun carAboard(entity: Entity): RailCar? = carsIn(entity.level()).firstOrNull { car ->
-        val here = car.solidPose() ?: return@firstOrNull false
+    /** The moving car [entity] is in or on, near enough: as this side has it, or, on the server, as their client may. */
+    fun carAboard(entity: Entity): RailCar? {
+        val cars = carsIn(entity.level())
+        return cars.firstOrNull { car -> car.solidPose()?.let { isAboard(entity, car, it) } == true }
+            ?: cars.firstOrNull { car -> isAboardOnItsClient(entity, car) }
+    }
+
+    private fun isAboard(entity: Entity, car: RailCar, here: CarPose): Boolean =
         car.body().bounds.inflate(ABOARD_WITHIN).contains(here.fromFloorOf(entity.position()))
+
+    /**
+     * Whether [entity] is where [car] was a moment ago or will be in a moment. A client has a car where its own clock says, which
+     * is behind the server's by the connection's delay, and ahead of it while the server runs slow.
+     */
+    private fun isAboardOnItsClient(entity: Entity, car: RailCar): Boolean {
+        val level = entity.level() as? ServerLevel ?: return false
+        if (!car.position().closerThan(entity.position(), ABOARD_WITHIN_REACH)) return false
+        val furthestOut = RideClock.TOO_FAR_OUT.toInt()
+        return (-furthestOut..furthestOut step LOOKED_AT_EVERY).any { ticks ->
+            car.poseWhileMovingAt(level.gameTime.toDouble() + ticks)?.let { isAboard(entity, car, it) } == true
+        }
     }
 }

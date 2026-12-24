@@ -90,6 +90,9 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         else -> LinesSeen.line(level, lineId)
     }
 
+    /** How it stands at [time] by its line, while it is moving; null where it is at rest, or its line is not known here. */
+    fun poseWhileMovingAt(time: Double): CarPose? = line()?.takeUnless { it.isAtRest(level().gameTime.toDouble()) }?.poseAt(time)
+
     /** The body it is built of, as this side knows it. */
     fun body(): CarBody = line()?.let { CarBodyOf.line(level(), it) } ?: CarBody.debug(emptyList())
 

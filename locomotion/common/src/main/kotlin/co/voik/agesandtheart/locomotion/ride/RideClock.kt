@@ -37,10 +37,10 @@ class RideClock {
         time += 1 + (behindBy * CLOSES_BY).coerceIn(-HURRIES_AT_MOST, HURRIES_AT_MOST)
     }
 
-    private companion object {
+    companion object {
         /** How much of what it is out by is made up each tick, and the most it runs fast or slow meanwhile. */
-        const val CLOSES_BY = 0.02
-        const val HURRIES_AT_MOST = 0.5
+        private const val CLOSES_BY = 0.02
+        private const val HURRIES_AT_MOST = 0.5
 
         /** Farther out than this, in ticks, it is set straight at once: a level just joined, or a server that stopped. */
         const val TOO_FAR_OUT = 40.0
