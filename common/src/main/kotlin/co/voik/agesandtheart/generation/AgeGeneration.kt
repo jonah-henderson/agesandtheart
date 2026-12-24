@@ -928,6 +928,9 @@ object AgeGeneration {
     /** The first generator whose stronghold rings search a biome cell a chunk ([AgeBiomeSource.findBiomeHorizontal]). */
     private const val FIRST_GENERATOR_OF_THE_SPARSE_RING_SEARCH = 22
 
+    /** The first generator whose Ages begin their day at an hour their words draw with their seed. */
+    private const val FIRST_GENERATOR_OF_WORDED_HOURS = 33
+
     /** So which sea wins is decorrelated from everything else this seed decides. */
     private const val WATERLINE_SALT = 0x5EA_1E7EL
 
@@ -1311,11 +1314,17 @@ object AgeGeneration {
     }
 
     /**
-     * **A day of the Age's own**, starting at an hour its seed draws — so linking in can put you at dusk somewhere
+     * **A day of the Age's own**, starting at an hour its seed and its words draw — so linking in can put you at dusk somewhere
      * it is noon at home, and sleeping there moves its morning and nobody else's. Only where it starts: where it
      * stands after that is saved with the level.
      */
-    fun clockFor(recipe: AgeRecipe): OwnClock = OwnClock(startsAt = SkyBodies.dayBeginsAt(recipe.seed))
+    fun clockFor(recipe: AgeRecipe): OwnClock = OwnClock(startsAt = dayBeginsIn(recipe))
+
+    /** Drawn from the seed alone for an Age written before [FIRST_GENERATOR_OF_WORDED_HOURS], whose still sun stays where it stood. */
+    private fun dayBeginsIn(recipe: AgeRecipe): Long {
+        val wordsDrawIt = recipe.generatorVersion >= FIRST_GENERATOR_OF_WORDED_HOURS
+        return SkyBodies.dayBeginsAt(recipe.seed, if (wordsDrawIt) recipe.words else emptyList())
+    }
 
     /**
      * Whether any of this Age's land hangs over the void — which is what keeps its sky blue below the
@@ -1328,7 +1337,7 @@ object AgeGeneration {
 
     /** The sky an Age has, as data the client can be told. A pure function of the recipe. */
     fun skySpec(recipe: AgeRecipe): SkySpec = when (val world = recipe.world) {
-        is AgeWorld.Composed -> Sky.specFor(world.composition, recipe.seed)
+        is AgeWorld.Composed -> Sky.specFor(world.composition, recipe.seed, dayBeginsIn(recipe))
         is AgeWorld.Bespoke -> SkySpec.VANILLA
     }
 

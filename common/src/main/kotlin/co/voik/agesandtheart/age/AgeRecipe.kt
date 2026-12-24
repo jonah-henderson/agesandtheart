@@ -7,6 +7,7 @@ import co.voik.agesandtheart.age.aspect.Polarity
 import co.voik.agesandtheart.age.aspect.Terrain
 import co.voik.agesandtheart.age.aspect.Underground
 import co.voik.agesandtheart.age.aspect.Sea
+import co.voik.agesandtheart.age.aspect.SkyBodies
 import co.voik.agesandtheart.age.aspect.Span
 import co.voik.agesandtheart.age.aspect.Surface
 import co.voik.agesandtheart.age.aspect.Options
@@ -34,7 +35,7 @@ data class AgeRecipe(
     val character: AgeCharacter = AgeCharacter.PLAIN,
     /** Resolved once when the Age was written and kept; never re-derived from the words. */
     val instability: Instability = Instability.NONE,
-    /** The pages the book was laid with, structure included. Provenance only — nothing reads it to decide anything. */
+    /** The pages the book was laid with, structure included. Provenance, and with the seed the hour its day begins at ([SkyBodies.dayBeginsAt]). */
     val words: List<String> = emptyList(),
     val generatorVersion: Int = CURRENT_GENERATOR_VERSION,
     /**
@@ -174,7 +175,7 @@ data class AgeRecipe(
          * Bumped by hand whenever a change to generation would make the same recipe produce different
          * terrain. What moved at each version: `notes/generator-versions.md`.
          */
-        const val CURRENT_GENERATOR_VERSION = 32
+        const val CURRENT_GENERATOR_VERSION = 33
 
         val MAP_CODEC: MapCodec<AgeRecipe> = RecordCodecBuilder.mapCodec { instance ->
             instance.group(

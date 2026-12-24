@@ -261,15 +261,22 @@ object SkyBodies {
     )
 
     /**
-     * The tick of its day an Age's clock starts at, drawn from its [seed] — so linking in can land at dusk where it
-     * is noon at home — and where a still body stands.
+     * The tick of its day an Age's clock starts at, drawn from its [seed] and the [words] it was written with — so
+     * linking in can land at dusk where it is noon at home, and one seed's previews each open at an hour of their own —
+     * and where a still body stands.
      */
-    fun dayBeginsAt(seed: Long): Long = Random(seed xor DAY_BEGINS_SALT).nextLong(Orbit.TICKS_PER_VANILLA_DAY.toLong())
+    fun dayBeginsAt(seed: Long, words: List<String> = emptyList()): Long {
+        val saidByTheWords = if (words.isEmpty()) 0L else words.hashCode() * WORDS_SPREAD
+        return Random(seed xor DAY_BEGINS_SALT xor saidByTheWords).nextLong(Orbit.TICKS_PER_VANILLA_DAY.toLong())
+    }
 
     /** How many times as long a body of [pace] takes over its path: twice at the slowest, half at the quickest. */
     fun lengthAt(pace: Double): Double = if (pace < 0.0) 1.0 - pace else 1.0 / (1.0 + pace)
 
     private const val DAY_BEGINS_SALT = 0x434C_4F43_4B53_4146L
+
+    /** Spreads a hash of words over all sixty-four bits of a seed. */
+    private const val WORDS_SPREAD = -0x61C8_8646_80B5_83EBL
 
     val PATH = Parameter(
         "path",
@@ -284,7 +291,7 @@ object SkyBodies {
      * ever say; this is the pass that lets the second sun be blue where the first is red. A body nobody
      * said anything about keeps exactly what was drawn, so an unremarkable sky stays vanilla's.
      */
-    fun described(body: CelestialBody, own: Options, seed: Long): CelestialBody {
+    fun described(body: CelestialBody, own: Options, seed: Long, dayBegins: Long = dayBeginsAt(seed)): CelestialBody {
         val isAMoon = body.phase != null
         val sized = own.steer(BODYSIZE, seed)?.let { sizeAt(it, isAMoon) }
         val tinted = Colour.named(own.of(if (isAMoon) MOONCOLOUR else SUNCOLOUR))?.saturated(SUN_IS_LOOKED_AT)
@@ -322,7 +329,7 @@ object SkyBodies {
         }
         val length = own.steer(BODYPACE, seed)?.let(::lengthAt)
         val paced = length?.let(shaped::paced) ?: shaped
-        val path = if (own.isTrue(STILL)) Held(paced, dayBeginsAt(seed)) else paced
+        val path = if (own.isTrue(STILL)) Held(paced, dayBegins) else paced
         // A moon's month goes at its pace too, so a swift moon waxes and wanes as quickly as it crosses.
         fun pacedMonth(cycle: PhaseCycle) = length?.let { cycle.copy(periodTicks = (cycle.periodTicks * it).roundToInt().coerceAtLeast(1)) } ?: cycle
         val unlit = isAMoon && own.isTrue(UNLIT)

@@ -18,11 +18,11 @@ import net.minecraft.world.level.levelgen.XoroshiroRandomSource
  */
 object Sky {
     /**
-     * The sky [parts] are drawn into, from the Age's [seed].
+     * The sky [parts] are drawn into, from the Age's [seed], its still bodies standing where they were as its day [dayBegins].
      *
      * **The Spire's is written down rather than resolved** ([SpireSky]), so no seed and no option moves it.
      */
-    fun specFor(parts: AgeParts, seed: Long): SkySpec {
+    fun specFor(parts: AgeParts, seed: Long, dayBegins: Long = SkyBodies.dayBeginsAt(seed)): SkySpec {
         if (parts.underTheSpiresSky) return SpireSky.SPEC
         // **A world shut overhead has nothing overhead**, and that is a fact about the world rather than
         // something a writer has to remember to say. Silencing the sun is not enough: a moon and a full
@@ -55,7 +55,7 @@ object Sky {
             val isASun = drawn.bodies[at].phase == null
             return parts.optionsFor(if (isASun) Aspect.SUN else Aspect.MOON, among(at, isASun))
         }
-        val told = drawn.bodies.mapIndexed { at, body -> SkyBodies.described(body, saidOf(at), seed) }
+        val told = drawn.bodies.mapIndexed { at, body -> SkyBodies.described(body, saidOf(at), seed, dayBegins) }
         return drawn.copy(
             bodies = EclipsingMoons.laidOn(told, ::saidOf, seed),
             stars = SkyBodies.starsMovedAndSized(starsKeptByDay(drawn.stars, parts.optionsFor(Aspect.STARS)), parts.optionsFor(Aspect.STARS), seed)
