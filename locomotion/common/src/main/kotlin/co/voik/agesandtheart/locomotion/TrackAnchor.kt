@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import net.minecraft.core.BlockPos
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
@@ -380,7 +381,7 @@ class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loc
         val output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registries)
         val state = carried ?: return output.buildResult()
         output.store(CARRIED, BlockState.CODEC, state)
-        val shown = carriedData?.let { BlockEntity.loadStatic(blockPos, state, it, registries) }?.getUpdateTag(registries)
+        val shown = carriedData?.let { CarriedBlocks.blockEntityOf(state, it, blockPos, registries) }?.getUpdateTag(registries)
         shown?.let { output.store(CARRIED_SHOWN, CompoundTag.CODEC, it) }
         return output.buildResult()
     }

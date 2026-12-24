@@ -1,5 +1,7 @@
 package co.voik.agesandtheart.locomotion.client
 
+import net.minecraft.world.level.block.entity.BlockEntity
+import co.voik.agesandtheart.client.RendersBeyondItsBlock
 import co.voik.agesandtheart.locomotion.DockBlock
 import co.voik.agesandtheart.locomotion.DockPlan
 import co.voik.agesandtheart.locomotion.DockPlans
@@ -136,7 +138,7 @@ class DeckEndShown(val marker: AABB, val stub: List<TrackPiece>, val isAimedAt: 
  * turned shows how it is aimed and rolled.
  */
 class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRendererProvider.Context) :
-    BlockEntityRenderer<TrackAnchorBlockEntity, TrackAnchorRenderState> {
+    BlockEntityRenderer<TrackAnchorBlockEntity, TrackAnchorRenderState>, RendersBeyondItsBlock {
 
     /** Each span's pieces as last measured, when their light was read, and whether it can be ridden. */
     private class Measured(val pieces: List<TrackPiece>, val lightReadAt: Long, val isWrong: Boolean)
@@ -198,7 +200,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.carried = anchor.carried?.let { carriedBlock -> (level as? ClientLevel)?.let { carriedDrawn(anchor.blockPos, carriedBlock, it) } }
         state.carriedByItsRenderer = (level as? ClientLevel)?.let { DetachedBlockEntities.carriedBy(anchor, it) }
             ?.let { DetachedBlockEntities.extracted(it, state.lightCoords, partialTicks) }
-        extractDeck(anchor.blockPos, state, level, level.gameTime + partialTicks.toDouble())
+        extractDeck(anchor.blockPos, state, level, LinesSeen.clock.timeAt(partialTicks))
         extractBogeyGhosts(anchor, state, isShown || isBuildingACar(), level)
         state.ghost = TrackLayingView.ghost?.takeIf { it.from == anchor.blockPos }
         val marker = TrackLayingView.turningMarker(level)
@@ -479,6 +481,9 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
     override fun shouldRenderOffScreen(): Boolean = true
 
     override fun getViewDistance(): Int = VIEW_DISTANCE
+
+    /** Its spans may run anywhere about it, so it is drawn wherever it is near enough to be. */
+    override fun renderBounds(blockEntity: BlockEntity): AABB = AABB(blockEntity.blockPos).inflate(VIEW_DISTANCE.toDouble())
 
     companion object {
         internal fun submitGhost(ghost: Ghost, origin: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {

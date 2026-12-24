@@ -104,9 +104,12 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
             return CarPose(heldAt, Vec3(front.x, front.y, front.z), turned, floor)
         }
 
+        /** How far round a pivoting car is, a [fraction] of the way through the time it takes, setting off and stopping gently. */
+        fun easedPivot(fraction: Double): Double = fraction * fraction * (3 - 2 * fraction)
+
         /** A car turning about where it is held, a [fraction] of the way from [from] to [to], as one on a single bogey pivots about it. */
         fun pivotedBetween(from: CarPose, to: CarPose, fraction: Double): CarPose {
-            val eased = fraction * fraction * (3 - 2 * fraction)
+            val eased = easedPivot(fraction)
             val turned = Quaterniond(from.turned).slerp(to.turned, eased)
             val front = turned.transform(Vector3d(0.0, 0.0, -1.0))
             return CarPose(from.heldAt.lerp(to.heldAt, eased), Vec3(front.x, front.y, front.z), turned, from.floor.lerp(to.floor, eased))

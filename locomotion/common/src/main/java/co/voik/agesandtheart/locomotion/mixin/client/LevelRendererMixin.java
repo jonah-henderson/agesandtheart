@@ -26,6 +26,6 @@ public class LevelRendererMixin {
             LevelRenderState levelRenderState,
             SubmitNodeCollector submitNodes,
             CallbackInfo callback) {
-        LevelOverlays.submit(poseStack, submitNodes, levelRenderState.cameraRenderState.pos);
+        LevelOverlays.submit(poseStack, submitNodes, levelRenderState.cameraRenderState);
     }
 }

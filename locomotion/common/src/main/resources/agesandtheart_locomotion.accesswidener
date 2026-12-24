@@ -10,6 +10,15 @@ accessible	method	net/minecraft/world/inventory/MenuType	<init>	(Lnet/minecraft/
 accessible	method	net/minecraft/client/gui/screens/MenuScreens	register	(Lnet/minecraft/world/inventory/MenuType;Lnet/minecraft/client/gui/screens/MenuScreens$ScreenConstructor;)V
 accessible	class	net/minecraft/client/gui/screens/MenuScreens$ScreenConstructor
 
+# So the chunks a car was set down in or taken up from are saved along with the cars, and the cushions in them.
+accessible	method	net/minecraft/server/level/ChunkMap	save	(Lnet/minecraft/world/level/chunk/ChunkAccess;)Z
+accessible	field	net/minecraft/server/level/ServerLevel	entityManager	Lnet/minecraft/world/level/entity/PersistentEntitySectionManager;
+accessible	method	net/minecraft/world/level/entity/PersistentEntitySectionManager	storeChunkSections	(JLjava/util/function/Consumer;)Z
+
+# So a moving car's block entity can be drawn from where it is in the world, which renderers read to light it.
+accessible	field	net/minecraft/world/level/block/entity/BlockEntity	worldPosition	Lnet/minecraft/core/BlockPos;
+mutable	field	net/minecraft/world/level/block/entity/BlockEntity	worldPosition	Lnet/minecraft/core/BlockPos;
+
 # So the car preview can hand its own picture-in-picture state to the GUI, clipped as vanilla's book and entity are.
 accessible	field	net/minecraft/client/gui/GuiGraphicsExtractor	guiRenderState	Lnet/minecraft/client/renderer/state/gui/GuiRenderState;
 accessible	field	net/minecraft/client/gui/GuiGraphicsExtractor	scissorStack	Lnet/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack;

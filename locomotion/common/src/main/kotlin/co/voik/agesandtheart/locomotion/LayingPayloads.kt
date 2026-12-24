@@ -81,8 +81,8 @@ data class TurnAnchorPayload(val anchor: Optional<BlockPos>, val turn: AnchorTur
             if (TrackItem.gaugeHeldBy(player) == null) return
             val anchor = payload.anchor.orElse(null) ?: return TrackLaying.turnNext(player, payload.turn)
             val level = player.level()
-            val mayTurnIt = TrackItem.isAnAnchor(level, anchor) &&
-                player.isWithinBlockInteractionRange(anchor, REACH_ALLOWANCE) &&
+            val mayTurnIt = player.isWithinBlockInteractionRange(anchor, REACH_ALLOWANCE) &&
+                TrackItem.isAnAnchor(level, anchor) &&
                 player.abilities.mayBuild &&
                 level.mayInteract(player, anchor)
             if (mayTurnIt) Tracks.of(level).turn(anchor, payload.turn, level)

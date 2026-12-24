@@ -40,9 +40,9 @@ data class SetPanelPayload(val panel: BlockPos, val layout: PanelLayout) : Custo
         /** Only for a panel within the player's reach, where they may work blocks, and only controls that fit. */
         fun handle(player: ServerPlayer, payload: SetPanelPayload) {
             val level = player.level()
-            val panel = level.getBlockEntity(payload.panel) as? InstrumentPanelBlockEntity ?: return
             val mayWorkIt = player.isWithinBlockInteractionRange(payload.panel, REACH_TO_SPARE) && level.mayInteract(player, payload.panel)
             if (!mayWorkIt) return
+            val panel = level.getBlockEntity(payload.panel) as? InstrumentPanelBlockEntity ?: return
             panel.carry(payload.layout.tidied())
             val lines = RailLines.of(level)
             val line = lines.lineStandingAround(payload.panel, level) ?: return

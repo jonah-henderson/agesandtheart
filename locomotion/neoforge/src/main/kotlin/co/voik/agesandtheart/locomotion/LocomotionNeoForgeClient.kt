@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.culledByItsReach
 import co.voik.agesandtheart.locomotion.ball.LastFlightSeen
 import co.voik.agesandtheart.locomotion.body.CarBodyPiecePayload
 import co.voik.agesandtheart.locomotion.client.AnchorScreen
@@ -60,10 +61,10 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
         eventBus.addListener { event: EntityRenderersEvent.RegisterRenderers ->
             event.registerEntityRenderer(LocomotionContent.RAIL_CAR) { RailCarRenderer(it) }
             event.registerEntityRenderer(LocomotionContent.GRAVITY_BALL) { GravityBallRenderer(it) }
-            event.registerBlockEntityRenderer(LocomotionContent.TRACK_ANCHOR_ENTITY) { TrackAnchorRenderer(it) }
+            event.registerBlockEntityRenderer(LocomotionContent.TRACK_ANCHOR_ENTITY) { TrackAnchorRenderer(it).culledByItsReach() }
             event.registerBlockEntityRenderer(LocomotionContent.INSTRUMENT_PANEL_ENTITY) { InstrumentPanelRenderer(it) }
-            event.registerBlockEntityRenderer(LocomotionContent.GUY_WIRE_HOOK_ENTITY) { GuyWireRenderer(it) }
-            event.registerBlockEntityRenderer(LocomotionContent.CRYSTALISER_ENTITY) { CrystaliserRenderer(it) }
+            event.registerBlockEntityRenderer(LocomotionContent.GUY_WIRE_HOOK_ENTITY) { GuyWireRenderer(it).culledByItsReach() }
+            event.registerBlockEntityRenderer(LocomotionContent.CRYSTALISER_ENTITY) { CrystaliserRenderer(it).culledByItsReach() }
         }
         eventBus.addListener { event: RegisterMenuScreensEvent ->
             event.register(LocomotionContent.CARGO_PORT_MENU) { menu, inventory, title -> CargoPortScreen(menu, inventory, title) }
@@ -114,6 +115,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             CarSounds.forget()
             WireColours.forget()
             BlockTextures.forget()
+            MovingCarCollision.forget(onTheClient = true)
         }
     }
 }

@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.client
 
+import net.minecraft.client.renderer.block.BlockStateModelSet
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.Minecraft
 import net.minecraft.client.model.geom.builders.UVPair
@@ -28,6 +29,9 @@ object GhostBlocks {
     private const val QUADS_KEPT = 256
 
     private val quadsOf = HashMap<BlockState, List<BakedQuad>>()
+
+    /** The models [quadsOf] was read from, which a resource reload replaces. */
+    private var readFrom: BlockStateModelSet? = null
 
     fun submit(ghosts: List<GhostBlock>, poseStack: PoseStack, collector: SubmitNodeCollector, isSeenThrough: Boolean = true) {
         val shown = if (isSeenThrough) SEEN_THROUGH else SOLID
@@ -62,10 +66,14 @@ object GhostBlocks {
 
     // NeoForge's own deprecation, steering to a form told the level and place, which common code cannot name.
     @Suppress("DEPRECATION")
-    private fun quads(state: BlockState): List<BakedQuad> = quadsOf.getOrPut(state) {
-        if (quadsOf.size > QUADS_KEPT) quadsOf.clear()
-        val parts = mutableListOf<BlockStateModelPart>()
-        Minecraft.getInstance().modelManager.blockStateModelSet.get(state).collectParts(RandomSource.create(ANY_SEED), parts)
-        parts.flatMap { part -> (Direction.entries + null).flatMap(part::getQuads) }
+    private fun quads(state: BlockState): List<BakedQuad> {
+        val models = Minecraft.getInstance().modelManager.blockStateModelSet
+        if (models !== readFrom || quadsOf.size > QUADS_KEPT) quadsOf.clear()
+        readFrom = models
+        return quadsOf.getOrPut(state) {
+            val parts = mutableListOf<BlockStateModelPart>()
+            models.get(state).collectParts(RandomSource.create(ANY_SEED), parts)
+            parts.flatMap { part -> (Direction.entries + null).flatMap(part::getQuads) }
+        }
     }
 }

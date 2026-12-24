@@ -13,6 +13,11 @@ class RideClock {
     /** What [time] was a tick ago. */
     var before: Double = 0.0
         private set
+
+    /** How many times it has ticked. */
+    var ticks: Long = 0L
+        private set
+
     private var isSet = false
 
     /** The time [partialTicks] of the way from [before] to [time]. */
@@ -20,6 +25,7 @@ class RideClock {
 
     /** A client tick on, the level's game time now [gameTime]. */
     fun tick(gameTime: Long) {
+        ticks++
         before = time
         val behindBy = gameTime - (time + 1)
         if (!isSet || abs(behindBy) > TOO_FAR_OUT) {

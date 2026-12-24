@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.client
 
+import net.minecraft.client.renderer.state.level.CameraRenderState
 import com.mojang.blaze3d.platform.Lighting
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.math.Axis
@@ -17,15 +18,18 @@ import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
+/** A car to be drawn in a [CarPreview]: its [blocks], and its [fittings] placed as they are. */
+class PreviewedCar(val blocks: List<GhostBlock>, val fittings: CarFittings)
+
 /**
- * A car drawn small and solid in a screen, turning slowly, as big as the frame holds at any angle: [ghosts] says what is
- * drawn, each from the car's lowest corner, [arrow] the boxes of an arrow drawn with it, placed as the blocks are, and
- * [whenEmpty] what is said where there is nothing to draw.
+ * A car drawn small and solid in a screen, turning slowly, as big as the frame holds at any angle: [car] says what is drawn,
+ * [arrow] the boxes of an arrow drawn with it, placed as its blocks are, and [whenEmpty] what is said where there is nothing
+ * to draw.
  */
 class CarPreview(
     width: Int,
     height: Int,
-    private val ghosts: () -> List<GhostBlock>,
+    private val car: () -> PreviewedCar?,
     private val arrow: () -> List<AABB> = { emptyList() },
     private val whenEmpty: () -> Component,
 ) : AbstractWidget(0, 0, width, height, Component.empty()) {
@@ -33,8 +37,9 @@ class CarPreview(
     public override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
         graphics.fill(x, y, right, bottom, BACKGROUND)
         graphics.outline(x, y, width, height, EDGE)
-        val drawn = ghosts()
-        if (drawn.isEmpty()) {
+        val shown = car()
+        val drawn = shown?.blocks.orEmpty()
+        if (shown == null || drawn.isEmpty()) {
             val font = Minecraft.getInstance().font
             val lines = font.split(whenEmpty(), width - TEXT_INSET * 2)
             val top = y + (height - lines.size * font.lineHeight) / 2
@@ -55,7 +60,7 @@ class CarPreview(
         val turned = (System.currentTimeMillis() % TURNS_IN_MILLIS) * FULL_TURN / TURNS_IN_MILLIS
         val clip = graphics.scissorStack.peek()
         graphics.guiRenderState.addPicturesInPictureState(
-            CarPreviewState(centred, centredArrow, turned.toFloat(), x + 1, y + 1, right - 1, bottom - 1, blockSize, clip),
+            CarPreviewState(centred, shown.fittings, middle.reverse(), centredArrow, turned.toFloat(), x + 1, y + 1, right - 1, bottom - 1, blockSize, clip),
         )
     }
 
@@ -75,9 +80,11 @@ class CarPreview(
     }
 }
 
-/** What a [CarPreview] draws this frame: its blocks about their middle, how far turned, where in the screen, and how big a block is there. */
+/** What a [CarPreview] draws this frame: its blocks about their middle, its fittings and how far they move to be about it too, how far turned, where in the screen, and how big a block is there. */
 class CarPreviewState(
     val ghosts: List<GhostBlock>,
+    val fittings: CarFittings,
+    val fittingsMovedBy: Vec3,
     val arrow: List<AABB>,
     val turnedDegrees: Float,
     private val left: Int,
@@ -108,6 +115,7 @@ class CarPreviewRenderer : PictureInPictureRenderer<CarPreviewState>() {
         poseStack.rotateDegrees(Axis.XP, LOOKED_DOWN_AT)
         poseStack.rotateDegrees(Axis.YP, state.turnedDegrees)
         GhostBlocks.submit(state.ghosts, poseStack, collector, isSeenThrough = false)
+        state.fittings.submit(poseStack, collector, CameraRenderState(), state.fittingsMovedBy)
         if (state.arrow.isNotEmpty()) {
             collector.submitCustomGeometry(poseStack, TrackDrawing.renderTypeFor(TrackLook.GHOST)) { pose, buffer ->
                 for (box in state.arrow) Boxes.box(pose, buffer, LightCoordsUtil.FULL_BRIGHT, box, ForwardArrow.COLOUR)

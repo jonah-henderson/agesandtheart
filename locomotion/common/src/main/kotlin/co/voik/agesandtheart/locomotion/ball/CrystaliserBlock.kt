@@ -117,10 +117,11 @@ class CrystaliserBlock(properties: Properties, val hasAHarness: Boolean) : Block
 
     /** Hangs an empty harness beneath a crystaliser harness at [pos] where none hangs and no ball is forming there. */
     private fun keepAHarness(level: ServerLevel, pos: BlockPos) {
-        val formedAt = formedBeneath(pos)
-        val isABallThere = level.getEntitiesOfClass(GravityBall::class.java, AABB.ofSize(formedAt, ROOM, ROOM, ROOM)).isNotEmpty()
-        if (!isABallThere) hungBeneath(level, pos)
+        if (!isABallAt(level, formedBeneath(pos))) hungBeneath(level, pos)
     }
+
+    private fun isABallAt(level: ServerLevel, formedAt: Vec3): Boolean =
+        level.getEntitiesOfClass(GravityBall::class.java, AABB.ofSize(formedAt, ROOM, ROOM, ROOM)).isNotEmpty()
 
     /** A new empty harness hung beneath [pos], where there is room for it. */
     private fun hungBeneath(level: ServerLevel, pos: BlockPos): GravityBall? {
@@ -146,6 +147,8 @@ class CrystaliserBlock(properties: Properties, val hasAHarness: Boolean) : Block
         val beneath = trackBeneath(network, formedAt)
         val middle = beneath?.let { BallRolling.middleOf(network, it) }
         val harness = harnessOf(level, pos)
+        val isTheLastStillThere = harness == null && isABallAt(level, formedAt)
+        if (isTheLastStillThere) return
         val ball = harness ?: LocomotionContent.GRAVITY_BALL.create(level, EntitySpawnReason.TRIGGERED) ?: return
         val drop = middle?.let { (formedAt.y - it.y).coerceAtLeast(0.0) } ?: 0.0
         val lookingAlong = (startedBy ?: harness?.firstPassenger as? Player)?.lookAngle

@@ -141,7 +141,7 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
         val detected = level?.let { CarDetections.at(it, dock) }
         val row = LinearLayout.horizontal().spacing(COLUMN_GAP)
         val arrow = { detected?.let(CarDetections::arrowOver).orEmpty() }
-        row.addChild(CarPreview(CarHintControls.PREVIEW_WIDE, CarHintControls.PREVIEW_HIGH, ::detectedGhosts, arrow) { text("nothing_detected") })
+        row.addChild(CarPreview(CarHintControls.PREVIEW_WIDE, CarHintControls.PREVIEW_HIGH, ::detectedCar, arrow) { text("nothing_detected") })
         val actions = LinearLayout.vertical().spacing(SPACING)
         val isFlipped = detected?.isFlipped == true
         actions.addChild(Button.builder(text("detect_car")) { sendToServer(DetectCarPayload(dock, isFlipped)) }.width(WHOLE_ROW).build())
@@ -171,11 +171,13 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
     }
 
     /** What the last detection found, block by block, any it could not take shown red. */
-    private fun detectedGhosts(): List<GhostBlock> {
-        val level = Minecraft.getInstance().level ?: return emptyList()
-        val detected = CarDetections.at(level, dock) ?: return emptyList()
+    private fun detectedCar(): PreviewedCar? {
+        val minecraft = Minecraft.getInstance()
+        val level = minecraft.level ?: return null
+        val detected = CarDetections.at(level, dock) ?: return null
         val wrongAt = detected.problems.mapNotNull { problem -> problem.at.orElse(null) }.toSet()
-        return detected.blocks.map { at -> GhostBlock(Vec3.atLowerCornerOf(at), CarriedBlocks.stateAt(level, at), isWrong = at in wrongAt) }
+        val blocks = detected.blocks.map { at -> GhostBlock(Vec3.atLowerCornerOf(at), CarriedBlocks.stateAt(level, at), isWrong = at in wrongAt) }
+        return PreviewedCar(blocks, CarFittings.standing(detected.blocks, level, minecraft.deltaTracker.getGameTimeDeltaPartialTick(true)))
     }
 
     /** What the last detection found: the car's size, or what is wrong with it, the first few named. */

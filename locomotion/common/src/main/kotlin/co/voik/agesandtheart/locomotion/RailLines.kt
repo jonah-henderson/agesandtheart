@@ -1,5 +1,9 @@
 package co.voik.agesandtheart.locomotion
 
+import net.minecraft.world.level.ChunkPos
+import co.voik.agesandtheart.locomotion.body.StandingCar
+import co.voik.agesandtheart.locomotion.body.CarriedBlocks
+import co.voik.agesandtheart.Constants
 import co.voik.agesandtheart.locomotion.body.BodyCushion
 import co.voik.agesandtheart.locomotion.body.CarBodies
 import co.voik.agesandtheart.locomotion.body.CarBody
@@ -7,6 +11,7 @@ import co.voik.agesandtheart.locomotion.body.CarsTakenApart
 import co.voik.agesandtheart.locomotion.body.CarDoors
 import co.voik.agesandtheart.locomotion.body.CarsAsBlocks
 import co.voik.agesandtheart.locomotion.body.Holding
+import co.voik.agesandtheart.locomotion.body.SavedTogether
 import co.voik.agesandtheart.locomotion.body.Squared
 import co.voik.agesandtheart.locomotion.body.StandingCars
 import co.voik.agesandtheart.locomotion.panel.CarPanels
@@ -50,6 +55,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.game.ClientboundHurtAnimationPacket
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.server.level.TicketType
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.util.datafix.DataFixTypes
@@ -348,6 +354,14 @@ data class RailLine(
         else CarPose.pivotedBetween(arrives, to, partOf(turningTicks, after = slidingTicks))
     }
 
+    /** This line with everything under way in it begun [ticks] sooner. */
+    fun begunSooner(ticks: Long): RailLine = copy(
+        car = car.copy(journey = car.journey?.let { it.copy(departed = it.departed - ticks) }, turnedAt = car.turnedAt?.minus(ticks)),
+        crossing = crossing?.let { it.copy(departed = it.departed - ticks) },
+        throttleLever = throttleLever?.let { it.copy(startedAt = it.startedAt - ticks) },
+        steeringLever = steeringLever?.let { it.copy(startedAt = it.startedAt - ticks) },
+    )
+
     /** How far through [crossing]'s move the car is at [time], from nothing to the whole of it, the stop at each end aside. */
     fun crossedAt(crossing: Crossing, time: Double): Double {
         val from = poseOnTrackAt(time)
@@ -522,7 +536,7 @@ private data class WhereItGoes(val waiting: Waiting?, val departedFrom: BlockPos
  * Every line in a level, saved with it. A line is the whole truth of its car: a [RailCar] is only its body, stood where the
  * line says it is while that place is loaded, so a car crosses ground nobody is near and arrives on time.
  */
-class RailLines private constructor(saved: List<RailLine>) : SavedData() {
+class RailLines private constructor(saved: List<RailLine>, private val savedAt: Long? = null) : SavedData() {
     private val byId: MutableMap<Int, RailLine> = saved.associateByTo(LinkedHashMap(), RailLine::id)
     private val bodies = mutableMapOf<Int, RailCar>()
     private val whatCarsCarry = WhatCarsCarry()
@@ -537,6 +551,11 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     /** The level these lines are in, once it has asked for them. */
     private var levelServed: ServerLevel? = null
+
+    private val savedTogether = SavedTogether()
+
+    /** The lines whose cars have been seen standing as blocks since the level opened. */
+    private val seenStanding = mutableSetOf<Int>()
 
     /** Whether waiting cars are being tried, so a send among them does not try them again first. */
     private var isTryingTheWaiting = false
@@ -631,6 +650,12 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
     /** The body the car on [line] is built of, as changed on board: the debug car's until it is given one. */
     fun bodyOf(line: RailLine, level: ServerLevel): CarBody =
         line.body?.let { kept -> CarBodies.of(level)[kept.id]?.withChanged(kept.changed) } ?: CarBody.debug(line.mountings)
+
+    /** Whether [place] is within [reach] blocks of any part of [line]'s car, or in it. */
+    fun isWithin(reach: Double, place: Vec3, line: RailLine, level: ServerLevel): Boolean {
+        val inTheCar = line.poseAt(level.gameTime.toDouble()).fromFloorOf(place)
+        return bodyOf(line, level).bounds.distanceToSqr(inTheCar) < reach * reach
+    }
 
     /** The car on [line] as it rides the leg it is on, for its room. */
     private fun onTrack(line: RailLine, level: ServerLevel) = CarOnTrack(bodyOf(line, level), line.holdingFor(line.mounting), line.leg.besideFacing)
@@ -786,7 +811,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val time = level.gameTime
         if (!line.isAtRest(time.toDouble()) || isHeld(line, level)) return false
         val routed = goingOnward(line, level, isBackwards) ?: return false
-        if (isBookedByAnother(routed, level)) return waitToGo(line, Waiting(isBackwards = isBackwards), level)
+        if (isBookedByAnother(routed, level) || !hasItsCushionsLoaded(line, level)) return waitToGo(line, Waiting(isBackwards = isBackwards))
         val departure = departing(routed, level) ?: return false
         val headed = headedFor(routed, level, departure)
         if (!isUnderWay(headed, line)) return false
@@ -796,20 +821,22 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
     /**
      * Brakes the car on line [id] to a halt where it is, as sharply as its pace stops, and stops it going on any further;
-     * one crossing a transfer waits at the far end. False where it is not moving.
+     * one crossing a transfer waits at the far end, and one waiting to go on waits no more. False where it is not moving or
+     * waiting.
      */
     fun stop(id: Int, level: ServerLevel): Boolean {
         val line = byId[id] ?: return false
-        if (line.waiting != null) {
+        if (line.crossing != null) {
+            keep(line.copy(bound = null, waiting = null, throttle = 0))
+            return true
+        }
+        val isStoppingAlready = line.isAtRest(level.gameTime.toDouble()) || line.car.journey?.brakingFrom != null
+        if (line.waiting != null && isStoppingAlready) {
             keep(line.copy(waiting = null, throttle = 0))
             return true
         }
-        if (line.crossing != null) {
-            keep(line.copy(bound = null, throttle = 0))
-            return true
-        }
         val stopped = line.car.stopped(level.gameTime, line.track, line.pace) ?: return false
-        val halted = line.copy(car = stopped, bound = null, throttle = 0)
+        val halted = line.copy(car = stopped, bound = null, waiting = null, throttle = 0)
         keep(halted)
         brakeThoseBehind(halted, level)
         return true
@@ -950,8 +977,12 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val cleared = if (inTheWay.lines.isEmpty()) Clearance(inTheWay.going) else clearanceFor(line, dock, inTheWay, level, mayMakeWay)
         if (cleared == null) {
             if (mayMakeWay) askToMakeWay(inTheWay, level)
-            waitToGo(line, Waiting(dock = dock), level)
+            waitToGo(line, Waiting(dock = dock))
             return Called.WAITING
+        }
+        if (!hasItsCushionsLoaded(line, level)) {
+            waitToGo(line, Waiting(dock = dock))
+            return Called.COMING
         }
         val departure = departing(cleared.going, level) ?: return Called.CANNOT_LEAVE
         val headed = headedFor(cleared.going, level, departure)
@@ -977,6 +1008,19 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
      */
     private class Departure(val line: RailLine, val body: CarBody, val found: CarsAsBlocks.Found?) {
         val onTrack: CarOnTrack get() = CarOnTrack(body, body.holdingFor(line.mounting) ?: Holding.of(line.mounting), line.leg.besideFacing)
+    }
+
+    /**
+     * Whether the cushions of [line]'s car are loaded where it stands as blocks, so it does not leave without them: entities
+     * are loaded a while after the chunk they are in, which is asked for here where nobody is near.
+     */
+    private fun hasItsCushionsLoaded(line: RailLine, level: ServerLevel): Boolean {
+        val standing = StandingCars.of(level)[line.id] ?: return true
+        val box = standing.squared.worldBoxOf(bodyOf(line, level).box.inflatedBy(1))
+        val corners = ChunkPos.containing(BlockPos(box.minX(), 0, box.minZ())) to ChunkPos.containing(BlockPos(box.maxX(), 0, box.maxZ()))
+        val notLoaded = ChunkPos.rangeClosed(corners.first, corners.second).toList().filterNot { level.areEntitiesLoaded(it.pack()) }
+        notLoaded.forEach { level.chunkSource.addTicketWithRadius(TicketType.PORTAL, it, 0) }
+        return notLoaded.isEmpty()
     }
 
     /** The car on [line] ready to leave, found again where it stands as blocks; null, and the players near told why, where it cannot be. */
@@ -1030,6 +1074,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             return
         }
         val riders = CarsAsBlocks.takeUp(found, level)
+        savedTogether.carChanged(found.blocks)
         StandingCars.of(level).forget(headed.id)
         keep(headed.copy(body = keptOnLeaving(headed, found, level), waiting = null))
         seatOnTheCar(headed.id, riders, level)
@@ -1138,6 +1183,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             if (mayMakeWay) askToMakeWay(inTheWay, level)
             return true
         }
+        if (!hasItsCushionsLoaded(line, level)) return true
         val departure = departing(routed, level) ?: return false
         val headed = headedFor(routed, level, departure)
         if (!isUnderWay(headed, line)) return false
@@ -1366,9 +1412,10 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         }
     }
 
-    /** [line]'s car waiting as [waiting] says, those near told so where it was not already; true, as a send taken. */
-    private fun waitToGo(line: RailLine, waiting: Waiting, level: ServerLevel): Boolean {
-        keep(line.copy(waiting = waiting))
+    /** [line]'s car waiting as [waiting] says, left as it is where it waits so already; true, as a send taken. */
+    private fun waitToGo(line: RailLine, waiting: Waiting): Boolean {
+        val isWaitingSoAlready = byId[line.id]?.waiting == waiting
+        if (!isWaitingSoAlready) keep(line.copy(waiting = waiting))
         return true
     }
 
@@ -1473,7 +1520,7 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val (routed, dock) = toAHoldingDock ?: routedToNearest(line, network, level, time, isGoal = ::isAPlaceToGo) ?: return false
         val at = LineRoutes.boundAt(routed, dock) ?: return false
         val bound = routed.copy(bound = restingPlaceAt(routed, at, level, isOnward = true))
-        if (isBookedByAnother(bound, level)) return false
+        if (isBookedByAnother(bound, level) || !hasItsCushionsLoaded(line, level)) return false
         val departure = departing(bound, level) ?: return false
         val headed = headedFor(bound, level, departure)
         if (!isUnderWay(headed, line)) return false
@@ -1571,6 +1618,8 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         if (!level.hasChunksAt(box.minX(), box.minZ(), box.maxX(), box.maxZ())) return
         val platform = DockBlock.exitSideOf(level.getBlockState(dock))
         standingCars.keep(CarsAsBlocks.setDown(line.id, body, squared, line::panelAt, platform, level))
+        savedTogether.carChanged(body.blocks.keys.map(squared::worldOf))
+        seenStanding += line.id
         if (line.body?.opensDoorsAtDocks == false) return
         val opened = doorsOpenedAt(dock, body, level)
         for (cell in opened) CarDoors.setInTheWorld(level, squared.worldOf(cell), open = true)
@@ -2115,6 +2164,20 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         return true
     }
 
+    /** Gives the car on line [id], at rest and just made in place of [before]'s, the settings [before] had, as far as it can have them. */
+    fun takeOverSettings(id: Int, before: RailLine, level: ServerLevel) {
+        change(id) { line ->
+            line.copy(
+                priority = before.priority,
+                speedLimit = before.speedLimit,
+                steering = before.steering,
+                isHeldRigid = before.isHeldRigid && line.panelAbilities.canSwing,
+            )
+        }
+        if (before.orientationMode != OrientationMode.AUTO) setOrientationMode(id, before.orientationMode, level)
+        if (before.body?.opensDoorsAtDocks == false) toggleDoorsAtDocks(id)
+    }
+
     fun setPace(id: Int, pace: Pace): Boolean = change(id) { it.copy(pace = pace) }
 
     /** Sets what the panel in [cell] of line [id]'s car carries, as far as the car lets it; false where it has no panel there. */
@@ -2176,6 +2239,19 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         val time = level.gameTime.toDouble()
         val base = if (isFreshlyGiven) line.lockAlong.base else before.lockNow(time)?.carriedOnto(before.car, line.car, time)
         return OrientationBoundaries.planned(line, base, Tracks.of(level).network)
+    }
+
+    /**
+     * These lines are [level]'s. After a crash its game time may be behind what it was as they were saved, and what is under
+     * way in them is moved back with it.
+     */
+    private fun serve(level: ServerLevel) {
+        val isJustOpened = levelServed == null
+        levelServed = level
+        val wentBackBy = savedAt?.minus(level.gameTime) ?: return
+        if (!isJustOpened || wentBackBy <= 0) return
+        byId.replaceAll { _, line -> line.begunSooner(wentBackBy) }
+        changed()
     }
 
     private fun changed() {
@@ -2243,16 +2319,32 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
         bodies.filterKeys { it !in byId }.values.forEach(RailCar::discard)
         StandingCars.of(level).all.filter { it.lineId !in byId }.forEach { StandingCars.of(level).forget(it.lineId) }
         tellDocksStoodAt(level)
+        savedTogether.tick(level)
     }
 
-    /** Each car standing as blocks whose every bogey has been broken: no car any more, its blocks left as they are and its line gone. */
+    /**
+     * Each car standing as blocks whose every bogey has been broken: no car any more, its blocks left as they are and its line
+     * gone. One with no block there at all, and none seen since the level opened, was lost to a crash, and is let go of here to
+     * be set down again from its body.
+     */
     private fun forgetCarsWithNoBogeyLeft(level: ServerLevel) {
         val standingCars = StandingCars.of(level)
         for (standing in standingCars.all.toList()) {
             val line = byId[standing.lineId] ?: continue
             val body = bodyOf(line, level)
             val isLoaded = body.bogeys.keys.all { level.isLoaded(standing.squared.worldOf(it)) }
-            if (!isLoaded || standing.squared.isStandingIn(level, body)) continue
+            if (!isLoaded) continue
+            if (standing.squared.isStandingIn(level, body)) {
+                seenStanding += line.id
+                continue
+            }
+            val isStillLoading = body.blocks.keys.any { !level.isLoaded(standing.squared.worldOf(it)) }
+            if (line.id !in seenStanding && isStillLoading) continue
+            if (line.id !in seenStanding && isWhollyGone(standing, body, level)) {
+                Constants.LOG.warn("The car on line {} was not where it was saved standing, at {}, and is set down there again", line.id, standing.squared.origin.toShortString())
+                standingCars.forget(line.id)
+                continue
+            }
             val finding = CarsAsBlocks.find(standing, body, level)
             val hasNoBogeyLeft = finding is CarsAsBlocks.Refused && finding.reason == NO_BOGEY_LEFT
             if (!hasNoBogeyLeft) continue
@@ -2261,6 +2353,10 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
             remove(line.id)
         }
     }
+
+    /** Whether none of [body]'s blocks is where [standing] has it. */
+    private fun isWhollyGone(standing: StandingCar, body: CarBody, level: ServerLevel): Boolean =
+        body.blocks.all { (cell, state) -> CarriedBlocks.stateAt(level, standing.squared.worldOf(cell)).block != state.block }
 
     private fun standBody(line: RailLine, pose: CarPose, level: ServerLevel): RailCar? {
         if (!isLoadedAt(pose, level)) return null
@@ -2377,13 +2473,17 @@ class RailLines private constructor(saved: List<RailLine>) : SavedData() {
 
         private const val SAME_PLACE = 1.0e-4
 
-        private val CODEC: Codec<RailLines> =
-            RailLine.CODEC.listOf().fieldOf("lines").codec().xmap({ lines -> RailLines(lines.filter { it.legs.isNotEmpty() }) }, RailLines::all)
+        private val CODEC: Codec<RailLines> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                RailLine.CODEC.listOf().fieldOf("lines").forGetter(RailLines::all),
+                Codec.LONG.optionalFieldOf("saved_at").forGetter { Optional.ofNullable(it.levelServed?.gameTime) },
+            ).apply(instance) { lines, savedAt -> RailLines(lines.filter { it.legs.isNotEmpty() }, savedAt.orElse(null)) }
+        }
 
         private val TYPE: SavedDataType<RailLines> =
             SavedDataType(Locomotion.id("lines"), { RailLines(emptyList()) }, CODEC, DataFixTypes.LEVEL)
 
         /** The lines of [level], which they keep, to work out locks against its track. */
-        fun of(level: ServerLevel): RailLines = level.dataStorage.computeIfAbsent(TYPE).also { it.levelServed = level }
+        fun of(level: ServerLevel): RailLines = level.dataStorage.computeIfAbsent(TYPE).also { it.serve(level) }
     }
 }

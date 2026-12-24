@@ -53,7 +53,7 @@ data class RescueCarPayload(val lineId: Int, val isDeconstructing: Boolean) : Cu
             val lines = RailLines.of(level)
             val line = lines[payload.lineId] ?: return
             val carIsAt = line.poseAt(level.gameTime.toDouble()).placeFromFloor()
-            val isNear = player.position().distanceToSqr(carIsAt) < RESCUED_WITHIN * RESCUED_WITHIN
+            val isNear = lines.isWithin(RESCUED_WITHIN, player.position(), line, level)
             if (!isNear || !level.mayInteract(player, BlockPos.containing(carIsAt))) return
             val rescued = if (payload.isDeconstructing) lines.deconstruct(line.id, level) else lines.unstuck(line.id, level)
             rescued.key?.let { player.sendOverlayMessage(CallButtonBlock.message(it)) }

@@ -52,8 +52,8 @@ data class SetStopPayload(val dock: BlockPos, val stop: StopSettings) : CustomPa
  */
 private fun mayWorkTheDock(player: ServerPlayer, dock: BlockPos): Boolean {
     val level = player.level()
-    val isADock = DockBlock.exitSideOf(level.getBlockState(dock)) != null
-    return isADock && player.isWithinBlockInteractionRange(dock, DOCK_REACH_TO_SPARE) && level.mayInteract(player, dock)
+    val isInReach = player.isWithinBlockInteractionRange(dock, DOCK_REACH_TO_SPARE) && level.mayInteract(player, dock)
+    return isInReach && DockBlock.exitSideOf(level.getBlockState(dock)) != null
 }
 
 private const val DOCK_REACH_TO_SPARE = 2.0
@@ -191,10 +191,11 @@ data class SetOrientationBoundaryPayload(val anchor: BlockPos, val locksOn: Opti
 
         fun handle(player: ServerPlayer, payload: SetOrientationBoundaryPayload) {
             val level = player.level()
+            val mayWorkIt = player.isWithinBlockInteractionRange(payload.anchor, DOCK_REACH_TO_SPARE) && level.mayInteract(player, payload.anchor)
+            if (!mayWorkIt) return
             val block = level.getBlockState(payload.anchor).block
             val isAnAnchor = block is TrackAnchorBlock && block !is TurntableBlock
-            val mayWorkIt = player.isWithinBlockInteractionRange(payload.anchor, DOCK_REACH_TO_SPARE) && level.mayInteract(player, payload.anchor)
-            if (isAnAnchor && mayWorkIt) Tracks.of(level).setOrientationBoundary(payload.anchor, payload.locksOn.orElse(null), level)
+            if (isAnAnchor) Tracks.of(level).setOrientationBoundary(payload.anchor, payload.locksOn.orElse(null), level)
         }
     }
 }

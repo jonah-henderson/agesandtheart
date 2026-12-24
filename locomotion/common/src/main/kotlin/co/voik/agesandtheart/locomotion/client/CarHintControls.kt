@@ -14,7 +14,6 @@ import net.minecraft.client.gui.layouts.LinearLayout
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.world.level.Level
-import net.minecraft.world.phys.Vec3
 
 /**
  * What every anchor's screen holds, a dock's included: which car is shown standing there, paged through beside a hologram
@@ -45,7 +44,7 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos, pr
         before.active = cars.isNotEmpty()
         after.active = cars.isNotEmpty()
         paging.addChild(before)
-        paging.addChild(CarPreview(PREVIEW_WIDE, PREVIEW_HIGH, ::shownGhosts) { text(if (cars.isEmpty()) "no_cars" else "shows_no_car") })
+        paging.addChild(CarPreview(PREVIEW_WIDE, PREVIEW_HIGH, ::shownCar) { text(if (cars.isEmpty()) "no_cars" else "shows_no_car") })
         paging.addChild(after)
         column.addChild(paging)
         val name = StringWidget(PREVIEW_WIDE + 2 * (PAGE_BUTTON + LINE_GAP), font.lineHeight, carLabel(), font)
@@ -126,10 +125,11 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos, pr
         return (hint ?: CarHint(next.id)).copy(lineId = next.id)
     }
 
-    /** The car shown, block by block, as the hologram draws it. */
-    private fun shownGhosts(): List<GhostBlock> {
-        val line = cars.firstOrNull { it.id == hint?.lineId } ?: return emptyList()
-        return CarBodyOf.line(level, line).blocks.map { (cell, state) -> GhostBlock(Vec3.atLowerCornerOf(cell), state, isWrong = false) }
+    /** The car shown, as the hologram draws it. */
+    private fun shownCar(): PreviewedCar? {
+        val line = cars.firstOrNull { it.id == hint?.lineId } ?: return null
+        val body = CarBodyOf.line(level, line)
+        return PreviewedCar(body.blocks.map { (cell, state) -> GhostBlock(body.fromFloor(cell), state, isWrong = false) }, CarFittings.ofLine(line, body, level))
     }
 
     private fun setHint(now: CarHint?) {

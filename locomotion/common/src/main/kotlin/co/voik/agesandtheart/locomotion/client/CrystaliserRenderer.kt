@@ -1,5 +1,7 @@
 package co.voik.agesandtheart.locomotion.client
 
+import net.minecraft.world.level.block.entity.BlockEntity
+import co.voik.agesandtheart.client.RendersBeyondItsBlock
 import co.voik.agesandtheart.locomotion.ball.CrystaliserBlock
 import co.voik.agesandtheart.locomotion.ball.CrystaliserBlockEntity
 import co.voik.agesandtheart.locomotion.ball.GravityBall
@@ -22,7 +24,7 @@ class CrystaliserRenderState : BlockEntityRenderState() {
 
 /** The arm beneath a crystaliser, at rest or going round a ball it is forming. */
 class CrystaliserRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRendererProvider.Context) :
-    BlockEntityRenderer<CrystaliserBlockEntity, CrystaliserRenderState> {
+    BlockEntityRenderer<CrystaliserBlockEntity, CrystaliserRenderState>, RendersBeyondItsBlock {
 
     override fun createRenderState() = CrystaliserRenderState()
 
@@ -49,8 +51,16 @@ class CrystaliserRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
 
     override fun shouldRenderOffScreen(): Boolean = true
 
+    override fun getViewDistance(): Int = VIEW_DISTANCE
+
+    override fun renderBounds(blockEntity: BlockEntity): AABB = AABB(blockEntity.blockPos).inflate(ARMS_REACH)
+
     private companion object {
         /** Where the arm rests and begins its turn: east, as a ball forms from there. */
         const val PARKED = 0.0
+        const val VIEW_DISTANCE = 256
+
+        /** Farther than its arms ever are from its block, in blocks. */
+        const val ARMS_REACH = 4.0
     }
 }

@@ -39,9 +39,6 @@ object CarFrame {
     private const val ON_ITS_ROOF = 0.1
     private const val DEGREES = 180.0 / Math.PI
 
-    /** The most a rider sunk into a car's blocks is lifted out onto them, in blocks. */
-    private const val SETTLES_WITHIN = 0.5
-
     /** The most a car's own motion is handed to whoever steps off it, in blocks a tick; more is a car put somewhere, not moving. */
     private const val CARRIED_AT_MOST = 2.0
 
@@ -101,17 +98,15 @@ object CarFrame {
     }
 
     /**
-     * Lifts [entity] onto what of [car] it is a little sunk into, as it is on boarding a car whose floor stands a hair off the
-     * blocks it was: a sweep passes through what a box starts inside, so it would fall through.
+     * Moves [entity] clear of what of [car] it is a little sunk into, as it is on boarding a car whose floor stands a hair off
+     * the blocks it was: a sweep passes through what a box starts inside, so it would fall through.
      */
     private fun settle(entity: Entity, car: RailCar, now: CarPose) {
         val feet = now.fromFloorOf(entity.position())
-        val box = boxAt(entity, feet)
-        val top = car.body().solidBoxes.filter(box::intersects).maxOfOrNull { it.maxY } ?: return
-        val sunkBy = top - feet.y
-        if (sunkBy <= 0 || sunkBy > SETTLES_WITHIN) return
-        entity.setPos(now.placeFromFloor(Vec3(feet.x, top, feet.z)))
-        if (entity.deltaMovement.y < 0) entity.deltaMovement = entity.deltaMovement.multiply(1.0, 0.0, 1.0)
+        val out = Settling.outOf(car.body().solidBoxes, boxAt(entity, feet))
+        if (out == Vec3.ZERO) return
+        entity.setPos(now.placeFromFloor(feet.add(out)))
+        if (out.y > 0 && entity.deltaMovement.y < 0) entity.deltaMovement = entity.deltaMovement.multiply(1.0, 0.0, 1.0)
     }
 
     /** [entity]'s box in its car's space, its feet at [feet]. */

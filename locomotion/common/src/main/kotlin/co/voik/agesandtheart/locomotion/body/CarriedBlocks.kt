@@ -1,14 +1,22 @@
 package co.voik.agesandtheart.locomotion.body
 
-import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity
+import org.slf4j.LoggerFactory
+import net.minecraft.util.ProblemReporter
+import net.minecraft.world.level.storage.TagValueInput
+import net.minecraft.world.level.block.EntityBlock
+import net.minecraft.core.HolderLookup
+import co.voik.agesandtheart.Constants
+import co.voik.agesandtheart.locomotion.GuyWireHookBlockEntity
 import co.voik.agesandtheart.locomotion.TrackAnchorBlock
 import co.voik.agesandtheart.locomotion.TrackAnchorBlockEntity
 import co.voik.agesandtheart.locomotion.TurntableBlock
 import net.minecraft.core.BlockPos
 import net.minecraft.core.component.DataComponents
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.NbtOps
+import net.minecraft.resources.Identifier
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.Container
 import net.minecraft.world.Containers
@@ -26,6 +34,8 @@ import net.minecraft.world.level.block.state.BlockState
  * anchor cannot leave its track: bogeys sit in the track's own cells, where anchors and docks are too.
  */
 object CarriedBlocks {
+    private val LOG = LoggerFactory.getLogger(CarriedBlocks::class.java)
+
     /** The car's block an anchor at [position] carries, or the block there where there is no anchor. */
     fun stateAt(level: BlockGetter, position: BlockPos): BlockState = carriedAt(level, position) ?: level.getBlockState(position)
 
@@ -43,6 +53,15 @@ object CarriedBlocks {
     fun dataAt(level: ServerLevel, position: BlockPos): CompoundTag? {
         val anchor = level.getBlockEntity(position) as? TrackAnchorBlockEntity ?: return level.getBlockEntity(position)?.saveWithoutMetadata(level.registryAccess())
         return anchor.carriedData
+    }
+
+    /** The block entity of [state] at [position] holding [data] as [dataAt] gives it, which does not name its type; null where it has none or cannot be made. */
+    fun blockEntityOf(state: BlockState, data: CompoundTag, position: BlockPos, registries: HolderLookup.Provider): BlockEntity? = try {
+        (state.block as? EntityBlock)?.newBlockEntity(position, state)
+            ?.also { it.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, registries, data)) }
+    } catch (failure: RuntimeException) {
+        LOG.warn("What a car's {} held could not be read", state.block, failure)
+        null
     }
 
     /** Whether a car's block may be put at [position] by carrying it: an anchor carrying none that is not a turntable's pivot. */
@@ -78,7 +97,7 @@ object CarriedBlocks {
 
     /** [state], having held [data], dropped at [position] as if broken there, by [by] if anyone, with what it held. */
     fun drop(state: BlockState, data: CompoundTag?, position: BlockPos, level: ServerLevel, by: Player?) {
-        val blockEntity = data?.let { BlockEntity.loadStatic(position, state, it, level.registryAccess()) }
+        val blockEntity = data?.let { blockEntityOf(state, it, position, level.registryAccess()) }
         val tool = by?.mainHandItem ?: ItemStack.EMPTY
         val drops = Block.getDrops(state, level, position, blockEntity, by, tool)
         drops.forEach { Block.popResource(level, position, it) }
@@ -87,17 +106,27 @@ object CarriedBlocks {
     }
 
     /**
-     * What [blockEntity], loaded from [data], held, dropped at [position] as breaking it in place would: a vanilla container's
-     * slots, but a shulker box's, which it keeps; and otherwise the stacks a mod's storage saves as its `Inventory`, as
-     * Create's item vault does, unless what the block itself dropped, [drops], carries its contents.
+     * What [blockEntity], loaded from [data], held, dropped at [position] as breaking it in place would. Vanilla's blocks and
+     * ours drop it themselves. Another mod's own code is not run, since it may reach for blocks about it in the world: it
+     * drops a container's slots, or the stacks saved as its `Inventory`, as Create's item vault saves them, unless what the
+     * block itself dropped, [drops], carries its contents.
      */
     fun spillHeld(blockEntity: BlockEntity?, data: CompoundTag?, drops: List<ItemStack>, position: BlockPos, level: ServerLevel) {
-        if (blockEntity is Container) {
-            if (blockEntity !is ShulkerBoxBlockEntity) Containers.dropContents(level, position, blockEntity)
+        // A wire is kept by the hooks at both its ends, and each would drop its spools.
+        if (blockEntity == null || blockEntity is GuyWireHookBlockEntity) return
+        if (isVanillasOrOurs(blockEntity)) {
+            blockEntity.setLevel(level)
+            blockEntity.preRemoveSideEffects(position, blockEntity.blockState)
             return
         }
-        if (data == null || drops.any(::carriesContents)) return
-        storedStacks(data, level).forEach { Block.popResource(level, position, it) }
+        if (drops.any(::carriesContents)) return
+        if (blockEntity is Container) return Containers.dropContents(level, position, blockEntity)
+        if (data != null) storedStacks(data, level).forEach { Block.popResource(level, position, it) }
+    }
+
+    private fun isVanillasOrOurs(blockEntity: BlockEntity): Boolean {
+        val namespace = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(blockEntity.type)?.namespace ?: return false
+        return namespace == Identifier.DEFAULT_NAMESPACE || namespace.startsWith(Constants.MOD_ID)
     }
 
     private const val INVENTORY = "Inventory"
@@ -117,7 +146,7 @@ object CarriedBlocks {
 
     /** Whether [stack] carries a block's contents with it, as a shulker box or a block saved whole does. */
     private fun carriesContents(stack: ItemStack): Boolean =
-        stack.has(DataComponents.CONTAINER) || stack.has(DataComponents.BUNDLE_CONTENTS) || stack.has(DataComponents.BLOCK_ENTITY_DATA)
+        stack.get(DataComponents.CONTAINER)?.nonEmptyItems()?.any() == true || stack.has(DataComponents.BUNDLE_CONTENTS) || stack.has(DataComponents.BLOCK_ENTITY_DATA)
 
     private fun carriedAt(level: BlockGetter, position: BlockPos): BlockState? = (level.getBlockEntity(position) as? TrackAnchorBlockEntity)?.carried
 }

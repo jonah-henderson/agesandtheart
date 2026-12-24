@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.client
 
+import net.minecraft.client.renderer.state.level.CameraRenderState
 import co.voik.agesandtheart.locomotion.BogeysWanted
 import co.voik.agesandtheart.locomotion.Bound
 import co.voik.agesandtheart.locomotion.DockBlock
@@ -25,7 +26,6 @@ import net.minecraft.resources.ResourceKey
 import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.AABB
-import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
 
 /**
@@ -81,13 +81,14 @@ object CarHints {
         worked.clear()
     }
 
-    fun submit(poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {
+    fun submit(poseStack: PoseStack, collector: SubmitNodeCollector, view: CameraRenderState) {
         val level = Minecraft.getInstance().level ?: return
         for ((key, hint) in hints) {
-            val isNear = key.dimension == level.dimension() && key.anchor.distToCenterSqr(camera) < SHOWN_WITHIN * SHOWN_WITHIN
+            val isNear = key.dimension == level.dimension() && key.anchor.distToCenterSqr(view.pos) < SHOWN_WITHIN * SHOWN_WITHIN
             if (!isNear) continue
             val shown = shownFor(key, hint, level) ?: continue
-            submitShown(shown, hint, poseStack, collector, camera)
+            val fittings = LinesSeen.line(level, hint.lineId)?.takeIf { hint.showsTheWholeCar }?.let { CarFittings.ofLine(it, shown.body, level) }
+            submitShown(shown, hint, fittings ?: CarFittings.NONE, poseStack, collector, view)
         }
     }
 
@@ -175,7 +176,8 @@ object CarHints {
         }
     }
 
-    private fun submitShown(shown: Shown, hint: CarHint, poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {
+    private fun submitShown(shown: Shown, hint: CarHint, fittings: CarFittings, poseStack: PoseStack, collector: SubmitNodeCollector, view: CameraRenderState) {
+        val camera = view.pos
         val body = shown.body
         val drawnCells = if (hint.showsTheWholeCar) body.blocks.keys else shown.cellsInTheWay
         val ghosts = drawnCells.map { cell -> GhostBlock(body.fromFloor(cell), body.blocks.getValue(cell), isWrong = cell in shown.cellsInTheWay) } +
@@ -185,6 +187,7 @@ object CarHints {
         poseStack.translate(floor.x, floor.y, floor.z)
         poseStack.rotate(Quaternionf(shown.pose.turned))
         GhostBlocks.submit(ghosts, poseStack, collector)
+        fittings.submit(poseStack, collector, view)
         poseStack.popPose()
         if (shown.worldInTheWay.isEmpty()) return
         val look = TrackLook.GHOST_WRONG

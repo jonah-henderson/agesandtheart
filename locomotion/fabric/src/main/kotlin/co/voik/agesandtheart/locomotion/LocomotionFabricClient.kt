@@ -95,6 +95,7 @@ fun initClient() {
         CarSounds.forget()
         WireColours.forget()
         BlockTextures.forget()
+        MovingCarCollision.forget(onTheClient = true)
     }
     // Vanilla's own registration, which Fabric sorts its categories from; NeoForge registers the same category by event.
     KeyMapping.Category.register(TrackKeys.CATEGORY.id())

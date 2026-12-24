@@ -227,9 +227,9 @@ data class GoToStopPayload(val lineId: Int, val number: Int) : CustomPacketPaylo
             ::GoToStopPayload,
         )
 
-        /** Only from someone riding that line's car. */
+        /** Only from someone in that line's car, seated or standing. */
         fun handle(player: ServerPlayer, payload: GoToStopPayload) {
-            val car = player.vehicle as? RailCar ?: return
+            val car = player.vehicle as? RailCar ?: MovingCarCollision.carAboard(player) ?: return
             if (car.lineId != payload.lineId) return
             val lines = RailLines.of(player.level())
             val line = lines[car.lineId] ?: return
@@ -404,9 +404,7 @@ data class SetCarPanelPayload(val lineId: Int, val cell: BlockPos, val layout: P
             val level = player.level()
             val lines = RailLines.of(level)
             val line = lines[payload.lineId] ?: return
-            val carIsAt = line.poseAt(level.gameTime.toDouble()).placeFromFloor()
-            val isNearEnough = carIsAt.distanceToSqr(player.position()) < NEAR_ENOUGH * NEAR_ENOUGH
-            if (isNearEnough) lines.setPanel(line.id, payload.cell, payload.layout)
+            if (lines.isWithin(NEAR_ENOUGH, player.position(), line, level)) lines.setPanel(line.id, payload.cell, payload.layout)
         }
     }
 }

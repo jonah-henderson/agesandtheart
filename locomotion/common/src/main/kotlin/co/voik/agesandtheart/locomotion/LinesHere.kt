@@ -30,8 +30,8 @@ data class LinesHerePayload(val dimension: ResourceKey<Level>, val network: Trac
         val TYPE: CustomPacketPayload.Type<LinesHerePayload> = CustomPacketPayload.Type(Locomotion.id("lines_here"))
         val STREAM_CODEC: StreamCodec<ByteBuf, LinesHerePayload> = StreamCodec.composite(
             ResourceKey.streamCodec(Registries.DIMENSION), LinesHerePayload::dimension,
-            ByteBufCodecs.fromCodec(TrackNetwork.CODEC), LinesHerePayload::network,
-            ByteBufCodecs.fromCodec(RailLine.CODEC).apply(ByteBufCodecs.list()), LinesHerePayload::lines,
+            ByteBufCodecs.fromCodecTrusted(TrackNetwork.CODEC), LinesHerePayload::network,
+            ByteBufCodecs.fromCodecTrusted(RailLine.CODEC).apply(ByteBufCodecs.list()), LinesHerePayload::lines,
             ::LinesHerePayload,
         )
     }

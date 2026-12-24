@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailLine
+import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.locomotion.track.Turntable
 import kotlin.math.PI
@@ -59,7 +60,7 @@ object DecksSeen {
         val leaving = if (isOnward) reached.track.towardAt(0.0) else reached.track.towardAt(reached.track.length).reverse()
         val from = angleOf(arriving)
         val turn = wrapped(angleOf(leaving) - from)
-        return from + turn * line.crossedAt(crossing, time)
+        return from + turn * CarPose.easedPivot(line.crossedAt(crossing, time))
     }
 
     /** The way the car on [line], under way, will come onto the turntable at [pivot] next, if it will. */

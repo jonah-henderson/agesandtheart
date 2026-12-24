@@ -4,9 +4,6 @@ import co.voik.agesandtheart.locomotion.panel.PanelReadings
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailCar
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
-import co.voik.agesandtheart.locomotion.panel.PanelLayout
-import co.voik.agesandtheart.locomotion.panel.PanelStance
-import co.voik.agesandtheart.locomotion.panel.PlacedControl
 import co.voik.agesandtheart.locomotion.ride.CarFrame
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import com.mojang.blaze3d.vertex.PoseStack
@@ -14,16 +11,12 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.block.MovingBlockRenderState
-import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState
 import net.minecraft.util.LightCoordsUtil
 import net.minecraft.client.renderer.entity.EntityRenderer
 import net.minecraft.client.renderer.entity.EntityRendererProvider
-import net.minecraft.client.renderer.entity.state.CushionRenderState
 import net.minecraft.client.renderer.entity.state.EntityRenderState
-import net.minecraft.resources.Identifier
 import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.core.BlockPos
-import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.level.CardinalLighting
 import net.minecraft.world.level.LightLayer
 import net.minecraft.world.level.block.Blocks
@@ -34,9 +27,7 @@ import org.joml.Quaternionf
 class RailCarRenderState : EntityRenderState() {
     var turned: Quaternionf? = null
     var cells: List<RailCarRenderer.Drawn> = emptyList()
-    var panels: List<RailCarRenderer.DrawnPanel> = emptyList()
-    var cushions: List<RailCarRenderer.DrawnCushion> = emptyList()
-    var byTheirRenderers: List<RailCarRenderer.DrawnByItsRenderer> = emptyList()
+    var fittings: CarFittings = CarFittings.NONE
 }
 
 /**
@@ -73,32 +64,16 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         val standing = CarInTheWorld(body, Vec3(state.x, state.y, state.z), turned)
         val lit = CarLit(standing, CarLight.of(entity, standing, level), level)
         state.cells = cellsOf(lit, standing.shades(level.cardinalLighting()))
-        state.byTheirRenderers = DetachedBlockEntities.of(body, level).mapNotNull { (cell, blockEntity) ->
-            DetachedBlockEntities.extracted(blockEntity, lit.lightCoordsAt(cell), partialTicks)?.let { DrawnByItsRenderer(body.fromFloor(cell), it) }
-        }
         val isRiddenHere = Minecraft.getInstance().player?.let { it.vehicle === entity || CarFrame.carOf(it) === entity } == true
         val aimed = CarControlsView.pointedAt.takeIf { isRiddenHere }
         val readings = PanelReadings.of(line, LinesSeen.networkIn(level), LinesSeen.clock.timeAt(partialTicks))
-        state.panels = body.panels.map { panel ->
-            val layout = line.panelAt(panel.cell)
-            val pointedAt = aimed?.takeIf { it.cell == panel.cell }?.let { layout.at(it.press.column, it.press.row) }
-            DrawnPanel(body.fromFloor(panel.cell), panel.stance, layout, pointedAt, lit.lightCoordsAt(panel.cell), readings)
-        }
-        state.cushions = body.cushions.map { cushion ->
-            val drawn = CushionRenderState()
-            drawn.entityType = EntityTypes.CUSHION
-            drawn.direction = cushion.facing
-            drawn.texture = Identifier.withDefaultNamespace("textures/entity/cushion/${cushion.color.getName()}_cushion.png")
-            drawn.lightCoords = lit.lightCoordsAt(BlockPos.containing(cushion.at))
-            DrawnCushion(cushion.at.subtract(body.floorMiddle), drawn)
-        }
+        fun pointedAtOn(panel: BlockPos) = aimed?.takeIf { it.cell == panel }?.let { line.panelAt(panel).at(it.press.column, it.press.row) }
+        state.fittings = CarFittings.of(body, line::panelAt, readings, level, partialTicks, lit::lightCoordsAt, standing::worldPositionOf, ::pointedAtOn)
     }
 
     private fun drawsNothing(state: RailCarRenderState) {
         state.cells = emptyList()
-        state.panels = emptyList()
-        state.cushions = emptyList()
-        state.byTheirRenderers = emptyList()
+        state.fittings = CarFittings.NONE
     }
 
     /**
@@ -133,48 +108,13 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
             collector.submitMovingBlock(poseStack, drawn.block, NO_OUTLINE)
             poseStack.popPose()
         }
-        for (drawn in state.byTheirRenderers) {
-            poseStack.pushPose()
-            poseStack.translate(drawn.fromFloor.x, drawn.fromFloor.y, drawn.fromFloor.z)
-            DetachedBlockEntities.submit(drawn.state, poseStack, collector, camera)
-            poseStack.popPose()
-        }
-        state.panels.forEach { submitPanel(it, poseStack, collector) }
-        state.cushions.forEach { submitCushion(it, poseStack, collector, camera) }
+        state.fittings.submit(poseStack, collector, camera)
         poseStack.popPose()
         super.submit(state, poseStack, collector, camera)
     }
 
-    /** The controls on a panel's face, turned as its block is, the one a rider points at drawn lighter; its block draws the panel. */
-    private fun submitPanel(panel: DrawnPanel, poseStack: PoseStack, collector: SubmitNodeCollector) {
-        poseStack.pushPose()
-        poseStack.translate(panel.corner.x, panel.corner.y, panel.corner.z)
-        PanelDrawing.submit(panel.layout, panel.stance, panel.light, poseStack, collector, panel.pointedAt, panel.readings)
-        poseStack.popPose()
-    }
-
-    /** A cushion, drawn by vanilla's own renderer where it rests. */
-    private fun submitCushion(cushion: DrawnCushion, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
-        val renderer = Minecraft.getInstance().entityRenderDispatcher.getRenderer(cushion.state)
-        if (renderer != null) {
-            poseStack.pushPose()
-            poseStack.translate(cushion.fromFloor.x, cushion.fromFloor.y, cushion.fromFloor.z)
-            renderer.submit(cushion.state, poseStack, collector, camera)
-            poseStack.popPose()
-        }
-    }
-
     /** One cell of a body: where its corner is from the middle of the floor, and the block drawn there. */
     class Drawn(val fromFloor: Vec3, val block: MovingBlockRenderState)
-
-    /** A cell of a body whose block is drawn by its own renderer too: its corner from the middle of the floor, and what it draws. */
-    class DrawnByItsRenderer(val fromFloor: Vec3, val state: BlockEntityRenderState)
-
-    /** A panel on a body: its block's corner from the middle of the floor, how its face stands there, what it carries, and what it shows. */
-    class DrawnPanel(val corner: Vec3, val stance: PanelStance, val layout: PanelLayout, val pointedAt: PlacedControl?, val light: Int, val readings: PanelReadings)
-
-    /** A cushion on a body: the middle of its bottom from the middle of the floor, and how it is drawn. */
-    class DrawnCushion(val fromFloor: Vec3, val state: CushionRenderState)
 
     /** A body standing in the world and lit as it stands: by its own light within its grid, and the world's beyond. */
     private class CarLit(val standing: CarInTheWorld, val light: CarLight, val level: ClientLevel) {

@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.client
 
+import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.TrackAnchorBlockEntity
 import co.voik.agesandtheart.locomotion.body.CarBody
@@ -12,6 +13,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.core.BlockPos
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockState
 import org.slf4j.LoggerFactory
 import java.util.WeakHashMap
@@ -19,8 +21,8 @@ import java.util.WeakHashMap
 /**
  * Block entities for blocks that do not stand in the world themselves, a moving car's and the one an anchor carries, built
  * on the client from what they held so that the blocks drawn by their own renderers, a chest or a sign's words, are drawn
- * too. Each is built once and kept with what it was built from; its position is its cell in the car, never the world's, and
- * it is lit by where it really is.
+ * too. Each is built once and kept with what it was built from. A moving car's is moved to where it is in the world as it is
+ * drawn ([moveTo]), since some renderers, Create's among them, light what they draw by the block entity's own position.
  */
 object DetachedBlockEntities {
     private val LOG = LoggerFactory.getLogger(DetachedBlockEntities::class.java)
@@ -58,9 +60,14 @@ object DetachedBlockEntities {
 
     private fun built(position: BlockPos, state: BlockState, data: CompoundTag, level: ClientLevel): BlockEntity? {
         if (!state.hasBlockEntity()) return null
-        val blockEntity = BlockEntity.loadStatic(position, state, data, level.registryAccess()) ?: return null
+        val blockEntity = CarriedBlocks.blockEntityOf(state, data, position, level.registryAccess()) ?: return null
         blockEntity.setLevel(level)
         return blockEntity.takeIf(::isDrawnByARenderer)
+    }
+
+    /** Has [blockEntity], one of [of]'s, stand at [position] in the world. */
+    fun moveTo(blockEntity: BlockEntity, position: BlockPos) {
+        blockEntity.worldPosition = position
     }
 
     /** What [blockEntity]'s renderer would draw now, lit by [light]; null where it draws nothing or cannot be asked. */
@@ -78,7 +85,18 @@ object DetachedBlockEntities {
         }
     }
 
+    /** Kinds of block entity whose renderers failed for one standing apart from the world, which are left undrawn. */
+    private val undrawable = mutableSetOf<BlockEntityType<*>>()
+
+    /** On a stack of its own, so that a renderer failing partway leaves [poseStack] as it was. */
     fun submit(state: BlockEntityRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
-        Minecraft.getInstance().blockEntityRenderDispatcher.submit(state, poseStack, collector, camera)
+        if (state.blockEntityType in undrawable) return
+        val own = PoseStack().also { it.last().set(poseStack.last()) }
+        try {
+            Minecraft.getInstance().blockEntityRenderDispatcher.submit(state, own, collector, camera)
+        } catch (failure: RuntimeException) {
+            undrawable += state.blockEntityType
+            LOG.warn("A detached {} cannot be drawn", state.blockEntityType, failure)
+        }
     }
 }

@@ -1,5 +1,8 @@
 package co.voik.agesandtheart.locomotion.client
 
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.level.block.entity.BlockEntity
+import co.voik.agesandtheart.client.RendersBeyondItsBlock
 import co.voik.agesandtheart.locomotion.GuyWireHookBlock
 import co.voik.agesandtheart.locomotion.GuyWireHookBlockEntity
 import co.voik.agesandtheart.locomotion.GuyWires
@@ -23,7 +26,7 @@ class GuyWireRenderState : BlockEntityRenderState() {
 
 /** A hook's wires, each drawn once: from the hook of the two that comes first, unless only this one is loaded. */
 class GuyWireRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRendererProvider.Context) :
-    BlockEntityRenderer<GuyWireHookBlockEntity, GuyWireRenderState> {
+    BlockEntityRenderer<GuyWireHookBlockEntity, GuyWireRenderState>, RendersBeyondItsBlock {
 
     override fun createRenderState() = GuyWireRenderState()
 
@@ -58,6 +61,9 @@ class GuyWireRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRenderer
     override fun shouldRenderOffScreen(): Boolean = true
 
     override fun getViewDistance(): Int = VIEW_DISTANCE
+
+    /** Its wires may run anywhere about it, so it is drawn wherever it is near enough to be. */
+    override fun renderBounds(blockEntity: BlockEntity): AABB = AABB(blockEntity.blockPos).inflate(VIEW_DISTANCE.toDouble())
 
     companion object {
         const val WIRE_THICK = 0.04

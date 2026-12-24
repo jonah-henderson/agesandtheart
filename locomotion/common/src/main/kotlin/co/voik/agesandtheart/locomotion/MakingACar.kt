@@ -136,7 +136,7 @@ object MakingACar {
             legs, network, held.map { it.mounting }, dock, pace, ready.found.body, level, ready.along, ready.found.panels, held.map { it.besideFacing }, plan.facesOnward,
         )
             ?: return refused("no_track")
-        if (replacing?.body?.opensDoorsAtDocks == false) lines.toggleDoorsAtDocks(line.id)
+        if (replacing != null) lines.takeOverSettings(line.id, replacing, level)
         StandingCars.of(level).keep(StandingCar(line.id, plan.squared))
         return null
     }

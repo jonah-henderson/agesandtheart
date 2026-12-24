@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.body
 
+import net.minecraft.world.level.Level
 import co.voik.agesandtheart.locomotion.InstrumentPanelBlockEntity
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.Locomotion
@@ -165,11 +166,16 @@ object CarsAsBlocks {
         val panels = positions.mapNotNull { position ->
             (level.getBlockEntity(position) as? InstrumentPanelBlockEntity)?.let { squared.cellOf(position) to it.layout }
         }.toMap()
-        val reach = BoundingBox.encapsulatingPositions(positions).orElse(BoundingBox(BlockPos.ZERO))
-        val cushions = level.getEntitiesOfClass(Cushion::class.java, AABB.of(reach).inflate(1.0))
-            .filter { BlockPos.containing(it.position().subtract(0.0, CUSHION_RESTS_ON, 0.0)) in positions }
+        val cushions = cushionsOn(positions, level)
             .associateWith { BodyCushion(squared.inTheCar(it.position()), squared.inTheCar(Direction.fromYRot(it.yRot.toDouble())), it.color) }
         return Found(CarBody(blocks, cushions.values.toList(), blockEntities), positions, cushions, panels)
+    }
+
+    /** The cushions in [level] resting on the blocks at [positions]. */
+    fun cushionsOn(positions: Set<BlockPos>, level: Level): List<Cushion> {
+        val reach = BoundingBox.encapsulatingPositions(positions).orElse(null) ?: return emptyList()
+        return level.getEntitiesOfClass(Cushion::class.java, AABB.of(reach).inflate(1.0))
+            .filter { BlockPos.containing(it.position().subtract(0.0, CUSHION_RESTS_ON, 0.0)) in positions }
     }
 
     private fun isSomething(state: BlockState): Boolean = !state.isAir && state.block !is LiquidBlock
@@ -314,17 +320,20 @@ object CarsAsBlocks {
         for ((cell, state) in body.blocks) {
             val position = worldOf(cell)
             val data = body.blockEntities[cell]
-            val blockEntity = data?.let { BlockEntity.loadStatic(position, state, it, level.registryAccess()) }
+            val blockEntity = data?.let { CarriedBlocks.blockEntityOf(state, it, position, level.registryAccess()) }
             val drops = Block.getDrops(state, level, position, blockEntity)
             drops.forEach { Block.popResource(level, position, it) }
             state.spawnAfterBreak(level, position, ItemStack.EMPTY, true)
             CarriedBlocks.spillHeld(blockEntity, data, drops, position, level)
         }
-        for (cushion in body.cushions) {
-            val dropped = EntityTypes.CUSHION.create(level, EntitySpawnReason.LOAD) ?: continue
-            dropped.color = cushion.color
-            Block.popResource(level, BlockPos.containing(pose.placeFromFloor(cushion.at.subtract(body.floorMiddle))), dropped.pickResult)
-        }
+        for (cushion in body.cushions) drop(cushion, BlockPos.containing(pose.placeFromFloor(cushion.at.subtract(body.floorMiddle))), level)
+    }
+
+    /** [cushion] dropped at [position] as an item. */
+    fun drop(cushion: BodyCushion, position: BlockPos, level: ServerLevel) {
+        val dropped = EntityTypes.CUSHION.create(level, EntitySpawnReason.LOAD) ?: return
+        dropped.color = cushion.color
+        Block.popResource(level, position, dropped.pickResult)
     }
 
     private const val HALF = 0.5

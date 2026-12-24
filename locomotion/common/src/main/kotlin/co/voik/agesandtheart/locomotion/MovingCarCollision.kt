@@ -24,9 +24,17 @@ object MovingCarCollision {
     private val carsIn = ConcurrentHashMap<Level, MutableSet<RailCar>>()
     private val prunedAt = ConcurrentHashMap<Level, Long>()
 
-    /** Notes [car] as a moving car of its level, as it ticks. */
+    /** Notes [car] as a moving car of its level, as it ticks. A client is in one level at a time, so any other it was in is let go. */
     fun keep(car: RailCar) {
-        carsIn.computeIfAbsent(car.level()) { ConcurrentHashMap.newKeySet() }.add(car)
+        val level = car.level()
+        if (level.isClientSide && !carsIn.containsKey(level)) forget(onTheClient = true)
+        carsIn.computeIfAbsent(level) { ConcurrentHashMap.newKeySet() }.add(car)
+    }
+
+    /** Lets go of every level on one side, as that side leaves them. */
+    fun forget(onTheClient: Boolean) {
+        carsIn.keys.removeIf { it.isClientSide == onTheClient }
+        prunedAt.keys.removeIf { it.isClientSide == onTheClient }
     }
 
     /** The cars of [level] that may be moving: those removed are let go once a tick. */

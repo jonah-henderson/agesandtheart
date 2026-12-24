@@ -26,5 +26,6 @@ object Locomotion {
         LinesTold.forget()
         TrackLaying.forget()
         DetectedCars.forget(onTheClient = false)
+        MovingCarCollision.forget(onTheClient = false)
     }
 }

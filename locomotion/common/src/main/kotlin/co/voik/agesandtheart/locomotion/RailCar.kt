@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.body.StandingCars
 import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.ride.CarFrame
 import co.voik.agesandtheart.locomotion.ride.CarPose
+import co.voik.agesandtheart.locomotion.ride.PoseByTick
 import net.minecraft.core.BlockPos
 import net.minecraft.network.syncher.EntityDataAccessor
 import net.minecraft.network.syncher.EntityDataSerializers
@@ -80,7 +81,7 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
             if (riders.isNotEmpty() || seatedDriving.isHeedingAnyone) seatedDriving.heed(riders, lineId, body(), ::seatOf, serverLevel)
             return
         }
-        LinesSeen.line(level(), lineId)?.let { hang(it.poseAt(LinesSeen.clock.time)) }
+        solidPose()?.let(::hang)
     }
 
     /** The line it is the car of, as this side knows it. */
@@ -262,19 +263,27 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         override fun interpolateTo(position: PositionPath?, yRot: Float, xRot: Float, hasRotation: Boolean): Boolean = pose != null
     }
 
+    private val poseByTick = PoseByTick()
+
+    /** [poseByTick] brought to this client tick, or null where this client does not know its line. */
+    private fun poseOnThisClient(): PoseByTick? {
+        val line = line() ?: return null
+        return poseByTick.also { it.bringTo(LinesSeen.clock, line::poseAt) }
+    }
+
     /**
      * How it stands this tick for bumping into and standing on, as this side has it: on a client by its line at the ride
      * clock's time, as the player ticks, and on the server as it was last hung.
      */
     fun solidPose(): CarPose? = when (level()) {
         is ServerLevel -> pose
-        else -> line()?.poseAt(LinesSeen.clock.time)
+        else -> poseOnThisClient()?.now
     }
 
-    /** How it stood a tick before [solidPose]: on a client by its line at the ride clock's time a tick ago. */
+    /** How it stood a tick before [solidPose], as this side had it then. */
     fun solidPoseBefore(): CarPose? = when (level()) {
         is ServerLevel -> poseBefore
-        else -> line()?.poseAt(LinesSeen.clock.before)
+        else -> poseOnThisClient()?.before
     }
 
     private var solidBoxesFor: CarPose? = null
