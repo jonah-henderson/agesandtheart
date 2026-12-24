@@ -406,6 +406,9 @@ object Dispersion {
     /** Light past three times full reaches no further. */
     private const val MOST_LIGHT_OUT = Light.FULL * 3 / 2
 
+    /** The farthest any lens reaches: the narrowest, on the most light that counts. */
+    const val FARTHEST_REACH = NARROWEST_REACH * MOST_LIGHT_OUT / HALF_A_LIGHT
+
     /** How often a lens casts its cone again, in ticks, and how long what it laid is held for without one. */
     const val CAST_EVERY = 20L
     const val HELD_FOR = CAST_EVERY * 2

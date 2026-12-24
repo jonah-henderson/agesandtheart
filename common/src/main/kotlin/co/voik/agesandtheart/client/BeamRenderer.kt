@@ -20,6 +20,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.core.Direction
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4fc
 import kotlin.math.abs
@@ -641,7 +642,7 @@ object BeamDrawing {
 }
 
 /** A block entity's beam and nothing else: the emitter's laser. */
-class BeamRenderer<T> : BlockEntityRenderer<T, BeamRenderState> where T : BlockEntity, T : ShinesABeam {
+class BeamRenderer<T> : BlockEntityRenderer<T, BeamRenderState>, RendersBeyondItsBlock where T : BlockEntity, T : ShinesABeam {
 
     override fun createRenderState(): BeamRenderState = BeamRenderState()
 
@@ -662,4 +663,8 @@ class BeamRenderer<T> : BlockEntityRenderer<T, BeamRenderState> where T : BlockE
 
     /** A beam reaches well past its block, so it is drawn whether or not that block is in view. */
     override fun shouldRenderOffScreen(): Boolean = true
+
+    override fun getViewDistance(): Int = BeamReach.viewDistance()
+
+    override fun renderBounds(blockEntity: BlockEntity): AABB = BeamReach.boundsAround(blockEntity)
 }

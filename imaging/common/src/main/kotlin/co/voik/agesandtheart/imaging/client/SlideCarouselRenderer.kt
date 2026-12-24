@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.imaging.client
 
 import co.voik.agesandtheart.client.AgeRenderTypes
+import co.voik.agesandtheart.client.RendersBeyondItsBlock
 import co.voik.agesandtheart.imaging.CarouselButton
 import co.voik.agesandtheart.imaging.CarouselMotion
 import co.voik.agesandtheart.imaging.ImagingClientLook
@@ -24,6 +25,8 @@ import net.minecraft.client.renderer.texture.OverlayTexture
 import net.minecraft.core.BlockPos
 import net.minecraft.util.ARGB
 import net.minecraft.resources.Identifier
+import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 class SlideCarouselRenderState : BlockEntityRenderState() {
@@ -61,7 +64,7 @@ private const val WHITE = 0xFFFFFF
  * assembly changes.
  */
 class SlideCarouselRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRendererProvider.Context) :
-    BlockEntityRenderer<SlideCarouselBlockEntity, SlideCarouselRenderState> {
+    BlockEntityRenderer<SlideCarouselBlockEntity, SlideCarouselRenderState>, RendersBeyondItsBlock {
 
     override fun createRenderState() = SlideCarouselRenderState()
 
@@ -270,6 +273,8 @@ class SlideCarouselRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRe
     override fun shouldRenderOffScreen(): Boolean = true
 
     override fun getViewDistance(): Int = VIEW_DISTANCE
+
+    override fun renderBounds(blockEntity: BlockEntity): AABB = AABB(blockEntity.blockPos).inflate(ProjectorThrow.FARTHEST_THROW)
 
     private companion object {
         const val FLOATS_A_CORNER = 5

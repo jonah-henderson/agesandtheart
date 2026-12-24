@@ -65,6 +65,9 @@ class ProjectorThrow private constructor(
         const val REACH = 32.0
         private const val FARTHEST_LENS = 8
         private const val MOST_LAYERS = 4
+
+        /** The farthest from a carousel its picture can land: [REACH] past the farthest glass. */
+        const val FARTHEST_THROW = FARTHEST_LENS + MOST_LAYERS + REACH
         private const val RAYS_ACROSS = 64
         private const val RAYS_DOWN = 36
         private const val CUTS = 4

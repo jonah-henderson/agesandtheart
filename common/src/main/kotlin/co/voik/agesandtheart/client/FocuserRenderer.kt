@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.feature.ModelFeatureRenderer
 import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.client.renderer.texture.OverlayTexture
 import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
 
@@ -35,7 +36,7 @@ class FocuserRenderState : BeamRenderState() {
  * model is; its two turning focusers, easing round when they move ([FocusedOpticBlock.focusing]); and a merger's beam.
  */
 class FocuserRenderer<T>(context: BlockEntityRendererProvider.Context) :
-    BlockEntityRenderer<T, FocuserRenderState> where T : BlockEntity, T : TurnsFocusers {
+    BlockEntityRenderer<T, FocuserRenderState>, RendersBeyondItsBlock where T : BlockEntity, T : TurnsFocusers {
 
     private val blockModels: BlockModelResolver = context.blockModelResolver()
 
@@ -95,6 +96,10 @@ class FocuserRenderer<T>(context: BlockEntityRendererProvider.Context) :
 
     /** A merger's beam reaches well past its block. */
     override fun shouldRenderOffScreen(): Boolean = true
+
+    override fun getViewDistance(): Int = BeamReach.viewDistance()
+
+    override fun renderBounds(blockEntity: BlockEntity): AABB = BeamReach.boundsAround(blockEntity)
 
     private companion object {
         const val MIDDLE = 0.5f

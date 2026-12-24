@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.imaging
 
+import co.voik.agesandtheart.culledByItsReach
 import co.voik.agesandtheart.imaging.client.HungPictureRenderer
 import co.voik.agesandtheart.imaging.client.MaskedPictures
 import co.voik.agesandtheart.imaging.client.BlurredPictures
@@ -59,7 +60,7 @@ class ImagingNeoForgeClient(eventBus: IEventBus, modContainer: ModContainer) {
         }
         eventBus.addListener { event: EntityRenderersEvent.RegisterRenderers ->
             event.registerEntityRenderer(ImagingContent.HUNG_PICTURE) { HungPictureRenderer(it) }
-            event.registerBlockEntityRenderer(ImagingContent.SLIDE_CAROUSEL_ENTITY) { SlideCarouselRenderer(it) }
+            event.registerBlockEntityRenderer(ImagingContent.SLIDE_CAROUSEL_ENTITY) { SlideCarouselRenderer(it).culledByItsReach() }
             event.registerBlockEntityRenderer(ImagingContent.IMAGE_RECORDER_ENTITY) { MountedRecorderRenderer(it) }
         }
         eventBus.addListener { event: RegisterMenuScreensEvent ->

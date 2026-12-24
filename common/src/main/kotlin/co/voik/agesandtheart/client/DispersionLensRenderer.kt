@@ -19,6 +19,8 @@ import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.client.renderer.texture.OverlayTexture
 import net.minecraft.core.Direction
 import net.minecraft.util.ARGB
+import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 class DispersionLensRenderState : BlockEntityRenderState() {
@@ -37,7 +39,7 @@ class DispersionLensRenderState : BlockEntityRenderState() {
  * as wide as its aperture spreads and as far as its middle reaches.
  */
 class DispersionLensRenderer(context: BlockEntityRendererProvider.Context) :
-    BlockEntityRenderer<DispersionLensBlockEntity, DispersionLensRenderState> {
+    BlockEntityRenderer<DispersionLensBlockEntity, DispersionLensRenderState>, RendersBeyondItsBlock {
 
     private val blockModels: BlockModelResolver = context.blockModelResolver()
 
@@ -99,6 +101,10 @@ class DispersionLensRenderer(context: BlockEntityRendererProvider.Context) :
 
     /** A cone reaches well past its block, so it is drawn whether or not that block is in view. */
     override fun shouldRenderOffScreen(): Boolean = true
+
+    override fun getViewDistance(): Int = BeamReach.viewDistance()
+
+    override fun renderBounds(blockEntity: BlockEntity): AABB = BeamReach.boundsAround(blockEntity, Dispersion.FARTHEST_REACH)
 
     private companion object {
         const val HALF = 0.5

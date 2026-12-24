@@ -9,6 +9,8 @@ import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer
 import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.core.Direction
+import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
 
@@ -23,7 +25,7 @@ class LightStationRenderState : BlockEntityRenderState() {
  * The faint light a lit station throws off the astrite of its pad and wings, up from the one and in from the others, in
  * the colour of the light its conduits bring it.
  */
-class LightStationRenderer : BlockEntityRenderer<LightStationBlockEntity, LightStationRenderState> {
+class LightStationRenderer : BlockEntityRenderer<LightStationBlockEntity, LightStationRenderState>, RendersBeyondItsBlock {
 
     override fun createRenderState(): LightStationRenderState = LightStationRenderState()
 
@@ -58,6 +60,8 @@ class LightStationRenderer : BlockEntityRenderer<LightStationBlockEntity, LightS
     /** Its upper half reaches past its block, so it is drawn whether or not that block is in view. */
     override fun shouldRenderOffScreen(): Boolean = true
 
+    override fun renderBounds(blockEntity: BlockEntity): AABB = AABB(blockEntity.blockPos).inflate(REACHES_WITHIN)
+
     /** Some of its astrite, from its [middle] [half] its size either way, and the light off it. */
     private class Pad(val middle: Vec3, val half: Pair<Vec3, Vec3>, val reach: Vec3, val grows: Double, val brightness: Float)
 
@@ -69,6 +73,9 @@ class LightStationRenderer : BlockEntityRenderer<LightStationBlockEntity, LightS
 
         /** How far the light starts off the astrite, which draws a glow of its own just over itself. */
         const val OFF_THE_FACE = 0.02
+
+        /** How far from its lower block any of it, its upper half's light included, is drawn. */
+        const val REACHES_WITHIN = 2.0
 
         const val FLOOR_REACHES = 1.5
         const val FLOOR_GROWS = 1.15

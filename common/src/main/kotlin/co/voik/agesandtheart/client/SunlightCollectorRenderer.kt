@@ -21,6 +21,8 @@ import net.minecraft.client.renderer.feature.ModelFeatureRenderer
 import net.minecraft.client.renderer.state.level.CameraRenderState
 import net.minecraft.client.renderer.texture.OverlayTexture
 import net.minecraft.world.attribute.EnvironmentAttributes
+import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
 import org.joml.Vector3f
@@ -41,7 +43,7 @@ class SunlightCollectorRenderState : BeamRenderState() {
  * rest. It unfolds and folds as the server opens and closes it ([SunlightCollectorBlockEntity.isOpen]).
  */
 class SunlightCollectorRenderer(context: BlockEntityRendererProvider.Context) :
-    BlockEntityRenderer<SunlightCollectorBlockEntity, SunlightCollectorRenderState> {
+    BlockEntityRenderer<SunlightCollectorBlockEntity, SunlightCollectorRenderState>, RendersBeyondItsBlock {
 
     private val blockModels: BlockModelResolver = context.blockModelResolver()
 
@@ -118,6 +120,10 @@ class SunlightCollectorRenderer(context: BlockEntityRendererProvider.Context) :
 
     /** Its diffuse beam reaches past its block, and the dish spreads out of it. */
     override fun shouldRenderOffScreen(): Boolean = true
+
+    override fun getViewDistance(): Int = BeamReach.viewDistance()
+
+    override fun renderBounds(blockEntity: BlockEntity): AABB = BeamReach.boundsAround(blockEntity)
 
     private companion object {
         const val MIDDLE = 0.5f
