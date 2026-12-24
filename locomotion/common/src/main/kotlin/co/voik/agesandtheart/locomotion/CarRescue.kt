@@ -7,6 +7,8 @@ import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.InteractionResult
+import net.minecraft.world.entity.player.Player
 
 /**
  * Opens the screen for helping line [lineId]'s car where it is stuck: [isStuck] where it stands at rest at no dock, and
@@ -23,6 +25,16 @@ data class OfferRescuePayload(val lineId: Int, val isStuck: Boolean, val hasADoc
             ByteBufCodecs.BOOL, OfferRescuePayload::hasADockFree,
             ::OfferRescuePayload,
         )
+
+        /** Offers [player], sneaking, the screen for the car standing as blocks about [position]; passed where there is none. */
+        fun offerAt(player: Player, position: BlockPos): InteractionResult {
+            if (!player.isSecondaryUseActive) return InteractionResult.PASS
+            val serverPlayer = player as? ServerPlayer ?: return InteractionResult.SUCCESS
+            val level = serverPlayer.level()
+            val line = RailLines.of(level).lineStandingAround(position, level) ?: return InteractionResult.PASS
+            offer(serverPlayer, line.id)
+            return InteractionResult.SUCCESS
+        }
 
         /** Offers [player] the screen for line [lineId]'s car, as it stands now. */
         fun offer(player: ServerPlayer, lineId: Int) {

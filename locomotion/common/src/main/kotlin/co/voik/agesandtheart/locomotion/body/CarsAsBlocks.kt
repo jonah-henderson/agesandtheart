@@ -37,7 +37,7 @@ import net.minecraft.world.phys.Vec3
 import java.util.ArrayDeque
 
 /**
- * A car at a dock squared to the world set down as blocks in it, and taken up as it leaves: what stands in its cells then,
+ * A car at rest square to the world set down as blocks in it, and taken up as it leaves: what stands in its cells then,
  * and what hangs on them. A car to be made is found by what is joined to its bogeys.
  */
 object CarsAsBlocks {

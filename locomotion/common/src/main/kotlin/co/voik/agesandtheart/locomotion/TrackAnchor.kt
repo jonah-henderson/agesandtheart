@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.body.BogeyBlock
 import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import net.minecraft.core.BlockPos
 import net.minecraft.core.HolderLookup
@@ -111,6 +112,12 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
             stack.`is`(LocomotionContent.SUSPENDED_TURNTABLE) -> placedATurntable(stack, level, pos, player, isSuspended = true)
             else -> super.useItemOn(stack, state, level, pos, player, hand, hit)
         }
+    }
+
+    /** A bogey it carries used as one standing by itself is. */
+    override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
+        val carriesABogey = BogeyBlock.mountingOf(CarriedBlocks.stateAt(level, pos)) != null
+        return if (carriesABogey) OfferRescuePayload.offerAt(player, pos) else super.useWithoutItem(state, level, pos, player, hit)
     }
 
     /**

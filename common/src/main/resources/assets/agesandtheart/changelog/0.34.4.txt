@@ -4,6 +4,7 @@
 [bugfix] [AI] fixed Ages promising gloomgrit where there was no abyss to find it in (new Ages only)
 [bugfix] [AI] fixed kelp and other sea plants leaving pockets of ordinary water where the abyss had risen over them
 [feature] [AI] rail cars close their doors when they leave a station
+[feature] [AI] rail cars turn back into blocks wherever they stop on straight track, not only at stations
 [bugfix] [AI] fixed rail cars losing blocks at the height limit: they stop as near the station as they fit
 [bugfix] [AI] fixed falling when logging back in after leaving the game in a moving rail car
 [bugfix] [AI] fixed being pulled out of a fast rail car on a slow connection

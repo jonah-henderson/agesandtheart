@@ -123,14 +123,21 @@ data class CarState(
     }
 
     /** Braking to a halt from where it is at [time], as sharply as [pace] stops; null where it is not moving. */
-    fun stopped(time: Long, track: Track, pace: Pace): CarState? {
+    fun stopped(time: Long, track: Track, pace: Pace): CarState? =
+        stoppingPlace(time, track, pace)?.let { stoppedShort(time, track, pace, it) }
+
+    /** Where it would come to rest braking from where it is at [time], as sharply as [pace] stops; null where it is not moving. */
+    fun stoppingPlace(time: Long, track: Track, pace: Pace): Double? {
         val journey = journey ?: return null
         if (journey.isOverBy(track, time.toDouble())) return null
         val here = distanceAt(track, time.toDouble())
         val stoppingIn = speedAt(track, time.toDouble()) * pace.stopTicks / 2
-        val stopAt = if (journey.isOnward) minOf(here + stoppingIn, journey.to) else maxOf(here - stoppingIn, journey.to)
-        return stoppedShort(time, track, pace, stopAt)
+        return if (journey.isOnward) minOf(here + stoppingIn, journey.to) else maxOf(here - stoppingIn, journey.to)
     }
+
+    /** Easing from rest at [time] to [to], a block or so away along [track], at a crawl. */
+    fun settlingTo(time: Long, track: Track, pace: Pace, to: Double): CarState =
+        copy(journey = Journey(distanceAt(track, time.toDouble()), to, time, pace, brakingFrom = SETTLING_SPEED))
 
     /**
      * Sent to [to] along [track] whichever way it faces, steadily where [isSteady] and no faster than [speedLimit] blocks a
@@ -159,6 +166,9 @@ data class CarState(
     companion object {
         /** How long a car takes to turn right round. */
         const val TURN_TICKS = 50.0
+
+        /** How fast a car begins to settle, in blocks a tick. */
+        private const val SETTLING_SPEED = 0.05
         private const val NEAR_ENOUGH = 0.01
 
         val CODEC: Codec<CarState> = RecordCodecBuilder.create { instance ->

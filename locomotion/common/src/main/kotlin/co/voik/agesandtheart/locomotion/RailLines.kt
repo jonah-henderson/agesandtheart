@@ -684,7 +684,8 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     /**
      * Moves every car to follow [network] as it now is. A car whose way runs through none of [anchorsChanged] carries on; so
      * does one whose track is laid as it was; any other is stood at the anchor it was nearest, on the track through it now, facing as it did; and one whose track under it is gone, an anchor
-     * or a span it stands on, breaks down into its blocks where it is.
+     * or a span it stands on, breaks down into its blocks where it is, or where it stands as blocks away from any dock, is
+     * left as them.
      */
     fun followTrack(network: TrackNetwork, level: ServerLevel, anchorsChanged: Set<BlockPos>) {
         val time = level.gameTime.toDouble()
@@ -692,8 +693,14 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         fun runsThroughAChange(line: RailLine) = line.legs.any { leg -> leg.route.any(anchorsChanged::contains) }
         for (line in all.filter(::runsThroughAChange)) {
             val standing = StandingCars.of(level)[line.id]
-            if (standing == null && hasLostTheTrackUnderIt(line, network, time)) {
+            val hasLostItsTrack = hasLostTheTrackUnderIt(line, network, time)
+            if (standing == null && hasLostItsTrack) {
                 breakDown(line, level)
+                byId.remove(line.id)
+                continue
+            }
+            if (hasLostItsTrack && !stoodAtADock(line, level)) {
+                StandingCars.of(level).forget(line.id)
                 byId.remove(line.id)
                 continue
             }
@@ -830,11 +837,14 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     }
 
     /**
-     * Brakes the car on line [id] to a halt where it is, as sharply as its pace stops, and stops it going on any further;
-     * one crossing a transfer waits at the far end, and one waiting to go on waits no more. False where it is not moving or
-     * waiting.
+     * Brakes the car on line [id] to a halt, as sharply as its pace stops, at the nearest place it stands square to the world
+     * where there is one, and stops it going on any further; one crossing a transfer waits at the far end, and one waiting to
+     * go on waits no more. False where it is not moving or waiting.
      */
-    fun stop(id: Int, level: ServerLevel): Boolean {
+    fun stop(id: Int, level: ServerLevel): Boolean = halt(id, level, isToStay = true)
+
+    /** Halts the car on line [id] as [stop] does; where it is not [isToStay], wherever it comes to rest. */
+    private fun halt(id: Int, level: ServerLevel, isToStay: Boolean): Boolean {
         val line = byId[id] ?: return false
         if (line.crossing != null) {
             keep(line.copy(bound = null, waiting = null, throttle = 0))
@@ -842,14 +852,59 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         }
         val isStoppingAlready = line.isAtRest(level.gameTime.toDouble()) || line.car.journey?.brakingFrom != null
         if (line.waiting != null && isStoppingAlready) {
-            keep(line.copy(waiting = null, throttle = 0))
+            val freed = line.copy(waiting = null, throttle = 0)
+            keep(if (isToStay) comingToRestSquare(freed, level) else freed)
             return true
         }
         val stopped = line.car.stopped(level.gameTime, line.track, line.pace) ?: return false
-        val halted = line.copy(car = stopped, bound = null, waiting = null, throttle = 0)
+        val going = line.copy(bound = null, waiting = null, throttle = 0)
+        val halted = if (isToStay) comingToRestSquare(going, level) else going.copy(car = stopped)
         keep(halted)
         brakeThoseBehind(halted, level)
         return true
+    }
+
+    /**
+     * [line], bound nowhere, with its car coming to rest square to the world: braking to the nearest such place on its way, or
+     * settling onto one from rest or a crawl; or braking to a halt as it can where there is none.
+     */
+    private fun comingToRestSquare(line: RailLine, level: ServerLevel): RailLine {
+        val time = level.gameTime
+        val stopAt = line.car.stoppingPlace(time, line.track, line.pace) ?: return settled(line, level)
+        val here = line.car.distanceAt(line.track, time.toDouble())
+        val to = line.car.journey?.to ?: return line
+        val speed = line.car.speedAt(line.track, time.toDouble())
+        fun isOnItsWay(at: Double) = if (to >= here) at > here && at <= to + SAME_PLACE else at < here && at >= to - SAME_PLACE
+        fun isSoonReached(at: Double) = 2 * abs(at - here) <= speed * line.pace.stopTicks * LONGEST_STOP
+        val square = RestingPlaces.squareNear(line, bodyOf(line, level), stopAt, level).firstOrNull { isOnItsWay(it) && isSoonReached(it) }
+        if (square != null) return line.copy(car = line.car.stoppedShort(time, line.track, line.pace, square))
+        val isAtACrawl = abs(stopAt - here) < HALF_A_BLOCK
+        val maySettle = isAtACrawl && RestingPlaces.squareNear(line, bodyOf(line, level), here, level).isNotEmpty()
+        if (maySettle) return settled(line.copy(car = line.car.stoppedShort(time, line.track, line.pace, here)), level)
+        return line.copy(car = line.car.stoppedShort(time, line.track, line.pace, stopAt))
+    }
+
+    /**
+     * [line] with its car, at rest, easing onto the nearest place it stands square to the world, where it has room
+     * and would meet no other car; as it is where it stands square already, or there is no such place.
+     */
+    private fun settled(line: RailLine, level: ServerLevel): RailLine {
+        val time = level.gameTime
+        if (StandingCars.of(level)[line.id] != null || !line.isAtRest(time.toDouble())) return line
+        val here = line.car.distanceAt(line.track, time.toDouble())
+        val places = RestingPlaces.squareNear(line, bodyOf(line, level), here, level)
+        val isSquareAlready = places.any { abs(it - here) < SAME_RUN }
+        if (isSquareAlready) return line
+        fun hasRoom(at: Double) = CarRoom.firstBlocked(line.track, onTrack(line, level), level, here, at, level::isLoaded, line.lockAlong) == null
+        return places.filter(::hasRoom)
+            .map { line.copy(car = line.car.settlingTo(time, line.track, line.pace, it)) }
+            .firstOrNull { !meetsAnother(it, level) } ?: line
+    }
+
+    /** Whether [line]'s car, going as it now does, would meet any other. */
+    private fun meetsAnother(line: RailLine, level: ServerLevel): Boolean {
+        val plan = planOf(line, level)
+        return othersThatMayClash(line.id, plan, level).any { plan.bodiesMeet(planOf(it, level)) }
     }
 
     /**
@@ -1474,7 +1529,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
             dock != null -> retriedTo(line, dock, level, mayMakeWay)
             else -> send(line.id, level, waiting.isBackwards)
         }
-        if (!isTaken) byId[line.id]?.let { keep(it.copy(waiting = null)) }
+        if (!isTaken) byId[line.id]?.let { keep(settled(it.copy(waiting = null), level)) }
     }
 
     /**
@@ -1633,22 +1688,28 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         }
     }
 
-    /** Sets the car on [line] down as blocks where it has come to rest at a dock squared to the world, standing square itself. */
+    /**
+     * Sets the car on [line] down as blocks where it has come to rest square to the world: at a dock, or anywhere on track
+     * running along an axis, but for one only waiting to go on.
+     */
     private fun setDownWhereSquare(line: RailLine, pose: CarPose, level: ServerLevel) {
         val standingCars = StandingCars.of(level)
-        if (standingCars[line.id] != null) return
-        val dock = dockStoodAt(line, level) ?: return
+        val time = level.gameTime.toDouble()
+        if (standingCars[line.id] != null || !line.isAtRest(time)) return
+        val dock = dockStoodAt(line, level)
+        val isToStay = line.waiting == null && RestingPlaces.isTrackSquareAt(line, line.car.distanceAt(line.track, time))
+        if (dock == null && !isToStay) return
         val body = bodyOf(line, level)
         val squared = Squared.of(pose, body) ?: return
         val box = squared.worldBoxOf(body.box)
         if (!level.hasChunksAt(box.minX(), box.minZ(), box.maxX(), box.maxZ())) return
         val standsInTheWorld = box.minY() >= level.minY && box.maxY() <= level.maxY
         if (!standsInTheWorld) return
-        val platform = DockBlock.exitSideOf(level.getBlockState(dock))
+        val platform = dock?.let { DockBlock.exitSideOf(level.getBlockState(it)) }
         standingCars.keep(CarsAsBlocks.setDown(line.id, body, squared, line::panelAt, platform, level))
         savedTogether.carChanged(body.blocks.keys.map(squared::worldOf))
         seenStanding += line.id
-        if (line.body?.opensDoorsAtDocks == false) return
+        if (dock == null || line.body?.opensDoorsAtDocks == false) return
         val opened = doorsOpenedAt(dock, body, level)
         if (opened.isNotEmpty()) doorsDue[line.id] = DoorsDue(opened, opens = true, level.gameTime + DOORS_OPEN_AFTER)
     }
@@ -1798,7 +1859,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         return if (isWaitingToGoOn) headedFor(line, level) else null
     }
 
-    /** [moved], its journey ended where the car last has room; null where it has none to set off into. */
+    /** [moved], its journey ended where the car last has room, square to the world where it can be; null where it has none to set off into. */
     private fun asFarAsItHasRoom(line: RailLine, moved: CarState?, level: ServerLevel, departure: Departure? = null): CarState? {
         val journey = moved?.journey ?: return null
         val car = departure?.onTrack ?: onTrack(line, level)
@@ -1806,8 +1867,17 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val lockAlong = withLockPlanned(line.copy(car = moved)).lockAlong
         val blocked = CarRoom.firstBlocked(line.track, car, world, journey.from, journey.to, level::isLoaded, lockAlong)
             ?: return moved
-        val stopAt = blocked.lastClear?.takeIf { abs(it - journey.from) > NOT_WORTH_SETTING_OFF } ?: return null
+        val lastClear = blocked.lastClear ?: return null
+        val body = departure?.body ?: bodyOf(line, level)
+        val stopAt = squareShortOf(line.copy(lockAlong = lockAlong), body, journey.from, lastClear, level) ?: lastClear
+        if (abs(stopAt - journey.from) <= NOT_WORTH_SETTING_OFF) return null
         return moved.copy(journey = journey.copy(to = stopAt))
+    }
+
+    /** The last place from [from] to [to] along its leg, no more than a block short of [to], where the car on [line], built of [body], stands square to the world. */
+    private fun squareShortOf(line: RailLine, body: CarBody, from: Double, to: Double, level: ServerLevel): Double? {
+        val between = (minOf(from, to) - SAME_RUN)..(maxOf(from, to) + SAME_PLACE)
+        return RestingPlaces.squareNear(line, body, to, level).firstOrNull { it in between }
     }
 
     /** The dock the car on [line] stands at, at rest, if any and it is loaded: the first its body spans along the track. */
@@ -1817,6 +1887,13 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         fun isADock(at: BlockPos) = level.isLoaded(at) && DockBlock.exitSideOf(level.getBlockState(at)) != null
         val here = line.car.distanceAt(line.track, time)
         return dockUnder(line, line.onLeg, here, level, ::isADock) ?: dockTurnedAt(line, here)?.takeIf(::isADock)
+    }
+
+    /** Whether the car on [line] stood at a dock as of the last tick, though the dock may be gone since. */
+    private fun stoodAtADock(line: RailLine, level: ServerLevel): Boolean {
+        val here = line.car.distanceAt(line.track, level.gameTime.toDouble())
+        val dock = dockUnder(line, line.onLeg, here, level, docksStoodAt::contains) ?: dockTurnedAt(line, here)
+        return dock in docksStoodAt
     }
 
     /** The dock the car on [line] turned round at, where it still stands [here] just where it turned, however its body now lies over it. */
@@ -1975,7 +2052,8 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
             if (!probe.metUnloaded) clearAhead[line.id] = ClearAhead.of(journey, line.track, car, line.lockAlong, kept, here, scanFrom, lookedTo, probe, time)
             return null
         }
-        val stopAt = blocked.lastClear ?: here
+        val lastClear = blocked.lastClear ?: here
+        val stopAt = squareShortOf(line, bodyOf(line, level), here, lastClear, level) ?: lastClear
         return line.copy(car = line.car.stoppedShort(time, line.track, line.pace, stopAt))
     }
 
@@ -2004,7 +2082,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
      * once it stands: at once where it is halted already.
      */
     private fun brakeToSetOffTheOtherWay(id: Int, notch: Int, level: ServerLevel): Boolean {
-        stop(id, level)
+        halt(id, level, isToStay = false)
         val braking = byId[id] ?: return false
         keep(braking.copy(throttle = notch))
         if (braking.isAtRest(level.gameTime.toDouble())) setOffAtTheThrottle(id, level)
@@ -2015,7 +2093,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     private fun setOffAtTheThrottle(id: Int, level: ServerLevel) {
         val line = byId[id] ?: return
         if (send(id, level, isBackwards = line.throttle < 0)) return
-        byId[id]?.let { keep(it.copy(throttle = 0)) }
+        byId[id]?.let { keep(settled(it.copy(throttle = 0), level)) }
     }
 
     /** Whether [line]'s car last went against the way its throttle now points, which a throttle pulled through stop asks. */
@@ -2164,9 +2242,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val changed = renotched.copy(car = carried)
         val isSlower = abs(wanted) < abs(line.throttle) || line.throttle == 0
         if (!isSlower) {
-            val changedPlan = planOf(changed, level)
-            val meetsAnother = othersThatMayClash(id, changedPlan, level).any { changedPlan.bodiesMeet(planOf(it, level)) }
-            if (meetsAnother) return false
+            if (meetsAnother(changed, level)) return false
         }
         keep(changed)
         if (isSlower) brakeThoseBehind(changed, level)
@@ -2502,6 +2578,9 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
 
         /** How many holding docks nearer its dock a car tries to reach, nearest first. */
         private const val HOLDING_DOCKS_TRIED = 4
+
+        /** The longest a car takes to brake to a place it stands square, as a multiple of its pace's stop. */
+        private const val LONGEST_STOP = 2.0
 
         /** How near a car made to stop sooner must be to where and how fast it was, for it not to jump. */
         private const val SAME_RUN = 0.01

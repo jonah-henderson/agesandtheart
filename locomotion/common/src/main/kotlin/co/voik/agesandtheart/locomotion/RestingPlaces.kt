@@ -1,11 +1,16 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.body.Squared
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarState
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.world.level.LevelHeightAccessor
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.sign
 
 /**
  * Where a car comes to rest on its line: worked out alike on the server, which sends it there, and on a client, which shows
@@ -14,6 +19,9 @@ import kotlin.math.ceil
 object RestingPlaces {
     private const val SAME_PLACE = 1.0e-4
     private const val HALF_A_BLOCK = 0.5
+
+    /** How far off an axis of the world track may run and still be square to it, as a direction. */
+    private const val OFF_AN_AXIS = 1.0e-3
 
     /**
      * Where the car on [line], built of [body], comes to rest at [stop], arriving onward along the line where [isOnward]: with
@@ -55,6 +63,32 @@ object RestingPlaces {
         val heights = body.corners.map { pose.placeFromFloor(it).y }
         return heights.min() >= world.minY - SAME_PLACE && heights.max() <= world.maxY + 1 + SAME_PLACE
     }
+
+    /**
+     * The places within a block or so of [near] along the leg [line] is on, nearest first, where its car, built of [body],
+     * would stand square to the world and wholly inside [world], as blocks can. None on a slope or a bend.
+     */
+    fun squareNear(line: RailLine, body: CarBody, near: Double, world: LevelHeightAccessor): List<Double> {
+        if (!isTrackSquareAt(line, near)) return emptyList()
+        val toward = line.track.towardAt(near)
+        val axis = Direction.getApproximateNearest(toward).axis
+        val middleOfACell = poseStandingAt(line, near).placeFromFloor(body.fromFloor(BlockPos.ZERO).add(HALF_A_BLOCK, HALF_A_BLOCK, HALF_A_BLOCK)).get(axis)
+        val toTheGrid = (floor(middleOfACell) + HALF_A_BLOCK - middleOfACell) * sign(toward.get(axis))
+        fun standsSquare(at: Double): Boolean {
+            val isOnTheTrack = abs(withItsBogeysOnTheTrack(line, body, line.onLeg, at) - at) < SAME_PLACE
+            return isOnTheTrack && isTrackSquareAt(line, at) && Squared.of(poseStandingAt(line, at), body) != null && standsInside(line, body, line.onLeg, at, world)
+        }
+        return listOf(toTheGrid, toTheGrid - 1, toTheGrid + 1).sortedBy(::abs).map { near + it }.filter(::standsSquare)
+    }
+
+    /** Whether the track [at] along the leg [line] is on runs along an axis of the world. */
+    fun isTrackSquareAt(line: RailLine, at: Double): Boolean {
+        val toward = line.track.towardAt(at)
+        return abs(toward.get(Direction.getApproximateNearest(toward).axis)) > 1 - OFF_AN_AXIS
+    }
+
+    private fun poseStandingAt(line: RailLine, at: Double): CarPose =
+        line.copy(car = CarState(standingAt = at, facesOnward = line.car.facesOnward)).poseAt(0.0)
 
     /** Whether the car on [line], standing [here] along its leg, would go onward along the line to reach [stop]: the way it faces, where it is there already. */
     fun isHeadedOnward(line: RailLine, stop: Bound, here: Double): Boolean = when {

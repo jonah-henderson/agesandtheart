@@ -1,11 +1,13 @@
 package co.voik.agesandtheart.locomotion.body
 
 import co.voik.agesandtheart.locomotion.LocomotionContent
+import co.voik.agesandtheart.locomotion.OfferRescuePayload
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Mounting
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.util.RandomSource
+import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
@@ -21,6 +23,7 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
 import net.minecraft.world.level.block.state.properties.BooleanProperty
 import net.minecraft.world.level.block.state.properties.EnumProperty
+import net.minecraft.world.phys.BlockHitResult
 
 /**
  * The wheels that hold a car to track of one [gauge], a block of the car's own. One put on track is [MOUNTED]: it stands in
@@ -51,6 +54,10 @@ open class BogeyBlock(val gauge: Gauge, properties: Properties) : Block(properti
     /** Picked as the one bogey, whatever gauge it is. */
     override fun getCloneItemStack(level: LevelReader, pos: BlockPos, state: BlockState, includeData: Boolean): ItemStack =
         ItemStack(LocomotionContent.BOGEY)
+
+    /** Used while sneaking on a car standing as blocks, it opens the screen for helping the car, as using a moving car's body does. */
+    override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult =
+        OfferRescuePayload.offerAt(player, pos)
 
     override fun rotate(state: BlockState, rotation: Rotation): BlockState {
         val along = state.getValue(ALONG)

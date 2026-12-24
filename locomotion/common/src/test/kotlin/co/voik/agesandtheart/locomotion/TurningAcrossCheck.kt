@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.BogeyBlock
 import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.body.Squared
 import co.voik.agesandtheart.locomotion.ride.CarState
 import co.voik.agesandtheart.locomotion.ride.Lock
 import co.voik.agesandtheart.locomotion.ride.LockAlong
@@ -21,10 +22,12 @@ import net.minecraft.resources.ResourceKey
 import net.minecraft.server.Bootstrap
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.EmptyBlockGetter
+import net.minecraft.world.level.LevelHeightAccessor
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockBehaviour
 import net.minecraft.world.level.block.state.BlockState
 import java.util.IdentityHashMap
+import kotlin.math.abs
 
 /**
  * A car on a single bogey turning to take the track beyond a transfer, as `notes/rail-cars.md` rules: a lift standing on level
@@ -99,6 +102,30 @@ class TurningAcrossCheck : FunSpec({
         check(LineRoutes.to(standingBelow(twoUnder), shaftTop, network, twoUnder, 3.0) == null)
     }
 
+    test("wherever a car stops on level track or up a shaft there is a place within a block it stands square, and none on a slope") {
+        val world = LevelHeightAccessor.create(WORLD_FROM, WORLD_HEIGHT)
+        fun nearestSquare(line: RailLine, near: Double) = RestingPlaces.squareNear(line, lift, near, world).firstOrNull()
+        fun checkSquareAllAlong(line: RailLine) {
+            for (tenth in 20..60) {
+                val near = tenth / 10.0
+                val square = checkNotNull(nearestSquare(line, near)) { "nowhere square near $near on ${line.mounting}" }
+                val pose = line.copy(car = line.car.copy(standingAt = square)).poseAt(0.0)
+                check(Squared.of(pose, lift) != null && abs(square - near) <= 0.5 + 1.0e-6) { "$square is not square near $near" }
+            }
+        }
+        val level = standingBelow(lift)
+        checkSquareAllAlong(level)
+        checkSquareAllAlong(level.copy(car = level.car.copy(facesOnward = false)))
+        val going = checkNotNull(LineRoutes.to(level, shaftTop, network, lift, 3.0))
+        checkSquareAllAlong(going.copy(car = CarState(standingAt = track.length)).arrivedAcross(Crossing(toLeg = 1, departed = 0)))
+
+        val slopeTop = BlockPos(0, 88, 16)
+        val slope = TrackNetwork(setOf(start, slopeTop), emptyList()).withLink(start, slopeTop, gauge, holdsLaidTrack = false).first
+        val slopeChain = checkNotNull(slope.chainThrough(start)?.startingAt(start))
+        val climbing = level.copy(legs = listOf(Leg(slopeChain.anchors, slope.trackOf(slopeChain), under)))
+        check(nearestSquare(climbing, climbing.track.length / 2) == null) { "it would stand square on a slope" }
+    }
+
     test("a dock shows a bogey wanted on each side of the car, past a junction too, and one put on any takes it up without moving it") {
         val junction = BlockPos(0, 80, 4)
         val withASiding = TrackNetwork(network.anchors + junction + BlockPos(6, 80, 12), emptyList())
@@ -133,6 +160,9 @@ class TurningAcrossCheck : FunSpec({
         check(onTwo.map { it.rail } == listOf(Direction.NORTH)) { "a car on two bogeys was shown ${onTwo.map { it.rail }}" }
     }
 })
+
+private const val WORLD_FROM = -64
+private const val WORLD_HEIGHT = 384
 
 /** A bogey of [gauge] in no registry: a block may be made only while its registry is open, as it is not once the game has begun. */
 private fun unregisteredBogey(gauge: Gauge): BogeyBlock {
