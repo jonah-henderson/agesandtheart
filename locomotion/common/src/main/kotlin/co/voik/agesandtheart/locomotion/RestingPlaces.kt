@@ -28,7 +28,8 @@ object RestingPlaces {
      * its stop plate's cell there; where it has none, its leading end's, the end toward the way it goes, or for a car held
      * beside its track the cell over its floor, as though a plate lay there. So it stands square at a dock squared to the
      * world. Never so near an end of the line that a bogey would leave the track; and where it would stand partly past the
-     * top or bottom of [world], back the way it came by as many whole blocks as it takes to stand inside, still at the stop.
+     * top or bottom of [world], back the way it came by as many whole blocks as it takes to stand inside, still at the stop;
+     * or, where no such place is at the stop, as though the world had no end, for the way there to stop it short.
      */
     fun at(line: RailLine, body: CarBody, stop: Bound, isOnward: Boolean, world: LevelHeightAccessor): Bound {
         val leg = line.legs.getOrNull(stop.leg) ?: return stop
@@ -56,7 +57,7 @@ object RestingPlaces {
     }
 
     /** Whether the car on [line], built of [body], stands wholly between the bottom and the top of [world], as blocks can, held at [at] on leg [legIndex]. */
-    fun standsInside(line: RailLine, body: CarBody, legIndex: Int, at: Double, world: LevelHeightAccessor): Boolean {
+    private fun standsInside(line: RailLine, body: CarBody, legIndex: Int, at: Double, world: LevelHeightAccessor): Boolean {
         val leg = line.legs.getOrNull(legIndex) ?: return true
         val standing = CarState(standingAt = at, facesOnward = line.facesOnwardOn(legIndex))
         val pose = CarPose.of(leg.track, line.holdingFor(leg.mounting), standing, 0.0, besideFacing = leg.besideFacing)

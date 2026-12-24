@@ -13,8 +13,11 @@ import net.minecraft.world.phys.shapes.VoxelShape
 import kotlin.math.abs
 import kotlin.math.ceil
 
-/** A car's body, how it is held on the track it is on, and the way it faces there where it is held beside it. */
-data class CarOnTrack(val body: CarBody, val holding: Holding, val besideFacing: Direction? = null)
+/**
+ * A car's body, how it is held on the track it is on, the way it faces there where it is held beside it, and whether it
+ * faces onward along it.
+ */
+data class CarOnTrack(val body: CarBody, val holding: Holding, val besideFacing: Direction? = null, val facesOnward: Boolean = true)
 
 /**
  * The room a car needs: its own cells, less an allowance in each (`CarBody.roomPoints`), so that a tunnel dug to the car's
@@ -45,10 +48,7 @@ object CarRoom {
         for (sample in 0..samples) {
             val along = from + (to - from) * sample / samples
             probe.along = along
-            val lock = lockAlong?.lockAt(along)
-            val standing = CarState(standingAt = along, facesOnward = lock?.facesOnward ?: true)
-            val onTrack = CarPose.of(track, car.holding, standing, 0.0, besideFacing = car.besideFacing)
-            val pose = lock?.applyTo(onTrack, standing, 0.0) ?: onTrack
+            val pose = poseAt(track, car, along, lockAlong)
             if (sample == 0) mayStandOut = standsOutOfTheWorld(car.body, pose, level)
             val isBlocked = car.body.roomPoints.any { point ->
                 val placed = pose.placeFromFloor(point)
@@ -59,6 +59,18 @@ object CarRoom {
         }
         return null
     }
+
+    /** How [car] stands held [along] blocks along [track], its orientation locked where [lockAlong] says. */
+    fun poseAt(track: Track, car: CarOnTrack, along: Double, lockAlong: LockAlong? = null): CarPose {
+        val lock = lockAlong?.lockAt(along)
+        val standing = CarState(standingAt = along, facesOnward = lock?.facesOnward ?: car.facesOnward)
+        val onTrack = CarPose.of(track, car.holding, standing, 0.0, besideFacing = car.besideFacing)
+        return lock?.applyTo(onTrack, standing, 0.0) ?: onTrack
+    }
+
+    /** Every block [probe] finds in the room of [body] standing as [pose]. */
+    fun blocksInTheWay(body: CarBody, pose: CarPose, probe: BlockProbe): Set<BlockPos> =
+        body.roomPoints.map(pose::placeFromFloor).filter(probe::isInsideABlock).mapTo(HashSet()) { BlockPos.containing(it) }
 
     /** How far past the top or bottom of [level] the furthest of [body]'s room is, standing as [pose]; nothing where it is all inside. */
     fun standsOutOfTheWorld(body: CarBody, pose: CarPose, level: LevelHeightAccessor): Double =

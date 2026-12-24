@@ -664,7 +664,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     }
 
     /** The car on [line] as it rides the leg it is on, for its room. */
-    private fun onTrack(line: RailLine, level: ServerLevel) = CarOnTrack(bodyOf(line, level), line.holdingFor(line.mounting), line.leg.besideFacing)
+    private fun onTrack(line: RailLine, level: ServerLevel) = CarOnTrack(bodyOf(line, level), line.holdingFor(line.mounting), line.leg.besideFacing, line.car.facesOnward)
 
     /**
      * Gives every car without a body the debug car's, as it does one still built as the debug car was before it had seats; and
@@ -824,10 +824,6 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val time = level.gameTime
         if (!line.isAtRest(time.toDouble()) || isHeld(line, level)) return false
         val routed = goingOnward(line, level, isBackwards) ?: return false
-        if (isBoundForADockItCannotStandAt(routed, level)) {
-            tellNear(line, level, PAST_THE_HEIGHT_LIMIT_KEY)
-            return false
-        }
         if (isBookedByAnother(routed, level) || !hasItsCushionsLoaded(line, level)) return waitToGo(line, Waiting(isBackwards = isBackwards))
         val departure = departing(routed, level) ?: return false
         val headed = headedFor(routed, level, departure)
@@ -955,7 +951,6 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         HELD(HELD_KEY),
         CANNOT_LEAVE("car_cannot_leave"),
         CANNOT_REACH("car_cannot_reach"),
-        PAST_THE_HEIGHT_LIMIT(PAST_THE_HEIGHT_LIMIT_KEY),
         NO_CAR("no_car"),
     }
 
@@ -1039,7 +1034,6 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val isThereAlready = stop.leg == line.onLeg && abs(line.car.distanceAt(line.track, time) - stop.at) < AT_A_DOCK
         if (isThereAlready) return Called.THERE_ALREADY
         if (isHeld(line, level)) return Called.HELD
-        if (!restsInTheWorld(line, stop, level)) return Called.PAST_THE_HEIGHT_LIMIT
         val inTheWay = inTheWayOf(line.copy(bound = stop), level)
         val cleared = if (inTheWay.lines.isEmpty()) Clearance(inTheWay.going) else clearanceFor(line, dock, inTheWay, level, mayMakeWay)
         if (cleared == null) {
@@ -1059,17 +1053,6 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         return Called.COMING
     }
 
-    /** Whether the car on [line] would rest at [stop] wholly between the bottom and the top of the world, as blocks can. */
-    private fun restsInTheWorld(line: RailLine, stop: Bound, level: ServerLevel): Boolean =
-        RestingPlaces.standsInside(line, bodyOf(line, level), stop.leg, stop.at, level)
-
-    /** Whether [line] is bound for a dock with nowhere at it that its car stands inside the world. */
-    private fun isBoundForADockItCannotStandAt(line: RailLine, level: ServerLevel): Boolean {
-        val stop = line.bound ?: return false
-        val isADock = dockUnder(line, stop.leg, stop.at, level, Tracks.of(level).network::isADock) != null
-        return isADock && !restsInTheWorld(line, stop, level)
-    }
-
     /** The line whose car is on track that reaches [anchor], across spans and transfers, if any. */
     fun lineReaching(anchor: BlockPos, level: ServerLevel): RailLine? {
         val reached = Routes.reachedInOrder(Tracks.of(level).network, anchor).toSet()
@@ -1085,7 +1068,8 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
      * up, which is out of its own way.
      */
     private class Departure(val line: RailLine, val body: CarBody, val found: CarsAsBlocks.Found?) {
-        val onTrack: CarOnTrack get() = CarOnTrack(body, body.holdingFor(line.mounting) ?: Holding.of(line.mounting), line.leg.besideFacing)
+        val onTrack: CarOnTrack
+            get() = CarOnTrack(body, body.holdingFor(line.mounting) ?: Holding.of(line.mounting), line.leg.besideFacing, line.car.facesOnward)
     }
 
     /**
@@ -2566,7 +2550,6 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
 
         /** What a rider is told of a car held at its dock. */
         const val HELD_KEY = "car_held"
-        const val PAST_THE_HEIGHT_LIMIT_KEY = "car_past_the_height_limit"
         private const val NOTCH_CLICK_VOLUME = 0.3f
         private const val NOTCH_CLICK_PITCH = 0.9f
 

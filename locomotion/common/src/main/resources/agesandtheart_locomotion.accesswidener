@@ -15,6 +15,9 @@ accessible	method	net/minecraft/server/level/ChunkMap	save	(Lnet/minecraft/world
 accessible	field	net/minecraft/server/level/ServerLevel	entityManager	Lnet/minecraft/world/level/entity/PersistentEntitySectionManager;
 accessible	method	net/minecraft/world/level/entity/PersistentEntitySectionManager	storeChunkSections	(JLjava/util/function/Consumer;)Z
 
+# So what is in a car's way can be drawn through the ground, on a render type of our own.
+accessible	method	net/minecraft/client/renderer/rendertype/RenderType	create	(Ljava/lang/String;Lnet/minecraft/client/renderer/rendertype/RenderSetup;)Lnet/minecraft/client/renderer/rendertype/RenderType;
+
 # So a moving car's block entity can be drawn from where it is in the world, which renderers read to light it.
 accessible	field	net/minecraft/world/level/block/entity/BlockEntity	worldPosition	Lnet/minecraft/core/BlockPos;
 mutable	field	net/minecraft/world/level/block/entity/BlockEntity	worldPosition	Lnet/minecraft/core/BlockPos;

@@ -13,6 +13,7 @@ object LevelOverlays {
         if (!LevelBeingDrawn.isThePlayersOwn()) return
         val camera = view.pos
         CarHints.submit(poseStack, collector, view)
+        TrackObstructions.submit(poseStack, collector, camera)
         CarDetections.submit(poseStack, collector, camera)
         LooseAnchorGhost.submit(poseStack, collector, camera)
         WireBeingStrung.submitGhost(poseStack, collector, camera)

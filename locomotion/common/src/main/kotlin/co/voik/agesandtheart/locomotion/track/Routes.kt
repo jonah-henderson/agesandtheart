@@ -111,8 +111,25 @@ object Routes {
             if (isReached) reachedGoal = step
             isReached
         }
-        return reachedGoal?.let { runsOf(it, cameFrom) }
+        return reachedGoal?.let { runsOf(stepsTo(it, cameFrom)) }
     }
+
+    /**
+     * Ways from [settings], as [rider] can go, that between them take every span it can ride by every way onto it: each to the
+     * end of its track, or to the first anchor past where it joins one of the others.
+     */
+    fun everyWay(network: TrackNetwork, settings: List<Setting>, rider: RouteRider): List<List<RouteRun>> {
+        val cameFrom = search(network, settings, rider) { false }
+        val steppedOnFrom = cameFrom.values.filterNotNull().toSet()
+        val toEnds = cameFrom.keys.filter { it !in steppedOnFrom }.map { stepsTo(it, cameFrom) }
+        val toJoins = cameFrom.keys.flatMap { step ->
+            val joined = stepsOn(network, step, rider).map { it.first }.filter { cameFrom[it] != step }
+            joined.map { stepsTo(step, cameFrom) + it }
+        }
+        return (toEnds + toJoins).map(::runsOf)
+    }
+
+    private fun stepsTo(last: Step, cameFrom: Map<Step, Step?>): List<Step> = generateSequence(last) { cameFrom[it] }.toList().reversed()
 
     /** Every anchor some way from [settings] reaches, as [rider] can go. */
     fun reachable(network: TrackNetwork, settings: List<Setting>, rider: RouteRider): Set<BlockPos> {
@@ -179,7 +196,7 @@ object Routes {
             visited += next.entered
             step = next
         }
-        return runsOf(step, cameFrom)
+        return runsOf(stepsTo(step, cameFrom))
     }
 
     /** Whether the span [setting] is on runs the way it heads, or either way. */
@@ -256,9 +273,8 @@ object Routes {
         }
     }
 
-    /** The way that ends at [last], as runs of anchors split at its transfers and its turns on turntables, begun from the anchor it set off past. */
-    private fun runsOf(last: Step, cameFrom: Map<Step, Step?>): List<RouteRun> {
-        val steps = generateSequence(last) { cameFrom[it] }.toList().reversed()
+    /** The way [steps] go, as runs of anchors split at its transfers and its turns on turntables, begun from the anchor it set off past. */
+    private fun runsOf(steps: List<Step>): List<RouteRun> {
         val runs = mutableListOf<RouteRun>()
         var anchors = mutableListOf(steps.first().from)
         var held = steps.first().held

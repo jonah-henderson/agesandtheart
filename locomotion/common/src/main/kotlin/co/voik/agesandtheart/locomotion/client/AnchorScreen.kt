@@ -30,7 +30,7 @@ class AnchorScreen(private val controls: CarHintControls) : Screen(Component.tra
 
         fun received(payload: ShowCarPayload) {
             val level = Minecraft.getInstance().level ?: return
-            Minecraft.getInstance().setScreenAndShow(AnchorScreen(CarHintControls(level, payload.anchor, isADock = false)))
+            Minecraft.getInstance().setScreenAndShow(AnchorScreen(CarHintControls(level, payload.anchor)))
         }
     }
 }

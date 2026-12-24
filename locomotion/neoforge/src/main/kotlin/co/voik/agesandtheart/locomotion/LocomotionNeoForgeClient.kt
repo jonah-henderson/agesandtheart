@@ -11,6 +11,7 @@ import co.voik.agesandtheart.locomotion.client.CarSounds
 import co.voik.agesandtheart.locomotion.client.DetachedBlockEntities
 import co.voik.agesandtheart.locomotion.client.DecksSeen
 import co.voik.agesandtheart.locomotion.client.StandingSeen
+import co.voik.agesandtheart.locomotion.client.TrackObstructions
 import co.voik.agesandtheart.locomotion.client.DockScreen
 import co.voik.agesandtheart.locomotion.client.InstrumentPanelRenderer
 import co.voik.agesandtheart.locomotion.client.GuyWireRenderer
@@ -112,6 +113,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             StandingSeen.forget()
             TrackLayingView.forget()
             CarHints.forget()
+            TrackObstructions.forget()
             CarDetections.forget()
             DecksSeen.forget()
             CarSounds.forget()

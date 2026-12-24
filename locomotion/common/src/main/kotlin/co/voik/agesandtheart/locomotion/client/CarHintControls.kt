@@ -5,23 +5,26 @@ import co.voik.agesandtheart.locomotion.Locomotion
 import co.voik.agesandtheart.locomotion.RailLine
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
 import co.voik.agesandtheart.locomotion.track.Routes
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import net.minecraft.client.gui.Font
+import net.minecraft.client.gui.components.AbstractSliderButton
+import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.StringWidget
+import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.layouts.LinearLayout
+import net.minecraft.client.input.KeyEvent
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.world.level.Level
 
 /**
- * What every anchor's screen holds, a dock's included: which car is shown standing there, paged through beside a hologram
- * of it, and how: at a dock, the whole car or only what is in its way, the bogeys it lacks beyond a transfer, and what is in
- * its way; at an anchor, how far toward the next anchor or the one before it stands. And whether a car's orientation locks
- * there. Each change is shown at once.
+ * What every anchor's screen holds, a dock's just the same: which car is shown standing there, paged through beside a
+ * hologram of it, and how: how far toward the next anchor or the one before, the whole car or only what is in its way, the
+ * bogeys it lacks beyond a transfer, and what is in its way. And whether a car's orientation locks there, and whether what is
+ * in a car's way is marked along all its track. Each change is shown at once.
  */
-class CarHintControls(private val level: Level, private val anchor: BlockPos, private val isADock: Boolean) {
+class CarHintControls(private val level: Level, private val anchor: BlockPos) {
     private val cars: List<RailLine> = CarHints.carsThrough(level, anchor)
     private var hint: CarHint? = CarHints.of(level, anchor)?.takeIf { shown -> cars.any { it.id == shown.lineId } }
     private val labels = mutableListOf<() -> Unit>()
@@ -58,13 +61,11 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos, pr
         val layout = LinearLayout.vertical().spacing(SPACING)
         layout.addChild(OrientationBoundaryButton.of(level, anchor, WHOLE_ROW))
         if (cars.isEmpty()) return layout
-        if (isADock) {
-            layout.addChild(toggle("whole_car", "only_in_the_way", { it.showsTheWholeCar }) { it.copy(showsTheWholeCar = !it.showsTheWholeCar) })
-            layout.addChild(toggle("missing_bogeys", "no_missing_bogeys", { it.showsMissingBogeys }) { it.copy(showsMissingBogeys = !it.showsMissingBogeys) })
-            layout.addChild(toggle("in_the_way", "not_in_the_way", { it.showsWhatIsInTheWay }) { it.copy(showsWhatIsInTheWay = !it.showsWhatIsInTheWay) })
-        } else {
-            layout.addChild(offsetRow(font))
-        }
+        layout.addChild(labelled("preview_position", PositionSlider(), font))
+        layout.addChild(toggle("whole_car", "only_in_the_way", { it.showsTheWholeCar }) { it.copy(showsTheWholeCar = !it.showsTheWholeCar) })
+        layout.addChild(toggle("missing_bogeys", "no_missing_bogeys", { it.showsMissingBogeys }) { it.copy(showsMissingBogeys = !it.showsMissingBogeys) })
+        layout.addChild(toggle("in_the_way", "not_in_the_way", { it.showsWhatIsInTheWay }) { it.copy(showsWhatIsInTheWay = !it.showsWhatIsInTheWay) })
+        layout.addChild(labelled("track_obstructions", trackObstructionsButton(), font))
         return layout
     }
 
@@ -82,37 +83,60 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos, pr
         return made
     }
 
-    /** How far toward the next anchor, or the one before, the car stands, a quarter of the way at a time. */
-    private fun offsetRow(font: Font): LinearLayout {
-        val row = LinearLayout.horizontal().spacing(SPACING)
-        val shown = StringWidget(OFFSET_SHOWN, Button.DEFAULT_HEIGHT, offsetLabel(), font)
-        labels += { shown.message = offsetLabel() }
-        val less = Button.builder(Component.literal("<")) { moveBy(-OFFSET_STEP) }.width(Button.DEFAULT_HEIGHT).build()
-        val more = Button.builder(Component.literal(">")) { moveBy(OFFSET_STEP) }.width(Button.DEFAULT_HEIGHT).build()
-        labels += {
-            less.active = hint != null
-            more.active = hint != null
+    /** Marks what is in the way of the car shown, along all its track; or, where any car through here has its own marked, unmarks them all. */
+    private fun trackObstructionsButton(): Button {
+        fun marked() = cars.filter { TrackObstructions.isMarkedFor(level, it.id) }
+        val made = button({ text(if (marked().isEmpty()) "track_not_marked" else "track_marked") }) {
+            val nowMarked = marked()
+            if (nowMarked.isEmpty()) hint?.let { TrackObstructions.mark(level, it.lineId) }
+            nowMarked.forEach { TrackObstructions.unmark(level, it.id) }
+            labels.forEach { it() }
         }
-        less.active = hint != null
-        more.active = hint != null
-        row.addChild(less)
-        row.addChild(shown)
-        row.addChild(more)
-        return row
+        fun mayBePressed() = hint != null || marked().isNotEmpty()
+        labels += { made.active = mayBePressed() }
+        made.active = mayBePressed()
+        made.setTooltip(Tooltip.create(text("track_marked_explained")))
+        return made
     }
 
-    private fun moveBy(step: Double) {
-        val now = hint ?: return
-        setHint(now.copy(towardTheNext = (now.towardTheNext + step).coerceIn(-1.0, 1.0)))
+    /** [control] under what it sets, named [key]. */
+    private fun labelled(key: String, control: AbstractWidget, font: Font): LinearLayout {
+        val layout = LinearLayout.vertical().spacing(LINE_GAP)
+        layout.addChild(StringWidget(text(key), font))
+        layout.addChild(control)
+        return layout
     }
 
-    private fun offsetLabel(): Component {
-        val toward = hint?.towardTheNext ?: 0.0
-        val percent = (abs(toward) * PERCENT).roundToInt()
-        return when {
-            percent == 0 -> text("at_the_anchor")
-            toward > 0 -> text("toward_the_next", percent)
-            else -> text("toward_the_one_before", percent)
+    /**
+     * Where the car shown stands: at the anchor in the middle, and toward the one before or the next to either side, a
+     * hundredth of the way at a time, by the arrow keys too.
+     */
+    private inner class PositionSlider : AbstractSliderButton(0, 0, WHOLE_ROW, Button.DEFAULT_HEIGHT, Component.empty(), AT_THE_ANCHOR) {
+        init {
+            showTheHint()
+            labels += ::showTheHint
+        }
+
+        private fun showTheHint() {
+            val percent = ((hint?.towardTheNext ?: 0.0) * PERCENT).roundToInt()
+            value = (percent + PERCENT).toDouble() / POSITIONS
+            active = hint != null
+            message = Component.literal("$percent%")
+        }
+
+        override fun applyValue() {
+            val now = hint ?: return
+            val percent = (value * POSITIONS).roundToInt() - PERCENT
+            setHint(now.copy(towardTheNext = percent.toDouble() / PERCENT))
+        }
+
+        override fun updateMessage() = showTheHint()
+
+        override fun keyPressed(event: KeyEvent): Boolean {
+            val steps = if (event.isLeft) -1 else if (event.isRight) 1 else 0
+            if (steps == 0 || !canChangeValue) return super.keyPressed(event)
+            setValue(value + steps.toDouble() / POSITIONS)
+            return true
         }
     }
 
@@ -161,9 +185,11 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos, pr
         const val PREVIEW_HIGH = 84
         private const val PAGE_BACK = "<"
         private const val PAGE_ON = ">"
-        private const val OFFSET_SHOWN = WHOLE_ROW - 2 * (Button.DEFAULT_HEIGHT + SPACING)
-        private const val OFFSET_STEP = 0.25
         private const val PERCENT = 100
+
+        /** How many steps the position slider has, from the anchor before to the next, and where on it this anchor is. */
+        private const val POSITIONS = 2 * PERCENT
+        private const val AT_THE_ANCHOR = 0.5
         private const val STOP_NAMES_BETWEEN = " – "
 
         private fun text(what: String, vararg about: Any): Component =

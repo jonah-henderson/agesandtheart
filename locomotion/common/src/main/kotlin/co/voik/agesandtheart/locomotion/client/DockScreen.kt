@@ -46,7 +46,7 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
     private var doors: Set<DoorSide> = stop.doors
     private val building: BuildingSide = stop.building
     private val name = EditBox(Minecraft.getInstance().font, NAME_WIDTH, Button.DEFAULT_HEIGHT, text("name"))
-    private val hints: CarHintControls? = Minecraft.getInstance().level?.let { CarHintControls(it, dock, isADock = true) }
+    private val hints: CarHintControls? = Minecraft.getInstance().level?.let { CarHintControls(it, dock) }
     private var frame = HeaderAndFooterLayout(this)
     private var tabBar: MenuTabBar? = null
     private var tabManager: TabManager? = null

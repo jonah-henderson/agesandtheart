@@ -27,11 +27,12 @@ import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.AABB
 import org.joml.Quaternionf
+import kotlin.math.abs
 
 /**
  * What a dock or an anchor shows of the car loaded into it: the car on line [lineId], the whole of it or only what is wrong,
- * where it lacks bogeys for the track beyond a transfer, and what is in its way. At an anchor it stands [towardTheNext] of
- * the way to the next anchor along its line, or where negative, to the one before.
+ * where it lacks bogeys for the track beyond a transfer, and what is in its way. It stands [towardTheNext] of the way on to
+ * the next anchor along its line, or where negative, back to the one before.
  */
 data class CarHint(
     val lineId: Int,
@@ -42,8 +43,8 @@ data class CarHint(
 )
 
 /**
- * The cars loaded into docks and anchors, each drawn where it would stand: at a dock, as it comes to rest there; at an
- * anchor, held there or partway to the next. A client's own, kept until it leaves the world.
+ * The cars loaded into docks and anchors, each drawn where it would stand: at a dock, as it comes to rest there, and at an
+ * anchor, held there; or partway from there to the next. A client's own, kept until it leaves the world.
  */
 object CarHints {
     private data class Key(val dimension: ResourceKey<Level>, val anchor: BlockPos)
@@ -120,21 +121,23 @@ object CarHints {
         val anchorAt = leg.track.distanceToPoint(index)
         val time = LinesSeen.clock.time
         val isADock = level.getBlockState(anchor).block is DockBlock
-        val heldAt = if (isADock) {
+        val standsHereAt = if (isADock) {
             val here = line.car.distanceAt(line.track, time)
             val dock = Bound(legIndex, anchorAt)
             RestingPlaces.at(line, body, dock, RestingPlaces.isHeadedOnward(line, dock, here), level).at
         } else {
-            val toward = hint.towardTheNext
-            val neighbour = if (toward >= 0) index + 1 else index - 1
-            val neighbourAt = leg.route.getOrNull(neighbour)?.let { leg.track.distanceToPoint(neighbour) } ?: anchorAt
-            RestingPlaces.withItsBogeysOnTheTrack(line, body, legIndex, anchorAt + (neighbourAt - anchorAt) * kotlin.math.abs(toward))
+            anchorAt
         }
+        val toward = hint.towardTheNext
+        val neighbour = if (toward >= 0) index + 1 else index - 1
+        val neighbourAt = leg.route.getOrNull(neighbour)?.let { leg.track.distanceToPoint(neighbour) } ?: anchorAt
+        val movedBy = (neighbourAt - anchorAt) * abs(toward)
+        val heldAt = if (isADock && toward == 0.0) standsHereAt else RestingPlaces.withItsBogeysOnTheTrack(line, body, legIndex, standsHereAt + movedBy)
         val state = CarState(standingAt = heldAt, facesOnward = line.facesOnwardOn(legIndex))
         val onTrack = CarPose.of(leg.track, line.holdingFor(leg.mounting), state, time, isHeldRigid = true, besideFacing = leg.besideFacing)
         val pose = line.lockNow(time)?.applyTo(onTrack, state, time) ?: onTrack
         val (cells, world) = if (hint.showsWhatIsInTheWay) inTheWay(line, body, pose, level) else emptySet<BlockPos>() to emptySet()
-        val missing = if (isADock && hint.showsMissingBogeys) missingBogeys(anchor, line, legIndex, body, level) else emptyList()
+        val missing = if (hint.showsMissingBogeys) missingBogeys(anchor, line, legIndex, body, level) else emptyList()
         return Shown(body, pose, cells, world, missing)
     }
 

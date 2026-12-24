@@ -165,7 +165,7 @@ private const val WORLD_FROM = -64
 private const val WORLD_HEIGHT = 384
 
 /** A bogey of [gauge] in no registry: a block may be made only while its registry is open, as it is not once the game has begun. */
-private fun unregisteredBogey(gauge: Gauge): BogeyBlock {
+internal fun unregisteredBogey(gauge: Gauge): BogeyBlock {
     fun open(field: String, value: Any) = MappedRegistry::class.java.getDeclaredField(field).apply { isAccessible = true }.set(BuiltInRegistries.BLOCK, value)
     open("frozen", false)
     open("unregisteredIntrusiveHolders", IdentityHashMap<Any, Any>())
@@ -174,6 +174,6 @@ private fun unregisteredBogey(gauge: Gauge): BogeyBlock {
 }
 
 /** A level of [blocks] and nothing else. */
-private fun blocksOf(blocks: Map<BlockPos, BlockState>) = object : BlockGetter by EmptyBlockGetter.INSTANCE {
+internal fun blocksOf(blocks: Map<BlockPos, BlockState>) = object : BlockGetter by EmptyBlockGetter.INSTANCE {
     override fun getBlockState(pos: BlockPos): BlockState = blocks[pos] ?: Blocks.AIR.defaultBlockState()
 }

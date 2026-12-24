@@ -11,6 +11,7 @@ import co.voik.agesandtheart.locomotion.client.CarSounds
 import co.voik.agesandtheart.locomotion.client.DetachedBlockEntities
 import co.voik.agesandtheart.locomotion.client.DecksSeen
 import co.voik.agesandtheart.locomotion.client.StandingSeen
+import co.voik.agesandtheart.locomotion.client.TrackObstructions
 import co.voik.agesandtheart.locomotion.client.RailCarRenderer
 import co.voik.agesandtheart.locomotion.client.GravityBallRenderer
 import co.voik.agesandtheart.locomotion.client.CrystaliserRenderer
@@ -92,6 +93,7 @@ fun initClient() {
         StandingSeen.forget()
         TrackLayingView.forget()
         CarHints.forget()
+        TrackObstructions.forget()
         CarDetections.forget()
         DecksSeen.forget()
         CarSounds.forget()
