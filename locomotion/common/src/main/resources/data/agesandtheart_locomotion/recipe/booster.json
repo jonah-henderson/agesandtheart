@@ -5,7 +5,7 @@
   "key": {
     "G": "agesandtheart_locomotion:gravity_track",
     "B": "minecraft:gold_block",
-    "A": "agesandtheart:arc_crystal_block",
+    "A": "#agesandtheart:arc_crystal_blocks",
     "W": "#c:wires/copper"
   },
   "pattern": [

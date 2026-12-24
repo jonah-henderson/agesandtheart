@@ -8,7 +8,7 @@
     "M": "agesandtheart:astrite_mirror",
     "G": "minecraft:glass_pane",
     "L": "agesandtheart:astrite_lens",
-    "C": "agesandtheart:arc_crystal",
+    "C": "#agesandtheart:arc_crystals",
     "R": "minecraft:redstone"
   },
   "result": { "id": "agesandtheart_imaging:image_recorder" }

@@ -8,7 +8,7 @@
     "L": "agesandtheart:astrite_lens",
     "P": "#minecraft:planks",
     "R": "minecraft:redstone",
-    "A": "agesandtheart:arc_crystal_block"
+    "A": "#agesandtheart:arc_crystal_blocks"
   },
   "result": { "id": "agesandtheart_imaging:slide_carousel" }
 }

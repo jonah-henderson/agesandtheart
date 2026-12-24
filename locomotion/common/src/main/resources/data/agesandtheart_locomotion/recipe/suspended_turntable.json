@@ -5,7 +5,7 @@
   "key": {
     "T": "agesandtheart_locomotion:standard_track",
     "W": "#minecraft:planks",
-    "A": "agesandtheart:arc_crystal_block",
+    "A": "#agesandtheart:arc_crystal_blocks",
     "S": "agesandtheart:temperstone"
   },
   "pattern": [

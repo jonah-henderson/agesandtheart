@@ -1,0 +1,7 @@
+{
+  "_comment": "Arc crystal, plain or supercharged: what a recipe asks for unless it needs the charge.",
+  "values": [
+    "agesandtheart:arc_crystal",
+    "agesandtheart:charged_arc_crystal"
+  ]
+}

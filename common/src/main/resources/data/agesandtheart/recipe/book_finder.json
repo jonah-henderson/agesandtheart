@@ -12,7 +12,7 @@
     "A": "agesandtheart:astrite_shard",
     "G": "minecraft:gold_ingot",
     "P": "agesandtheart:compounded_stone_probes",
-    "B": "agesandtheart:arc_crystal_block"
+    "B": "#agesandtheart:arc_crystal_blocks"
   },
   "result": {
     "id": "agesandtheart:book_finder",

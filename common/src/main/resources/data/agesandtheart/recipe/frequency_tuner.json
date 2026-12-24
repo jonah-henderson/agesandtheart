@@ -13,7 +13,7 @@
   ],
   "key": {
     "R": "minecraft:lightning_rod",
-    "A": "agesandtheart:arc_crystal",
+    "A": "#agesandtheart:arc_crystals",
     "S": "minecraft:calibrated_sculk_sensor",
     "C": "minecraft:copper_bars"
   },
