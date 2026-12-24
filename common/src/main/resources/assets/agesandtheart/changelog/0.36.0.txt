@@ -1,0 +1,5 @@
+[feature] rail cars can always pass over supports. if a rail car sits on a rail support when stopped, it will not convert to blocks
+[bugfix] rail supports now properly connect to any side of track as well as fences, walls, and other non full blocks
+[bugfix] supercharged arc crystals and arc crystal blocks may now be used wherever arc crystals and arc crystal blocks are in recipes
+[bugfix] fixed crystal viewers always showing Ages at the same time
+[bugfix] rail cars near the height limit now properly open their doors
