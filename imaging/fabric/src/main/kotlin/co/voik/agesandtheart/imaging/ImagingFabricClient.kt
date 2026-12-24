@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.imaging
 
+import co.voik.agesandtheart.client.whenServerLeft
 import co.voik.agesandtheart.imaging.client.HungPictureRenderer
 import co.voik.agesandtheart.imaging.client.MaskedPictures
 import co.voik.agesandtheart.imaging.client.BlurredPictures
@@ -23,7 +24,6 @@ import co.voik.agesandtheart.imaging.client.SlideCarouselRenderer
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry
 import co.voik.agesandtheart.imaging.client.ViewfinderView
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry
 
@@ -46,7 +46,7 @@ fun initClient() {
     ClientPlayNetworking.registerGlobalReceiver(LookThroughTheRecorder.TYPE) { payload, _ -> RecorderPreview.start(payload.pos) }
     ClientPlayNetworking.registerGlobalReceiver(PhotographChunk.TYPE) { payload, _ -> Darkroom.chunk(payload) }
     ClientPlayNetworking.registerGlobalReceiver(PhotographEntities.TYPE) { payload, _ -> Darkroom.entities(payload) }
-    ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
+    whenServerLeft {
         PictureTextures.forget()
         ProjectorThrows.forget()
         MaskedPictures.forget()

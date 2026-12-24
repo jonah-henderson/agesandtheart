@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.client.whenServerLeft
 import co.voik.agesandtheart.locomotion.ball.LastFlightSeen
 import co.voik.agesandtheart.locomotion.body.CarBodyPiecePayload
 import co.voik.agesandtheart.locomotion.client.AnchorScreen
@@ -34,7 +35,6 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.minecraft.client.KeyMapping
 import co.voik.agesandtheart.locomotion.client.ViewInCar
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry
@@ -85,7 +85,7 @@ fun initClient() {
     ClientPlayNetworking.registerGlobalReceiver(ChooseCompensationPayload.TYPE) { payload, _ -> CompensationScreen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(OfferRescuePayload.TYPE) { payload, _ -> CarRescueScreen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(CarBodyPiecePayload.TYPE) { payload, _ -> BodiesSeen.received(payload) }
-    ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
+    whenServerLeft {
         LinesSeen.forget()
         LastFlightSeen.forget()
         BodiesSeen.forget()

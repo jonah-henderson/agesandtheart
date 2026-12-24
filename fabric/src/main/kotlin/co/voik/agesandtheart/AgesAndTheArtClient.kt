@@ -1,5 +1,6 @@
 package co.voik.agesandtheart
 
+import co.voik.agesandtheart.client.whenServerLeft
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.rendering.v1.ClientTooltipComponentCallback
 import co.voik.agesandtheart.client.AgeFluidLooks
@@ -21,7 +22,6 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.MenuAccess
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking
 import net.minecraft.client.renderer.entity.EntityRenderers
@@ -81,7 +81,7 @@ fun initClient() {
     ClientTickEvents.END_CLIENT_TICK.register(ClientSetup::clientTick)
     ClientChunkEvents.CHUNK_LOAD.register { level, chunk -> ClientSetup.chunkLoaded(level, chunk) }
     ClientChunkEvents.CHUNK_UNLOAD.register { level, chunk -> ClientSetup.chunkUnloaded(level, chunk.pos) }
-    ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> ClientSetup.disconnected() }
+    whenServerLeft(ClientSetup::disconnected)
     ScreenEvents.AFTER_INIT.register { _, screen, _, _ -> ClientSetup.screenInitialised(screen) }
 
     // A way into Create's Ponder Index from the pause screen, which Create Fly lacks. Named only inside the test, since its
