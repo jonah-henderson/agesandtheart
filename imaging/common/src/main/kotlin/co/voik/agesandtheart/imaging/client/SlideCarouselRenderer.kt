@@ -219,7 +219,7 @@ class SlideCarouselRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRe
         val seed = state.blockPos.asLong()
         val tint = state.lightTint
         if (!machinery.isReady) return
-        collector.submitCustomGeometry(poseStack, AgeRenderTypes.addedLight) { pose, buffer ->
+        collector.submitCustomGeometry(poseStack, AgeRenderTypes.addedLightOverWater) { pose, buffer ->
             val lensFront = Vec3(lensMiddle.x, lensMiddle.y, parts.lensLow.z.toDouble())
             val slideBack = Vec3(slideMiddle.x, slideMiddle.y, parts.heldSlideHigh.z.toDouble())
             val slideFront = Vec3(slideMiddle.x, slideMiddle.y, parts.heldSlideLow.z.toDouble())

@@ -143,8 +143,10 @@ open class MoltenLumpRenderer<T : Entity>(
         val towardCamera = camera.pos.subtract(state.x, state.y, state.z)
         val burning = colour.copy(alpha = colour.alpha * heat)
         val drawnAt = scale * state.sized
-        AddedLight.halo(collector, poseStack, towardCamera, burning, drawnAt * BLOOM_ACROSS * bloomStretch)
-        AddedLight.streak(collector, poseStack, state.travel.scale(streakStretch), towardCamera, burning, drawnAt * STREAK_ACROSS)
+        val isThroughWater = WaterSurface.isBetween(camera.pos, Vec3(state.x, state.y, state.z))
+        val drawnOn = if (isThroughWater) AgeRenderTypes.addedLight else AgeRenderTypes.addedLightOverWater
+        AddedLight.halo(collector, poseStack, towardCamera, burning, drawnAt * BLOOM_ACROSS * bloomStretch, drawnOn)
+        AddedLight.streak(collector, poseStack, state.travel.scale(streakStretch), towardCamera, burning, drawnAt * STREAK_ACROSS, drawnOn)
     }
 
     companion object {

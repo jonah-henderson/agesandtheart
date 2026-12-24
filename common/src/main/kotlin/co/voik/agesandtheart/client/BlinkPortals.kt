@@ -4,6 +4,7 @@ import co.voik.agesandtheart.compat.ONLY_VERTEX_BINDING
 import co.voik.agesandtheart.content.BlinkPortalOpened
 import co.voik.agesandtheart.content.PhasmiumBlink
 import co.voik.agesandtheart.location
+import co.voik.ephemeris.client.DrawnOverWater
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
@@ -197,8 +198,9 @@ object BlinkPortals {
         val strength = GHOST_STRENGTH * near.toFloat()
         val fallen = Mth.lerp(partialTick.toDouble(), fallsBefore, falls)
         // Short of a wall, all that ever lies behind anything is its rough edge, dipped into a floor or a wall beside.
-        val inView = GHOST_IN_VIEW to false
-        val passes = if (throughWalls) listOf(GHOST_BEHIND to true, inView) else listOf(inView)
+        val drawnAs = if (WaterSurface.isBetween(camera, middleOf(shown))) GHOST_THROUGH_WATER else GHOST_OVER_WATER
+        val inView = drawnAs.inView to false
+        val passes = if (throughWalls) listOf(drawnAs.behind to true, inView) else listOf(inView)
         for ((type, isBehind) in passes) {
             collector.submitCustomGeometry(poseStack, type) { pose, buffer ->
                 val drawn = Drawn(pose, buffer, camera, isBehind)
@@ -366,13 +368,21 @@ object BlinkPortals {
             .createRenderSetup(),
     )
 
-    /** The ghost where nothing is in front of it. It settles no depth itself, nor does [GHOST_BEHIND]. */
-    private val GHOST_IN_VIEW: RenderType =
-        ghostTested("blink_ghost", DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
+    /**
+     * How the ghost is drawn: [inView] where nothing is in front of it and [behind] where something is, neither settling
+     * any depth. Nearer is greater on 26.3, so [behind] passes only what lies behind what is drawn there.
+     */
+    private class GhostDrawnAs(name: String) {
+        val inView: RenderType = ghostTested(name, DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
+        val behind: RenderType = ghostTested("${name}_behind", DepthStencilState(CompareOp.LESS_THAN, false))
+    }
 
-    /** And where something is: nearer is greater on 26.3, so this passes only what lies behind what is drawn there. */
-    private val GHOST_BEHIND: RenderType =
-        ghostTested("blink_ghost_behind", DepthStencilState(CompareOp.LESS_THAN, false))
+    /** The ghost with the water's surface between it and the camera, and with none ([WaterSurface]). */
+    private val GHOST_THROUGH_WATER = GhostDrawnAs("blink_ghost")
+    private val GHOST_OVER_WATER = GhostDrawnAs("blink_ghost_over_water").also {
+        DrawnOverWater.add(it.inView)
+        DrawnOverWater.add(it.behind)
+    }
 
     @Suppress("DEPRECATION")
     private fun ghostTested(name: String, depth: DepthStencilState): RenderType = RenderType.create(

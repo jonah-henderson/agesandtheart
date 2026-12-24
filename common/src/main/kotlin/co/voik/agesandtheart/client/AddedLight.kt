@@ -45,13 +45,14 @@ object AddedLight {
         towardCamera: Vec3,
         colour: Rgba,
         headWidth: Double,
+        drawnOn: RenderType = AgeRenderTypes.addedLight,
     ) {
         val speed = travel.length()
         if (speed < BARELY_MOVING) return
         val back = travel.scale(-ONE_WHOLE / speed)
         val side = acrossFrom(back, towardCamera) ?: return
         val length = speed * TICKS_OF_TRAIL
-        collector.submitCustomGeometry(poseStack, AgeRenderTypes.addedLight) { pose, buffer ->
+        collector.submitCustomGeometry(poseStack, drawnOn) { pose, buffer ->
             val matrix = pose.pose()
             ribbon(matrix, buffer, Ribbon(back, side, length, headWidth * SPREAD, colour.faded(HALO_KEEPS)))
             ribbon(matrix, buffer, Ribbon(back, side, length, headWidth, colour))
