@@ -1,0 +1,22 @@
+{
+  "_comment": "[AI] Half the gloomgrit it takes by hand, and no heat.",
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mixing",
+  "ingredients": [
+    "agesandtheart:gloomgrit",
+    "agesandtheart:gloomgrit",
+    "minecraft:glowstone_dust"
+  ],
+  "results": [
+    {
+      "id": "agesandtheart:phasmium_grains"
+    }
+  ]
+}

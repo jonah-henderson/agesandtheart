@@ -5,16 +5,19 @@
     "so no smelting recipe can eat four of anything. Crafting can eat any number, which makes this the place",
     "for the arithmetic and leaves the furnace to be the slow gate.",
     "",
-    "Shapeless: the grit and the dust are being mixed, and a shape would imply the arrangement mattered."
+    "[AI] Shaped because Create's mixer makes every shapeless recipe, and would make this one before its own,",
+    "cheaper one. Create's andesite alloy is shaped in the hand and mixed in the mixer in the same way."
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "minecraft:crafting_shaped",
   "category": "misc",
-  "ingredients": [
-    "agesandtheart:gloomgrit",
-    "agesandtheart:gloomgrit",
-    "agesandtheart:gloomgrit",
-    "agesandtheart:gloomgrit",
-    "minecraft:glowstone_dust"
+  "key": {
+    "D": "minecraft:glowstone_dust",
+    "G": "agesandtheart:gloomgrit"
+  },
+  "pattern": [
+    " G ",
+    "GDG",
+    " G "
   ],
   "result": { "id": "agesandtheart:phasmium_grains" }
 }
