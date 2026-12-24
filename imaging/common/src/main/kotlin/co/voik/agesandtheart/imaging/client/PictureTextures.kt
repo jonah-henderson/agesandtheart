@@ -22,8 +22,9 @@ import java.util.UUID
 /**
  * Pictures as textures on this client: each size asked for the first time it is needed, kept on disk once it comes
  * (`agesandtheart_imaging/pictures/` in the game folder, by picture id, which no two servers share), and uploaded as a
- * texture on the render thread. Only a few full-size pictures are kept at once, since each is several megabytes on the
- * graphics card; the one seen least lately goes first. What is kept on disk is held to [ImagingClientLook]'s space the
+ * texture on the render thread. Only a few full-size pictures are kept once they are out of sight, since each is several
+ * megabytes on the graphics card, the one seen least lately going first; and where too many are in sight at once, the rest
+ * are shown at the middle size. What is kept on disk is held to [ImagingClientLook]'s space the
  * same way, a file's modified time standing for when it was last read.
  *
  * A picture that comes from the server rather than from disk develops as it arrives, from black to itself over a few
@@ -37,12 +38,20 @@ object PictureTextures {
     private class Ready(val texture: Identifier) : Held
 
     private val held = HashMap<Pair<UUID, PictureSizes.Size>, Held>()
-    private val fullSizeSeenLately = LinkedHashSet<UUID>()
+
+    /** When each full-size picture was last seen, in milliseconds, the one seen least lately first. */
+    private val fullSizeSeenAt = LinkedHashMap<UUID, Long>()
     private val developingSince = HashMap<UUID, Long>()
     private var blank: Identifier? = null
 
-    /** How many full-size pictures stay uploaded at once. */
-    private const val MOST_FULL_SIZE = 4
+    /** How many full-size pictures stay uploaded once they are out of sight. */
+    private const val FULL_SIZE_KEPT = 4
+
+    /** How many are uploaded at once however many are in sight. */
+    private const val MOST_FULL_SIZE = 12
+
+    /** How long after it was last drawn a picture counts as out of sight. */
+    private const val OUT_OF_SIGHT_AFTER_MILLIS = 1_000L
 
     /** How long to wait before asking again after the server had nothing, while a picture is still being developed. */
     private const val ASK_AGAIN_MILLIS = 5_000L
@@ -65,6 +74,7 @@ object PictureTextures {
             if (size == PictureSizes.Size.FULL) seenAtFullSize(id)
             return wanted.texture
         }
+        if (size == PictureSizes.Size.FULL && hasNoRoomAtFullSize(id)) return textureFor(id, PictureSizes.Size.MIDDLE)
         fetch(id, size)
         return PictureSizes.Size.entries.sortedBy { kotlin.math.abs(it.ordinal - size.ordinal) }
             .firstNotNullOfOrNull { (held[id to it] as? Ready)?.texture }
@@ -116,7 +126,7 @@ object PictureTextures {
         val textures = Minecraft.getInstance().textureManager
         held.values.filterIsInstance<Ready>().forEach { textures.release(it.texture) }
         held.clear()
-        fullSizeSeenLately.clear()
+        fullSizeSeenAt.clear()
         developingSince.clear()
     }
 
@@ -156,13 +166,25 @@ object PictureTextures {
     }
 
     private fun seenAtFullSize(id: UUID) {
-        fullSizeSeenLately.remove(id)
-        fullSizeSeenLately.add(id)
-        while (fullSizeSeenLately.size > MOST_FULL_SIZE) {
-            val oldest = fullSizeSeenLately.first()
-            fullSizeSeenLately.remove(oldest)
+        val now = System.currentTimeMillis()
+        // Taken out first, so it goes back in as the latest seen.
+        fullSizeSeenAt.remove(id)
+        fullSizeSeenAt[id] = now
+        while (fullSizeSeenAt.size > FULL_SIZE_KEPT) {
+            val (oldest, seenAt) = fullSizeSeenAt.entries.first()
+            if (now - seenAt < OUT_OF_SIGHT_AFTER_MILLIS) break
+            fullSizeSeenAt.remove(oldest)
             (held.remove(oldest to PictureSizes.Size.FULL) as? Ready)?.let { Minecraft.getInstance().textureManager.release(it.texture) }
         }
+    }
+
+    /** Whether as many full-size pictures as there may be are here or sent for, [id] not among them. */
+    private fun hasNoRoomAtFullSize(id: UUID): Boolean {
+        fun takesRoom(entry: Map.Entry<Pair<UUID, PictureSizes.Size>, Held>): Boolean {
+            val isFullSize = entry.key.second == PictureSizes.Size.FULL
+            return isFullSize && entry.key.first != id && entry.value !is Missing
+        }
+        return held.entries.count(::takesRoom) >= MOST_FULL_SIZE
     }
 
     /** A JPEG the server wrote, decoded by STB into an image the texture can take. */
