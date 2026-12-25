@@ -7,6 +7,7 @@ import co.voik.agesandtheart.age.aspect.Phenomenon
 import co.voik.agesandtheart.age.resolution.Effect
 import co.voik.agesandtheart.age.aspect.Taggable
 import co.voik.agesandtheart.age.word.Vocabulary
+import co.voik.agesandtheart.age.words.DerivedWords
 import co.voik.agesandtheart.location
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
@@ -41,9 +42,15 @@ class WorldMembership(private val vocabulary: Vocabulary) : Membership {
         return (vocabulary.tagsOf(member)[tag] ?: 0.0) > 0.0
     }
 
-    /** One of the curated pool, or any entry of the part's registry, which a word may name outright. */
-    override fun isMemberOf(part: Aspect, member: String): Boolean =
-        member in membersOf.getOrPut(part) { vocabulary.candidatesFor(part).map { it.key }.toSet() } || vocabulary.isAnEntryOf(part, member)
+    /**
+     * One of the curated pool, or any entry of the part's registry, which a word may name outright; but for the sea, whose
+     * registry is every block, only one a sea can be: the plant of `bamboo sea` is none of its.
+     */
+    override fun isMemberOf(part: Aspect, member: String): Boolean {
+        val isCurated = member in membersOf.getOrPut(part) { vocabulary.candidatesFor(part).map { it.key }.toSet() }
+        val mayBeNamedOutright = part != Aspect.SEA || Materials.makesASea(member) || isInBlockTag(member, DerivedWords.ONLY_A_SEA.location)
+        return isCurated || (mayBeNamedOutright && vocabulary.isAnEntryOf(part, member))
+    }
 
     override fun clears(member: String, bars: Map<String, Double>): Boolean {
         val taggable = membersByKey[member] ?: return false

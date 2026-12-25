@@ -68,7 +68,7 @@ object DerivedWords {
 
     private fun asTheSea(id: Identifier) = Offer(CoreConcepts.MEMBER, Value.Text(id.toString()), audience = Audience.Part(Aspect.SEA))
 
-    private val ONLY_A_SEA: TagKey<Block> = TagKey.create(Registries.BLOCK, "only_a_sea".location())
+    val ONLY_A_SEA: TagKey<Block> = TagKey.create(Registries.BLOCK, "only_a_sea".location())
 
     /** Every biome in [registries], which are datapack content and so want the server's. */
     fun biomes(registries: HolderLookup.Provider): List<Word> = thingsOf(registries, Registries.BIOME, Aspect.BIOMES, BIOME, Speech.NOUN)
