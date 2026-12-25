@@ -11,6 +11,7 @@ import co.voik.agesandtheart.client.ui.PanelSurface
 import co.voik.agesandtheart.client.ui.PlayerInventoryView
 import co.voik.agesandtheart.client.ui.Rect
 import co.voik.agesandtheart.client.ui.RowAction
+import co.voik.agesandtheart.desk.ArchiveCommands
 import co.voik.agesandtheart.desk.ArchiveMenu
 import co.voik.agesandtheart.age.word.InkTier
 import co.voik.agesandtheart.desk.ArchivePricesPayload
@@ -25,6 +26,7 @@ import co.voik.agesandtheart.desk.WritingObstacle
 import co.voik.agesandtheart.desk.WritingStock
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.CycleButton
 import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.components.EditBox
@@ -54,6 +56,7 @@ class ArchiveScreen(menu: ArchiveMenu, inventory: Inventory, title: Component) :
 
     private lateinit var search: EditBox
     private lateinit var modeButton: CycleButton<Boolean>
+    private lateinit var takeAllButton: Button
     private lateinit var list: LabelledList<ArchiveRow>
     private lateinit var orderButton: OrderButton<WordOrder>
     private var shown: List<ArchiveRow> = emptyList()
@@ -98,6 +101,13 @@ class ArchiveScreen(menu: ArchiveMenu, inventory: Inventory, title: Component) :
                 Component.empty(),
             ) { _, filed -> showMode(known = !filed) }
         addRenderableWidget(modeButton)
+        val takeAllLabel = translated("take_all")
+        val takeAllWidth = font.width(takeAllLabel) + MODE_PADDING * 2
+        takeAllButton = addRenderableWidget(
+            Button.builder(takeAllLabel) {
+                Minecraft.getInstance().gameMode?.handleInventoryButtonClick(menu.containerId, ArchiveMenu.TAKE_ALL)
+            }.bounds(modeButton.x - GAP - takeAllWidth, modeButton.y, takeAllWidth, MODE_HEIGHT).build(),
+        )
         addRenderableWidget(search)
         orderButton = addRenderableWidget(
             WordListOrder.button(LINE, order, ::offeredOrders) { chosen ->
@@ -174,7 +184,21 @@ class ArchiveScreen(menu: ArchiveMenu, inventory: Inventory, title: Component) :
     private fun offeredOrders(): List<WordOrder> =
         listOf(WordOrder.ALPHABETICAL, WordOrder.RARITY, WordOrder.STOCKED) + listOfNotNull(WordOrder.APPLIES_TO.takeIf { showsWhereWordsApply })
 
+    /** Pressable with pages to take and a notebook to put them in, and saying which is missing otherwise. */
+    private fun refreshTakeAll() {
+        val hasPages = !held.isEmpty
+        val hasANotebook = ArchiveCommands.firstNotebookIn(menu.playerInventory) != null
+        takeAllButton.active = hasPages && hasANotebook
+        val explanation = when {
+            !hasPages -> "none_stored"
+            !hasANotebook -> "take_all.no_notebook"
+            else -> "take_all.hint"
+        }
+        takeAllButton.setTooltip(Tooltip.create(translated(explanation)))
+    }
+
     private fun refresh(force: Boolean) {
+        refreshTakeAll()
         val needle = search.value
         val words = if (showingKnown) KnownWords.words else held.words
         val rows = words.map { ArchiveRow(it, WordNames.readable(it).string, held.count(it)) }

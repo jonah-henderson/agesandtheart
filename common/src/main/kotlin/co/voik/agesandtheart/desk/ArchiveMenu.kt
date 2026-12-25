@@ -26,7 +26,7 @@ import java.util.Optional
  */
 class ArchiveMenu(
     containerId: Int,
-    playerInventory: Inventory,
+    val playerInventory: Inventory,
     private val access: ContainerLevelAccess,
 ) : AbstractContainerMenu(AgeContent.ARCHIVE_MENU, containerId) {
 
@@ -83,6 +83,12 @@ class ArchiveMenu(
         return ItemStack.EMPTY
     }
 
+    override fun clickMenuButton(player: Player, id: Int): Boolean {
+        if (id != TAKE_ALL || player !is ServerPlayer) return false
+        val archive = archiveOf() ?: return false
+        return ArchiveCommands.takeAllIntoANotebook(player, archive)
+    }
+
     override fun broadcastChanges() {
         super.broadcastChanges()
         val viewer = viewer ?: return
@@ -137,6 +143,9 @@ class ArchiveMenu(
     override fun stillValid(player: Player): Boolean = stillValid(access, player, AgeContent.ARCHIVE_BLOCK)
 
     companion object {
+        /** The button that moves every page into a notebook the player carries. */
+        const val TAKE_ALL = 0
+
         /** How often, in ticks, the room is searched for a desk. */
         private const val DESK_SCAN_TICKS = 5
 

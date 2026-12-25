@@ -4,6 +4,8 @@ import co.voik.agesandtheart.age.word.Vocabulary
 import co.voik.agesandtheart.age.word.learnedWords
 import net.minecraft.util.Prediction
 import co.voik.agesandtheart.Constants
+import co.voik.agesandtheart.content.AgeContent
+import co.voik.agesandtheart.content.NotebookItem
 import co.voik.agesandtheart.content.PageItem
 import io.netty.buffer.ByteBuf
 import net.minecraft.network.codec.ByteBufCodecs
@@ -11,6 +13,8 @@ import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.resources.Identifier
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.entity.player.Inventory
+import net.minecraft.world.item.ItemStack
 
 /** What the open archive holds, sent whenever it changes. */
 data class ArchiveSyncPayload(val pages: PageArchive) : CustomPacketPayload {
@@ -123,14 +127,34 @@ object ArchiveCommands {
     fun withdraw(player: ServerPlayer, payload: ArchiveWithdrawPayload) {
         val menu = player.containerMenu as? ArchiveMenu ?: return
         val archive = menu.archiveOf() ?: return
-        val vocabulary = Vocabulary.of(player.level().server)
-        // A structural page has no rarity to stamp, and is made as every other structural page is.
-        val word = vocabulary.word(payload.word.toString()) ?: vocabulary.word(payload.word.path)
-        val page = if (word != null) PageItem.writtenWith(word, vocabulary) else PageItem.writtenWith(payload.word)
+        val page = pageOf(payload.word, Vocabulary.of(player.level().server))
         val wanted = if (payload.wholeStack) page.maxStackSize else 1
         val count = wanted.coerceAtMost(archive.pages.count(payload.word))
         if (count <= 0 || !archive.take(payload.word, count)) return
         val taken = page.copyWithCount(count)
         player.inventory.placeItemBackInInventory(taken, Prediction.SERVER_ONLY)
+    }
+
+    /** Moves every page in the open archive into the first notebook [player] carries. Returns whether anything moved. */
+    fun takeAllIntoANotebook(player: ServerPlayer, archive: ArchiveBlockEntity): Boolean {
+        val notebook = firstNotebookIn(player.inventory) ?: return false
+        if (archive.pages.isEmpty) return false
+        val vocabulary = Vocabulary.of(player.level().server)
+        val pages = archive.takeAll().asMap().flatMap { (word, count) -> stacksOf(pageOf(word, vocabulary), count) }
+        NotebookItem.setPages(notebook, NotebookItem.pagesIn(notebook) + pages)
+        player.inventory.setChanged()
+        return true
+    }
+
+    fun firstNotebookIn(inventory: Inventory): ItemStack? =
+        (0..<inventory.containerSize).map(inventory::getItem).firstOrNull { it.item === AgeContent.NOTEBOOK }
+
+    private fun stacksOf(page: ItemStack, count: Int): List<ItemStack> =
+        (0..<count step page.maxStackSize).map { filed -> page.copyWithCount((count - filed).coerceAtMost(page.maxStackSize)) }
+
+    private fun pageOf(id: Identifier, vocabulary: Vocabulary): ItemStack {
+        // A structural page has no rarity to stamp, and is made as every other structural page is.
+        val word = vocabulary.word(id.toString()) ?: vocabulary.word(id.path)
+        return if (word != null) PageItem.writtenWith(word, vocabulary) else PageItem.writtenWith(id)
     }
 }

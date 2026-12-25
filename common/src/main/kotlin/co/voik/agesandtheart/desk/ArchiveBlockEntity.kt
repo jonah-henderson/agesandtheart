@@ -58,6 +58,15 @@ class ArchiveBlockEntity(pos: BlockPos, state: BlockState) :
         return true
     }
 
+    /** Empties the archive, and returns what it held. */
+    fun takeAll(): PageArchive {
+        fileTheDoorway()
+        val taken = pages
+        pages = PageArchive.EMPTY
+        setChanged()
+        return taken
+    }
+
     override fun setChanged() {
         fileTheDoorway()
         super.setChanged()

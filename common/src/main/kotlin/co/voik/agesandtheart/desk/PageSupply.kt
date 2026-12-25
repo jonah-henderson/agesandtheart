@@ -5,6 +5,7 @@ import co.voik.agesandtheart.content.NotebookItem
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.player.Inventory
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.BlockGetter
 
 /**
@@ -44,7 +45,8 @@ data class PageAllocation(
 }
 
 /**
- * The written pages a desk can draw on: every archive in the room, and the writer's own inventory.
+ * The written pages a desk can draw on: every archive in the room, and the writer's own inventory, the notebooks they
+ * carry among it. Loose pages go before those in a notebook.
  *
  * "In the room" is the implement survey's cube (`art/writers_desk.json`'s radius), the same check every
  * other desk upgrade block is found by — and several archives in it pool into one supply.
@@ -56,11 +58,13 @@ class PageSupply(private val archives: List<ArchiveBlockEntity>, private val inv
     /** Every word a page of is filed in the archives in the room. */
     fun archived(): Set<Identifier> = archives.flatMap { it.pages.words }.toSet()
 
-    fun inInventory(word: Identifier): Int =
-        (0 until inventory.containerSize)
-            .map(inventory::getItem)
-            .filter { NotebookItem.isPage(it) && it.get(AgeComponents.PAGE_WORD) == word }
-            .sumOf { it.count }
+    fun inInventory(word: Identifier): Int {
+        val carried = (0..<inventory.containerSize).map(inventory::getItem)
+        return (carried + carried.flatMap(NotebookItem::pagesIn)).filter { isPageOf(word, it) }.sumOf { it.count }
+    }
+
+    private fun isPageOf(word: Identifier, stack: ItemStack): Boolean =
+        NotebookItem.isPage(stack) && stack.get(AgeComponents.PAGE_WORD) == word
 
     fun allocate(words: List<Identifier>): PageAllocation = PageAllocation.of(words, ::inArchives, ::inInventory)
 
@@ -89,16 +93,28 @@ class PageSupply(private val archives: List<ArchiveBlockEntity>, private val inv
     }
 
     private fun takeFromInventory(word: Identifier, count: Int) {
+        val carried = (0..<inventory.containerSize).map(inventory::getItem)
+        var left = takeFrom(carried, word, count)
+        for (notebook in carried) {
+            if (left == 0) break
+            val pages = NotebookItem.pagesIn(notebook).map(ItemStack::copy)
+            val leftAfter = takeFrom(pages, word, left)
+            if (leftAfter < left) NotebookItem.setPages(notebook, pages.filterNot(ItemStack::isEmpty))
+            left = leftAfter
+        }
+        inventory.setChanged()
+    }
+
+    /** Shrinks the pages of [word] among [stacks] by up to [count], and returns how many are still wanted. */
+    private fun takeFrom(stacks: List<ItemStack>, word: Identifier, count: Int): Int {
         var left = count
-        for (slot in 0 until inventory.containerSize) {
-            val stack = inventory.getItem(slot)
-            if (!NotebookItem.isPage(stack) || stack.get(AgeComponents.PAGE_WORD) != word) continue
+        for (stack in stacks) {
+            if (!isPageOf(word, stack)) continue
             val taken = left.coerceAtMost(stack.count)
             stack.shrink(taken)
             left -= taken
-            if (left == 0) break
         }
-        inventory.setChanged()
+        return left
     }
 
     companion object {
