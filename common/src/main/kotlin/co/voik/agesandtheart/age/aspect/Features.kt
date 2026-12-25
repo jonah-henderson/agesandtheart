@@ -383,6 +383,7 @@ object Features {
         val confined = claims.filter { it.confinedTo != null }
             .groupBy { it.confinedTo }
             .flatMap { (ground, there) -> PLACES.skewOf(there, ground).wanted }
+        val inOneOrder = claims.distinct().sortedByDescending { it.polarity == Polarity.ONLY }
         val grownSomewhere = WhereThingsGrow.featuresGrown(server.registryAccess())
         val treesGrownSomewhere = WhereThingsGrow.treeLogsGrown(server.registryAccess())
         return { biome ->
@@ -393,7 +394,7 @@ object Features {
                 settingsFrom(
                     it,
                     wanted(
-                        server, here, salt, grown, clearings, shape, confined, grownSomewhere,
+                        server, here, salt, grown, clearings, shape, confined, inOneOrder, grownSomewhere,
                         GrowingTrees(somewhere = treesGrownSomewhere, here = WhereThingsGrow.treeLogsGrownIn(it.value())),
                     ),
                     bentWhereItGrows(here),
@@ -536,6 +537,7 @@ object Features {
         clearings: ConcurrentHashMap<Holder<VanillaPlacedFeature>, Holder<VanillaPlacedFeature>>,
         shape: Shape,
         confinedElsewhere: List<Claim>,
+        inOneOrder: List<Claim>,
         grownSomewhere: Set<Identifier>,
         trees: GrowingTrees,
     ): Map<Int, List<Holder<VanillaPlacedFeature>>> {
@@ -548,7 +550,9 @@ object Features {
             return found != null && FeatureShape.isAFormation(found)
         }
         val formationsFromElsewhere = confinedElsewhere.filter { it !in asked.wanted && placesAFormation(it) }
-        for (claim in asked.wanted + formationsFromElsewhere) {
+        val listedHere = (asked.wanted + formationsFromElsewhere).toSet()
+        // Vanilla refuses to decorate where two biomes list the same two features in a different order.
+        for (claim in inOneOrder.filter(listedHere::contains)) {
             val named = claim.id ?: continue
             // A description, or a naming of something some biome grows, asks for more of it where it
             // grows rather than for it here — see [bentWhereItGrows] and `Claim.introduces`.

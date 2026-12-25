@@ -75,6 +75,15 @@ class FormationOnServerCheck : FunSpec({
         }
     }
 
+    /** A formation confined to one biome is listed in all of them, and vanilla refuses to decorate where two disagree on the order. */
+    test("a formation in one biome beside a feature in every one generates without throwing") {
+        val before = server.saidSoFar().length
+        server.run("age write boulderedjungle 381 jungle biomes age sand boulders in jungle sand patches")
+        server.run("execute in agesandtheart:boulderedjungle run forceload add 0 0 0 0")
+        val thrown = server.saidSoFar().drop(before).lineSequence().filter { "Feature order cycle" in it }.toList()
+        check(thrown.isEmpty()) { "the biomes disagree on the order of their features:\n  ${thrown.first()}" }
+    }
+
     /**
      * **A pattern nobody described is still made of something.** The pool it draws from is a block tag,
      * which nothing binds until a server has loaded its packs — so a tag naming nothing is invisible
