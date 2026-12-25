@@ -4,7 +4,9 @@ import co.voik.agesandtheart.compat.hasChunkAtColumn
 import co.voik.agesandtheart.age.AgeComposition
 import co.voik.agesandtheart.age.AgeRecipe
 import co.voik.agesandtheart.age.aspect.Aspect
+import co.voik.agesandtheart.age.aspect.Claim
 import co.voik.agesandtheart.age.aspect.Features
+import co.voik.agesandtheart.age.aspect.Polarity
 import co.voik.agesandtheart.age.aspect.Span
 import co.voik.agesandtheart.location
 import co.voik.agesandtheart.worldgen.biome.ClimateAxis
@@ -13,6 +15,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.Holder
 import net.minecraft.core.HolderLookup
 import net.minecraft.core.QuartPos
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
@@ -32,9 +35,9 @@ import net.minecraft.world.level.levelgen.placement.PlacedFeature
 /**
  * Whether an Age will hold a scarab colony, and where the ground that would hold one lies (design §7.1.2).
  *
- * Four conditions, each satisfied or not: a warm enough world, a jungle in it, torchflowers growing wild
- * where that jungle is, and mud with sand beside it. Separate answers rather than one score, because the
- * medallion has to say *which* thing is missing.
+ * A warm enough world is all a scarab needs to come. A colony is generated where that world has torchflowers, a jungle,
+ * mud and sand together, which [ScarabColony] finds on the ground. The recipe is read for the same things, each on its
+ * own, because the medallion has to say *which* is missing.
  *
  * The Age's half is read off the recipe and so can be answered anywhere in it; the ground's half is read
  * off blocks, and only in loaded chunks. The colony claims ground by [freeSiteAt], which is the test
@@ -46,8 +49,11 @@ import net.minecraft.world.level.levelgen.placement.PlacedFeature
  */
 object ScarabHabitat {
 
-    /** The patch of `worldgen/placed_feature/torchflowers.json`, which is the only thing that grows them. */
-    val TORCHFLOWERS: Identifier = "torchflowers".location()
+    /** The placed features that grow torchflowers wild: the word's own, and the name it had in Ages written before. */
+    private val GROWING_TORCHFLOWERS: Set<Identifier> = setOf("torchflower".location(), "torchflowers".location())
+
+    /** The block, which a shape may be made of: `torchflower patches`. */
+    private val TORCHFLOWER: String = BuiltInRegistries.BLOCK.getKey(Blocks.TORCHFLOWER).toString()
 
     /** A nest course of a pillar, laid empty and claimed by one scarab. */
     val NEST: ResourceKey<PoiType> = ResourceKey.create(Registries.POINT_OF_INTEREST_TYPE, "scarab_nest".location())
@@ -69,16 +75,20 @@ object ScarabHabitat {
     }
 
     /**
-     * **The colonies an Age is generated with**, as a decoration layer — or null where no colony would live in
-     * it (design §7.1.2). Asked of the recipe, as [readAge] is less the jungle, which [ScarabColony] finds on
-     * the patch itself: a patch under no jungle holds none.
+     * **The colonies an Age is generated with**, as a decoration layer — or null where it is not warm enough for one
+     * (design §7.1.2). Everything else a colony wants [ScarabColony] finds on the ground.
      */
-    fun colonyLayer(registries: HolderLookup.Provider, recipe: AgeRecipe): Decoration.Layer? {
+    fun colonyLayer(recipe: AgeRecipe): Decoration.Layer? {
         val composition = recipe.composition ?: return null
-        val torchflowers = torchflowersIn(composition) { biome -> isJungle(registries, biome) }
-        val wouldLiveHere = warmthOf(composition) == Warmth.SUITS && torchflowers == Torchflowers.WILD_IN_THE_JUNGLE
-        if (!wouldLiveHere) return null
+        if (warmthOf(composition) != Warmth.SUITS) return null
         return Decoration.layerOf(GenerationStep.Decoration.TOP_LAYER_MODIFICATION, listOf(COLONIES))
+    }
+
+    /** Whether [recipe]'s book asks for a colony's warmth and its torchflowers, wherever its jungle, mud and sand fall. */
+    fun asksForAColony(registries: HolderLookup.Provider, recipe: AgeRecipe): Boolean {
+        val composition = recipe.composition ?: return false
+        val torchflowers = torchflowersIn(composition) { biome -> isJungle(registries, biome) }
+        return warmthOf(composition) == Warmth.SUITS && torchflowers == Torchflowers.WILD_IN_THE_JUNGLE
     }
 
     /**
@@ -135,17 +145,18 @@ object ScarabHabitat {
     }
 
     /**
-     * Whether this Age's generation grows torchflowers where its jungle is.
-     *
-     * **Read off the Age, never off the block** (design §7.1.2): a planted torchflower is the same block as
-     * a grown one, so asking the world would let any jungle be filled in by hand. [isJungle] is handed in
-     * so this stays a function of the recipe and can be asked with no registries.
+     * Whether this Age's book grows torchflowers where its jungle is, however it says so: `torchflower in jungle`,
+     * `torchflower everywhere`, `mud and torchflower patches`. [isJungle] is handed in so this stays a function of the
+     * recipe and can be asked with no registries.
      */
     fun torchflowersIn(composition: AgeComposition, isJungle: (Identifier) -> Boolean): Torchflowers {
-        val claim = Features.claimNaming(composition, TORCHFLOWERS) ?: return Torchflowers.NONE
-        // Age-wide reaches the jungle too, which is the second phrasing §7.1.2 accepts.
-        val confinedTo = claim.confinedTo ?: return Torchflowers.WILD_IN_THE_JUNGLE
-        return if (isJungle(confinedTo)) Torchflowers.WILD_IN_THE_JUNGLE else Torchflowers.AWAY_FROM_THE_JUNGLE
+        val claims = composition.optionsFor(Aspect.FEATURES, 0).claimsOn(Features.PLACES)
+        val struckOut = claims.filter { it.polarity == Polarity.EXCEPT }.mapNotNull(Claim::id).toSet()
+        fun growsThem(claim: Claim) = claim.id in GROWING_TORCHFLOWERS || TORCHFLOWER in claim.substances
+        val growing = claims.filter { it.polarity != Polarity.EXCEPT && it.id !in struckOut && growsThem(it) }
+        if (growing.isEmpty()) return Torchflowers.NONE
+        val reachesTheJungle = growing.any { claim -> claim.confinedTo?.let(isJungle) ?: true }
+        return if (reachesTheJungle) Torchflowers.WILD_IN_THE_JUNGLE else Torchflowers.AWAY_FROM_THE_JUNGLE
     }
 
     /**

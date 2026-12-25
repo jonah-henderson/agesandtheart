@@ -87,7 +87,7 @@ class ScarabHabitatCheck : FunSpec({
     test("torchflowers confined to the jungle reach it") {
         val inTheJungle = growing("$TORCHFLOWERS[in=$JUNGLE]")
         check(ScarabHabitat.torchflowersIn(inTheJungle, ::anyJungle) == ScarabHabitat.Torchflowers.WILD_IN_THE_JUNGLE) {
-            "`torchflowers features in jungle` — the phrasing §7.1.2 names first — did not satisfy it"
+            "`torchflower in jungle` — the phrasing §7.1.2 names first — did not satisfy it"
         }
     }
 
@@ -99,10 +99,16 @@ class ScarabHabitatCheck : FunSpec({
         }
     }
 
+    test("patches of torchflower are torchflowers, mingled or not, and an Age written before the word was one still has its own") {
+        for (said in listOf("agesandtheart:patches[of=minecraft:torchflower]", "agesandtheart:patches[of=minecraft:mud+minecraft:torchflower]", "agesandtheart:torchflowers")) {
+            check(ScarabHabitat.torchflowersIn(growing(said), ::anyJungle) == ScarabHabitat.Torchflowers.WILD_IN_THE_JUNGLE) { "`$said` grew none" }
+        }
+    }
+
     test("torchflowers struck out grow none") {
         val struckOut = growing("$TORCHFLOWERS[except]")
         check(ScarabHabitat.torchflowersIn(struckOut, ::anyJungle) == ScarabHabitat.Torchflowers.NONE) {
-            "a book that said `except torchflowers` was read as having asked for them"
+            "a book that said `no torchflower` was read as having asked for them"
         }
     }
 }) {
@@ -116,7 +122,7 @@ class ScarabHabitatCheck : FunSpec({
         private const val TEMPERATE = "-0.25..0.45"
         private const val SEARING = "0.55..1"
 
-        private val TORCHFLOWERS by lazy { ScarabHabitat.TORCHFLOWERS.toString() }
+        private const val TORCHFLOWERS = "agesandtheart:torchflower"
         private const val JUNGLE = "minecraft:jungle"
         private const val DESERT = "minecraft:desert"
 

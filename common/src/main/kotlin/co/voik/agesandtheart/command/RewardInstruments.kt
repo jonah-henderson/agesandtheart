@@ -64,8 +64,8 @@ internal object RewardInstruments {
      * `/age scarab` — a scarab brought in near you now, by the same placement a natural arrival takes, and
      * the reading its odds would have come from.
      *
-     * **The odds are skipped and nothing else is**: the placement still wants jungle ground and daylight,
-     * and what the scarab does next is its own search, so one forced into an Age that falls short wanders
+     * **The odds and the Age's warmth are skipped and nothing else is**: the placement still wants dry ground and
+     * daylight, and what the scarab does next is its own search, so one forced into an Age that falls short wanders
      * and goes exactly as a natural stray would.
      */
     private fun scarabSubcommand(): LiteralArgumentBuilder<CommandSourceStack> =
@@ -80,19 +80,19 @@ internal object RewardInstruments {
         val age = Ages.recipeOf(level)?.let { ScarabHabitat.readAge(level, it) } ?: return FAILURE.also {
             source.sendFailure(Component.literal("This is no written Age, and no scarab comes to one"))
         }
-        val met = ScarabArrivals.conditionsMet(level, player.blockPosition(), age)
+        val hasGroundToNest = ScarabArrivals.freeGroundNear(level, player.blockPosition())
         source.sendSuccess(
             {
                 Component.literal(
                     "Warm enough: ${age.isWarmEnough}; " +
-                        "jungle: ${age.anyJungle}; torchflowers wild: ${age.growsTorchflowersWild}. " +
-                        "Arrival conditions met here: $met of 3.",
+                        "jungle: ${age.anyJungle}; torchflowers wild: ${age.growsTorchflowersWild}; " +
+                        "ground to nest here: $hasGroundToNest.",
                 )
             },
             false,
         )
         val scarab = ScarabArrivals.bringOneNear(level, player) ?: return FAILURE.also {
-            source.sendFailure(Component.literal("Nowhere to bring one: no jungle ground in reach, or it is night"))
+            source.sendFailure(Component.literal("Nowhere to bring one: no dry ground in reach, or it is night"))
         }
         source.sendSuccess({ Component.literal("A scarab arrives at ${scarab.blockPosition().toShortString()}") }, false)
         return SUCCESS

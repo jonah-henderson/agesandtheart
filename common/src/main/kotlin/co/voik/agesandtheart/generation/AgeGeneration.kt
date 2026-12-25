@@ -476,7 +476,7 @@ object AgeGeneration {
                     // The paper tree's grove, where its window is met (design §7.1.2).
                     PaperTreeWindow.layer(recipe, skySpec(recipe)),
                     // The scarab colonies an Age that would hold one is found with (design §7.1.2).
-                    ScarabHabitat.colonyLayer(server.registryAccess(), recipe),
+                    ScarabHabitat.colonyLayer(recipe),
                 ) + EarlyGameRareMaterials.layers(earlyMaterials),
                 EarlyGameRareMaterials.swaps(earlyMaterials),
             ),

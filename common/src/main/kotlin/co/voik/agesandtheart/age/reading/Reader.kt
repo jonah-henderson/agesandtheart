@@ -67,7 +67,7 @@ private class Pass(
                 handOut(term.pages.single())
                 null
             } else {
-                reading.takeIf { readTerm(reading, terms.getOrNull(index + 1)) }
+                reading.takeIf { readTerm(reading, terms.drop(index + 1)) }
             }
         }
         banTheAgeBefore(terms)
@@ -100,9 +100,10 @@ private class Pass(
         else -> fate
     }
 
-    /** Reads [term], and says whether its things passed their pages on to [next], which then closes the phrase. */
-    private fun readTerm(term: Term, next: Term?): Boolean {
-        val chosen = term.pages.map { at -> at to senseFor(at, next) }
+    /** Reads [term], and says whether its things passed their pages on to the first of [after], which then closes the phrase. */
+    private fun readTerm(term: Term, after: List<Term>): Boolean {
+        val next = after.firstOrNull()
+        val chosen = term.pages.map { at -> at to senseFor(at, term, after) }
         val (things, describing) = chosen.partition { (_, sense) -> sense.endsAPhrase }
         if (things.isEmpty()) {
             describe(term, describing)
@@ -207,11 +208,8 @@ private class Pass(
                 continue
             }
             for (part in Aspect.entries) {
-                val page = words.partPage(part)?.defaultSense ?: continue
-                val acceptance = matching.acceptanceFor(page, reaching.offer, isTheAge = true) ?: continue
-                val chance = reaching.offer.chanceFromWholeAge * willingness(acceptance, reaching.offer, part)
-                if (chance <= 0.0 || !matching.valueFits(page, acceptance, reaching.offer)) continue
-                toParts += placementOf(at, page, part, acceptance, reaching).copy(chance = chance)
+                val taking = partTaking(part, reaching.offer) ?: continue
+                toParts += placementOf(at, taking.page, part, taking.acceptance, reaching).copy(chance = taking.chance)
             }
         }
         val kept = withoutWhatAnAimedOfferReplaces(toParts)
@@ -304,20 +302,19 @@ private class Pass(
     /**
      * The sense [at] is read in: the one that places most of the pages reaching it, by taking or letting through to a
      * term after that would take it; then the one marked default; then whether the term after takes what it offers; then
-     * the seed's. A describing sense nothing after it could take is never chosen: one at the end of the book, or before
-     * an `age` that may not be given what it offers. So `teeming large beds piles` is the furniture, the default, the
-     * piles taking what it lets through; `clay beds` the feature, which alone takes a block; and `beds age` the feature,
-     * since the furniture is never said of the whole Age.
+     * the seed's. A describing sense nothing after it takes ([isReadLater]) is never chosen, nor one a place was said of.
+     * So `teeming large beds piles` is the furniture, the default, the piles taking what it lets through; `clay beds` the
+     * feature, which alone takes a block; `beds age` the feature, since the furniture is never said of the whole Age; and
+     * `torchflower in jungle` the plant, where `torchflower patches` are of the block.
      */
-    private fun senseFor(at: Int, next: Term?): Sense {
+    private fun senseFor(at: Int, term: Term, after: List<Term>): Sense {
+        val next = after.firstOrNull()
         val all = words.word(pages[at])?.senses.orEmpty()
         val chosen = if (all.size == 1) 0 else {
             val nextReads = next != null && !next.isAge
             fun passes(sense: Sense) = nextReads && sense.offers.any { fitsAnyOf(requireNotNull(next), it) }
-            fun hasAReader(sense: Sense): Boolean {
-                val ageMayBeGivenIt = next?.isAge == true && sense.offers.any { it.chanceFromWholeAge > Offer.NEVER }
-                return sense.endsAPhrase || nextReads || ageMayBeGivenIt
-            }
+            val isSaidOfAPlace = term.sitedIn != null || term.everywhere
+            fun hasAReader(sense: Sense): Boolean = sense.endsAPhrase || (!isSaidOfAPlace && isReadLater(at, sense, term, after))
             fun placed(sense: Sense): Int {
                 val letsThrough = nextReads && (!sense.endsAPhrase || passes(sense))
                 fun placesIt(offer: Offer): Boolean {
@@ -337,6 +334,38 @@ private class Pass(
         if (all.size > 1) senses[at] = chosen
         return all[chosen]
     }
+
+    /**
+     * Whether anything in [after] takes what the page at [at] offers in the describing [sense]: a word it reaches before a
+     * thing closes the phrase without it, or an `age` that hands it to a part. A ban waits for whichever `age` there is.
+     */
+    private fun isReadLater(at: Int, sense: Sense, term: Term, after: List<Term>): Boolean {
+        var goingOn = offersOf(at, sense, term).map(Travelling::offer)
+        if (after.isNotEmpty() && goingOn.any { it.concept == CoreConcepts.BAN }) return true
+        for (later in after) {
+            if (later.isAge) return goingOn.any { ageTakes(later.pages.single(), it) }
+            if (goingOn.any { fitsAnyOf(later, it) }) return true
+            val closesAPhrase = later.pages.any { page -> words.word(pages[page])?.senses.orEmpty().all(Sense::endsAPhrase) }
+            if (closesAPhrase) goingOn = goingOn.filter { it.audience != Audience.Anyone }
+        }
+        return false
+    }
+
+    /** Whether the `age` at [at] takes [offer] itself, or may hand it to a part that does. */
+    private fun ageTakes(at: Int, offer: Offer): Boolean {
+        val takesItItself = words.word(pages[at])?.defaultSense?.let { matching.acceptanceFor(it, offer, isTheAge = true) } != null
+        return takesItItself || Aspect.entries.any { part -> partTaking(part, offer) != null }
+    }
+
+    /** How [part]'s own page takes [offer] from the whole Age, and how readily; null where it does not. */
+    private fun partTaking(part: Aspect, offer: Offer): PartTaking? {
+        val page = words.partPage(part)?.defaultSense ?: return null
+        val acceptance = matching.acceptanceFor(page, offer, isTheAge = true) ?: return null
+        val chance = offer.chanceFromWholeAge * willingness(acceptance, offer, part)
+        return if (chance > 0.0 && matching.valueFits(page, acceptance, offer)) PartTaking(page, acceptance, chance) else null
+    }
+
+    private class PartTaking(val page: Sense, val acceptance: Acceptance, val chance: Double)
 
     private fun scaled(value: Value, factor: Double): Value = if (value is Value.Amount) Value.Amount(value.multiple * factor) else value
 

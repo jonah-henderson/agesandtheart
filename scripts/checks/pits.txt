@@ -23,5 +23,5 @@ age write lakejungle 7 age jungle biomes mud lakes in jungle
 age list
 
 # And the habitat written whole: warmth, jungle, torchflowers and the mud together.
-age write scarabreal 7 age tropical climate jungle biomes torchflowers in jungle mud pits in jungle
+age write scarabreal 7 age tropical climate jungle biomes torchflower in jungle mud pits in jungle
 age gen scarabreal

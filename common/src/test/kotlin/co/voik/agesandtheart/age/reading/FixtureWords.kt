@@ -101,6 +101,11 @@ object FixtureWords {
             { "concept": "member", "only": { "flying": ">0.5" }, "becomes": [ { "chooses": "inhabitants" } ] } ] }""",
         "piles" to """{ "terminal": true, "part": "features", "means": [ { "mints": { "pattern": "pile" } } ], "accepts": [
             { "concept": "block", "becomes": [ { "made_of": "$" } ] } ] }""",
+        // A block, its default, and the plant of its name, as the derived words join them.
+        "torchflower" to """{ "senses": [
+            { "default": true, "offers": [ { "concept": "block", "value": "minecraft:torchflower" } ] },
+            { "terminal": true, "part": "features", "means": [ { "chooses": { "features": "agesandtheart:torchflower" } } ],
+              "offers": [ { "concept": "member", "value": "agesandtheart:torchflower" } ] } ] }""",
         "beds" to """{ "senses": [
             { "terminal": true, "part": "features", "means": [ { "mints": { "pattern": "bed" } } ], "accepts": [
                 { "concept": "block", "becomes": [ { "made_of": "$" } ] } ] },

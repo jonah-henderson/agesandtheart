@@ -1,24 +1,24 @@
 # The scarab's habitat: does the torchflower patch load, and can a book put it in a jungle?
 # Run with: scripts/drive-server.sh scripts/checks/scarab.txt
 #
-# What only a server can answer is whether `worldgen/placed_feature/torchflowers.json` parses and reaches
+# What only a server can answer is whether `worldgen/placed_feature/torchflower.json` parses and reaches
 # the registry — an unparseable one is dropped at datapack load and the word for it simply never appears,
 # which is silent everywhere else. The habitat conditions themselves are offline (`ScarabHabitatCheck`),
 # except the two that are questions about a world, and those are walked with the medallion in hand.
 
 # The word exists at all. It is derived from the placed feature, so it is here if and only if the file
-# loaded: look for `agesandtheart:torchflowers` in the listing.
+# loaded: look for `agesandtheart:torchflower` in the listing.
 age words
 
 # The phrasing design §7.1.2 names first — flowers confined to the jungle. The siting TRAILS its
-# clause (`torchflowers features in jungle`), as an aiming page does; leading with `in` strands it, and
+# clause (`torchflower in jungle`), as an aiming page does; leading with `in` strands it, and
 # the book is written anyway with the flowers unconfined. Read the recipe back: the claim should say
-# `agesandtheart:torchflowers[in=minecraft:jungle]` under the features page.
-age write scarabhome 7 age jungle biomes torchflowers features in jungle
+# `agesandtheart:torchflower[in=minecraft:jungle]` under the features page.
+age write scarabhome 7 age jungle biomes torchflower features in jungle
 age list
 
 # The other phrasing: flowers across the whole Age, which reaches the jungle too.
-age write scarabwide 7 age jungle biomes torchflowers features
+age write scarabwide 7 age jungle biomes torchflower features
 age gen scarabwide
 
 # Where the jungle actually is in that Age, and how much of it there is — the medallion sweeps for the
@@ -50,5 +50,5 @@ setblock 2 111 0 agesandtheart:grazed_torchflower[age=1]
 loot spawn 0 120 0 mine 2 111 0
 
 # A colony-ready Age: warm by default, jungle, flowers and the two loose grounds all sited there.
-age write scarabcolony 7 age jungle biomes torchflowers in jungle mud pits in jungle sand pits in jungle
+age write scarabcolony 7 age jungle biomes torchflower in jungle mud pits in jungle sand pits in jungle
 age list

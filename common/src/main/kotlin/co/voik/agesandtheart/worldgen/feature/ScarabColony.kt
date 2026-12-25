@@ -23,7 +23,7 @@ import net.minecraft.world.level.levelgen.feature.Feature
 /**
  * **A colony the Age already has** (design §7.1.2, Jonah 2026-09-30): the natural habitat, found rather than
  * waited for. The hard part of a colony is writing an Age that would hold one; once written, finding one in it
- * should be easy, so about [ONE_PATCH_IN] mud patches under the jungle with sand in reach has one.
+ * should be easy, so about one in [ONE_PATCH_IN] mud patches under the jungle, with sand and torchflowers in reach, has one.
  *
  * A colony is [FEWEST_PILLARS] to [MOST_PILLARS] pillars on the patch, spaced as a scarab spaces its claims,
  * some finished and some still rising, each with its chamber, and **each nest's owner asleep inside it** as
@@ -31,8 +31,8 @@ import net.minecraft.world.level.levelgen.feature.Feature
  *
  * **Once per pit**, however many chunks it spans: the pit is walked from wherever a chunk's scan meets its
  * mud, and only the chunk holding its anchor — its lowest column by x, then z — rolls for it, off the anchor's
- * own position, so the same pit always rolls the same way, and claims across the whole of it. Laid only in an Age a colony would live in, which
- * `ScarabHabitat.colonyLayer` decides.
+ * own position, so the same pit always rolls the same way, and claims across the whole of it. Laid only in a warm Age (`ScarabHabitat.colonyLayer`);
+ * what else a colony wants is looked for on the ground, so it does not matter how the book asked for it.
  */
 object ScarabColony : Feature {
 
@@ -54,6 +54,7 @@ object ScarabColony : Feature {
         if (anchor.x shr CHUNK_SHIFT != chunkX || anchor.z shr CHUNK_SHIFT != chunkZ) return false
         val rolls = RandomSource.create(mix64(level.seed xor anchor.asLong()))
         if (rolls.nextInt(ONE_PATCH_IN) != 0) return false
+        if (!growTorchflowersNear(level, chunkX, chunkZ)) return false
         val mud = patch.filter { level.getBlockState(it).`is`(Blocks.MUD) }
         fun isFreeToClaim(at: BlockPos) = !besideANest(level, at) && sandNear(level, at, chunkX, chunkZ)
         val claimed = claimsOn(mud, rolls, ::isFreeToClaim)
@@ -191,6 +192,20 @@ object ScarabColony : Feature {
             }
         }
         return false
+    }
+
+    /**
+     * Whether a torchflower stands anywhere the region generating chunk [chunkX], [chunkZ] may read. A chunk beside it may
+     * not have grown its own yet, so this may miss one there.
+     */
+    private fun growTorchflowersNear(level: WorldGenLevel, chunkX: Int, chunkZ: Int): Boolean {
+        val columns = -CHUNK_WIDTH..<2 * CHUNK_WIDTH
+        return columns.any { x ->
+            columns.any { z ->
+                val ground = groundAt(level, (chunkX shl CHUNK_SHIFT) + x, (chunkZ shl CHUNK_SHIFT) + z)
+                ground != null && level.getBlockState(ground.above()).`is`(Blocks.TORCHFLOWER)
+            }
+        }
     }
 
     /** Whether the region generating chunk [chunkX], [chunkZ] may read column [x], [z] — that chunk or one beside it. */

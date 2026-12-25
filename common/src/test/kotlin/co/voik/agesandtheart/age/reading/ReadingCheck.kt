@@ -139,6 +139,16 @@ class ReadingCheck : FunSpec({
         check(read("beds age").page("beds").sense == 1) { "beds alone was not read as its default" }
     }
 
+    test("a block that is a plant too is the plant wherever nothing takes the block or a place is said of it") {
+        fun isThePlant(row: String) = read(row).page("torchflower").let { it.sense == 1 && it.fate == Fate.Closed }
+        for (row in listOf("torchflower", "age torchflower", "age torchflower in jungle", "age torchflower everywhere", "age torchflower jungle")) {
+            check(isThePlant(row)) { "`$row` read torchflower as ${read(row).page("torchflower")}" }
+        }
+        check(read("age torchflower in jungle").phrase("torchflower")?.sitedIn == Identifier.parse("minecraft:jungle"))
+        val piles = read("age torchflower piles in jungle")
+        check(piles.page("torchflower").sense == 0 && Effect.MadeOf("minecraft:torchflower") in piles.effectsOf("torchflower")) { "the piles are not of the block" }
+    }
+
     test("a filter refuses a value: whole blocks for a built thing, so `torch villages` dangles the torch") {
         check(read("torch villages age").fateOf("torch") == Fate.Dangles)
         check(Effect.MadeOf("minecraft:gold_block") in read("gold_block arches age").effectsOf("gold_block"))

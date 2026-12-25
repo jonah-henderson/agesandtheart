@@ -172,7 +172,7 @@
       {"produce":["age","[land]","plentiful","skeleton","gale","phenomena"]}
     ],
     "flowered_jungle_age": [
-      {"produce":["age","[warm_land]","torchflowers","in","jungle","jungle"]}
+      {"produce":["age","[warm_land]","torchflower","in","jungle","jungle"]}
     ],
     "pitted_jungle_age": [
       {"produce":["age","[warm_land]","mud","and","sand","pits","in","jungle","tropical","climate","jungle"]}

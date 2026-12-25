@@ -34,7 +34,7 @@ import kotlin.random.Random
  *
  * Offline the corpus carries vanilla's worldgen, so biomes, structure sets and vanilla's placed features are
  * all words here, and `in`, `only`, `except` and the rungs over them are checked like anything else. What it
- * lacks is the pack's own worldgen — `torchflowers`, `algae` — which only a server loads.
+ * lacks is the pack's own worldgen — `torchflower`, `algae` — which only a server loads.
  */
 @Tags(NEEDS_REGISTRIES)
 class BookCheck : FunSpec({

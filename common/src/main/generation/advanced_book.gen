@@ -9,7 +9,7 @@ terminals word
 # (Jonah, 2026-10-06): a scene, built from rarer words, that only a modifier makes sayable. Landforms mixed,
 # monuments of copper and amethyst, a palette agreed between sun, sky, air, clouds, water and leaves, the
 # phenomena taught nowhere else, the strange undergrounds, our own palm beaches. Fine ink is spent freely
-# here; masterwork is not. A scene naming the pack's own worldgen (`palm_beach`, `torchflowers`) is judged on a
+# here; masterwork is not. A scene naming the pack's own worldgen (`palm_beach`, `torchflower`) is judged on a
 # server, which is no reason to leave it out.
 
 # What these books must teach, because nothing else on the critical path does (plan, Phase 7 "Still open"):
@@ -18,7 +18,7 @@ terminals word
 # - Danger: the words for a hostile crowd and the weather it suits, in common ink, scoring under the danger
 #   line (`lines.pays_at`, art/danger.json) — no found Age earns a reward, so the hunt for deretheni starts
 #   from what these teach rather than from the books themselves.
-# - Half the scarab's habitat each: `torchflowers in jungle` in one book and `mud and sand pits in jungle` in
+# - Half the scarab's habitat each: `torchflower in jungle` in one book and `mud and sand pits in jungle` in
 #   another, never both in one book, and never the warmth a colony also needs.
 # Taught elsewhere, so not needed here: the city's words (the survey reports), `black sun` and `lava sea`
 # (item frames), `polar` and `tidal` (the greenhouse's chest), `plasma` (beside the compounder).
@@ -214,7 +214,7 @@ beset_age =
 
 # The scarab's habitat, half each, and never the warmth. Torchflowers are the pack's own, so this book is judged
 # on a server.
-flowered_jungle_age = age [warm_land] torchflowers in jungle jungle
+flowered_jungle_age = age [warm_land] torchflower in jungle jungle
 
 pitted_jungle_age = age [warm_land] mud and sand pits in jungle tropical climate jungle
 

@@ -9,7 +9,7 @@
 # (`agesandtheart:scarab_nest`, packed mud to look at), claim those nests, and graze the flowers. Read
 # `home`, `satiety` and `carried` off each: a home is a nest, partway up a pillar.
 
-age write scarabcolony 7 age jungle biomes torchflowers in jungle mud pits in jungle sand pits in jungle
+age write scarabcolony 7 age jungle biomes torchflower in jungle mud pits in jungle sand pits in jungle
 execute in agesandtheart:scarabcolony run forceload add -64 -64 64 64
 execute in agesandtheart:scarabcolony run fillbiome -16 190 -16 16 215 16 minecraft:jungle
 # Solid down to the Age's own ground, which is about y=150 here: a platform with an underside is a

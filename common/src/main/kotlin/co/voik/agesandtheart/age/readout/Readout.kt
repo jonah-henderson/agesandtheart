@@ -11,6 +11,7 @@ import co.voik.agesandtheart.age.resolution.Members
 import co.voik.agesandtheart.age.resolution.Resolution
 import co.voik.agesandtheart.age.words.CoreConcepts
 import co.voik.agesandtheart.age.words.DerivedWords
+import co.voik.agesandtheart.age.words.Sense
 import co.voik.agesandtheart.age.words.Speech
 import co.voik.agesandtheart.age.words.Value
 import co.voik.agesandtheart.age.words.ValueFilter
@@ -105,7 +106,7 @@ private class Telling(
         val isNarrowed = polarity != Polarity.ASSERTED
         val pages = if (isNarrowed && held(own)) narrowing(saidOf) else ofOthers.keys.sorted()
         if (pages.isEmpty() && !held(own)) return emptyList()
-        val sense = head.defaultSense
+        val sense = headPage?.let(::senseReadAt) ?: head.defaultSense
         val amounts = pages.filter { page -> ofOthers[page].orEmpty().any { landing -> landing.effects.any { it is Effect.Abundance } } }
         val members = pages.filter { page -> offersAMember(page) && ofOthers[page].orEmpty().any { it.aspect == about && it.namesMembers } }
         val substances = pages.filter { page -> ofOthers[page].orEmpty().any { landing -> landing.effects.any { it is Effect.MadeOf } } }
@@ -169,7 +170,11 @@ private class Telling(
 
     /** Whether the word at [page] offers a member — a creature, an oak, a landform — rather than describing one. */
     private fun offersAMember(page: Int): Boolean =
-        words.word(written[page])?.defaultSense?.offers.orEmpty().any { it.concept == CoreConcepts.MEMBER }
+        senseReadAt(page)?.offers.orEmpty().any { it.concept == CoreConcepts.MEMBER }
+
+    /** The sense the word at [page] was read in. */
+    private fun senseReadAt(page: Int): Sense? =
+        words.word(written[page])?.let { word -> reading.pages[page].sense?.let(word.senses::getOrNull) ?: word.defaultSense }
 
     private val Landing.aspect: Aspect get() = place.aspect
 

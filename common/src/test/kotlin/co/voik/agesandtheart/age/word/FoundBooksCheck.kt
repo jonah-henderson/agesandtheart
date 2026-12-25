@@ -18,7 +18,7 @@ import kotlin.random.Random
 /**
  * Every found book the grammars write, read in the new model (`notes/the-word-rework.md`, step 8) and judged by the rules
  * [problemsWith] states: a book that is not unstable must read whole, nothing dangling and nothing clashing. A book naming
- * the pack's own worldgen (`palm_beach`, `torchflowers`) is judged on a server, where those are words.
+ * the pack's own worldgen (`palm_beach`, `torchflower`) is judged on a server, where those are words.
  */
 @Tags(NEEDS_REGISTRIES)
 class FoundBooksCheck : FunSpec({

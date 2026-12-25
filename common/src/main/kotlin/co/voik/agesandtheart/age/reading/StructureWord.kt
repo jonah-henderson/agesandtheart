@@ -83,7 +83,7 @@ sealed interface StructureWord {
         override val id = "in".location()
 
         override fun arrange(at: Int, row: Arranging): Int {
-            val thing = row.lastTerm()?.takeIf { !it.isAge && row.senseAt(it.pages.last())?.endsAPhrase == true }
+            val thing = row.lastThing()
             val biome = row.biomeNamedAt(at + 1)
             if (thing == null || biome == null) {
                 row.dangles(at)
@@ -100,7 +100,7 @@ sealed interface StructureWord {
         override val id = "everywhere".location()
 
         override fun arrange(at: Int, row: Arranging): Int {
-            val thing = row.lastTerm()?.takeIf { !it.isAge && row.senseAt(it.pages.last())?.endsAPhrase == true }
+            val thing = row.lastThing()
             if (thing == null) {
                 row.dangles(at)
                 return 0

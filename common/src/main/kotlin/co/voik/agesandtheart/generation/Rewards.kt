@@ -26,7 +26,7 @@ object Rewards {
             if (danger.paysOut) add(DERETHENI)
             if (CavernRuins.qualifies(composition, danger)) add(CITY)
             if (PaperTreeWindow.read(recipe, sky).isMet) add(YEMA)
-            if (ScarabHabitat.colonyLayer(server.registryAccess(), recipe) != null) add(SCARABS)
+            if (ScarabHabitat.asksForAColony(server.registryAccess(), recipe)) add(SCARABS)
         }
     }
 

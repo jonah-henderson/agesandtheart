@@ -68,6 +68,9 @@ class Arranging internal constructor(val pages: List<String>, private val words:
 
     fun senseAt(at: Int): Sense? = word(at)?.defaultSense
 
+    /** The last term where its last word may be read as a thing, by its default or by another of its senses. */
+    fun lastThing(): Term? = lastTerm()?.takeIf { term -> !term.isAge && word(term.pages.last())?.senses.orEmpty().any(Sense::endsAPhrase) }
+
     fun structureAt(at: Int): StructureWord? = senseAt(at)?.behaviour?.let(StructureWords::named)
 
     /** Whether the page at [at] is a word that is neither unknown nor a structure word. */

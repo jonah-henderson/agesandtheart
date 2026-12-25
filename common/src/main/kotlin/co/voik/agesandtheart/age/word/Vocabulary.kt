@@ -164,9 +164,9 @@ data class Vocabulary(
     /**
      * Whether [name] would be a word on a server and is not one here: a placed feature, biome or structure
      * set a pack ships as worldgen JSON, over registries that never loaded it. Offline that is exactly the
-     * pack's own worldgen; on a server it is nothing.
+     * pack's own worldgen; on a server it is nothing. A block of its name is only half of it (`torchflower`).
      */
-    fun awaitsAServer(name: String): Boolean = words.word(name) == null && name in shippedButNotLoaded
+    fun awaitsAServer(name: String): Boolean = name in shippedButNotLoaded && words.word(name)?.let(::isDerived) != false
 
     /**
      * Whether this word was read off a block, biome or structure rather than authored (§8.1).

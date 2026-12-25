@@ -10,7 +10,7 @@ import io.kotest.core.spec.style.FunSpec
 
 /**
  * `BookCheck`'s rules asked of the books a server writes, where the pack's own worldgen — `algae`,
- * `torchflowers` — is words rather than pages nobody can read. Offline those books are skipped, so this is
+ * `torchflower` — is words rather than pages nobody can read. Offline those books are skipped, so this is
  * the only place they are judged at all.
  */
 @Tags(NEEDS_SERVER, RUNS_LONG)

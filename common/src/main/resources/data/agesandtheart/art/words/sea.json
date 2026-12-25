@@ -45,6 +45,9 @@
     },
     {
       "concept": "member",
+      "only": [
+        "#agesandtheart:makes_a_sea"
+      ],
       "becomes": [
         {
           "chooses": "sea"
