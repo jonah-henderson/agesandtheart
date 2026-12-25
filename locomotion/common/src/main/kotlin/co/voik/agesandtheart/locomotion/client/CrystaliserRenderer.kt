@@ -42,7 +42,7 @@ class CrystaliserRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.armLight = LightCoordsUtil.getLightCoords(level, crystaliser.blockPos.below())
         val forming = level.getEntitiesOfClass(GravityBall::class.java, AABB(formedAt, formedAt).inflate(GravityBall.RADIUS))
             .firstNotNullOfOrNull { ball -> ball.formedAt(partialTicks)?.takeIf { ball.roll?.formedAt == formedAt } }
-        state.armAngle = BallArms.angleAt(PARKED, forming ?: 0.0)
+        state.armAngle = BallArms.angleAt(crystaliser.armParkedAt(), forming ?: 0.0)
     }
 
     override fun submit(state: CrystaliserRenderState, poseStack: PoseStack, collector: SubmitNodeCollector, camera: CameraRenderState) {
@@ -56,8 +56,6 @@ class CrystaliserRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
     override fun renderBounds(blockEntity: BlockEntity): AABB = AABB(blockEntity.blockPos).inflate(ARMS_REACH)
 
     private companion object {
-        /** Where the arm rests and begins its turn: east, as a ball forms from there. */
-        const val PARKED = 0.0
         const val VIEW_DISTANCE = 256
 
         /** Farther than its arms ever are from its block, in blocks. */

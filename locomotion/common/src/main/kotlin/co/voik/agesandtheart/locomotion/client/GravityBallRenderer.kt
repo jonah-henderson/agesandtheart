@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.locomotion.LinesSeen
+import co.voik.agesandtheart.locomotion.ball.CrystaliserBlock
 import co.voik.agesandtheart.locomotion.ball.GravityBall
 import co.voik.agesandtheart.locomotion.track.Gauge
 import net.minecraft.client.Minecraft
@@ -70,7 +71,10 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
         val station = entity.stationReached()
         when {
             state.isHeld -> wholeBetween(state, 0.0, 0.0)
-            formed != null -> wholeBetween(state, FORMED_FROM, BallArms.angleAt(FORMED_FROM, formed))
+            formed != null -> {
+                val parked = entity.roll?.formedAt?.let { CrystaliserBlock.formerOf(entity.level(), it) }?.armParkedAt() ?: 0.0
+                wholeBetween(state, parked, BallArms.angleAt(parked, formed))
+            }
             dissolved != null && station != null -> {
                 val parked = DismountStationDrawing.armParkedAt(LinesSeen.networkIn(entity.level()), station)
                 wholeBetween(state, BallArms.angleAt(parked, dissolved), BallArms.angleAt(parked, 1.0))
@@ -216,9 +220,6 @@ class GravityBallRenderer(context: EntityRendererProvider.Context) : EntityRende
             val opaque = ARGB.srgbLerp(COLOURED_BY, ARGB.color(0xFF, 0xFFFFFF), ARGB.color(0xFF, colour.tint))
             return ARGB.color(SEEN_THROUGH, opaque)
         }
-
-        /** Where a crystaliser's arm begins forming a ball, as [CrystaliserRenderer] rests it: east. */
-        const val FORMED_FROM = 0.0
 
         /**
          * The harness's hoops, just inside the sphere; its disc, low in it, and the post from the disc to the chair; and the

@@ -126,6 +126,7 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
     override fun onSyncedDataUpdated(accessor: EntityDataAccessor<*>) {
         super.onSyncedDataUpdated(accessor)
         if (accessor == ROLL) replay = decoded(entityData.get(ROLL))?.let(BallRolling::Replay)?.also(::faceAlongItsStart)
+        if (accessor == HELD_BY) faceAsItsCrystaliser()
     }
 
     /** The colour of the rime crystal it was formed with, if any. */
@@ -265,9 +266,16 @@ class GravityBall(type: EntityType<out GravityBall>, level: Level) : Entity(type
         if (hasBeenOnTrack) rolling.flight?.let { LastFlightSeen.note(level, it) }
     }
 
+    /** An empty harness faces as the crystaliser it hangs beneath does, for a client to draw. */
+    private fun faceAsItsCrystaliser() {
+        val crystaliser = heldBy?.takeIf { level().isClientSide }?.let(level()::getBlockEntity) as? CrystaliserBlockEntity ?: return
+        harnessFacing = crystaliser.facing()
+        harnessFacingBefore = harnessFacing
+    }
+
     /** A harness waiting beneath its crystaliser faces the way its rider looks. */
     private fun faceTheRider() {
-        val rider = firstPassenger ?: return
+        val rider = firstPassenger ?: return faceAsItsCrystaliser()
         val yaw = Math.toRadians(rider.yRot.toDouble())
         harnessFacingBefore = harnessFacing
         harnessFacing = turnedToward(harnessFacing, atan2(cos(yaw), -sin(yaw)))

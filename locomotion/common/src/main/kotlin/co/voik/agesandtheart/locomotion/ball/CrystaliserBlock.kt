@@ -28,6 +28,8 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.EntityBlock
+import net.minecraft.world.level.block.Mirror
+import net.minecraft.world.level.block.Rotation
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.entity.BlockEntityTicker
 import net.minecraft.world.level.block.entity.BlockEntityType
@@ -35,11 +37,17 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.level.block.state.properties.BooleanProperty
+import net.minecraft.world.level.block.state.properties.IntegerProperty
+import net.minecraft.world.level.block.state.properties.RotationSegment
 import net.minecraft.world.level.redstone.Orientation
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.Vec3
+import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -51,13 +59,24 @@ class CrystaliserBlock(properties: Properties, val hasAHarness: Boolean) : Block
 
     override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = CrystaliserBlockEntity(pos, state)
 
-
     init {
-        registerDefaultState(defaultBlockState().setValue(TRIGGERED, false))
+        registerDefaultState(defaultBlockState().setValue(TRIGGERED, false).setValue(ROTATION, 0))
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(TRIGGERED)
+        builder.add(TRIGGERED, ROTATION)
+    }
+
+    override fun rotate(state: BlockState, rotation: Rotation): BlockState =
+        state.setValue(ROTATION, rotation.rotate(state.getValue(ROTATION), ROTATIONS))
+
+    override fun mirror(state: BlockState, mirror: Mirror): BlockState =
+        state.setValue(ROTATION, mirror.mirror(state.getValue(ROTATION), ROTATIONS))
+
+    /** It as put at [pos] by a player turned to [yaw], in line with any track beneath. */
+    fun placedFacing(network: TrackNetwork, pos: BlockPos, yaw: Float): BlockState {
+        val facing = facingAlongTrack(network, pos, angleOf(yaw))
+        return defaultBlockState().setValue(ROTATION, RotationSegment.convertToSegment(Math.toDegrees(facing).toFloat() - EAST_YAW_BEHIND))
     }
 
     /** A rime crystal used on it goes into its slot, colouring the balls it makes. */
@@ -96,11 +115,13 @@ class CrystaliserBlock(properties: Properties, val hasAHarness: Boolean) : Block
 
     /** A crystaliser harness goes only where there is room beneath for its harness. */
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState? {
-        val placed = super.getStateForPlacement(context) ?: return null
+        val level = context.level
+        val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
+        val placed = placedFacing(network, context.clickedPos, context.rotation)
         if (!hasAHarness) return placed
-        val harness = LocomotionContent.GRAVITY_BALL.create(context.level, EntitySpawnReason.TRIGGERED) ?: return placed
+        val harness = LocomotionContent.GRAVITY_BALL.create(level, EntitySpawnReason.TRIGGERED) ?: return placed
         harness.holdBeneath(context.clickedPos)
-        return placed.takeIf { context.level.noCollision(harness.boundingBox) }
+        return placed.takeIf { level.noCollision(harness.boundingBox) }
     }
 
     override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
@@ -161,6 +182,36 @@ class CrystaliserBlock(properties: Properties, val hasAHarness: Boolean) : Block
 
     companion object {
         val TRIGGERED: BooleanProperty = BlockStateProperties.TRIGGERED
+
+        /** The way it faces, as a sign or a head turns. */
+        val ROTATION: IntegerProperty = BlockStateProperties.ROTATION_16
+        private const val ROTATIONS = 16
+
+        /** How far round from south, where a yaw is counted from, east is. */
+        private const val EAST_YAW_BEHIND = 90f
+
+        /** How far from upright track must run for there to be a way to face along it, as the square of its level part. */
+        private const val LEVEL_ENOUGH = 0.01
+
+        /** [yaw] as an angle round from east toward south. */
+        private fun angleOf(yaw: Float): Double = Math.toRadians(yaw.toDouble() + EAST_YAW_BEHIND)
+
+        /** Which way one at [pos] in [state] faces, as an angle round from east toward south, in line with any track beneath. */
+        fun facingOf(state: BlockState, network: TrackNetwork, pos: BlockPos): Double =
+            facingAlongTrack(network, pos, angleOf(RotationSegment.convertToDegrees(state.getValue(ROTATION))))
+
+        /** The way along the track beneath one at [pos] nearer to [looking], both as angles; [looking] itself with none beneath. */
+        private fun facingAlongTrack(network: TrackNetwork, pos: BlockPos, looking: Double): Double {
+            val beneath = trackBeneath(network, formedBeneath(pos)) ?: return looking
+            val toward = BallRolling.trackOf(network, beneath.link).towardAt(beneath.along)
+            if (toward.horizontalDistanceSqr() < LEVEL_ENOUGH) return looking
+            val isTheWayLooked = toward.x * cos(looking) + toward.z * sin(looking) >= 0
+            return if (isTheWayLooked) atan2(toward.z, toward.x) else atan2(-toward.z, -toward.x)
+        }
+
+        /** The crystaliser that formed a ball at [formedAt], its middle, if it still stands. */
+        fun formerOf(level: Level, formedAt: Vec3): CrystaliserBlockEntity? =
+            level.getBlockEntity(BlockPos.containing(formedAt.add(0.0, Gauge.BALL_DIAMETER / 2 + 0.5, 0.0))) as? CrystaliserBlockEntity
 
         /** How long its arm takes to form a ball, going once round it. */
         const val FORMS_FOR = 10
@@ -257,7 +308,7 @@ class CrystaliserItem(block: Block, properties: Properties) : BlockItem(block, p
         val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
         val aimed = BeneathTrackPlacing.aimed(this, Aim.of(player), network, level, reachedABlockAt) ?: return null
         if (level !is ServerLevel) return InteractionResult.SUCCESS
-        val state = block.defaultBlockState()
+        val state = (block as CrystaliserBlock).placedFacing(network, aimed.cell, player.yRot)
         level.setBlock(aimed.cell, state, Block.UPDATE_ALL)
         val sound = state.soundType
         level.playSound(null, aimed.cell, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch)
@@ -274,9 +325,23 @@ class CrystaliserItem(block: Block, properties: Properties) : BlockItem(block, p
     }
 }
 
-/** There for its arm to be drawn by, and holding the rime crystal in its slot. */
+/** There for its arm and harness to be drawn by, and holding the rime crystal in its slot. */
 class CrystaliserBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(LocomotionContent.CRYSTALISER_ENTITY, pos, state), CrystalHolder {
     override var crystal: RimeColour? = null
+
+    private class WorkedOut(val network: TrackNetwork, val state: BlockState, val facing: Double)
+
+    private var workedOut: WorkedOut? = null
+
+    /** Which way it faces, on a client, as an angle round from east toward south: worked out again as it or the track changes. */
+    fun facing(): Double {
+        val network = LinesSeen.networkIn(level ?: return 0.0)
+        workedOut?.takeIf { it.network === network && it.state === blockState }?.let { return it.facing }
+        return CrystaliserBlock.facingOf(blockState, network, blockPos).also { workedOut = WorkedOut(network, blockState, it) }
+    }
+
+    /** Where its arm rests and begins its turn, as [facing] is: to the right. */
+    fun armParkedAt(): Double = facing() + PI / 2
 
     override fun preRemoveSideEffects(pos: BlockPos, state: BlockState) {
         level?.let { CrystalHolder.drop(this, it, pos) }
