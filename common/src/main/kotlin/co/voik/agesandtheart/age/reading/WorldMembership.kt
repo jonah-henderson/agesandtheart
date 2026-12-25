@@ -43,8 +43,10 @@ class WorldMembership(private val vocabulary: Vocabulary) : Membership {
     }
 
     /**
-     * One of the curated pool, or any entry of the part's registry, which a word may name outright; but for the sea, whose
-     * registry is every block, only one a sea can be: the plant of `bamboo sea` is none of its.
+     * Whether a word may name [member] as one of [part]'s.
+     *
+     * Any entry of the part's registry counts, not only the curated pool. The sea is the exception: its registry is every
+     * block in the game, so a block must also be able to fill a sea.
      */
     override fun isMemberOf(part: Aspect, member: String): Boolean {
         val isCurated = member in membersOf.getOrPut(part) { vocabulary.candidatesFor(part).map { it.key }.toSet() }
