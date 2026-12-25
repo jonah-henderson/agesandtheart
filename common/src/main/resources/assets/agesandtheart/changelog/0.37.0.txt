@@ -1,0 +1,5 @@
+[feature] reworked gravity track boosters into powered gravity track. they are much stronger, and their strength can be adjusted, and boosted with arc crystal blocks 
+[feature] powered tracks can copy their configuration to connected powered tracks
+[bugfix] crystallisers don't all face the same way anymore
+[bugfix] improved hit detection around tracks
+[bugfix] made tracks more sensible about retexturing
