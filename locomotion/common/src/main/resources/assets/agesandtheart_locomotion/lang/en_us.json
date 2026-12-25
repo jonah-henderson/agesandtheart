@@ -327,6 +327,8 @@
   "container.agesandtheart_locomotion.booster.brake": "0%% (brake)",
   "container.agesandtheart_locomotion.booster.supercharged": "Increased strength limit",
   "container.agesandtheart_locomotion.booster.apply_to_all": "Set Connected",
+  "container.agesandtheart_locomotion.booster.apply_to_all_explained": "%s connected powered tracks will be set to %s%%",
+  "container.agesandtheart_locomotion.booster.apply_to_all_one": "%s connected powered track will be set to %s%%",
   "container.agesandtheart_locomotion.cargo_port": "Cargo Transfer Port",
   "container.agesandtheart_locomotion.cargo_port.puts_in": "Loads",
   "container.agesandtheart_locomotion.cargo_port.takes_out": "Unloads",

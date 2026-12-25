@@ -27,6 +27,9 @@ class BoosterControls(private val level: ServerLevel, private val cell: BlockPos
 
     fun setPercent(percent: Int) = set(setOf(cell), percent)
 
+    /** How many other boosters are connected to it. */
+    val connected: Int get() = (Tracks.of(level).network.boostersConnectedTo(cell).size - 1).coerceAtLeast(0)
+
     /** Sets every booster connected to this one as this is, or as near as each may go. */
     fun applyToAllConnected() {
         val percent = percent.takeIf { it != BoosterMenu.OFF_THE_TRACK } ?: return
@@ -66,7 +69,7 @@ class BoosterControls(private val level: ServerLevel, private val cell: BlockPos
  */
 class BoosterMenu private constructor(
     containerId: Int,
-    private val strength: ContainerData,
+    private val readings: ContainerData,
     private val needReadings: ContainerData,
     private val booster: BoosterControls?,
     private val stillValidFor: (Player) -> Boolean,
@@ -74,21 +77,24 @@ class BoosterMenu private constructor(
 
     constructor(containerId: Int, booster: BoosterControls, cell: BlockPos) : this(
         containerId,
-        StrengthOf(booster),
+        ReadingsOf(booster),
         NeedReadings { need -> if (need == MachineNeed.POWER) booster.power else null },
         booster,
         { player -> booster.isStillThere && player.isWithinBlockInteractionRange(cell, REACH_TO_SPARE) },
     )
 
     /** The client's, which vanilla's syncing fills in. */
-    constructor(containerId: Int) : this(containerId, SimpleContainerData(1), SimpleContainerData(MachineNeed.entries.size), null, { true })
+    constructor(containerId: Int) : this(containerId, SimpleContainerData(READINGS), SimpleContainerData(MachineNeed.entries.size), null, { true })
 
     init {
-        addDataSlots(strength)
+        addDataSlots(readings)
         addDataSlots(needReadings)
     }
 
-    val percent: Int get() = strength.get(0)
+    val percent: Int get() = readings.get(STRENGTH_READING)
+
+    /** How many other boosters are connected to it. */
+    val connected: Int get() = readings.get(CONNECTED_READING)
 
     val needs: List<Pair<MachineNeed, NeedMet>> get() = NeedReadings.readFrom(needReadings)
 
@@ -109,15 +115,19 @@ class BoosterMenu private constructor(
 
     override fun stillValid(player: Player): Boolean = stillValidFor(player)
 
-    private class StrengthOf(private val booster: BoosterControls) : ContainerData {
-        override fun get(index: Int): Int = booster.percent
+    private class ReadingsOf(private val booster: BoosterControls) : ContainerData {
+        override fun get(index: Int): Int = if (index == STRENGTH_READING) booster.percent else booster.connected
 
         override fun set(index: Int, value: Int) = Unit
 
-        override fun getCount(): Int = 1
+        override fun getCount(): Int = READINGS
     }
 
     companion object {
+        private const val STRENGTH_READING = 0
+        private const val CONNECTED_READING = 1
+        private const val READINGS = 2
+
         /** The strength of a booster whose span is gone, which cannot be set. */
         const val OFF_THE_TRACK = -1
 
