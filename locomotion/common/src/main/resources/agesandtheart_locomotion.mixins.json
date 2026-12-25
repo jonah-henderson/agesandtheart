@@ -5,6 +5,7 @@
   "mixins": [
     "EntityCollideMixin",
     "EntityStandsInACarMixin",
+    "ItemStackMixin",
     "LevelChunkChangesMixin",
     "LivingEntityKnockedInACarMixin",
     "PlayerEdgeMixin",
@@ -13,6 +14,7 @@
   "client": [
     "client.CameraMixin",
     "client.EntityRendererLightMixin",
+    "client.GameRendererMixin",
     "client.LevelRendererMixin",
     "client.LocalPlayerMixin",
     "client.MinecraftMixin",

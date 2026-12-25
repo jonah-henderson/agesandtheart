@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.client
 
+import co.voik.agesandtheart.locomotion.BlockReached
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.Locomotion
 import co.voik.agesandtheart.locomotion.TrackWrench
@@ -29,8 +30,8 @@ object WrenchHint {
         val level = minecraft.level ?: return
         val wrench = TrackWrench.heldBy(player) ?: return
         val hit = (minecraft.hitResult as? BlockHitResult)?.takeIf { it.type == HitResult.Type.BLOCK }
-        val reachedABlockAt = hit?.location?.distanceTo(player.eyePosition)
-        val use = TrackWrench.useOf(wrench, level, LinesSeen.networkIn(level), Aim.of(player), hit?.blockPos, reachedABlockAt)
+        val aim = Aim.of(player)
+        val use = TrackWrench.useOf(wrench, level, LinesSeen.networkIn(level), aim, hit?.let { BlockReached.of(it, aim) })
         val mode = TrackWrench.message("mode.${TrackWrench.modeOf(wrench).serializedName}")
         val modeLine = TrackWrench.message("mode", mode, Component.keybind(TrackWrench.NEXT_MODE_KEY))
         val middle = graphics.guiWidth() / 2

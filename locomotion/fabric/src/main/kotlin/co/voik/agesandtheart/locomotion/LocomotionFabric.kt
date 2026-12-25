@@ -4,9 +4,6 @@ import co.voik.agesandtheart.Payloads
 import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import fuzs.forgeconfigapiport.fabric.api.v5.ConfigRegistry
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents
-import net.fabricmc.fabric.api.event.player.UseBlockCallback
-import net.fabricmc.fabric.api.event.player.UseItemCallback
-import net.minecraft.world.InteractionResult
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
@@ -31,8 +28,6 @@ fun init() {
     LocomotionPayloads.ROUTES.forEach { registerPayload(it) }
     Locomotion.setUp()
     ServerTickEvents.END_SERVER_TICK.register(Locomotion::serverTick)
-    UseBlockCallback.EVENT.register { player, _, hand, _ -> HandLooks.used(player, hand) ?: InteractionResult.PASS }
-    UseItemCallback.EVENT.register { player, _, hand -> HandLooks.used(player, hand) ?: InteractionResult.PASS }
     PlayerBlockBreakEvents.BEFORE.register { level, player, pos, _, _ -> !CarriedBlocks.brokeTheCarried(level, pos, player) }
     ServerLifecycleEvents.SERVER_STOPPED.register { Locomotion.serverStopped() }
     CommandRegistrationCallback.EVENT.register { dispatcher, _, _ -> LocomotionCommand.register(dispatcher) }

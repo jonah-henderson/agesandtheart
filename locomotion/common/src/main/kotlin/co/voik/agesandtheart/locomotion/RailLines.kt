@@ -28,6 +28,7 @@ import co.voik.agesandtheart.locomotion.ride.Lock
 import co.voik.agesandtheart.locomotion.ride.LockAlong
 import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.ride.Pace
+import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Chain
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.Gauge
@@ -109,6 +110,11 @@ data class TurnedAtDock(val dock: BlockPos, val leg: Int, val at: Double) {
 data class KnownMounting(val route: List<BlockPos>, val mounting: Mounting, val besideFacing: Direction? = null) {
     companion object {
         fun of(leg: Leg) = KnownMounting(leg.route, leg.mounting, leg.besideFacing)
+
+        /** How the first of [lines] known to ride the span [link] rides it. */
+        fun on(link: Link, lines: List<RailLine>): KnownMounting? = lines.firstNotNullOfOrNull { line ->
+            line.knownMountings.firstOrNull { it.mounting.gauge == link.gauge && link.from.anchor in it.route && link.to.anchor in it.route }
+        }
 
         val CODEC: Codec<KnownMounting> = RecordCodecBuilder.create { instance ->
             instance.group(

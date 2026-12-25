@@ -3,7 +3,6 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.body.Aim
 import co.voik.agesandtheart.locomotion.track.DeckShape
 import co.voik.agesandtheart.locomotion.track.Link
-import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.locomotion.track.TurntablePart
 import net.minecraft.core.BlockPos
@@ -46,39 +45,41 @@ sealed interface LookTarget {
 
 /**
  * Looks set by hand: a full block used on a span of rails, on a turntable's platform, pin or ring, or on a rail support's
- * block, draws it in that block's texture, taking nothing; an axe puts its own look back. Sneaking places the block as it would anywhere. Both sides
- * work out the same aim, from the player's eye, as a bogey's is.
+ * block, draws it in that block's texture, taking nothing; an axe puts its own look back. It is the last thing a use does,
+ * but for placing a plain block, which sneaking does. Both sides work out the same aim, from the player's eye, as a bogey's
+ * is.
  */
 object HandLooks {
-    /** How near the aim must pass a span's rails, beyond the half of its gauge, in blocks; and how often along it to look. */
-    private const val PASSES_RAILS_WITHIN = 0.2
-    private const val LOOKED_AT_EVERY = 0.25
-
     /** How far behind the face of the block aimed at the part may be, and how finely the aim is stepped through a deck. */
     private const val BEHIND_A_BLOCK = 0.1
     private const val DECK_STEP = 0.05
     private const val DECK_SLACK = 0.08
     private const val NEAR_A_DECK = 3.0
 
-    /** The block whose look [stack] would set: any full one. */
+    /** The block whose look [stack] would set: any full one but the companion's own, which go on track. */
     fun blockShownBy(stack: ItemStack): Block? {
         val block = (stack.item as? BlockItem)?.block ?: return null
-        return block.takeIf { it.defaultBlockState().isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) }
+        return block.takeIf { !Locomotion.isOurs(it) && it.defaultBlockState().isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) }
     }
 
     private fun isResetting(stack: ItemStack): Boolean = stack.`is`(ItemTags.AXES)
 
-    /** What [player] using [hand] does to a look, as an interaction's result; null where it is not ours to answer. */
-    fun used(player: Player, hand: InteractionHand): InteractionResult? {
+    /**
+     * What [player] using [hand] does to a look, as an interaction's result, once neither the block aimed at nor the item had a
+     * use of its own; null where it is not ours to answer. A plain block is asked before it is placed.
+     */
+    private fun used(player: Player, hand: InteractionHand): InteractionResult? {
         val stack = player.getItemInHand(hand)
         val shown = blockShownBy(stack)
         val isResetting = isResetting(stack)
         val usesNothingOfOurs = shown == null && !isResetting
-        if (usesNothingOfOurs || player.isSecondaryUseActive || player.isSpectator) return null
+        val mayNot = player.isSecondaryUseActive || player.isSpectator || !player.abilities.mayBuild
+        if (usesNothingOfOurs || mayNot) return null
         val level = player.level()
         val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
+        val aim = Aim.of(player)
         val hit = blockHitBy(player)
-        val target = supportHit(hit, network) ?: aimed(Aim.of(player), network, level, hit?.location?.distanceTo(player.eyePosition)) ?: return null
+        val target = supportHit(hit, network) ?: aimed(aim, network, level, hit?.let { BlockReached.of(it, aim) }) ?: return null
         val current = target.lookIn(network)
         if (isResetting && current == null) return null
         if (level is ServerLevel && current != shown) {
@@ -88,6 +89,21 @@ object HandLooks {
         }
         return InteractionResult.SUCCESS
     }
+
+    /**
+     * Asked as an item is about to be used on a block, once that block has had no use for it: a plain block sets a look rather
+     * than being placed.
+     */
+    @JvmStatic
+    fun beforePlacing(stack: ItemStack, player: Player?, hand: InteractionHand): InteractionResult? {
+        val isHeld = player != null && player.getItemInHand(hand) === stack
+        return if (isHeld && blockShownBy(stack) != null) used(player, hand) else null
+    }
+
+    /** Asked once an item used on nothing, or on a block it does nothing to, has done nothing. */
+    @JvmStatic
+    fun afterDoingNothing(stack: ItemStack, player: Player, hand: InteractionHand): InteractionResult? =
+        if (player.getItemInHand(hand) === stack) used(player, hand) else null
 
     private fun set(target: LookTarget, block: Block?, level: ServerLevel) {
         val tracks = Tracks.of(level)
@@ -107,37 +123,11 @@ object HandLooks {
         return if (cell in network.supports) LookTarget.OfASupport(cell, hit.location) else null
     }
 
-    /** The span or turntable part [aim] meets first, not behind a block it reached [reachedABlockAt] away. */
-    fun aimed(aim: Aim, network: TrackNetwork, level: Level, reachedABlockAt: Double?): LookTarget? {
-        val nearerThan = reachedABlockAt?.plus(BEHIND_A_BLOCK) ?: aim.reach
-        val candidates = listOfNotNull(spanAimedAt(aim, network, nearerThan), turntablePartAimedAt(aim, network, level, nearerThan))
+    /** The span or turntable part [aim] meets first, nearer than the block it [reached], if any. */
+    fun aimed(aim: Aim, network: TrackNetwork, level: Level, reached: BlockReached?): LookTarget? {
+        val nearerThan = reached?.away?.plus(BEHIND_A_BLOCK) ?: aim.reach
+        val candidates = listOfNotNull(AimedSpans.aimed(aim, network, level, reached), turntablePartAimedAt(aim, network, level, nearerThan))
         return candidates.minByOrNull { it.at.distanceTo(aim.eye) }
-    }
-
-    /** The span [aim] meets first, not behind a block it reached [reachedABlockAt] away, and where it meets it. */
-    fun spanAimed(aim: Aim, network: TrackNetwork, reachedABlockAt: Double?): LookTarget.OfASpan? =
-        spanAimedAt(aim, network, reachedABlockAt?.plus(BEHIND_A_BLOCK) ?: aim.reach)
-
-    private fun spanAimedAt(aim: Aim, network: TrackNetwork, nearerThan: Double): LookTarget.OfASpan? {
-        fun isWithinReach(link: Link): Boolean {
-            val from = network.pointOf(link.from.anchor)
-            val to = network.pointOf(link.to.anchor)
-            val span = from.distanceTo(to)
-            return from.distanceTo(aim.eye) < span + aim.reach + 1 || to.distanceTo(aim.eye) < span + aim.reach + 1
-        }
-        fun pointsAlong(link: Link): List<Vec3> {
-            val track = network.spanTrackOf(link)
-            val count = (track.length / LOOKED_AT_EVERY).toInt().coerceAtLeast(1)
-            return (0..count).map { track.pointAt(track.length * it / count) }
-        }
-        fun isPassedBy(point: Vec3, link: Link): Boolean {
-            val along = point.subtract(aim.eye).dot(aim.look)
-            if (along < 0 || along > nearerThan) return false
-            return point.distanceTo(aim.eye.add(aim.look.scale(along))) <= link.gauge.railsApart / 2 + PASSES_RAILS_WITHIN
-        }
-        return network.links.filter(::isWithinReach)
-            .flatMap { link -> pointsAlong(link).filter { isPassedBy(it, link) }.map { LookTarget.OfASpan(link, it) } }
-            .minByOrNull { it.at.distanceTo(aim.eye) }
     }
 
     /** The first part of a turntable the aim passes through, stepping along it: its pin, its ring or its platform. */

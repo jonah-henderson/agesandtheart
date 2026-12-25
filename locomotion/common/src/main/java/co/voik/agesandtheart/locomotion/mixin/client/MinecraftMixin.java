@@ -24,7 +24,8 @@ public abstract class MinecraftMixin {
     /** Answers that nothing was struck, as vanilla does for a block, so the held button carries on in the same tick. */
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void agesandtheart_locomotion$startMiningTrack(CallbackInfoReturnable<Boolean> callback) {
-        if (missTime <= 0 && TrackMining.isStarting()) callback.setReturnValue(false);
+        boolean isOnTrack = TrackMining.pressed();
+        if (missTime <= 0 && isOnTrack) callback.setReturnValue(false);
     }
 
     @Inject(method = "continueAttack", at = @At("HEAD"), cancellable = true)

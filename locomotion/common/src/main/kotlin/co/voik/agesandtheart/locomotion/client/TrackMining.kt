@@ -40,9 +40,36 @@ object TrackMining {
     private var minedThrough: Set<BlockPos>? = null
     private var rest = 0
 
-    /** Whether a press of the attack button is on track, and so is not for vanilla. */
+    /** What the attack button was last pressed on, which is all it works on until it is let go. */
+    private enum class Press { NOTHING_YET, TRACK, SOMETHING_ELSE }
+
+    private var press = Press.NOTHING_YET
+
+    /** What the player aimed at when vanilla's own [HitResult] was last looked for, which it is every frame. */
+    private var lastHit: HitResult? = null
+    private var lastAimed: LookTarget.OfASpan? = null
+
+    /** Whether the attack button, just pressed, is on track, and so is not for vanilla. */
     @JvmStatic
-    fun isStarting(): Boolean = aimedAt() != null
+    fun pressed(): Boolean {
+        press = when {
+            aimedAt() != null -> Press.TRACK
+            isOnSomethingElse() -> Press.SOMETHING_ELSE
+            else -> Press.NOTHING_YET
+        }
+        return press == Press.TRACK
+    }
+
+    /** Whether the span the attack button would mine is outlined rather than what is behind it. */
+    @JvmStatic
+    fun isAimedAtTrack(): Boolean = aimedAt() != null
+
+    fun isOutlined(link: Link): Boolean = !Minecraft.getInstance().gui.hud.isHidden && aimedAt()?.link?.spanned == link.spanned
+
+    private fun isOnSomethingElse(): Boolean {
+        val hit = Minecraft.getInstance().hitResult
+        return hit != null && hit.type != HitResult.Type.MISS
+    }
 
     /** Mines on where the button is held on track, [isAttacking]; false where the tick is vanilla's. */
     @JvmStatic
@@ -57,11 +84,13 @@ object TrackMining {
             rest--
             return true
         }
-        val aimed = aimedAt()
+        val aimed = if (press == Press.SOMETHING_ELSE) null else aimedAt()
         if (aimed == null) {
             stop()
-            return false
+            if (press == Press.NOTHING_YET && isOnSomethingElse()) press = Press.SOMETHING_ELSE
+            return press == Press.TRACK
         }
+        press = Press.TRACK
         if (aimed.link.spanned != minedThrough) mine(aimed)
         return true
     }
@@ -74,6 +103,15 @@ object TrackMining {
     }
 
     private fun aimedAt(): LookTarget.OfASpan? {
+        val hit = Minecraft.getInstance().hitResult
+        if (hit !== lastHit) {
+            lastHit = hit
+            lastAimed = lookedFor()
+        }
+        return lastAimed
+    }
+
+    private fun lookedFor(): LookTarget.OfASpan? {
         val minecraft = Minecraft.getInstance()
         val player = minecraft.player ?: return null
         val level = minecraft.level ?: return null
@@ -82,7 +120,9 @@ object TrackMining {
         val isBusy = player.isUsingItem || player.isHandsBusy
         val mayMine = player.abilities.mayBuild && !player.isSpectator && !isAboard && !isBusy
         if (!mayMine || hit.type == HitResult.Type.ENTITY) return null
-        val aimed = MinedSpans.aimedAt(Aim.of(player), LinesSeen.networkIn(level), level, (hit as? BlockHitResult)?.takeIf { it.type == HitResult.Type.BLOCK })
+        val partialTick = minecraft.deltaTracker.getGameTimeDeltaPartialTick(true)
+        val aim = Aim(player.getEyePosition(partialTick), player.getViewVector(partialTick), player.blockInteractionRange())
+        val aimed = MinedSpans.aimedAt(aim, LinesSeen.networkIn(level), level, (hit as? BlockHitResult)?.takeIf { it.type == HitResult.Type.BLOCK })
         // A sword breaks nothing for a player building freely.
         return aimed?.takeIf { player.mainHandItem.canDestroyBlock(ANCHOR, level, BlockPos.containing(it.at), player) }
     }

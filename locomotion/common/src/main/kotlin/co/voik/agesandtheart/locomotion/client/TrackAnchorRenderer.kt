@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.DockPlan
 import co.voik.agesandtheart.locomotion.DockPlans
 import co.voik.agesandtheart.locomotion.HoldingDockBlock
 import co.voik.agesandtheart.locomotion.DeckEnds
+import co.voik.agesandtheart.locomotion.KnownMounting
 import co.voik.agesandtheart.locomotion.TrackItem
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.LocomotionContent
@@ -17,7 +18,6 @@ import co.voik.agesandtheart.locomotion.body.BogeyBlock
 import co.voik.agesandtheart.locomotion.body.BogeyItem
 import co.voik.agesandtheart.locomotion.track.Axis
 import co.voik.agesandtheart.locomotion.track.Gauge
-import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.SpanFault
 import co.voik.agesandtheart.locomotion.track.Track
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
@@ -164,24 +164,20 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         val transfers = if (isShown) LinesSeen.transfersFrom(level, anchor.blockPos) else emptyList()
         val network = LinesSeen.networkIn(level)
         val spans = LinesSeen.spansFrom(level, anchor.blockPos).filterNot { (link, _) -> network.isASpoke(link) }
-        fun riddenOn(link: Link) = lines.firstNotNullOfOrNull { line ->
-            fun isOn(route: List<BlockPos>) = link.from.anchor in route && link.to.anchor in route
-            line.knownMountings.firstOrNull { isOn(it.route) && it.mounting.gauge == link.gauge }
-        }
         state.supports = spans.flatMap { (link, track) ->
             val gripping = network.supports.filterValues { it.spanned == link.spanned }
-            RailSupportDrawing.shownOn(track, link.gauge, riddenOn(link), gripping, level)
+            RailSupportDrawing.shownOn(track, link.gauge, KnownMounting.on(link, lines), gripping, level)
         }
         state.housings = spans.flatMap { (link, track) -> BeneathTrackHousings.shownOn(link, track, network, level) }
         state.spans = spans.map { (link, track) ->
             val drawn = measuredOf(track, level)
-            val ridden = riddenOn(link)
+            val ridden = KnownMounting.on(link, lines)
             val pieces = ridden?.takeIf { it.mounting.isBeside }?.let { TrackDrawing.facingACarBeside(drawn.pieces, it.mounting, it.besideFacing) } ?: drawn.pieces
             val oneWayToItsEnd = network.oneWayTowardOf(link)?.let { toward ->
                 val towardPoint = network.pointOf(toward)
                 pieces.last().at.distanceTo(towardPoint) < pieces.first().at.distanceTo(towardPoint)
             }
-            GhostSpan(link.gauge, ridden?.mounting?.hold, pieces, TrackLook.of(isGhost = false, isWrong = drawn.isWrong), network.lookOf(link)?.let(BlockTextures::of), oneWayToItsEnd, TrackMining.stageOf(link, level))
+            GhostSpan(link.gauge, ridden?.mounting?.hold, pieces, TrackLook.of(isGhost = false, isWrong = drawn.isWrong), network.lookOf(link)?.let(BlockTextures::of), oneWayToItsEnd, TrackMining.stageOf(link, level), TrackMining.isOutlined(link))
         } + transfers.map { across ->
             GhostSpan(Gauge.ONE_RAIL, null, TrackDrawing.piecesOf(across, level), TrackLook.TRANSFER)
         }
@@ -331,6 +327,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.carriedByItsRenderer?.let { DetachedBlockEntities.submit(it, poseStack, collector, camera) }
         for (span in state.spans) {
             TrackDrawing.submit(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector, span.look, span.texture)
+            if (span.isOutlined) TrackDrawing.submitOutline(span.pieces, span.gauge, span.hold, state.origin, poseStack, collector)
             span.crackedTo?.let { TrackDrawing.submitCracks(span.pieces, span.gauge, span.hold, it, state.origin, poseStack, collector) }
             val oneWayToItsEnd = span.oneWayToItsEnd ?: continue
             TrackDrawing.submitOneWayMarks(span.pieces, span.gauge, span.hold, oneWayToItsEnd, state.origin, poseStack, collector)

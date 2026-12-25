@@ -4,10 +4,15 @@ import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Hold
 import co.voik.agesandtheart.locomotion.track.Mounting
 import co.voik.agesandtheart.locomotion.track.RailSpot
+import co.voik.agesandtheart.locomotion.track.RailsDrawn
 import co.voik.agesandtheart.locomotion.track.Track
+import co.voik.agesandtheart.locomotion.track.TrackBeam
+import co.voik.agesandtheart.locomotion.track.TrackJoint
+import co.voik.agesandtheart.locomotion.track.TrackShape
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.SheetedDecalTextureGenerator
 import com.mojang.blaze3d.vertex.VertexConsumer
+import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.SubmitNodeCollection
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.feature.CustomFeatureRenderer
@@ -20,13 +25,9 @@ import net.minecraft.resources.Identifier
 import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
-import kotlin.math.PI
-import kotlin.math.ceil
-import kotlin.math.cos
-import kotlin.math.sin
 
-/** A joint of a track as it is drawn: where its middle is, which way is right and up there, and the light on it. */
-class TrackPiece(val at: Vec3, val right: Vec3, val up: Vec3, val light: Int)
+/** A joint of a track as it is drawn, and the light on it. */
+class TrackPiece(at: Vec3, right: Vec3, up: Vec3, val light: Int) : TrackJoint(at, right, up)
 
 /** How track is drawn: laid or a ghost of track to be laid, and whether something about it is wrong. */
 enum class TrackLook(val colour: Int, val isGhost: Boolean) {
@@ -56,23 +57,17 @@ enum class TrackLook(val colour: Int, val isGhost: Boolean) {
     }
 }
 
-/**
- * Track drawn as its rails, thicker for a short way at each anchor, where they are clamped; and between two of them a tie
- * every few pieces: through them where a car hangs, beneath where one stands, and through them where no car rides yet.
- * Gravity track has a rib about its ball instead, from rail to rail around the outside.
- */
+/** Track drawn beam by beam as [TrackShape] has it. */
 object TrackDrawing {
 
     fun piecesOf(track: Track, level: Level): List<TrackPiece> {
-        val count = ceil(track.length / PIECE_LENGTH).toInt().coerceAtLeast(1)
-        return (0..count).map { piece -> pieceAt(track, track.length * piece / count, level) }
+        return TrackShape.placesAlong(track).map { pieceAt(track, it, level) }
     }
 
     /** [track] as it is drawn [along] it. */
     fun pieceAt(track: Track, along: Double, level: Level): TrackPiece {
-        val at = track.pointAt(along)
-        val (right, up) = track.frameAt(along)
-        return TrackPiece(at, right, up, LightCoordsUtil.getLightCoords(level, BlockPos.containing(at)))
+        val joint = TrackShape.jointAt(track, along)
+        return TrackPiece(joint.at, joint.right, joint.up, LightCoordsUtil.getLightCoords(level, BlockPos.containing(joint.at)))
     }
 
     /** How far below the track's line the middles of rails at [gauge] are drawn, for a car held as [hold] or none. */
@@ -83,15 +78,8 @@ object TrackDrawing {
      * as its pose does, rather than as the track's right was carried up to them.
      */
     fun facingACarBeside(pieces: List<TrackPiece>, mounting: Mounting, besideFacing: Direction?): List<TrackPiece> = pieces.map { piece ->
-        val toward = piece.up.cross(piece.right)
-        val carUp = if (toward.y >= 0) toward else toward.reverse()
-        val carFacing = Track.perpendicularTo(carUp, besideFacing?.unitVec3 ?: piece.right)
-        val carRight = carFacing.cross(carUp)
-        val rail = mounting.rail
-        // The car's own x is its right, y its up and z its back.
-        val towardTheRails = carRight.scale(rail.stepX.toDouble()).add(carUp.scale(rail.stepY.toDouble())).subtract(carFacing.scale(rail.stepZ.toDouble()))
-        val across = Track.perpendicularTo(toward, toward.cross(towardTheRails))
-        TrackPiece(piece.at, across, towardTheRails.reverse(), piece.light)
+        val (right, up) = TrackShape.facingACarBeside(piece, mounting, besideFacing)
+        TrackPiece(piece.at, right, up, piece.light)
     }
 
     /**
@@ -143,33 +131,52 @@ object TrackDrawing {
         pose: PoseStack.Pose,
         buffer: VertexConsumer,
     ) {
-        val rails = RailsDrawn.of(gauge, hold)
-        fun at(piece: TrackPiece, across: Double, down: Double) =
-            piece.at.add(piece.right.scale(across)).subtract(piece.up.scale(down)).subtract(origin)
-        fun at(piece: TrackPiece, rail: RailSpot) = at(piece, rail.across, rails.drop - rail.up)
-        pieces.zipWithNext().forEachIndexed { index, (from, to) ->
-            for (rail in gauge.rails) {
-                Boxes.beam(pose, buffer, at(from, rail), at(to, rail), from.right, gauge.thickness, from.light, to.light, colour)
-            }
-            val hasATie = gauge.hasTwoRails && index % PIECES_TO_A_TIE == 0
-            if (hasATie && gauge.isGravity) {
-                val onward = to.at.subtract(from.at).normalize()
-                for ((start, end) in ribAbout(gauge).zipWithNext()) {
-                    Boxes.beam(pose, buffer, at(from, start), at(from, end), onward, TIE_THICKNESS, from.light, from.light, colour)
-                }
-            } else if (hasATie) {
-                val onward = to.at.subtract(from.at).normalize()
-                val left = at(from, -rails.tieHalfLength, rails.tieDrop)
-                Boxes.beam(pose, buffer, left, left.add(from.right.scale(2 * rails.tieHalfLength)), onward, TIE_THICKNESS, from.light, from.light, colour)
+        TrackShape.forEachBeam(pieces, gauge, hold) { beam ->
+            val from = beam.from.subtract(origin)
+            val to = beam.to.subtract(origin)
+            Boxes.beam(pose, buffer, from, to, beam.side, beam.thick, pieces[beam.near].light, pieces[beam.far].light, colour)
+        }
+    }
+
+    /** The edges of the whole of a span drawn as [submit] draws it, as vanilla outlines the block aimed at. */
+    fun submitOutline(pieces: List<TrackPiece>, gauge: Gauge, hold: Hold?, origin: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
+        val minecraft = Minecraft.getInstance()
+        val lineWidth = minecraft.gameRenderer.gameRenderState().windowRenderState.appropriateLineWidth
+        fun outlined(renderType: RenderType, colour: Int, width: Float) = collector.submitCustomGeometry(poseStack, renderType) { pose, buffer ->
+            TrackShape.forEachBeam(pieces, gauge, hold) { beam -> edgesOf(beam, origin, colour, width, pose, buffer) }
+        }
+        if (minecraft.options.highContrastBlockOutline().get()) {
+            outlined(RenderTypes.secondaryBlockOutline(), BEHIND_HIGH_CONTRAST, WIDE_LINE)
+            outlined(RenderTypes.linesDepthBias(), HIGH_CONTRAST_OUTLINE, lineWidth)
+        } else {
+            val isImproved = minecraft.gameRenderer.useImprovedTransparency()
+            outlined(if (isImproved) RenderTypes.linesTranslucentNoDepthWrite() else RenderTypes.linesTranslucent(), OUTLINE, lineWidth)
+        }
+    }
+
+    /** The four edges along [beam], and those round its ends where nothing carries it on. */
+    private fun edgesOf(beam: TrackBeam, origin: Vec3, colour: Int, width: Float, pose: PoseStack.Pose, buffer: VertexConsumer) {
+        val onward = beam.to.subtract(beam.from).normalize()
+        val across = beam.side.scale(beam.thick / 2)
+        val rise = beam.side.cross(onward).scale(beam.thick / 2)
+        val corners = listOf(across.add(rise), across.subtract(rise), across.reverse().subtract(rise), rise.subtract(across))
+        val from = beam.from.subtract(origin)
+        val to = beam.to.subtract(origin)
+        fun edge(start: Vec3, end: Vec3) {
+            val way = end.subtract(start).normalize()
+            for (point in listOf(start, end)) {
+                buffer.addVertex(pose, point.x.toFloat(), point.y.toFloat(), point.z.toFloat())
+                    .setColor(colour)
+                    .setNormal(pose, way.x.toFloat(), way.y.toFloat(), way.z.toFloat())
+                    .setLineWidth(width)
             }
         }
-        if (pieces.size < 2) return
-        for ((end, next) in listOf(pieces[0] to pieces[1], pieces.last() to pieces[pieces.size - 2])) {
-            val inward = next.at.subtract(end.at).normalize().scale(CLAMP_HALF_LENGTH)
-            for (rail in gauge.rails) {
-                val clampedAt = at(end, rail)
-                Boxes.beam(pose, buffer, clampedAt, clampedAt.add(inward), end.right, gauge.thickness * CLAMP_THICKENS_BY, end.light, end.light, colour)
-            }
+        for ((index, corner) in corners.withIndex()) {
+            edge(from.add(corner), to.add(corner))
+            if (!beam.standsAlone) continue
+            val next = corners[(index + 1) % corners.size]
+            edge(from.add(corner), from.add(next))
+            edge(to.add(corner), to.add(next))
         }
     }
 
@@ -190,7 +197,7 @@ object TrackDrawing {
         if (pieces.size < 2) return
         val rails = RailsDrawn.of(gauge, hold)
         val down = if (gauge.hasTwoRails) {
-            rails.tieDrop - TIE_THICKNESS / 2 - MARK_THICKNESS / 2
+            rails.tieDrop - TrackShape.TIE_THICKNESS / 2 - MARK_THICKNESS / 2
         } else {
             rails.drop - gauge.rails.maxOf(RailSpot::up) - gauge.thickness / 2 - MARK_THICKNESS / 2
         }
@@ -237,23 +244,6 @@ object TrackDrawing {
         }
     }
 
-    /**
-     * The points of a gravity track's rib, a round hoop just outside its rails about the ball's middle: under the ball from
-     * a little past one lower rail to a little past the other, or the whole way round where there are rails over it too.
-     */
-    private fun ribAbout(gauge: Gauge): List<RailSpot> {
-        val ballMiddle = Gauge.BALL_DIAMETER / 2
-        val radius = ballMiddle + gauge.thickness + TIE_THICKNESS / 2
-        val hasRailsOver = gauge.rails.maxOf(RailSpot::up) > ballMiddle
-        val from = if (hasRailsOver) -PI else -OPEN_RIB_REACH
-        val to = if (hasRailsOver) PI else OPEN_RIB_REACH
-        return (0..RIB_PIECES).map { piece ->
-            // Round from the bottom, as an angle off straight down.
-            val angle = from + (to - from) * piece / RIB_PIECES
-            RailSpot(radius * sin(angle), ballMiddle - radius * cos(angle))
-        }
-    }
-
     /** How track at [gauge] is drawn where it has no look of its own: gravity track in cinnabar, car track in deepslate, what is no track in plain white tinted by its look. */
     fun renderTypeFor(look: TrackLook, gauge: Gauge? = null): RenderType {
         val texture = when {
@@ -265,25 +255,6 @@ object TrackDrawing {
     }
 
     private val PLAIN_LOOKS = setOf(TrackLook.TRANSFER, TrackLook.WAY_AHEAD, TrackLook.FLIGHT, TrackLook.FLIGHT_CAUGHT)
-
-    /** How far below the track's line rails at a gauge are drawn, and their ties, for a car held as [hold] or none. */
-    private class RailsDrawn(val drop: Double, val tieDrop: Double, val tieHalfLength: Double) {
-        companion object {
-            fun of(gauge: Gauge, hold: Hold?): RailsDrawn {
-                val railsHalfApart = gauge.railsApart / 2
-                if (gauge.isGravity) return RailsDrawn(drop = 0.0, tieDrop = 0.0, tieHalfLength = railsHalfApart)
-                // A car standing rides on top of its rails, on sleepers beneath them; one hanging is held about them.
-                return when (hold) {
-                    Hold.STANDING -> RailsDrawn(
-                        drop = gauge.thickness / 2,
-                        tieDrop = gauge.thickness + TIE_THICKNESS / 2,
-                        tieHalfLength = railsHalfApart + SLEEPER_OVERHANG,
-                    )
-                    Hold.HANGING, Hold.BESIDE, null -> RailsDrawn(drop = 0.0, tieDrop = 0.0, tieHalfLength = railsHalfApart)
-                }
-            }
-        }
-    }
 
     private val TRACK: Identifier = Identifier.withDefaultNamespace("textures/block/polished_deepslate.png")
     private val GRAVITY_TRACK: Identifier = Identifier.withDefaultNamespace("textures/block/polished_cinnabar.png")
@@ -307,16 +278,9 @@ object TrackDrawing {
     private const val MARK_SHARE_BETWEEN_RAILS = 0.5
     private const val MARK_HALF_WIDE_ON_ONE_RAIL = 0.12
 
-    private const val PIECE_LENGTH = 1.0
-    private const val TIE_THICKNESS = 0.1
-    private const val SLEEPER_OVERHANG = 0.3
-    private const val PIECES_TO_A_TIE = 3
-
-    /** How many straight pieces a gravity track's rib is drawn in, and how far round from the bottom an open track's reaches. */
-    private const val RIB_PIECES = 24
-    private const val OPEN_RIB_REACH = PI / 3
-
-    /** How far a clamp reaches along its track from the anchor, each way, and how much thicker it is than the rail. */
-    private const val CLAMP_HALF_LENGTH = 0.2
-    private const val CLAMP_THICKENS_BY = 1.6
+    /** The outline of a span aimed at, as vanilla draws a block's: its colours and widths, plain and in high contrast. */
+    private const val OUTLINE = 0x66000000
+    private const val HIGH_CONTRAST_OUTLINE = 0xFF57FFE1.toInt()
+    private const val BEHIND_HIGH_CONTRAST = 0xFF000000.toInt()
+    private const val WIDE_LINE = 7.0f
 }

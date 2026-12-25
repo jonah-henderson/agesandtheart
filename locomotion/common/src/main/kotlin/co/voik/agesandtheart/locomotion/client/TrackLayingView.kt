@@ -46,7 +46,8 @@ import kotlin.math.roundToInt
 /**
  * A span as it is drawn: its rails, the hold of the car that rides it if one does, and its joints; laid, in [texture] where a
  * look was set on it by hand. [oneWayToItsEnd] says which way a one-way span's marks point, along its pieces or back, and is
- * null on one run either way. [crackedTo] is how far it is mined, as one of vanilla's stages of cracks, while it is.
+ * null on one run either way. [crackedTo] is how far it is mined, as one of vanilla's stages of cracks, while it is; and
+ * [isOutlined] whether it is what the attack button would mine.
  */
 class GhostSpan(
     val gauge: Gauge,
@@ -56,6 +57,7 @@ class GhostSpan(
     val texture: Identifier? = null,
     val oneWayToItsEnd: Boolean? = null,
     val crackedTo: Int? = null,
+    val isOutlined: Boolean = false,
 )
 
 /** What laying where the player looks would do, as drawn: the spans, the anchor it would place, and the car's room where it is blocked. */

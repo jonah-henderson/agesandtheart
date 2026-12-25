@@ -17,7 +17,6 @@ import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent
 import net.neoforged.neoforge.event.RegisterCommandsEvent
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
@@ -55,18 +54,6 @@ class LocomotionNeoForge(eventBus: IEventBus, modContainer: ModContainer) {
         NeoForge.EVENT_BUS.addListener { event: BreakBlockEvent ->
             val level = event.level as? Level ?: return@addListener
             if (CarriedBlocks.brokeTheCarried(level, event.pos, event.player)) event.setCanceled(true)
-        }
-        NeoForge.EVENT_BUS.addListener { event: PlayerInteractEvent.RightClickBlock ->
-            HandLooks.used(event.entity, event.hand)?.let { result ->
-                event.isCanceled = true
-                event.cancellationResult = result
-            }
-        }
-        NeoForge.EVENT_BUS.addListener { event: PlayerInteractEvent.RightClickItem ->
-            HandLooks.used(event.entity, event.hand)?.let { result ->
-                event.isCanceled = true
-                event.cancellationResult = result
-            }
         }
         NeoForge.EVENT_BUS.addListener { _: ServerStoppedEvent -> Locomotion.serverStopped() }
         NeoForge.EVENT_BUS.addListener { event: RegisterCommandsEvent -> LocomotionCommand.register(event.dispatcher) }

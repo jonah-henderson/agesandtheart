@@ -124,8 +124,7 @@ class TrackWrenchItem(properties: Properties) : Item(properties) {
 
     override fun useOn(context: UseOnContext): InteractionResult {
         val player = context.player ?: return InteractionResult.PASS
-        val reachedABlockAt = context.clickLocation.distanceTo(player.eyePosition)
-        return usedBy(player, context.level, context.itemInHand, context.clickedPos, reachedABlockAt)
+        return usedBy(player, context.level, context.itemInHand, BlockReached(context.clickedPos, context.clickLocation.distanceTo(player.eyePosition)))
     }
 
     override fun use(level: Level, player: Player, hand: InteractionHand): InteractionResult {
@@ -134,12 +133,12 @@ class TrackWrenchItem(properties: Properties) : Item(properties) {
             stack.remove(LocomotionContent.TRANSFER_FROM)
             return InteractionResult.SUCCESS
         }
-        return usedBy(player, level, stack, clicked = null, reachedABlockAt = null)
+        return usedBy(player, level, stack, reached = null)
     }
 
-    private fun usedBy(player: Player, level: Level, stack: ItemStack, clicked: BlockPos?, reachedABlockAt: Double?): InteractionResult {
+    private fun usedBy(player: Player, level: Level, stack: ItemStack, reached: BlockReached?): InteractionResult {
         val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
-        val use = TrackWrench.useOf(stack, level, network, Aim.of(player), clicked, reachedABlockAt) ?: return InteractionResult.PASS
+        val use = TrackWrench.useOf(stack, level, network, Aim.of(player), reached) ?: return InteractionResult.PASS
         if (level is ServerLevel && player is ServerPlayer) TrackWrench.make(use, stack, player, level)
         return InteractionResult.SUCCESS
     }
@@ -163,14 +162,15 @@ object TrackWrench {
     fun heldBy(player: Player): ItemStack? = InteractionHand.entries.map(player::getItemInHand).firstOrNull { it.item is TrackWrenchItem }
 
     /**
-     * What using [stack] would do, as [aim] meets the track in [level] on [network]: on the anchor [clicked] where that is
-     * one, and otherwise on the span aimed at nearer than a block reached [reachedABlockAt] away; null where it would do nothing.
+     * What using [stack] would do, as [aim] meets the track in [level] on [network]: on the anchor [reached] where that is
+     * one, and otherwise on the span aimed at nearer than the block reached; null where it would do nothing.
      */
-    fun useOf(stack: ItemStack, level: Level, network: TrackNetwork, aim: Aim, clicked: BlockPos?, reachedABlockAt: Double?): WrenchUse? {
+    fun useOf(stack: ItemStack, level: Level, network: TrackNetwork, aim: Aim, reached: BlockReached?): WrenchUse? {
+        val clicked = reached?.cell
         if (clicked != null) bogeyLookUse(level, clicked, network)?.let { return it }
         val anchor = clicked?.takeIf { TrackItem.isAnAnchor(level, it) }
         return when (modeOf(stack)) {
-            WrenchMode.TRACK -> if (anchor != null) transferUse(stack, level, network, anchor) else wayUse(network, aim, reachedABlockAt)
+            WrenchMode.TRACK -> if (anchor != null) transferUse(stack, level, network, anchor) else wayUse(network, level, aim, reached)
             WrenchMode.DOCKS -> anchor?.let { dockUse(level.getBlockState(it), network, it) }
             WrenchMode.SETTINGS -> anchor?.let { WrenchUse.OpenSettings(it, level.getBlockState(it).block is DockBlock) }
         }
@@ -186,10 +186,10 @@ object TrackWrench {
         }
     }
 
-    private fun wayUse(network: TrackNetwork, aim: Aim, reachedABlockAt: Double?): WrenchUse? {
-        val aimed = HandLooks.spanAimed(aim, network, reachedABlockAt) ?: return null
+    private fun wayUse(network: TrackNetwork, level: Level, aim: Aim, reached: BlockReached?): WrenchUse? {
+        val aimed = AimedSpans.aimed(aim, network, level, reached) ?: return null
         val link = aimed.link
-        if (link.gauge.isGravity || network.isASpoke(link)) return null
+        if (link.gauge.isGravity) return null
         val faced = OneWays.anchorFacedAlong(link, network, aimed.at, aim.look)
         val now = network.oneWayTowardOf(link)
         val next = when (now) {

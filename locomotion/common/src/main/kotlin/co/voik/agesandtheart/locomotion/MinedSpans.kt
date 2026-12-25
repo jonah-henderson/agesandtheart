@@ -27,15 +27,11 @@ object MinedSpans {
     private const val PARTICLES_SPREAD = 0.15
 
     /**
-     * The span mining as [aim] aims would take, where the block aimed at is [hit], if any is; null where it would take none:
-     * an anchor shown, and what is set beneath track, are mined themselves, and a turntable's spokes go only with the turntable.
+     * The span mining as [aim] aims would take, where the block aimed at is [hit], if any is; null where it would take none.
+     * What is seen past a turntable's deck is not taken through it.
      */
-    fun aimedAt(aim: Aim, network: TrackNetwork, level: Level, hit: BlockHitResult?): LookTarget.OfASpan? {
-        val cell = hit?.blockPos
-        val isMinedItself = cell != null && (TrackItem.isAnAnchor(level, cell) || network.isTakenBeneathTrack(cell))
-        if (isMinedItself) return null
-        return HandLooks.spanAimed(aim, network, hit?.location?.distanceTo(aim.eye))?.takeUnless { network.isASpoke(it.link) }
-    }
+    fun aimedAt(aim: Aim, network: TrackNetwork, level: Level, hit: BlockHitResult?): LookTarget.OfASpan? =
+        HandLooks.aimed(aim, network, level, hit?.let { BlockReached.of(it, aim) }) as? LookTarget.OfASpan
 
     /** The block [link] looks to be made of, for how it sounds and what flies off it. */
     fun materialOf(link: Link, network: TrackNetwork): BlockState {
