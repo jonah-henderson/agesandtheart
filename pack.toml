@@ -1,12 +1,12 @@
 name = "Ages and the Art"
 author = "Jonah Henderson"
-version = "0.37.1+26.3"
+version = "0.37.2+26.3"
 pack-format = "packwiz:1.1.0"
 
 [index]
 file = "index.toml"
 hash-format = "sha256"
-hash = "c41b6f0a57d7aeb9283ebb7c35be85df8c0e4eb7422c0b403bc94f1da9e8fc31"
+hash = "d643f3a5627c61137efedcc0f9e89432c31f18f20f5c6d7d5b4c0db4d4a18821"
 
 [versions]
 fabric = "0.19.5"
