@@ -25,11 +25,12 @@ import kotlin.math.sin
 class HousingBar(val from: Vec3, val to: Vec3, val across: Vec3, val thick: Double)
 
 /**
- * A booster's or detector's housing about the ball's track, in world coordinates: its frame in iron; its marks, a booster's
- * strips, in [marksTexture]; and a detector's lamp, lit or not and tinted [lampColour].
+ * A booster's or detector's housing about the ball's track, in world coordinates: its frame, in [frameTexture]; its marks, a
+ * booster's strips, in [marksTexture]; and a detector's lamp, lit or not and tinted [lampColour].
  */
 class HousingShown(
     val frame: List<HousingBar>,
+    val frameTexture: Identifier,
     val marks: List<HousingBar>,
     val marksTexture: Identifier,
     val areMarksLit: Boolean,
@@ -43,7 +44,7 @@ class HousingShown(
 /**
  * The housings of the boosters and detectors set beneath gravity track, drawn about the track itself at the ball's own size, the
  * block beneath only what redstone meets: a booster is a pair of collars under the ball at either end of the stretch it works,
- * joined along, with strips across it, lit while it pushes; a detector is a hoop right round the ball
+ * joined along, in gold, with strips across it, lit while it pushes; a detector is a hoop right round the ball, in iron,
  * with a lamp at its top, lit while a ball is felt, in the colour of any crystal in its slot. A stem joins each to its block.
  */
 object BeneathTrackHousings {
@@ -61,6 +62,7 @@ object BeneathTrackHousings {
     private const val LAMP_HALF = 0.22
     private const val STEM_THICK = 0.18
 
+    private val GOLD: Identifier = Identifier.withDefaultNamespace("textures/block/gold_block.png")
     private val IRON: Identifier = Identifier.withDefaultNamespace("textures/block/iron_block.png")
     private val LIT_MARKS: Identifier = Identifier.withDefaultNamespace("textures/block/redstone_block.png")
     private val UNLIT_MARKS: Identifier = Identifier.withDefaultNamespace("textures/block/copper_block.png")
@@ -113,7 +115,7 @@ object BeneathTrackHousings {
             at.arc(COLLAR_RADIUS + MARK_THICK, STRIP_REACH, STRIP_PIECES).zipWithNext().map { (a, b) -> HousingBar(a, b, at.along, MARK_THICK) }
         }
         val light = LightCoordsUtil.getLightCoords(level, BlockPos.containing(middle.ballMiddle))
-        return HousingShown(frame, marks, if (isPushing) LIT_MARKS else UNLIT_MARKS, isPushing, null, UNLIT_LAMP, UNTINTED, false, light)
+        return HousingShown(frame, GOLD, marks, if (isPushing) LIT_MARKS else UNLIT_MARKS, isPushing, null, UNLIT_LAMP, UNTINTED, false, light)
     }
 
     private fun detectorShown(track: Track, cell: BlockPos, along: Double, level: Level): HousingShown {
@@ -127,7 +129,7 @@ object BeneathTrackHousings {
         val isLit = isADetector && state.getValue(DetectorBlock.BALL) != DetectedBall.NONE
         val colour = if (isADetector) state.getValue(SlottedCrystal.CRYSTAL).colour?.tint?.let { it or OPAQUE } ?: UNTINTED else UNTINTED
         val light = LightCoordsUtil.getLightCoords(level, BlockPos.containing(at.ballMiddle))
-        return HousingShown(frame, emptyList(), UNLIT_MARKS, false, AABB(lampAt, lampAt).inflate(LAMP_HALF), if (isLit) LIT_LAMP else UNLIT_LAMP, colour, isLit, light)
+        return HousingShown(frame, IRON, emptyList(), UNLIT_MARKS, false, AABB(lampAt, lampAt).inflate(LAMP_HALF), if (isLit) LIT_LAMP else UNLIT_LAMP, colour, isLit, light)
     }
 
     /** A stem from [bottom], the housing's lowest point, down to the top of its block in [cell], where that lies below it. */
@@ -141,8 +143,10 @@ object BeneathTrackHousings {
         if (shown.isEmpty()) return
         fun bar(pose: PoseStack.Pose, buffer: com.mojang.blaze3d.vertex.VertexConsumer, bar: HousingBar, light: Int) =
             Boxes.beam(pose, buffer, bar.from.subtract(origin), bar.to.subtract(origin), bar.across, bar.thick, light, light)
-        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(IRON)) { pose, buffer ->
-            for (housing in shown) for (frame in housing.frame) bar(pose, buffer, frame, housing.light)
+        for ((texture, housings) in shown.groupBy(HousingShown::frameTexture)) {
+            collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(texture)) { pose, buffer ->
+                for (housing in housings) for (frame in housing.frame) bar(pose, buffer, frame, housing.light)
+            }
         }
         for (housing in shown) {
             if (housing.marks.isNotEmpty()) {
