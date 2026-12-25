@@ -1,0 +1,6 @@
+[feature] desks will use pages from notebooks in your inventory when writing
+[feature] add a button in archives to extract all pages into a notebook
+[bugfix] tweaked a late game mob to spawn more as intended 
+[bugfix] removed old duplicate torchflowers word (use torchflower instead)
+[bugfix] fixed some plant words behaving inconsistently when used on their own vs. with a feature like patches
+[bugfix] fixed a crash that could occur when a book restricts some features to one biome but introduces others across the whole Age
