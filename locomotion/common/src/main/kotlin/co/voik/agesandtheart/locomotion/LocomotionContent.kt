@@ -11,6 +11,7 @@ import co.voik.agesandtheart.locomotion.ball.GravityBall
 import co.voik.agesandtheart.locomotion.ball.SwitchBlock
 import co.voik.agesandtheart.locomotion.ball.BoosterBlock
 import co.voik.agesandtheart.locomotion.ball.BoosterItem
+import co.voik.agesandtheart.locomotion.ball.BoosterMenu
 import co.voik.agesandtheart.locomotion.ball.DetectorBlock
 import co.voik.agesandtheart.locomotion.ball.DetectorBlockEntity
 import co.voik.agesandtheart.locomotion.ball.DetectorItem
@@ -188,6 +189,7 @@ object LocomotionContent {
     val SPINNER_REMOTE_BLOCK: Block = SpinnerRemoteBlock(crystaliserProperties(SPINNER_REMOTE_ID))
     val SPINNER_REMOTE: Item = SpinnerRemoteItem(SPINNER_REMOTE_BLOCK, properties(SPINNER_REMOTE_ID).useBlockDescriptionPrefix())
     val SPINNER_REMOTE_ENTITY: BlockEntityType<SpinnerRemoteBlockEntity> = BlockEntityType({ pos, state -> SpinnerRemoteBlockEntity(pos, state) }, setOf(SPINNER_REMOTE_BLOCK))
+    val BOOSTER_MENU: MenuType<BoosterMenu> = MenuType({ containerId, _ -> BoosterMenu(containerId) }, FeatureFlags.VANILLA_SET)
     val DETECTOR_ENTITY: BlockEntityType<DetectorBlockEntity> = BlockEntityType({ pos, state -> DetectorBlockEntity(pos, state) }, setOf(DETECTOR_BLOCK))
 
     /** What a turntable is placed with, over the anchor ending a straight span: not a block placed anywhere else. */
@@ -401,7 +403,7 @@ object LocomotionContent {
     val blockEntities: List<Pair<Identifier, BlockEntityType<*>>> =
         listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR_ENTITY, CALL_BUTTON_ID to CALL_BUTTON_ENTITY, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL_ENTITY, CARGO_PORT_ID to CARGO_PORT_ENTITY, GUY_WIRE_HOOK_ID to GUY_WIRE_HOOK_ENTITY, CRYSTALISER_ID to CRYSTALISER_ENTITY, DETECTOR_ID to DETECTOR_ENTITY, SPINNER_REMOTE_ID to SPINNER_REMOTE_ENTITY)
 
-    val menus: List<Pair<Identifier, MenuType<*>>> = listOf(CARGO_PORT_ID to CARGO_PORT_MENU)
+    val menus: List<Pair<Identifier, MenuType<*>>> = listOf(CARGO_PORT_ID to CARGO_PORT_MENU, BOOSTER_ID to BOOSTER_MENU)
 
     val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, PAIRED_SPINNER_ID to PAIRED_SPINNER, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT, GUY_WIRE_FROM_ID to GUY_WIRE_FROM, WRENCH_MODE_ID to WRENCH_MODE, TRANSFER_FROM_ID to TRANSFER_FROM)
 

@@ -584,8 +584,8 @@ class BallRollingCheck : FunSpec({
         val unpowered = boostedAll(laid(Gauge.GRAVITY, levelStart, levelEnd), isPowered = false, toward = levelEnd)
         val start = restingAt(unpowered, levelStart)
         val poweredAt20 = unpowered.boosters.keys.fold(unpowered) { network, cell -> network.withBoosterPowered(cell, true, 20) }
-        val heardLate = BallRolling.Replay(Roll(start, since = 0)).also { it.at(unpowered, 60) }.at(poweredAt20, 60)
-        val heardInTime = BallRolling.Replay(Roll(start, since = 0)).at(poweredAt20, 60)
+        val heardLate = BallRolling.Replay(Roll(start, since = 0)).also { it.at(unpowered, 38) }.at(poweredAt20, 38)
+        val heardInTime = BallRolling.Replay(Roll(start, since = 0)).at(poweredAt20, 38)
         check(heardLate == heardInTime) { "worked out alike" }
         val atTwenty = BallRolling.Replay(Roll(start, since = 0)).at(poweredAt20, 20)
         check(atTwenty == BallStep.Rolled(start)) { "still until it was powered" }
@@ -593,6 +593,21 @@ class BallRollingCheck : FunSpec({
         val saved = TrackNetwork.CODEC.encodeStart(JsonOps.INSTANCE, poweredAt20).getOrThrow()
         check(TrackNetwork.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow().boosters == poweredAt20.boosters)
         check(poweredAt20.withoutAnchor(levelEnd).boosters.isEmpty()) { "gone with their span" }
+    }
+
+    test("a booster's strength is what it pushes by, from when it is set, and at none it brakes") {
+        val level = boostedAll(laid(Gauge.GRAVITY, levelStart, levelEnd), isPowered = true, toward = levelEnd)
+        val cells = level.boosters.keys
+        check(level.boostersConnectedTo(cells.first()) == cells) { "a row with no gaps is all connected" }
+        fun setTo(percent: Int, time: Long) = level.withBoosterStrengths(cells.associateWith { percent }, time)
+        fun speedAt(network: TrackNetwork, start: BallAt, time: Long) =
+            (BallRolling.Replay(Roll(start, since = 0)).at(network, time) as BallStep.Rolled).at.speed.let(::abs)
+        val atRest = restingAt(level, levelStart)
+        check(speedAt(setTo(0, 0), atRest, 10) == 0.0) { "held at none" }
+        check(speedAt(setTo(50, 0), atRest, 10) < speedAt(level, atRest, 10) && speedAt(level, atRest, 10) < speedAt(setTo(250, 0), atRest, 10))
+        check(speedAt(setTo(250, 10), atRest, 10) == speedAt(level, atRest, 10)) { "pushed as it was set then" }
+        val saved = TrackNetwork.CODEC.encodeStart(JsonOps.INSTANCE, setTo(250, 10)).getOrThrow()
+        check(TrackNetwork.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow().boosters == setTo(250, 10).boosters)
     }
 
     test("a detector is told of every ball over it, however fast, and kept with its span") {

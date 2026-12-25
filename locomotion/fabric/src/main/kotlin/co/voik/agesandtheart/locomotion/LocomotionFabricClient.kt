@@ -30,6 +30,7 @@ import co.voik.agesandtheart.locomotion.client.CompensationScreen
 import co.voik.agesandtheart.locomotion.client.StopChoiceScreen
 import co.voik.agesandtheart.locomotion.client.TrackKeys
 import co.voik.agesandtheart.locomotion.client.TrackLayingView
+import co.voik.agesandtheart.locomotion.client.BoosterScreen
 import co.voik.agesandtheart.locomotion.client.CargoPortScreen
 import co.voik.agesandtheart.locomotion.cargo.CargoStationsPayload
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
@@ -63,6 +64,7 @@ fun initClient() {
     BlockEntityRendererRegistry.register(LocomotionContent.CRYSTALISER_ENTITY) { CrystaliserRenderer(it) }
     DetectorTint.register { sources, block -> BlockColorRegistry.register(sources, block) }
     MenuScreens.register(LocomotionContent.CARGO_PORT_MENU) { menu, inventory, title -> CargoPortScreen(menu, inventory, title) }
+    MenuScreens.register(LocomotionContent.BOOSTER_MENU) { menu, inventory, title -> BoosterScreen(menu, inventory, title) }
     HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, WireBeingStrung.HUD_LAYER, WireBeingStrung::draw)
     HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TrackBeingLaid.HUD_LAYER, TrackBeingLaid::draw)
     HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, WrenchHint.HUD_LAYER, WrenchHint::draw)

@@ -30,6 +30,7 @@ import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
 import co.voik.agesandtheart.locomotion.client.CarControlsView
 import co.voik.agesandtheart.locomotion.client.TrackKeys
 import co.voik.agesandtheart.locomotion.client.TrackLayingView
+import co.voik.agesandtheart.locomotion.client.BoosterScreen
 import co.voik.agesandtheart.locomotion.client.CargoPortScreen
 import co.voik.agesandtheart.locomotion.cargo.CargoStationsPayload
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent
@@ -70,6 +71,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
         }
         eventBus.addListener { event: RegisterMenuScreensEvent ->
             event.register(LocomotionContent.CARGO_PORT_MENU) { menu, inventory, title -> CargoPortScreen(menu, inventory, title) }
+            event.register(LocomotionContent.BOOSTER_MENU) { menu, inventory, title -> BoosterScreen(menu, inventory, title) }
         }
         eventBus.addListener { event: RegisterClientPayloadHandlersEvent ->
             event.register(LinesHerePayload.TYPE) { payload, _ -> LinesSeen.received(payload) }

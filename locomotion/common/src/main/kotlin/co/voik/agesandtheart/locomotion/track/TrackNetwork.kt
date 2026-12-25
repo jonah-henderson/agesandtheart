@@ -383,6 +383,31 @@ class TrackNetwork(
         return with(boosters = boosters + (cell to booster.copy(power = booster.power.switchedAt(time))))
     }
 
+    /** The network with each booster in [percents] set to its percentage there, from [time]. */
+    fun withBoosterStrengths(percents: Map<BlockPos, Int>, time: Long): TrackNetwork {
+        val changed = percents.mapNotNull { (cell, percent) ->
+            val booster = boosters[cell]?.takeIf { it.strength.percent != percent } ?: return@mapNotNull null
+            cell to booster.copy(strength = booster.strength.setTo(percent, time))
+        }
+        return if (changed.isEmpty()) this else with(boosters = boosters + changed)
+    }
+
+    /** The cells of all the boosters connected to the one in [cell], its own among them: each beside the next, on one span or two that meet. */
+    fun boostersConnectedTo(cell: BlockPos): Set<BlockPos> {
+        if (cell !in boosters) return emptySet()
+        val connected = mutableSetOf(cell)
+        val toLookFrom = ArrayDeque(listOf(cell))
+        while (toLookFrom.isNotEmpty()) {
+            val from = toLookFrom.removeFirst()
+            val spanned = boosters.getValue(from).spanned
+            for (beside in BlockPos.betweenClosed(from.offset(-1, -1, -1), from.offset(1, 1, 1))) {
+                val meetsItsTrack = boosters[beside]?.spanned?.any { it in spanned } == true
+                if (meetsItsTrack && beside !in connected) beside.immutable().let { connected += it; toLookFrom += it }
+            }
+        }
+        return connected
+    }
+
     fun spinnerAt(anchor: BlockPos): Spinner? = spinners[anchor]
 
     fun withSpinner(anchor: BlockPos): TrackNetwork = with(spinners = spinners + (anchor to Spinner()))
@@ -1374,7 +1399,7 @@ class TrackNetwork(
                     network.switches.map { (anchor, setting) -> SwitchAt(anchor, setting) }
                 },
                 BoosterAt.CODEC.listOf().optionalFieldOf("boosters", emptyList()).forGetter { network ->
-                    network.boosters.map { (cell, booster) -> BoosterAt(cell, booster.spanned.toList(), booster.pushesToward, booster.power) }
+                    network.boosters.map { (cell, booster) -> BoosterAt(cell, booster.spanned.toList(), booster.pushesToward, booster.power, booster.strength) }
                 },
                 DetectorAt.CODEC.listOf().optionalFieldOf("detectors", emptyList()).forGetter { network ->
                     network.detectors.map { (cell, spanned) -> DetectorAt(cell, spanned.toList()) }
@@ -1389,7 +1414,7 @@ class TrackNetwork(
                     boundaries.associate { it.anchor to it.locksOn }, looks.mapNotNull { look -> look.block.orElse(null)?.let { look.spanned.toSet() to it } }.toMap(),
                     supports.associate { it.cell to RailSupport(it.spanned.toSet(), it.grip, it.look.orElse(null)) },
                     stations.toSet(), switches.associate { it.anchor to it.setting },
-                    boosters.associate { it.cell to Booster(it.spanned.toSet(), it.pushesToward, it.power) },
+                    boosters.associate { it.cell to Booster(it.spanned.toSet(), it.pushesToward, it.power, it.strength) },
                     detectors.associate { it.cell to it.spanned.toSet() },
                     spinners.associate { it.anchor to it.spinner },
                 )
@@ -1472,16 +1497,66 @@ data class BoosterPower(val isPowered: Boolean = false, val changedAt: List<Long
     }
 }
 
+/** A strength a booster had until [until], a level's game time. */
+data class StrengthUntil(val until: Long, val percent: Int) {
+    companion object {
+        val CODEC: Codec<StrengthUntil> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.LONG.fieldOf("until").forGetter(StrengthUntil::until),
+                Codec.INT.fieldOf("percent").forGetter(StrengthUntil::percent),
+            ).apply(instance, ::StrengthUntil)
+        }
+    }
+}
+
+/** How hard a booster pushes when powered, in hundredths of its full push, and what it was set to lately. */
+data class BoosterStrength(val percent: Int = FULL, val earlier: List<StrengthUntil> = emptyList()) {
+    fun percentAt(time: Long): Int = earlier.firstOrNull { time < it.until }?.percent ?: percent
+
+    fun setTo(next: Int, time: Long): BoosterStrength =
+        BoosterStrength(next, (earlier + StrengthUntil(time, percent)).filter { it.until > time - RecentChanges.REMEMBERED_FOR })
+
+    companion object {
+        /** The most a booster may be set to: by itself, and powered by arc crystal, plain and supercharged. */
+        const val FULL = 100
+        const val WITH_CRYSTAL = 150
+        const val WITH_SUPERCHARGED_CRYSTAL = 250
+
+        val CODEC: Codec<BoosterStrength> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.INT.optionalFieldOf("percent", FULL).forGetter(BoosterStrength::percent),
+                StrengthUntil.CODEC.listOf().optionalFieldOf("earlier", emptyList()).forGetter(BoosterStrength::earlier),
+            ).apply(instance, ::BoosterStrength)
+        }
+    }
+}
+
 /**
  * A booster beneath the span between the anchors [spanned]: powered, it pushes a ball the way it rolls, or from rest toward
- * the anchor [pushesToward]; unpowered, it brakes it.
+ * the anchor [pushesToward]; unpowered, or set to nothing, it brakes it.
  */
-data class Booster(val spanned: Set<BlockPos>, val pushesToward: BlockPos, val power: BoosterPower = BoosterPower())
+data class Booster(
+    val spanned: Set<BlockPos>,
+    val pushesToward: BlockPos,
+    val power: BoosterPower = BoosterPower(),
+    val strength: BoosterStrength = BoosterStrength(),
+) {
+    /** How hard it pushes at [time], 1 being its full push; none where it brakes. */
+    fun pushAt(time: Long): Double = if (power.isPoweredAt(time)) strength.percentAt(time).toDouble() / BoosterStrength.FULL else 0.0
+
+    val isPushing: Boolean get() = power.isPowered && strength.percent > 0
+}
 
 /** The stretch of a span from [from] to [to] along it that the booster in [cell] works, [forward] being the way it pushes from rest along the span. */
 data class BoosterStretch(val cell: BlockPos, val booster: Booster, val from: Double, val to: Double, val forward: Double)
 
-private data class BoosterAt(val cell: BlockPos, val spanned: List<BlockPos>, val pushesToward: BlockPos, val power: BoosterPower) {
+private data class BoosterAt(
+    val cell: BlockPos,
+    val spanned: List<BlockPos>,
+    val pushesToward: BlockPos,
+    val power: BoosterPower,
+    val strength: BoosterStrength,
+) {
     companion object {
         val CODEC: Codec<BoosterAt> = RecordCodecBuilder.create { instance ->
             instance.group(
@@ -1489,6 +1564,7 @@ private data class BoosterAt(val cell: BlockPos, val spanned: List<BlockPos>, va
                 BlockPos.CODEC.listOf().fieldOf("span").forGetter(BoosterAt::spanned),
                 BlockPos.CODEC.fieldOf("pushes_toward").forGetter(BoosterAt::pushesToward),
                 BoosterPower.CODEC.optionalFieldOf("power", BoosterPower()).forGetter(BoosterAt::power),
+                BoosterStrength.CODEC.optionalFieldOf("strength", BoosterStrength()).forGetter(BoosterAt::strength),
             ).apply(instance, ::BoosterAt)
         }
     }

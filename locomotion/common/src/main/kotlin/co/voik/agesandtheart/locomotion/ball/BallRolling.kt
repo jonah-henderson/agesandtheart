@@ -254,13 +254,14 @@ object BallRolling {
 
     /** The speed a ball at [speed] has a step later on track climbing by [climb] the way its link runs. */
     /**
-     * [speed] over [stretch] for a step: powered at [time], pushed on the way it rolls, or from rest the way the booster faces;
-     * unpowered, braked toward a stop.
+     * [speed] over [stretch] for a step: where the booster pushes at [time], pushed on the way it rolls, or from rest the way
+     * the booster faces; else braked toward a stop.
      */
     private fun boosted(speed: Double, stretch: BoosterStretch, time: Long): Double {
-        if (stretch.booster.power.isPoweredAt(time)) {
+        val push = stretch.booster.pushAt(time)
+        if (push > 0) {
             val way = if (abs(speed) > AT_REST) sign(speed) else stretch.forward
-            return (speed + way * BOOST / STEPS_A_TICK).coerceIn(-FASTEST, FASTEST)
+            return (speed + way * push * BOOST / STEPS_A_TICK).coerceIn(-FASTEST, FASTEST)
         }
         val braked = abs(speed) - BRAKE / STEPS_A_TICK
         return if (braked > 0) braked * sign(speed) else 0.0
@@ -596,8 +597,8 @@ object BallRolling {
     /** How many steps a tick is worked out in, so a fast ball meets each bend. */
     private const val STEPS_A_TICK = 4
 
-    /** How hard a powered booster pushes a ball, and an unpowered one brakes it, in blocks a tick each tick; and how slow is at rest. */
-    private const val BOOST = 0.02
+    /** How hard a powered booster at full strength pushes a ball, and an unpowered one brakes it, in blocks a tick each tick; and how slow is at rest. */
+    private const val BOOST = 0.08
     private const val BRAKE = 0.03
     private const val AT_REST = 1.0e-4
 

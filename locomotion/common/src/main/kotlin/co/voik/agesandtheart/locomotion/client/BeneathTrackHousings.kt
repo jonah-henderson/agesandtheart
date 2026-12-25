@@ -26,7 +26,7 @@ class HousingBar(val from: Vec3, val to: Vec3, val across: Vec3, val thick: Doub
 
 /**
  * A booster's or detector's housing about the ball's track, in world coordinates: its frame in iron; its marks, a booster's
- * chevrons, in [marksTexture]; and a detector's lamp, lit or not and tinted [lampColour].
+ * strips, in [marksTexture]; and a detector's lamp, lit or not and tinted [lampColour].
  */
 class HousingShown(
     val frame: List<HousingBar>,
@@ -43,7 +43,7 @@ class HousingShown(
 /**
  * The housings of the boosters and detectors set beneath gravity track, drawn about the track itself at the ball's own size, the
  * block beneath only what redstone meets: a booster is a pair of collars under the ball at either end of the stretch it works,
- * joined along, with chevrons pointing the way it pushes, lit while it is powered; a detector is a hoop right round the ball
+ * joined along, with strips across it, lit while it pushes; a detector is a hoop right round the ball
  * with a lamp at its top, lit while a ball is felt, in the colour of any crystal in its slot. A stem joins each to its block.
  */
 object BeneathTrackHousings {
@@ -55,9 +55,9 @@ object BeneathTrackHousings {
     private const val HOOP_PIECES = 28
     private const val FRAME_THICK = 0.14
     private const val MARK_THICK = 0.1
-    private const val CHEVRONS = 3
-    private const val CHEVRON_HALF_LENGTH = 0.12
-    private const val CHEVRON_SPREAD = PI * 0.2
+    private const val STRIPS = 3
+    private const val STRIP_REACH = PI * 0.3
+    private const val STRIP_PIECES = 6
     private const val LAMP_HALF = 0.22
     private const val STEM_THICK = 0.18
 
@@ -72,6 +72,12 @@ object BeneathTrackHousings {
     private class Frame(val at: Vec3, val right: Vec3, val up: Vec3) {
         val ballMiddle: Vec3 get() = at.add(up.scale(Gauge.BALL_DIAMETER / 2))
 
+        /** The way the track runs here. */
+        val along: Vec3 get() = up.cross(right).normalize()
+
+        /** The points of an arc [radius] from the ball's middle, reaching [reach] round either way from straight down. */
+        fun arc(radius: Double, reach: Double, pieces: Int): List<Vec3> = (0..pieces).map { round(radius, -reach + 2 * reach * it / pieces) }
+
         /** The point [radius] from the ball's middle, [angle] round from straight down toward the right. */
         fun round(radius: Double, angle: Double): Vec3 = ballMiddle.add(right.scale(radius * sin(angle))).subtract(up.scale(radius * cos(angle)))
     }
@@ -85,40 +91,35 @@ object BeneathTrackHousings {
     fun shownOn(link: Link, track: Track, network: TrackNetwork, level: Level): List<HousingShown> {
         if (!link.gauge.isGravity) return emptyList()
         val boosters = network.boosterStretchesOn(link).map { stretch ->
-            boosterShown(track, stretch.cell, stretch.from, stretch.to, stretch.forward, stretch.booster.power.isPowered, level)
+            boosterShown(track, stretch.cell, stretch.from, stretch.to, stretch.booster.isPushing, level)
         }
         val detectors = network.detectorStretchesOn(link).map { (cell, stretch) -> detectorShown(track, cell, (stretch.start + stretch.endInclusive) / 2, level) }
         return boosters + detectors
     }
 
-    private fun boosterShown(track: Track, cell: BlockPos, from: Double, to: Double, forward: Double, isPowered: Boolean, level: Level): HousingShown {
+    private fun boosterShown(track: Track, cell: BlockPos, from: Double, to: Double, isPushing: Boolean, level: Level): HousingShown {
         val start = frameAt(track, from, level)
         val end = frameAt(track, to, level)
         val frame = mutableListOf<HousingBar>()
         for (collar in listOf(start, end)) {
             val toward = end.at.subtract(start.at).normalize()
-            val arc = (0..COLLAR_PIECES).map { collar.round(COLLAR_RADIUS, -COLLAR_REACH + 2 * COLLAR_REACH * it / COLLAR_PIECES) }
-            arc.zipWithNext().forEach { (a, b) -> frame += HousingBar(a, b, toward, FRAME_THICK) }
+            collar.arc(COLLAR_RADIUS, COLLAR_REACH, COLLAR_PIECES).zipWithNext().forEach { (a, b) -> frame += HousingBar(a, b, toward, FRAME_THICK) }
         }
         for (angle in listOf(-COLLAR_REACH, 0.0, COLLAR_REACH)) frame += HousingBar(start.round(COLLAR_RADIUS, angle), end.round(COLLAR_RADIUS, angle), start.right, FRAME_THICK)
         val middle = frameAt(track, (from + to) / 2, level)
         stemTo(cell, middle.round(COLLAR_RADIUS, 0.0))?.let(frame::add)
-        val marks = (1..CHEVRONS).flatMap { chevron ->
-            val along = from + (to - from) * chevron / (CHEVRONS + 1)
-            val behind = frameAt(track, along - forward * CHEVRON_HALF_LENGTH, level)
-            val ahead = frameAt(track, along + forward * CHEVRON_HALF_LENGTH, level)
-            val tip = ahead.round(COLLAR_RADIUS + MARK_THICK, 0.0)
-            listOf(-CHEVRON_SPREAD, CHEVRON_SPREAD).map { side -> HousingBar(behind.round(COLLAR_RADIUS + MARK_THICK, side), tip, middle.up, MARK_THICK) }
+        val marks = (1..STRIPS).flatMap { strip ->
+            val at = frameAt(track, from + (to - from) * strip / (STRIPS + 1), level)
+            at.arc(COLLAR_RADIUS + MARK_THICK, STRIP_REACH, STRIP_PIECES).zipWithNext().map { (a, b) -> HousingBar(a, b, at.along, MARK_THICK) }
         }
         val light = LightCoordsUtil.getLightCoords(level, BlockPos.containing(middle.ballMiddle))
-        return HousingShown(frame, marks, if (isPowered) LIT_MARKS else UNLIT_MARKS, isPowered, null, UNLIT_LAMP, UNTINTED, false, light)
+        return HousingShown(frame, marks, if (isPushing) LIT_MARKS else UNLIT_MARKS, isPushing, null, UNLIT_LAMP, UNTINTED, false, light)
     }
 
     private fun detectorShown(track: Track, cell: BlockPos, along: Double, level: Level): HousingShown {
         val at = frameAt(track, along, level)
-        val toward = at.up.cross(at.right).normalize()
         val hoop = (0..HOOP_PIECES).map { at.round(HOOP_RADIUS, 2 * PI * it / HOOP_PIECES) }
-        val frame = hoop.zipWithNext().map { (a, b) -> HousingBar(a, b, toward, FRAME_THICK) }.toMutableList()
+        val frame = hoop.zipWithNext().map { (a, b) -> HousingBar(a, b, at.along, FRAME_THICK) }.toMutableList()
         stemTo(cell, at.round(HOOP_RADIUS, 0.0))?.let(frame::add)
         val lampAt = at.ballMiddle.add(at.up.scale(HOOP_RADIUS + LAMP_HALF))
         val state = level.getBlockState(cell)

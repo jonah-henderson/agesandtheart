@@ -102,6 +102,12 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         if (powered !== network) change(powered, level)
     }
 
+    /** Sets each booster in [percents] to its percentage there, from now, as [powerBooster] powers one. */
+    fun setBoosterStrengths(percents: Map<BlockPos, Int>, level: ServerLevel) {
+        val set = network.withBoosterStrengths(percents, level.gameTime)
+        if (set !== network) change(set, level)
+    }
+
     fun addSpinner(anchor: BlockPos, level: ServerLevel) {
         val isAChange = anchor in network.anchors && network.spinnerAt(anchor) == null
         if (isAChange) change(network.withSpinner(anchor), level)
