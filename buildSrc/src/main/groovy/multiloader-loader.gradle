@@ -67,6 +67,15 @@ tasks.register('dev') {
     dependsOn('runClient')
 }
 
+// On a laptop with two graphics chips a game draws on the slower one unless it asks for the other. Only where NVIDIA's
+// driver is loaded, since a client asking for it anywhere else gets no window.
+if (new File('/proc/driver/nvidia/version').exists()) {
+    tasks.withType(JavaExec).matching { it.name == 'runClient' }.configureEach {
+        environment '__NV_PRIME_RENDER_OFFLOAD', '1'
+        environment '__GLX_VENDOR_LIBRARY_NAME', 'nvidia'
+    }
+}
+
 // Use dokka to generate javadoc for both Java and Kotlin sources instead of using the builtin javadoc
 // tools. This allows mixing Kotlin and Java — and here it is also the only way a loader's docs can cover
 // `common`, whose sources are compiled *into* this jar rather than consumed as one.
