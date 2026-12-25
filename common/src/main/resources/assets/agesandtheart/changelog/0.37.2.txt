@@ -1,0 +1,2 @@
+[balance] made wire spool recipe much more generous
+[bugfix] fix a bad crash every time you looked at a book linked to the End
