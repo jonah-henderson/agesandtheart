@@ -1,5 +1,5 @@
 {
-  "_comment": "Eight copper wires wound about a stick, as Immersive Engineering winds its coils. A spool strings eight blocks of guy wire.",
+  "_comment": "Eight copper wires wound about a stick make eight spools: a wire a spool, as Immersive Engineering's coils cost. A spool strings eight blocks of guy wire.",
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
@@ -13,6 +13,6 @@
   ],
   "result": {
     "id": "agesandtheart_locomotion:copper_wire_spool",
-    "count": 1
+    "count": 8
   }
 }
