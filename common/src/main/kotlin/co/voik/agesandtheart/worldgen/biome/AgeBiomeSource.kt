@@ -275,7 +275,7 @@ class AgeBiomeSource(
     companion object {
         val CODEC: MapCodec<AgeBiomeSource> = RecordCodecBuilder.mapCodec { instance ->
             instance.group(
-                BiomeSource.CODEC.fieldOf("under").forGetter { it.under },
+                BiomeSource.CODEC.fieldOf("under").forGetter { (it.under as? TableBiomeSource)?.searchable ?: it.under },
                 ClimateDepth.CODEC.optionalFieldOf("depth", AsSampled).forGetter { it.depth },
                 RegionalClimate.CODEC.optionalFieldOf("bias", RegionalClimate.NONE).forGetter { it.bent },
                 Grounding.CODEC.optionalFieldOf("grounding").forGetter { Optional.ofNullable(it.grounding) },

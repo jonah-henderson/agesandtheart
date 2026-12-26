@@ -201,13 +201,18 @@ private fun applied(
     weighsByTheStrongest: Boolean = false,
 ): Climate.ParameterList<Holder<Biome>> {
     val weighing = BiomeWeighing(byTheStrongest = weighsByTheStrongest, namesTakeTheLand = false)
-    return BiomePreference.applied(from, preferences.toList(), keepsOnlyNamed, NO_BIOMES, A_SEED, weighing = weighing)
+    return Climate.ParameterList(
+        BiomePreference.entriesApplied(from.values(), preferences.toList(), keepsOnlyNamed, NO_BIOMES, A_SEED, weighing = weighing),
+    )
 }
 
 /** [preferences] applied to [world] with named biomes taking the land, the river standing for the water. */
 private fun takenBy(world: Climate.ParameterList<Holder<Biome>>, vararg preferences: BiomePreference): Climate.ParameterList<Holder<Biome>> =
-    BiomePreference.applied(
-        world, preferences.toList(), false, NO_BIOMES, A_SEED, weighing = BiomeWeighing.ofGenerator(TAKING_GENERATOR), water = setOf(WATER),
+    Climate.ParameterList(
+        BiomePreference.entriesApplied(
+            world.values(), preferences.toList(), false, NO_BIOMES, A_SEED,
+            weighing = BiomeWeighing.ofGenerator(TAKING_GENERATOR), water = setOf(WATER),
+        ),
     )
 
 /** One entry of [biome] at each temperature in [temperatures], its other climate the same as every other's. */
@@ -253,7 +258,7 @@ private fun reachOf(table: Climate.ParameterList<Holder<Biome>>, biome: Identifi
 
 /**
  * A holder that knows its key and nothing else. Biomes are datapack content, so there is no registry to
- * take a reference from offline — and [BiomePreference.applied] only ever asks a holder its id.
+ * take a reference from offline — and [BiomePreference.entriesApplied] only ever asks a holder its id.
  */
 private fun standaloneHolder(biome: Identifier): Holder<Biome> =
     Holder.Reference.createStandAlone(BIOME_OWNER, ResourceKey.create(Registries.BIOME, biome))

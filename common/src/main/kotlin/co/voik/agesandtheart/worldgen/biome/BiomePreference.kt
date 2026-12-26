@@ -57,7 +57,7 @@ data class BiomePreference(
         const val STRUCK_OUT = 0.0
 
         /**
-         * [table] with every preference applied. Removals resolve first, so `except` beats a mention of the
+         * The entries of [table] with every preference applied. Removals resolve first, so `except` beats a mention of the
          * same biome whatever order the writer said them in. [keepsOnlyNamed] is `only`: everything
          * unnamed goes, and a mention among the survivors still widens. [homes] are where the biomes of ours
          * that declare one belong ([BiomeHome]).
@@ -71,24 +71,6 @@ data class BiomePreference(
          * land entry nobody spoke of becomes whichever named biome is nearest it in temperature and humidity, so two
          * named biomes split the land by climate, and only a trace of the rest ([TRACE_KEPT]) stays as it was. What
          * is in [water] keeps its own, so seas, rivers and beaches stand.
-         */
-        fun applied(
-            table: Climate.ParameterList<Holder<Biome>>,
-            preferences: List<BiomePreference>,
-            keepsOnlyNamed: Boolean,
-            biomes: HolderGetter<Biome>,
-            seed: Long,
-            homes: Map<Identifier, BiomeHome> = emptyMap(),
-            weighing: BiomeWeighing = BiomeWeighing.AS_FIRST_WRITTEN,
-            water: Set<Identifier> = emptySet(),
-        ): Climate.ParameterList<Holder<Biome>> {
-            val entries = entriesApplied(table.values(), preferences, keepsOnlyNamed, biomes, seed, homes, weighing, water)
-            return if (entries === table.values()) table else Climate.ParameterList(entries)
-        }
-
-        /**
-         * The same over a table's entries alone, for what only counts them. A [Climate.ParameterList] grows a tree to be
-         * searched as it is made, which over the overworld's thousands of entries costs more than all of this does.
          */
         fun entriesApplied(
             table: List<Pair<Climate.ParameterPoint, Holder<Biome>>>,
@@ -179,8 +161,12 @@ data class BiomePreference(
         ): List<Pair<Climate.ParameterPoint, Holder<Biome>>> {
             val takersEntries = (standing + added).filter { idOf(it.second) in takers }
             if (takersEntries.isEmpty()) return standing
+            // The table's thousands of boxes share a few dozen temperatures and humidities between them.
+            val nearestAt = HashMap<Pair<Climate.Parameter, Climate.Parameter>, Holder<Biome>>()
             fun nearestTaker(box: Climate.ParameterPoint): Holder<Biome> =
-                takersEntries.minBy { climateDistance(box, it.first) }.second
+                nearestAt.getOrPut(Pair(box.temperature(), box.humidity())) {
+                    takersEntries.minBy { climateDistance(box, it.first) }.second
+                }
             val trace = XoroshiroRandomSource(seed xor TRACE_SALT)
             return standing.zip(original) { entry, originalEntry ->
                 val originalBox = originalEntry.first

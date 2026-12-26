@@ -1,7 +1,7 @@
 package co.voik.agesandtheart.worldgen.biome
 
 /**
- * How a generator weighs what a book said of its biomes ([BiomePreference.applied]): every weight against the strongest
+ * How a generator weighs what a book said of its biomes ([BiomePreference.entriesApplied]): every weight against the strongest
  * asked for, and a biome named taking the land nobody spoke of. Taken from the generator an Age was written by, so the
  * generator, the setting its spending reads and its danger all judge its biomes alike.
  */

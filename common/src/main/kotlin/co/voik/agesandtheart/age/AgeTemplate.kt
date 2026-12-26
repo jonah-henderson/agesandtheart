@@ -12,6 +12,7 @@ import co.voik.agesandtheart.age.aspect.Underground
 import co.voik.agesandtheart.age.aspect.Structures
 import co.voik.agesandtheart.worldgen.field.SurfacingStrategy
 import co.voik.agesandtheart.worldgen.biome.BiomePreference
+import co.voik.agesandtheart.worldgen.biome.TableBiomeSource
 import co.voik.agesandtheart.worldgen.biome.BiomeHome
 import co.voik.agesandtheart.worldgen.biome.BiomeWeighing
 import com.mojang.datafixers.util.Pair
@@ -249,13 +250,16 @@ enum class AgeTemplate(
         val registries = server.registryAccess()
         val table = climateTable(registries) ?: return TheEndBiomeSource.create(registries.lookupOrThrow(Registries.BIOME))
         val biomes = registries.lookupOrThrow(Registries.BIOME)
-        val applied = BiomePreference.applied(table, preferences, keepsOnlyNamed, biomes, seed, BiomeHome.of(server), weighing, waterIn(biomes))
-        return MultiNoiseBiomeSource.createFromList(applied)
+        val homes = BiomeHome.of(server)
+        val entries = BiomePreference.entriesApplied(table.values(), preferences, keepsOnlyNamed, biomes, seed, homes, weighing, waterIn(biomes))
+        val isAsVanillaHasIt = entries === table.values()
+        // Vanilla's own table has its search tree already, and every Age that leaves it alone shares it.
+        return if (isAsVanillaHasIt) MultiNoiseBiomeSource.createFromList(table) else TableBiomeSource(entries)
     }
 
     /**
      * The entries of the climate table [biomesOf] looks biomes up in, the book's preferences applied, or null for the
-     * End's. For what only counts them: a biome source to be searched is far dearer to make.
+     * End's. For what only counts them.
      */
     fun biomeEntries(
         registries: HolderLookup.Provider,

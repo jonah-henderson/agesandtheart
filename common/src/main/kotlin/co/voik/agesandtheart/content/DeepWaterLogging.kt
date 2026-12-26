@@ -116,7 +116,7 @@ object DeepWaterLogging {
                 brought++
             }
         }
-        if (brought > 0) Constants.LOG.info("Deep waterlogging: brought {} block states into line", brought)
+        if (brought > 0) Constants.LOG.debug("Deep waterlogging: brought {} block states into line", brought)
     }
 
     /**

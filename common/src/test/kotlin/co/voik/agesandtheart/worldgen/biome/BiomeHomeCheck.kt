@@ -78,13 +78,15 @@ private val HOME = BiomeHome(
     ),
 )
 
-private fun applied(weight: Double): Climate.ParameterList<Holder<Biome>> = BiomePreference.applied(
-    Climate.ParameterList(listOf(Pair(Climate.parameters(0f, 0f, 0f, 0f, 0f, 0f, 0f), holderOf(NATIVE)))),
-    listOf(BiomePreference(HOMED, weight)),
-    keepsOnlyNamed = false,
-    biomes = HOLDERS,
-    seed = 7L,
-    homes = mapOf(HOMED to HOME),
+private fun applied(weight: Double): Climate.ParameterList<Holder<Biome>> = Climate.ParameterList(
+    BiomePreference.entriesApplied(
+        listOf(Pair(Climate.parameters(0f, 0f, 0f, 0f, 0f, 0f, 0f), holderOf(NATIVE))),
+        listOf(BiomePreference(HOMED, weight)),
+        keepsOnlyNamed = false,
+        biomes = HOLDERS,
+        seed = 7L,
+        homes = mapOf(HOMED to HOME),
+    ),
 )
 
 private fun entriesFor(table: Climate.ParameterList<Holder<Biome>>, biome: Identifier) =

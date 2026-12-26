@@ -160,7 +160,7 @@ class DescribingCheck : FunSpec({
         check(holds(table) == 0) { "the overworld already grows $from, so this is checking nothing" }
 
         fun grownWith(preference: BiomePreference) =
-            holds(BiomePreference.applied(table, listOf(preference), false, biomes, SAMPLE_SEED))
+            holds(Climate.ParameterList(BiomePreference.entriesApplied(table.values(), listOf(preference), false, biomes, SAMPLE_SEED)))
 
         check(grownWith(BiomePreference(from, WANTED, onlyWhereItGrows = true)) == 0) {
             "a description summoned $from into a table that never had it"
