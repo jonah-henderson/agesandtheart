@@ -141,6 +141,14 @@ accessible	field	net/minecraft/client/Camera	detached	Z
 accessible	field	net/minecraft/client/renderer/LevelRenderer	levelRenderState	Lnet/minecraft/client/renderer/state/level/LevelRenderState;
 mutable	field	net/minecraft/client/renderer/LevelRenderer	levelRenderState	Lnet/minecraft/client/renderer/state/level/LevelRenderState;
 
+# So a mirror's renderer can be attached to the level the player is in without `setLevel` telling every mod that the level
+# has been reloaded (`PreviewWorld.attachQuietly`): these are the fields `setLevel` and `allChanged` set.
+accessible	field	net/minecraft/client/renderer/extract/LevelExtractor	level	Lnet/minecraft/client/multiplayer/ClientLevel;
+accessible	field	net/minecraft/client/renderer/extract/LevelExtractor	lastViewDistance	I
+accessible	field	net/minecraft/client/renderer/extract/LevelExtractor	sectionUpdateTracker	Lnet/minecraft/client/SectionUpdateTracker;
+accessible	field	net/minecraft/client/renderer/extract/LevelExtractor	shouldInvalidateCompiledGeometry	Z
+accessible	field	net/minecraft/client/renderer/extract/LevelExtractor	shouldResetLevelRenderData	Z
+
 # So an Age can be given the air its book wrote, after the level exists.
 #
 # A level builds its attribute system when it is built, from the dimension and its biomes, and offers no

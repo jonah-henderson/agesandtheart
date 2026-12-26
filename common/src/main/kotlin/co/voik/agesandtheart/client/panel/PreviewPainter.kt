@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.client.panel
 
+import co.voik.agesandtheart.compat.CreateRendering
 import net.minecraft.client.renderer.state.level.ParticlesRenderState
 import co.voik.ephemeris.client.OffscreenLevelRender
 import com.mojang.blaze3d.pipeline.RenderTarget
@@ -192,6 +193,7 @@ class PreviewPainter {
             }
         }
 
+        CreateRendering.seenFrom(world.renderer, camera, state)
         PanelTarget.redirecting(target) {
             world.renderer.render(
                 GraphicsResourceAllocator.UNPOOLED,

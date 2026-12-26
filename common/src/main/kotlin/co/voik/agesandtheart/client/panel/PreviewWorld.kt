@@ -3,7 +3,9 @@ package co.voik.agesandtheart.client.panel
 import co.voik.agesandtheart.Constants
 import co.voik.agesandtheart.client.FissureField
 import co.voik.agesandtheart.compat.CreateLevels
+import co.voik.agesandtheart.compat.CreateRendering
 import net.minecraft.client.Minecraft
+import net.minecraft.client.SectionUpdateTracker
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.LevelRenderer
 import net.minecraft.client.renderer.extract.LevelExtractor
@@ -180,6 +182,37 @@ class PreviewWorld private constructor(
          */
         fun over(level: ClientLevel, width: Int, height: Int): PreviewWorld {
             val minecraft = Minecraft.getInstance()
+            val renderState = LevelRenderState()
+            val renderer = rendererOf(renderState, width, height)
+            val extractor = LevelExtractor(minecraft, renderState, renderer)
+            extractor.onResourceManagerReload(minecraft.resourceManager)
+            attachQuietly(extractor, level)
+            return PreviewWorld(level, renderer, extractor, renderState, ownsItsLevel = false)
+        }
+
+        /**
+         * `LevelExtractor.setLevel` for a level another renderer is already drawing, less the news that everything in it
+         * has changed. Other mods hear that by the level rather than by the renderer, and Flywheel throws away all it
+         * holds for the level, which the player's frame is part-way through drawing with.
+         */
+        private fun attachQuietly(extractor: LevelExtractor, level: ClientLevel) {
+            val minecraft = Minecraft.getInstance()
+            val viewDistance = minecraft.options.effectiveRenderDistance
+            val sections = SectionUpdateTracker(level, viewDistance)
+            sections.repositionCamera(SectionPos.of(minecraft.gameRenderer.mainCamera().position()))
+            extractor.level = level
+            extractor.lastViewDistance = viewDistance
+            extractor.sectionUpdateTracker = sections
+            extractor.shouldInvalidateCompiledGeometry = true
+            extractor.shouldResetLevelRenderData = true
+        }
+
+        /**
+         * A renderer drawing what [renderState] holds, sized to a [width] by [height] target. Its constructor takes the
+         * player's render state whatever it is given, so its own is assigned before it is used for anything.
+         */
+        private fun rendererOf(renderState: LevelRenderState, width: Int, height: Int): LevelRenderer {
+            val minecraft = Minecraft.getInstance()
             val renderer = LevelRenderer(
                 minecraft.entityRenderDispatcher,
                 minecraft.blockEntityRenderDispatcher,
@@ -191,12 +224,9 @@ class PreviewWorld private constructor(
                 width,
                 height,
             )
-            val renderState = LevelRenderState()
             renderer.levelRenderState = renderState
-            val extractor = LevelExtractor(minecraft, renderState, renderer)
-            extractor.onResourceManagerReload(minecraft.resourceManager)
-            extractor.setLevel(level)
-            return PreviewWorld(level, renderer, extractor, renderState, ownsItsLevel = false)
+            CreateRendering.drawsFrom(renderer, renderState)
+            return renderer
         }
 
         /** Null when the dimension type the server named is not in the client's registries. */
@@ -214,24 +244,8 @@ class PreviewWorld private constructor(
 
             // **The renderer no longer holds a level**: 26.2 split the pass in two, and what is bound to a level is the
             // extractor. It is sized to the largest target it is drawn onto, since it sizes its own targets from it.
-            val renderer = LevelRenderer(
-                minecraft.entityRenderDispatcher,
-                minecraft.blockEntityRenderDispatcher,
-                minecraft.modelManager,
-                minecraft.textureManager,
-                minecraft.atlasManager,
-                minecraft.shaderManager,
-                minecraft.gameRenderer,
-                description.width,
-                description.height,
-            )
             val renderState = LevelRenderState()
-            // **And the renderer has to be told about it, because its constructor was not.** Only the extractor half
-            // of 26.2's split takes a render state; `LevelRenderer` reaches for the player's on the last line of its
-            // constructor, so a second one built the sanctioned way draws the player's entities, block entities,
-            // clouds and dirty sections no matter which level the extractor beside it is filling. See the access
-            // widener for the whole of it. Assigned before the renderer is used for anything.
-            renderer.levelRenderState = renderState
+            val renderer = rendererOf(renderState, description.width, description.height)
             val extractor = LevelExtractor(minecraft, renderState, renderer)
             val level = ClientLevel(
                 connection,
