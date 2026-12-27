@@ -1,12 +1,30 @@
 {
   "_comment": [
-    "How much of what it is said of there is, as a multiple of what there would be. A quarter."
+    "How much of what it is said of there is, as a multiple of what there would be. A quarter. `scarce landmass` is little",
+    "land: a sea with a few small islands."
   ],
   "speech": "adjective",
+  "price": 1,
   "offers": [
     {
       "concept": "amount",
       "value": 0.25
+    },
+    {
+      "for": "landmass",
+      "chance_from_whole_age": 0.0,
+      "means": [
+        {
+          "chooses": {
+            "landmass": "archipelagic"
+          }
+        },
+        {
+          "sets": {
+            "landmass.size": "-1.0..-0.6"
+          }
+        }
+      ]
     }
   ]
 }

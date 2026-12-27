@@ -98,6 +98,11 @@ sealed interface Effect {
     data class Abundance(val rung: Double) : Effect {
         override val narrows get() = false
     }
+
+    /** [Abundance] of the members of [aspect] clearing [bars], said of some other part: `teeming sea` of what swims in it. */
+    data class AbundanceOf(val aspect: Aspect, val bars: Map<String, Double>, val rung: Double) : Effect {
+        override val narrows get() = false
+    }
 }
 
 /**

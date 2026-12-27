@@ -35,7 +35,8 @@ data class FoundBookDraft(
             val pages = grammar.expand(Random(seed))
             fun behaviourOf(page: String) = vocabulary.word(page)?.defaultSense?.behaviour
             fun isAQuantifier(page: String): Boolean {
-                val offers = vocabulary.word(page)?.senses.orEmpty().flatMap { it.offers }
+                // What it means of one part besides, `teeming sea`, makes it no less an amount.
+                val offers = vocabulary.word(page)?.senses.orEmpty().flatMap { it.offers }.filterNot { it.isAReading }
                 return offers.isNotEmpty() && offers.all { it.concept == AMOUNT }
             }
             fun isAModifier(page: String): Boolean {

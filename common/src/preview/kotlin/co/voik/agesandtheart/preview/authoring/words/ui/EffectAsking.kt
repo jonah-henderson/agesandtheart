@@ -79,6 +79,7 @@ class EffectAsking(private val corpus: WordCorpus, private val questions: Questi
             is Effect.Mints -> aMinting(effect, then)
             is Effect.Template -> aTemplateWorld(effect.name, then)
             is Effect.Abundance -> aRung(effect.rung, then)
+            is Effect.AbundanceOf -> key?.let { tag -> aBar(tag, effect.bars[tag] ?: DEFAULT_BAR) { then(effect.copy(bars = effect.bars + (tag to it))) } }
             is Effect.MadeOf, is Effect.Bans, is Effect.Wholly, is Effect.LinksIn -> says("this is made by an offer's value, not written")
         }
     }

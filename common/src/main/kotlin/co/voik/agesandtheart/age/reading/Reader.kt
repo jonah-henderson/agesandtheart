@@ -111,7 +111,7 @@ private class Pass(
             return false
         }
         val offered = things.flatMap { (at, sense) -> offersOf(at, sense, term) }
-        val passesOn = next != null && !next.isAge && offered.any { takenByAnyOf(next, it.offer) }
+        val passesOn = next != null && !next.isAge && offered.any { takenByAnyOf(next, it.offer) } && !isDescribedItself(term, things, next)
         if (passesOn) {
             things.forEach { (at, _) -> fates[at] = Fate.PassedOn(next.pages.first()) }
             travelling = travelling + offered
@@ -119,9 +119,21 @@ private class Pass(
         }
         val reaching = travelling
         val goingOn = mutableListOf<Travelling>()
-        for ((at, sense) in things) goingOn += close(at, sense, term, reaching, next)
+        for ((at, sense) in things) goingOn += close(at, sense, term, reaching, after)
         travelling = goingOn.distinct()
         return false
+    }
+
+    /**
+     * Whether [things] are a biome told something its part's page after it could not be, which stays the biome's own rather
+     * than passing on with it: `red desert biomes` are red deserts. Struck or kept, it narrows the page as any other does.
+     */
+    private fun isDescribedItself(term: Term, things: List<Pair<Int, Sense>>, next: Term): Boolean {
+        if (term.polarity != Polarity.ASSERTED || !isThePageOf(Aspect.BIOMES, next)) return false
+        fun takes(sense: Sense, offer: Offer) = matching.acceptanceFor(sense, offer)?.let { matching.valueFits(sense, it, offer) } == true
+        return things.any { (_, sense) ->
+            travelling.any { takes(sense, it.offer) && !fitsAnyOf(next, it.offer) }
+        }
     }
 
     /** Describing words, each taking a copy of what reached them; what none took travels on beside their offers. */
@@ -156,9 +168,11 @@ private class Pass(
      * A thing closing a phrase: what reaches it it takes where it accepts it, a member it takes naming the phrase in place
      * of its own; what it does not take is dropped, but for an offer from a page it took nothing of that is meant for
      * someone else, or that its part's own page straight after it may take — `plentiful inferno phenomena` is plentiful
-     * phenomena, infernos among them. Returns what travels on.
+     * phenomena, infernos among them — or, past a biome, that the thing after it takes: `stone jungle villages` is stone
+     * villages. Returns what travels on to [after].
      */
-    private fun close(at: Int, sense: Sense, term: Term, reaching: List<Travelling>, next: Term?): List<Travelling> {
+    private fun close(at: Int, sense: Sense, term: Term, reaching: List<Travelling>, after: List<Term>): List<Travelling> {
+        val next = after.firstOrNull()
         fates[at] = Fate.Closed
         placed += at
         val taken = gathered(sense, reaching).flatMap { take(at, sense, it) }
@@ -178,7 +192,10 @@ private class Pass(
         val own = named.map { EffectTemplate.fencedTo(it, sense.speaksFor) }.filterNot { (it as? Effect.Sets)?.parameter in saidOfIt }
         phrases += Phrase(at, sense.speaksFor, own, placements, term.polarity, term.sitedIn, term.everywhere, term.everyKind, term.joined)
         val itsPartFollows = isThePageOf(sense.speaksFor, next)
-        fun goesOn(it: Travelling) = it.page !in tookFrom && (it.offer.audience != Audience.Anyone || itsPartFollows)
+        val thingAfter = after.firstOrNull { it.isAge || it.pages.any { page -> words.word(pages[page])?.defaultSense?.endsAPhrase == true } }
+            ?.takeUnless { it.isAge || sense.biomeNamed == null }
+        fun isForWhatFollows(it: Travelling) = itsPartFollows || (thingAfter != null && fitsAnyOf(thingAfter, it.offer))
+        fun goesOn(it: Travelling) = it.page !in tookFrom && (it.offer.audience != Audience.Anyone || isForWhatFollows(it))
         return reaching.filter { travelling -> placements.none { it.from == travelling.page && it.offer == travelling.offer } }
             .filter(::goesOn)
     }

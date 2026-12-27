@@ -62,6 +62,13 @@ data class Arrangement(val terms: List<Term>, val fates: Map<Int, Fate>, val arr
     }
 }
 
+/** The biome this names, where it is one: the one member of the biomes it chooses. */
+internal val Sense.biomeNamed: Identifier?
+    get() {
+        val choice = means.singleOrNull() as? Effect.Chooses ?: return null
+        return if (choice.aspect == Aspect.BIOMES) Identifier.tryParse(choice.member) else null
+    }
+
 /** The arranging under way, as the structure words see it. */
 class Arranging internal constructor(val pages: List<String>, private val words: Words) {
     val terms = mutableListOf<Term>()
@@ -177,20 +184,25 @@ class Arranging internal constructor(val pages: List<String>, private val words:
 
     /**
      * Whether what is described at [from] takes a block as the whole of it: an `age`, structures or trees. Describing
-     * words and what `and` joins are passed over. Where nothing more is described it is said of the `age` before, as a
-     * ban is.
+     * words and what `and` joins are passed over, and so is a biome where it stands before one: `all stone jungle villages`.
+     * Where nothing more is described it is said of the `age` before, as a ban is.
      */
     private fun canBeAllOfABlock(from: Int): Boolean {
+        var isPastABiome = false
         for (at in from..pages.lastIndex) {
             val structure = structureAt(at)
             if (structure == StructureWord.And) continue
-            if (structure != null) return structure == StructureWord.Age
+            if (structure != null) return structure == StructureWord.Age && !isPastABiome
             val sense = senseAt(at) ?: continue
             if (!sense.endsAPhrase) continue
+            if (sense.biomeNamed != null) {
+                isPastABiome = true
+                continue
+            }
             // A minted thing is of its one block already: `all gold_block pyramids` is every one.
             return sense.acceptanceOf(CoreConcepts.WHOLLY) != null && sense.means.none { it is Effect.Mints }
         }
-        return terms.any(Term::isAge)
+        return terms.any(Term::isAge) && !isPastABiome
     }
 
     internal fun finish() {
@@ -202,10 +214,7 @@ class Arranging internal constructor(val pages: List<String>, private val words:
     fun isThePageOf(part: Aspect, at: Int): Boolean = word(at)?.let { it.id == words.partPage(part)?.id } == true
 
     /** The biome [at] names, where its word is one: the one member of the biomes it chooses. */
-    fun biomeNamedAt(at: Int): Identifier? {
-        val choice = senseAt(at)?.means?.singleOrNull() as? Effect.Chooses ?: return null
-        return if (choice.aspect == Aspect.BIOMES) Identifier.tryParse(choice.member) else null
-    }
+    fun biomeNamedAt(at: Int): Identifier? = senseAt(at)?.biomeNamed
 
     private companion object {
         /** The parts whose things can be put in one biome. */

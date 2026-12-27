@@ -137,8 +137,8 @@ val Effect.decision: String
         is Effect.Chooses, is Effect.Admits, is Effect.Excludes, is Effect.Restricts -> Decision.MEMBERS
         is Effect.Mints -> Decision.MINTS
         is Effect.MadeOf -> Decision.SUBSTANCE
-        is Effect.Bends, is Effect.Leans, is Effect.LeansEverywhere, is Effect.Abundance, is Effect.Template,
-        is Effect.Bans, is Effect.Wholly, is Effect.LinksIn -> Decision.KEPT
+        is Effect.Bends, is Effect.Leans, is Effect.LeansEverywhere, is Effect.Abundance, is Effect.AbundanceOf,
+        is Effect.Template, is Effect.Bans, is Effect.Wholly, is Effect.LinksIn -> Decision.KEPT
     }
 
 /** Whether this effect came to nothing, where [lost] is what came to nothing at its landing's place. */

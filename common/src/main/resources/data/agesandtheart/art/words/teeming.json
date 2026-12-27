@@ -1,12 +1,65 @@
 {
   "_comment": [
-    "How much of what it is said of there is, as a multiple of what there would be. Four times."
+    "How much of what it is said of there is, as a multiple of what there would be. Four times. Said of a place it is",
+    "what lives there: `teeming sea` all that swims but what hunts you, `teeming landmass` the animals on the land."
   ],
   "speech": "adjective",
   "offers": [
     {
       "concept": "amount",
       "value": 4.0
+    },
+    {
+      "for": "sea",
+      "chance_from_whole_age": 0.0,
+      "means": [
+        {
+          "abundance_of": {
+            "inhabitants": {
+              "times": 4.0,
+              "only": {
+                "aquatic": ">0.3",
+                "hostile": "<0.3"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "for": "waters",
+      "chance_from_whole_age": 0.0,
+      "means": [
+        {
+          "abundance_of": {
+            "inhabitants": {
+              "times": 4.0,
+              "only": {
+                "aquatic": ">0.3",
+                "hostile": "<0.3"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "for": "landmass",
+      "chance_from_whole_age": 0.0,
+      "means": [
+        {
+          "abundance_of": {
+            "inhabitants": {
+              "times": 4.0,
+              "only": {
+                "fauna": ">0.3",
+                "aquatic": "<0.3",
+                "cavernous": "<0.3"
+              }
+            }
+          }
+        }
+      ]
     }
   ]
 }

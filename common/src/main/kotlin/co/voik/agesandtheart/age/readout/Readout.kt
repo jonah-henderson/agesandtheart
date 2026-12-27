@@ -5,6 +5,7 @@ import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Polarity
 import co.voik.agesandtheart.age.reading.Drawn
 import co.voik.agesandtheart.age.reading.Phrase
+import co.voik.agesandtheart.age.reading.Placement
 import co.voik.agesandtheart.age.reading.Reading
 import co.voik.agesandtheart.age.resolution.Effect
 import co.voik.agesandtheart.age.resolution.Landing
@@ -113,10 +114,12 @@ private class Telling(
         val own = landed.filter { if (headPage != null) it.page == headPage else it.word == head.name || it.word == words.pageFor(head) }
         val ofOthers = (landed - own.toSet()).groupBy { it.page }.filterValues(::held)
         val isNarrowed = polarity != Polarity.ASSERTED
-        val pages = if (isNarrowed && held(own)) narrowing(saidOf) else ofOthers.keys.sorted()
+        val narrowedBy = if (isNarrowed && held(landed)) narrowing(saidOf) else emptyList()
+        if (narrowedBy.isNotEmpty()) return narrowed(head, narrowedBy, saidOf, about, polarity, sitedIn, everywhere)
+        val pages = ofOthers.keys.sorted()
         if (pages.isEmpty() && !held(own)) return emptyList()
         val sense = headPage?.let(::senseReadAt) ?: head.defaultSense
-        val amounts = pages.filter { page -> ofOthers[page].orEmpty().any { landing -> landing.effects.any { it is Effect.Abundance } } }
+        val amounts = pages.filter { page -> ofOthers[page].orEmpty().any { landing -> landing.aspect == about && landing.effects.any { it is Effect.Abundance } } }
         val members = pages.filter { page -> offersAMember(page) && ofOthers[page].orEmpty().any { it.aspect == about && it.namesMembers } }
         val substances = pages.filter { page -> ofOthers[page].orEmpty().any { landing -> landing.effects.any { it is Effect.MadeOf } } }
         val described = pages - amounts.toSet() - members.toSet()
@@ -151,7 +154,11 @@ private class Telling(
                 landing.place.members == Members.All && landing.effects.any { it is Effect.Abundance }
             fun countsTheWholeAt(page: Int) = ofOthers[page].orEmpty().any(::isAnAmountOfTheWhole)
             val countsTheWhole = !emptied && amounts.any(::countsTheWholeAt)
-            if (!countsTheWhole) return said(termsOf((members + described).sorted()) + itself)
+            if (!countsTheWhole) {
+                val rung = amounts.firstOrNull()?.let { written[it] }
+                fun counted(page: Int) = termsOf(listOf(page)).map { if (page in members) it.copy(quantifier = rung) else it }
+                return said((members + described).sorted().flatMap(::counted) + itself)
+            }
             // An amount said of the whole, with whatever else was, "its phenomena are plentiful and foreboding", after
             // any it names: "its phenomena include infernos".
             val anAmount = said(termsOf(described.sorted()), subject = headTerm)
@@ -171,13 +178,40 @@ private class Telling(
         }
         val meansMembers = sense?.means.orEmpty().any { it is Effect.Chooses || it is Effect.Admits || it is Effect.Restricts }
         val offersItself = sense?.offers.orEmpty().any { it.concept == CoreConcepts.MEMBER }
-        val namesMembers = tookACreature || meansMembers || offersItself || isNarrowed
+        val namesMembers = tookACreature || meansMembers || offersItself
         val hasSomethingSaidOfIt = described.isNotEmpty() || amounts.isNotEmpty()
         if (namesMembers && hasSomethingSaidOfIt) {
             return said(termsOf((members + described).sorted()), subject = headTerm)
         }
         val ownTerm = listOf(headTerm).takeIf { held(own) || members.isEmpty() }.orEmpty()
         return said(termsOf((members + described).sorted()) + ownTerm)
+    }
+
+    /**
+     * A negated or `only` thing with what narrowed it, [pages], said together with its polarity over both: "no oak trees",
+     * "only teeming villages", "no red trees". A member it took is what it is about.
+     */
+    private fun narrowed(
+        head: Word,
+        pages: List<Int>,
+        saidOf: Int,
+        about: Aspect,
+        polarity: Polarity,
+        sitedIn: Identifier?,
+        everywhere: Boolean,
+    ): List<ReadoutClause> {
+        val placements = reading.phrases.firstOrNull { it.head == saidOf }?.placements.orEmpty()
+        fun took(page: Int, isIt: (Placement) -> Boolean) = placements.any { it.from == page && isIt(it) }
+        val members = pages.filter { page -> took(page) { it.offer.concept == CoreConcepts.MEMBER } }
+        val amounts = pages.filter { page -> took(page) { placement -> placement.effects.any { it is Effect.Abundance } } } - members.toSet()
+        val described = (pages - members.toSet() - amounts.toSet()).mapNotNull(::termOf)
+        val named = members.mapNotNull(::termOf).ifEmpty { listOfNotNull(term(head, emptyList())) }.map { term ->
+            val speech = if (term.speech == Speech.ADJECTIVE) Speech.PLURAL else term.speech
+            term.copy(speech = speech, polarity = polarity, quantifier = amounts.firstOrNull()?.let { written[it] })
+        }
+        val confinedTo = sitedIn?.let(::biomeTerm)
+        if (described.isEmpty()) return listOf(ReadoutClause(about, named, confinedTo, everywhere))
+        return named.map { ReadoutClause(about, emptyList(), confinedTo, everywhere, shape = ReadoutShape(it, qualities = described)) }
     }
 
     /** The pages a negated or `only` thing took, which narrowed it: said with it, since it lands as one claim. */

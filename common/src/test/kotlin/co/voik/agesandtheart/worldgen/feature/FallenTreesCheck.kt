@@ -12,7 +12,7 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.levelgen.feature.FallenTreeFeature
 import net.minecraft.world.level.levelgen.feature.Feature
-import net.minecraft.world.level.levelgen.feature.RandomSelectorFeature
+import net.minecraft.world.level.levelgen.feature.RandomBooleanSelectorFeature
 import net.minecraft.world.level.levelgen.feature.TreeFeature
 import net.minecraft.world.level.levelgen.feature.stateproviders.SimpleStateProvider
 import net.minecraft.world.level.levelgen.placement.PlacedFeature
@@ -31,19 +31,15 @@ class FallenTreesCheck : FunSpec({
 
     fun logOf(fallen: FallenTreeFeature): Block? = (fallen.trunkProvider().value() as? SimpleStateProvider)?.state()?.block
 
-    // RandomSelectorFeature is deprecated and vanilla's own features are still built of it.
-    @Suppress("DEPRECATION")
-    fun fellingOf(feature: Holder<PlacedFeature>): RandomSelectorFeature? {
-        val held = feature.value().feature().value() as? RandomSelectorFeature ?: return null
-        return held.takeIf { it.defaultFeature().value().feature().value() is TreeFeature }
+    fun fellingOf(feature: Holder<PlacedFeature>): RandomBooleanSelectorFeature? {
+        val held = feature.value().feature().value() as? RandomBooleanSelectorFeature ?: return null
+        return held.takeIf { it.featureFalse().value().feature().value() is TreeFeature }
     }
 
     test("a tree with a fallen tree of its own log falls as vanilla's, mushrooms and all") {
         val birch = felled("birch_checked")
         val felling = checkNotNull(fellingOf(birch)) { "the birch was not made a choice between standing and fallen" }
-        val fallen = felling.features().single()
-        check(fallen.chance() == FallenTrees.SHARE_FALLEN) { "the birch falls ${fallen.chance()} of the time" }
-        val laid = fallen.feature().value().feature().value() as FallenTreeFeature
+        val laid = felling.featureTrue().value().feature().value() as FallenTreeFeature
         check(logOf(laid) == Blocks.BIRCH_LOG) { "the birch falls as ${logOf(laid)}" }
         check(laid.logDecorators().isNotEmpty()) { "the fallen birch lost vanilla's decorations" }
     }

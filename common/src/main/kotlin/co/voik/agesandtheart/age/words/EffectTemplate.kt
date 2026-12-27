@@ -167,6 +167,7 @@ private data class EffectSpelling(
     val bans: String? = null,
     val wholly: String? = null,
     val abundance: Either<String, Double>? = null,
+    val abundanceOf: Map<Aspect, AbundanceOfSpelling>? = null,
     /** What a taking `sets` or `bends` reads each value as. */
     val readAs: Map<String, String>? = null,
     /** The part of the value each effect here asks for: `"when": "porous"`. */
@@ -213,6 +214,7 @@ private data class EffectSpelling(
         scalar(bans, EffectTemplate.Verb.BANS, Effect::Bans)
         scalar(wholly, EffectTemplate.Verb.WHOLLY, Effect::Wholly)
         abundance?.ifLeft { taking(EffectTemplate.Verb.ABUNDANCE, it) }?.ifRight { templates += EffectTemplate.Fixed(Effect.Abundance(it)) }
+        abundanceOf?.forEach { (aspect, of) -> templates += EffectTemplate.Fixed(Effect.AbundanceOf(aspect, of.only, of.times)) }
         return when {
             problems.isNotEmpty() -> DataResult.error { problems.joinToString("; ") }
             templates.isEmpty() -> DataResult.error { "an effect object that holds no effect" }
@@ -257,6 +259,7 @@ private data class EffectSpelling(
         if (bans != null) add("bans")
         if (wholly != null) add("wholly")
         if (abundance != null) add("abundance")
+        if (abundanceOf != null) add("abundance_of")
     }
 
     companion object {
@@ -315,6 +318,7 @@ private data class EffectSpelling(
             is Effect.Bans -> EffectSpelling(bans = effect.block)
             is Effect.Wholly -> EffectSpelling(wholly = effect.block)
             is Effect.Abundance -> EffectSpelling(abundance = Either.right(effect.rung))
+            is Effect.AbundanceOf -> EffectSpelling(abundanceOf = mapOf(effect.aspect to AbundanceOfSpelling(effect.rung, effect.bars)))
             is Effect.LinksIn -> error("an arrival is made by its structure word, never written in a file")
         }
 
@@ -340,15 +344,28 @@ private data class EffectSpelling(
                 Codec.STRING.optionalFieldOf("bans").forGetter { Optional.ofNullable(it.bans) },
                 Codec.STRING.optionalFieldOf("wholly").forGetter { Optional.ofNullable(it.wholly) },
                 targetOr(Codec.DOUBLE).optionalFieldOf("abundance").forGetter { it.abundance.optional() },
+                Codec.unboundedMap(PART, AbundanceOfSpelling.CODEC).optionalFieldOf("abundance_of").forGetter { Optional.ofNullable(it.abundanceOf) },
                 STRINGS.optionalFieldOf("as").forGetter { Optional.ofNullable(it.readAs) },
                 Codec.STRING.optionalFieldOf("when").forGetter { Optional.ofNullable(it.whenNamed) },
-            ).apply(instance) { sets, bends, chooses, admits, excludes, restricts, leans, mints, template, madeOf, bans, wholly, abundance, readAs, whenNamed ->
+            ).apply(instance) { sets, bends, chooses, admits, excludes, restricts, leans, mints, template, madeOf, bans, wholly, abundance, abundanceOf, readAs, whenNamed ->
                 EffectSpelling(
                     sets.orElse(null), bends.orElse(null), chooses.orElse(null), admits.orElse(null), excludes.orElse(null),
                     restricts.orElse(null), leans.orElse(null), mints.orElse(null), template.orElse(null), madeOf.orElse(null),
-                    bans.orElse(null), wholly.orElse(null), abundance.orElse(null), readAs.orElse(null), whenNamed.orElse(null),
+                    bans.orElse(null), wholly.orElse(null), abundance.orElse(null), abundanceOf.orElse(null), readAs.orElse(null), whenNamed.orElse(null),
                 )
             }
+        }
+    }
+}
+
+/** How many times as many there are of the members clearing [only], as a file spells it. */
+private data class AbundanceOfSpelling(val times: Double, val only: Map<String, Double>) {
+    companion object {
+        val CODEC: Codec<AbundanceOfSpelling> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.DOUBLE.fieldOf("times").forGetter(AbundanceOfSpelling::times),
+                Codec.unboundedMap(Codec.STRING, Bars.CODEC).fieldOf("only").forGetter(AbundanceOfSpelling::only),
+            ).apply(instance, ::AbundanceOfSpelling)
         }
     }
 }

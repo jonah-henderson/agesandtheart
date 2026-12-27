@@ -79,7 +79,7 @@ class FoundBooksCheck : FunSpec({
 private fun judged(kind: FoundBookKind, seed: Long, pages: List<String>, written: Written, words: Words): JudgedBook {
     fun behaviourOf(page: String) = words.word(page)?.defaultSense?.behaviour?.path
     fun isAQuantifier(page: String): Boolean {
-        val offers = words.word(page)?.senses.orEmpty().flatMap { it.offers }
+        val offers = words.word(page)?.senses.orEmpty().flatMap { it.offers }.filterNot { it.isAReading }
         return offers.isNotEmpty() && offers.all { it.concept == AMOUNT }
     }
     fun isAModifier(page: String): Boolean {

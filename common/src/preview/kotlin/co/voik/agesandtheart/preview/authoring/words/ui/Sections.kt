@@ -395,6 +395,9 @@ class Sections(private val corpus: WordCorpus) {
             is Effect.Mints -> listOf(null to said("mints", effect.pattern, effect.unstated?.let { "of $it" } ?: "of what its clause lays"))
             is Effect.Template -> listOf(null to said("begins", "from", effect.name))
             is Effect.Abundance -> listOf(null to said("asks", "for", "${Rung.spelled(effect.rung)} times as many"))
+            is Effect.AbundanceOf -> effect.bars.entries.map { (tag, bar) ->
+                tag to said("asks", effect.aspect.page, "${Rung.spelled(effect.rung)} times as many #$tag ${Bars.spell(bar)}")
+            }
             is Effect.MadeOf -> listOf(null to said("made", "of", effect.substance))
             is Effect.Bans -> listOf(null to said("bans", "", effect.block))
             is Effect.Wholly -> listOf(null to said("is all", "", effect.block))

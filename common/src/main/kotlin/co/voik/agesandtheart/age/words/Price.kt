@@ -33,7 +33,7 @@ object Price {
         is Effect.Mints -> setOf(Aspect.FEATURES)
         is Effect.Bans, is Effect.Wholly -> setOf(Aspect.TERRAIN)
         is Effect.Template, is Effect.Bends, is Effect.Admits, is Effect.Leans, is Effect.LeansEverywhere,
-        is Effect.Abundance, is Effect.MadeOf, is Effect.LinksIn,
+        is Effect.Abundance, is Effect.AbundanceOf, is Effect.MadeOf, is Effect.LinksIn,
         -> emptySet()
     }
 }

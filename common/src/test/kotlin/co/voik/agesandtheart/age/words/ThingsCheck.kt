@@ -91,6 +91,23 @@ class ThingsCheck : FunSpec({
         check(wholly("stone age").isEmpty() && drawn("all lava age").dangling.any { it.written == "all" }) { "a plain or a flowing Age was made whole" }
     }
 
+    test("a place teems with what lives there and nothing that hunts, and little land is small islands") {
+        fun teeming(book: String) = landed(book).single { Effect.Abundance(4.0) in it.effects }.place.members.toString()
+        for (book in listOf("teeming sea age", "teeming ocean age")) {
+            check("minecraft:cod" in teeming(book) && "drowned" !in teeming(book)) { "'$book' teems with ${teeming(book)}" }
+        }
+        val onLand = teeming("teeming landmass age")
+        check("minecraft:cow" in onLand && "minecraft:cod" !in onLand && "minecraft:zombie" !in onLand) { "the land teems with $onLand" }
+        check(Effect.Chooses(Aspect.TERRAIN, "archipelagic") in effects("scarce landmass age")) { "little land was no islands" }
+    }
+
+    test("what is said of a biome stays its own before `biomes`, and what it cannot take goes on to the thing after it") {
+        check(effects("red desert biomes age").toSet() == effects("red desert age").toSet()) { "red desert biomes: ${effects("red desert biomes age")}" }
+        check(Effect.Chooses(Aspect.BIOMES, "minecraft:desert") in effects("large desert biomes age")) { "large desert biomes held no desert" }
+        check(set("stone jungle villages age", Aspect.STRUCTURES, "material") == listOf("minecraft:stone")) { "the jungle kept the stone" }
+        check(set("all stone jungle villages age", Aspect.STRUCTURES, "wholly") == listOf("true")) { "the jungle kept the villages from being all stone" }
+    }
+
     test("`ocean` is the biome named alone, and the sea where it is described or struck") {
         fun partsOf(book: String) = landed(book).map { it.place.aspect }.toSet()
         for (book in listOf("ocean age", "only ocean age")) check(partsOf(book) == setOf(Aspect.BIOMES)) { "'$book' landed on ${partsOf(book)}" }

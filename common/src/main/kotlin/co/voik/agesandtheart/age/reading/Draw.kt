@@ -309,15 +309,20 @@ private class Drawing(
         val part = phrase.part ?: return null
         val holdsMembersToChooseBetween = part.holds == Holds.WEIGHTED_SET || (part.holds == Holds.CATALOGUE && !part.open)
         val bars = phrase.own.filterIsInstance<Effect.Restricts>().filter { it.aspect == part }.map { it.bars }
-        if (!holdsMembersToChooseBetween || bars.isEmpty()) return null
+        return if (!holdsMembersToChooseBetween || bars.isEmpty()) null else membersClearing(part, bars)
+    }
+
+    /** The members of [part] the Age could hold that clear every one of [bars], or null where none does. */
+    private fun membersClearing(part: Aspect, bars: List<Map<String, Double>>): Set<String>? {
         fun clearsEveryBar(member: Taggable) = bars.all { Bars.cleared(world.tagsOf(member), it) }
         return world.availableToBroadWordsIn(part).filter(::clearsEveryBar).map { it.key }.toSet().ifEmpty { null }
     }
 
     /**
      * Whether a phrase naming members only describes them, asking for none: `deserted villages` is about the villages
-     * there are, and `red oak trees` about the oaks, though `oak` named them and not `trees`. Not where it asks an amount or a polarity, nor where its members are not there until something brings them,
-     * and a bar is no description: `settled ruins` asks for ruins that are lived in.
+     * there are, and `red oak trees` about the oaks, though `oak` named them and not `trees`. Not where it asks an amount or a polarity,
+     * nor where its members are not there until something brings them, nor of a biome said beside `biomes`, whose settings
+     * are every biome's: `large desert biomes` asks for deserts. And a bar is no description: `settled ruins` asks for ruins that are lived in.
      */
     private fun onlyDescribes(phrase: Phrase, named: Set<String>?): Boolean {
         val part = phrase.part ?: return false
@@ -330,7 +335,8 @@ private class Drawing(
         val isAsserted = phrase.polarity == Polarity.ASSERTED
         // Said of a place they are asked for there: `red trees in desert` is red trees where there were none.
         val isPut = phrase.sitedIn != null || phrase.everywhere || phrase.everyKind
-        return !isPut && namesMembers && describes && !asksForAnAmount && isAsserted && isAPopulationOfMembers && namedAreThereAnyway
+        val isOfEveryBiome = part == Aspect.BIOMES && phrase.own.none(::namesMembers)
+        return !isPut && !isOfEveryBiome && namesMembers && describes && !asksForAnAmount && isAsserted && isAPopulationOfMembers && namedAreThereAnyway
     }
 
     private fun namesMembers(effect: Effect) = effect is Effect.Chooses || effect is Effect.Restricts
@@ -470,12 +476,19 @@ private class Drawing(
      * that part — a parameter fenced elsewhere, a lean on another part, is said of all of that one.
      */
     private fun landingsOf(effects: List<Effect>, part: Aspect?, members: Members): List<Pair<Place, List<Effect>>> {
-        val placed = effects.flatMap { effect -> aspectsOf(effect, part).map { aspect -> aspect to localised(effect, aspect) } }
+        val (ofOthers, ofThis) = effects.partition { it is Effect.AbundanceOf }
+        val placed = ofThis.flatMap { effect -> aspectsOf(effect, part).map { aspect -> aspect to localised(effect, aspect) } }
         val grouped = placed.groupBy({ it.first }, { it.second }).toSortedMap(compareBy(Aspect::ordinal)).map { (aspect, here) ->
             val place = Place(aspect, if (aspect == part) members else Members.All)
             place to here.distinct().filterNot { countsNothing(it, place) }
         }
-        return grouped.filter { (_, here) -> here.isNotEmpty() }
+        return grouped.filter { (_, here) -> here.isNotEmpty() } + ofOthers.filterIsInstance<Effect.AbundanceOf>().mapNotNull(::counting)
+    }
+
+    /** What [amount] counts, as an amount said of those members by name: `teeming sea` is as many again of each that swims. */
+    private fun counting(amount: Effect.AbundanceOf): Pair<Place, List<Effect>>? {
+        val counted = membersClearing(amount.aspect, listOf(amount.bars)) ?: return null
+        return Place(amount.aspect, Members.Named(counted)) to listOf(Effect.Abundance(amount.rung))
     }
 
     /** An abundance said of a catalogue counts a member it names, and of the whole of one, which has nothing to count, nothing: `few underground`. */
@@ -495,6 +508,7 @@ private class Drawing(
         is Effect.Leans -> listOf(effect.aspect)
         is Effect.LeansEverywhere -> Aspect.entries.filter { it.holds == Holds.CATALOGUE || it.holds == Holds.WEIGHTED_SET }
         is Effect.Mints -> listOf(part ?: Aspect.FEATURES)
+        is Effect.AbundanceOf -> listOf(effect.aspect)
         is Effect.Abundance, is Effect.MadeOf -> listOfNotNull(part)
         is Effect.Template, is Effect.Bans, is Effect.Wholly, is Effect.LinksIn -> emptyList()
     }

@@ -351,6 +351,8 @@ object Features {
         veinsMadeUpFor: Double? = null,
         /** Whether trees a book put somewhere are scattered and rooted there ([PutTrees]), as every Age's are but the oldest's. */
         rootsPutTrees: Boolean = true,
+        /** Whether a tree falls or stands by an even draw ([FallenTrees]), as every Age's do but the older ones'. */
+        fellsEvenly: Boolean = true,
     ): (Holder<Biome>) -> BiomeGenerationSettings {
         val claims = options.claimsOn(PLACES)
         val asked = PLACES.skewOf(claims)
@@ -364,6 +366,7 @@ object Features {
             rock = rock,
             veinsMadeUpFor = veinsMadeUpFor?.coerceIn(0.0, 1.0),
             rootsPutTrees = rootsPutTrees,
+            fellsEvenly = fellsEvenly,
         )
         val scoped = claims.any { it.confinedTo != null }
         if (asked.isSilent && !scoped && shape.asksForNothing) {
@@ -433,6 +436,7 @@ object Features {
         /** How far the veins a rock of ours lacks were asked for, or null. */
         private val veinsMadeUpFor: Double?,
         val rootsPutTrees: Boolean,
+        private val fellsEvenly: Boolean,
     ) {
         /** Nothing turned, and nothing to reach — the case where a feature is handed back untouched. */
         val asksForNothing: Boolean
@@ -504,8 +508,8 @@ object Features {
             val saidOfItself = key in options.holdersOfAny(FALLEN).only && options.isTrue(FALLEN, member = key)
             if (saidOfItself && FeatureShape.isAFormation(named)) return FeatureShape.toppled(feature)
             return when {
-                treesFall -> FallenTrees.felled(feature, registries)
-                fallenLogs.isNotEmpty() -> FallenTrees.felled(feature, registries, fallenLogs)
+                treesFall -> FallenTrees.felled(feature, registries, isEvenlyDrawn = fellsEvenly)
+                fallenLogs.isNotEmpty() -> FallenTrees.felled(feature, registries, fallenLogs, isEvenlyDrawn = fellsEvenly)
                 else -> feature
             }
         }

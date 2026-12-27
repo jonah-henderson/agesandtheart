@@ -29,20 +29,25 @@ import net.minecraft.world.level.levelgen.placement.PlacedFeature
  */
 object FallenTrees {
 
-    /** The share of the trees that lie fallen. */
-    const val SHARE_FALLEN = 0.5f
+    /** The share of the trees that lie fallen: half, as [RandomBooleanSelectorFeature] draws them. */
+    private const val SHARE_FALLEN = 0.5f
 
     /**
      * [feature] with every tree it grows of one of [logs] fallen [SHARE_FALLEN] of the time — every tree, where [logs]
-     * is null — or itself where it grows none.
+     * is null — or itself where it grows none. [isEvenlyDrawn] is false for the Ages that drew each tree the older way.
      */
-    fun felled(feature: Holder<PlacedFeature>, registries: HolderLookup.Provider, logs: Set<Block>? = null): Holder<PlacedFeature> {
+    fun felled(
+        feature: Holder<PlacedFeature>,
+        registries: HolderLookup.Provider,
+        logs: Set<Block>? = null,
+        isEvenlyDrawn: Boolean = true,
+    ): Holder<PlacedFeature> {
         if (!FeatureShape.growsTrees(feature)) return feature
         val fallenTrees = registries.lookupOrThrow(Registries.FEATURE).listElements()
             .filter { it.value() is FallenTreeFeature }
             .toList()
             .sortedBy { it.key().identifier().toString() }
-        return Felling(fallenTrees, logs).placed(feature)
+        return Felling(fallenTrees, logs, isEvenlyDrawn).placed(feature)
     }
 
     /** [feature] with each thing it chooses between or lays in turn made over by [placed], or null where it does neither. */
@@ -59,7 +64,11 @@ object FallenTrees {
         else -> null
     }
 
-    private class Felling(private val fallenTrees: List<Holder.Reference<Feature>>, private val logs: Set<Block>?) {
+    private class Felling(
+        private val fallenTrees: List<Holder.Reference<Feature>>,
+        private val logs: Set<Block>?,
+        private val isEvenlyDrawn: Boolean,
+    ) {
 
         fun placed(feature: Holder<PlacedFeature>): Holder<PlacedFeature> {
             val placed = feature.value()
@@ -73,11 +82,12 @@ object FallenTrees {
 
         private fun falls(tree: TreeFeature): Boolean = logs == null || TreeKinds.logOf(tree) in logs
 
-        // RandomSelectorFeature is deprecated and vanilla's own features are still built of it.
+        // An Age that drew its trees with the deprecated selector keeps it, so its next chunks meet the ones it has.
         @Suppress("DEPRECATION")
         private fun standingOrFallen(tree: Holder<Feature>, held: TreeFeature): Feature {
             val standing = Holder.direct(PlacedFeature(tree, emptyList()))
             val fallen = Holder.direct(PlacedFeature(Holder.direct(fallenOf(held)), emptyList()))
+            if (isEvenlyDrawn) return RandomBooleanSelectorFeature(fallen, standing)
             return RandomSelectorFeature(listOf(WeightedPlacedFeature(fallen, SHARE_FALLEN)), standing)
         }
 
