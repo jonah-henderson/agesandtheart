@@ -1,0 +1,42 @@
+{
+  "_comment": [
+    "[AI] How rich a written Age is, in points (design 2, \"Extravagance\"), where the server charges for richness.",
+    "A block's points are its score times how the book uses it; one material counts once, for its richest use, and",
+    "different materials add up. A thousand points is collapse, and short of it the points buy a share of every other",
+    "effect instability sells. Only what the book adds counts, never what its world holds anyway.",
+    "",
+    "`materials`: what each is worth, and its blocks, by id or by `#tag`. A block in none is worth nothing. A server's",
+    "configuration scores a material, a block or a tag over these.",
+    "",
+    "`uses`: what a score of 1 is worth used each way. `ground` is the rock, the surface or the sea, in any one region.",
+    "`built` is a formation, tree or structure made of it, and `named` ore or anything else placed that holds it, each",
+    "times its amount and its size. `boosted` is what grows there anyway made commoner or bigger without being named.",
+    "However little a use comes to, it is worth at least `least`."
+  ],
+  "materials": {
+    "iron": {"score": 1.0, "blocks": ["minecraft:iron_block", "minecraft:raw_iron_block", "minecraft:iron_ore", "minecraft:deepslate_iron_ore"]},
+    "gold": {"score": 1.0, "blocks": ["minecraft:gold_block", "minecraft:raw_gold_block", "minecraft:gold_ore", "minecraft:deepslate_gold_ore", "minecraft:nether_gold_ore", "minecraft:gilded_blackstone"]},
+    "diamond": {"score": 1.0, "blocks": ["minecraft:diamond_block", "minecraft:diamond_ore", "minecraft:deepslate_diamond_ore"]},
+    "emerald": {"score": 1.0, "blocks": ["minecraft:emerald_block", "minecraft:emerald_ore", "minecraft:deepslate_emerald_ore"]},
+    "netherite": {"score": 1.0, "blocks": ["minecraft:netherite_block", "minecraft:ancient_debris"]},
+    "lapis": {"score": 0.75, "blocks": ["minecraft:lapis_block", "minecraft:lapis_ore", "minecraft:deepslate_lapis_ore"]},
+    "redstone": {"score": 0.75, "blocks": ["minecraft:redstone_block", "minecraft:redstone_ore", "minecraft:deepslate_redstone_ore"]},
+    "prismarine": {"score": 0.75, "blocks": ["minecraft:prismarine", "minecraft:prismarine_bricks", "minecraft:dark_prismarine", "minecraft:sea_lantern"]},
+    "resin": {"score": 0.75, "blocks": ["minecraft:resin_block", "minecraft:resin_bricks"]},
+    "nara": {"score": 1.5, "blocks": ["agesandtheart:compounded_stone"]},
+    "deretheni": {"score": 1.5, "blocks": ["agesandtheart:pitchstone"]},
+    "astrite": {"score": 1.2, "blocks": ["agesandtheart:astrite_block", "agesandtheart:astrite_shard"]},
+    "arc_crystal": {"score": 1.2, "blocks": ["agesandtheart:arc_crystal_block", "agesandtheart:arc_crystal", "agesandtheart:charged_arc_crystal"]},
+    "temperstone": {"score": 1.2, "blocks": ["agesandtheart:temperstone", "agesandtheart:raw_temperstone"]},
+    "phasmium": {"score": 1.2, "blocks": ["agesandtheart:phasmium_block", "agesandtheart:gloomgrit"]},
+    "rime_crystal": {"score": 1.2, "blocks": ["agesandtheart:blue_rime_crystal", "agesandtheart:cyan_rime_crystal", "agesandtheart:green_rime_crystal", "agesandtheart:magenta_rime_crystal", "agesandtheart:orange_rime_crystal", "agesandtheart:red_rime_crystal", "agesandtheart:white_rime_crystal", "agesandtheart:yellow_rime_crystal"]},
+    "ink": {"score": 1.0, "blocks": ["agesandtheart:ink", "agesandtheart:fine_ink", "agesandtheart:masterwork_ink"]}
+  },
+  "uses": {
+    "ground": 1000.0,
+    "built": 500.0,
+    "named": 100.0,
+    "boosted": 20.0,
+    "least": 1.0
+  }
+}

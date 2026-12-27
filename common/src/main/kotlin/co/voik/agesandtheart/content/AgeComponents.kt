@@ -1,7 +1,7 @@
 package co.voik.agesandtheart.content
 
-import co.voik.agesandtheart.InstabilityMode
 import co.voik.agesandtheart.age.readout.ReadoutClause
+import co.voik.agesandtheart.age.richness.InstabilityTerms
 import co.voik.agesandtheart.book.CoverLayout
 import co.voik.agesandtheart.book.LinkTarget
 import co.voik.agesandtheart.desk.GrammarProgress
@@ -185,12 +185,12 @@ object AgeComponents {
         .build()
 
     /**
-     * What the server made Ages unstable by when this book was bound — its Age's
-     * [co.voik.agesandtheart.age.AgeRecipe.instabilityMode], stamped wherever [BOOK_WRITTEN_AT] is.
+     * What this book's Age is charged for, settled as the book was bound — its
+     * [co.voik.agesandtheart.age.AgeRecipe.terms], stamped wherever [BOOK_WRITTEN_AT] is.
      */
-    val BOOK_INSTABILITY_MODE: DataComponentType<InstabilityMode> = DataComponentType.builder<InstabilityMode>()
-        .persistent(InstabilityMode.CODEC)
-        .networkSynchronized(InstabilityMode.STREAM_CODEC)
+    val BOOK_INSTABILITY_TERMS: DataComponentType<InstabilityTerms> = DataComponentType.builder<InstabilityTerms>()
+        .persistent(InstabilityTerms.CODEC)
+        .networkSynchronized(InstabilityTerms.STREAM_CODEC)
         .build()
 
     /**
@@ -241,7 +241,7 @@ object AgeComponents {
         "book_reading".location() to BOOK_READING,
         "book_authored".location() to BOOK_AUTHORED,
         "book_written_at".location() to BOOK_WRITTEN_AT,
-        "book_instability_mode".location() to BOOK_INSTABILITY_MODE,
+        "book_instability_terms".location() to BOOK_INSTABILITY_TERMS,
         "link_target".location() to LINK_TARGET,
         "map_drawn_in".location() to MAP_DRAWN_IN,
         "book_opened_at".location() to BOOK_OPENED_AT,

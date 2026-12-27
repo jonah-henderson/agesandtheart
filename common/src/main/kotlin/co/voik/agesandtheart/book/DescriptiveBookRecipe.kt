@@ -1,8 +1,7 @@
 package co.voik.agesandtheart.book
 
-import co.voik.agesandtheart.AgeConfig
-import co.voik.agesandtheart.InstabilityMode
 import co.voik.agesandtheart.age.AgeRecipe
+import co.voik.agesandtheart.age.richness.InstabilityTerms
 import co.voik.agesandtheart.age.word.Vocabulary
 import co.voik.agesandtheart.content.AgeComponents
 import net.minecraft.resources.Identifier
@@ -28,22 +27,22 @@ object DescriptiveBookRecipe {
             // Age handed over already written is one you may live in and never one you are paid for.
             authored = stack.get(AgeComponents.BOOK_AUTHORED) == true,
             writtenAt = stack.get(AgeComponents.BOOK_WRITTEN_AT),
-            instabilityMode = modeOf(stack),
+            terms = termsOf(stack),
             server = server,
             ageId = ageId,
         )
 
-    /** What the book's Age is made unstable by: what it was bound under, or the server's now for one not yet written to an Age. */
-    private fun modeOf(stack: ItemStack): InstabilityMode {
-        stack.get(AgeComponents.BOOK_INSTABILITY_MODE)?.let { return it }
+    /** What the book's Age is charged for, as it was bound, or null for one no Age was ever written from: the server's now. */
+    private fun termsOf(stack: ItemStack): InstabilityTerms? {
+        stack.get(AgeComponents.BOOK_INSTABILITY_TERMS)?.let { return it }
         val wasBoundBeforeTheChoice = stack.has(AgeComponents.BOOK_WRITTEN_AT)
-        return if (wasBoundBeforeTheChoice) InstabilityMode.INCOHERENCE else AgeConfig.instabilityMode.get()
+        return if (wasBoundBeforeTheChoice) InstabilityTerms.BEFORE_THE_CHOICE else null
     }
 
     /**
      * The Age a book holding [words] at [seed] would describe — asked by the crystal viewer before the book
      * exists, so the world it previews and the world the bound book makes are one expression's answer.
-     * [writtenAt] is when the book was bound, or null for now.
+     * [writtenAt] is when the book was bound, and [terms] what it was bound under, or null for now.
      */
     fun of(
         words: List<Identifier>,
@@ -52,7 +51,7 @@ object DescriptiveBookRecipe {
         writtenAt: Long?,
         server: MinecraftServer,
         ageId: Identifier,
-        instabilityMode: InstabilityMode = AgeConfig.instabilityMode.get(),
+        terms: InstabilityTerms? = null,
     ): AgeRecipe {
         val clock = writtenAt ?: server.overworld().gameTime
         if (words.isEmpty()) return sayingNothing(server, ageId, clock)
@@ -64,7 +63,9 @@ object DescriptiveBookRecipe {
         if (!vocabulary.spellsABook(spoken)) return sayingNothing(server, ageId, clock)
         val written = vocabulary.written(spoken, drawnAt)
         if (written.drawn.landed.isEmpty()) return sayingNothing(server, ageId, clock)
-        return AgeRecipe.written(server, written.resolution, spoken, drawnAt, authored, clock, instabilityMode)
+        val resolution = written.resolution
+        val charged = terms ?: InstabilityTerms.asOfNow(server, resolution.composition, resolution.template, drawnAt)
+        return AgeRecipe.written(server, resolution, spoken, drawnAt, authored, clock, charged)
     }
 
     /**

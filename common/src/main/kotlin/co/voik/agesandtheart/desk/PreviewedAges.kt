@@ -5,6 +5,8 @@ import co.voik.agesandtheart.Constants
 import co.voik.agesandtheart.WarmAgesWhen
 import co.voik.agesandtheart.age.AgeRecipe
 import co.voik.agesandtheart.age.AgeSavedData
+import co.voik.agesandtheart.age.cataclysm.Cataclysms
+import co.voik.agesandtheart.age.richness.InstabilityTerms
 import co.voik.agesandtheart.book.DescriptiveBookRecipe
 import co.voik.agesandtheart.book.panel.PanelWarming
 import co.voik.agesandtheart.generation.Ages
@@ -103,7 +105,11 @@ object PreviewedAges {
     /** Stamps [boundAt] as the moment [age] was written, under the server's settings then, before any rename, so its clock runs from the bind. */
     private fun startTheClock(server: MinecraftServer, age: Identifier, boundAt: Long) {
         val recipe = AgeSavedData.get(server).recipe(age) ?: return
-        Ages.retell(server, age, recipe.copy(writtenAt = boundAt, instabilityMode = AgeConfig.instabilityMode.get()))
+        val terms = InstabilityTerms.asOfNow(server, recipe.composition, recipe.template, recipe.seed)
+        val bound = recipe.copy(writtenAt = boundAt, terms = terms)
+        // Its ground was made for the preview, so somebody could be standing on it from now.
+        Cataclysms.groundBreaks(server, bound)
+        Ages.retell(server, age, bound)
     }
 
     /** The id [age] goes by after [title]: renamed now, or held for it until its warming finishes. */

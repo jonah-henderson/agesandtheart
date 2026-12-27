@@ -1,6 +1,5 @@
 package co.voik.agesandtheart.desk
 
-import co.voik.agesandtheart.AgeConfig
 import co.voik.agesandtheart.age.AgeRecipe
 import co.voik.agesandtheart.age.reward.EarlyGameRareMaterial
 import co.voik.agesandtheart.age.reward.Survey
@@ -119,7 +118,7 @@ private class LiveSurvey(player: ServerPlayer?, pos: BlockPos) : InstrumentReadi
             writer.level().server,
             resolved.composition,
             resolved.template,
-            resolved.instability.chargedUnder(AgeConfig.instabilityMode.get()),
+            chargedNow(writer, resolved),
             writer.writingSeed,
         )
 

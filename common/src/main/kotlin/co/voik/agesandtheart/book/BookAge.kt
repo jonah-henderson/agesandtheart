@@ -41,14 +41,14 @@ object BookAge {
 
     /**
      * Gives a book bound without a time — found, or bound before books carried one — its Age's, and what that Age is
-     * made unstable by, so an Age rebuilt from the book keeps both. A preview's time is never copied, since it is no time at all.
+     * charged for, so an Age rebuilt from the book keeps both. A preview's time is never copied, since it is no time at all.
      */
     private fun stampWriting(server: MinecraftServer, stack: ItemStack, id: Identifier) {
         if (stack.has(AgeComponents.BOOK_WRITTEN_AT)) return
         val recipe = AgeSavedData.get(server).recipe(id) ?: return
         if (recipe.writtenAt == AgeRecipe.NOT_YET_WRITTEN) return
         stack.set(AgeComponents.BOOK_WRITTEN_AT, recipe.writtenAt)
-        stack.set(AgeComponents.BOOK_INSTABILITY_MODE, recipe.instabilityMode)
+        stack.set(AgeComponents.BOOK_INSTABILITY_TERMS, recipe.terms)
     }
 
     /**

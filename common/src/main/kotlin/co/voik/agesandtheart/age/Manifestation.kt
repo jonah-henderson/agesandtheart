@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.age
 
 import co.voik.agesandtheart.Constants
+import co.voik.agesandtheart.age.richness.Richness
 import co.voik.agesandtheart.datapack.PerReload
 import co.voik.agesandtheart.datapack.ResourceParsing
 import com.google.common.collect.MapMaker
@@ -17,6 +18,7 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /*
  * A deluge's dials. Top-level rather than in the companion: an enum constant is built before its own
@@ -549,6 +551,8 @@ data class Ladder(
  * **Derived, never stored.** A pure function of the instability, the seed, the ladders and the Age's setting,
  * so it comes out the same on every open and needs no room in the recipe.
  *
+ * Richness, where an Age is charged for it, buys a share of what is on sale ([stepsForRichness]).
+ *
  * **Each distinct flaw buys one step**, in a tier set by how many there are and capped by how long the book
  * was: a short book can only ever be strange, and a long one with many flaws reaches the verdicts. The flaws
  * are dealt out across the tiers as evenly as they go, the top one always getting at least one, and each step
@@ -644,6 +648,31 @@ data class Spending(
         private const val MOST_STRANGE = 3
         private const val MOST_HARMFUL = 6
 
+        /** The highest tier richness of [points] reaches: strange, harmful from a quarter of a collapse, failing from half. */
+        fun tierOfRichness(points: Int): Int = when {
+            points < Richness.COLLAPSES_AT / 4 -> STRANGE
+            points < Richness.COLLAPSES_AT / 2 -> HARMFUL
+            else -> FAILING
+        }
+
+        /**
+         * How many of the [onSale] steps richness of [points] buys: all of them a little short of collapse, and few until
+         * well on the way, so that a book with a little ore in it is hardly touched.
+         */
+        fun stepsForRichness(points: Int, onSale: Int): Int {
+            val share = (points / BUYS_EVERYTHING_AT).coerceIn(0.0, 1.0).pow(RICHNESS_SHARPNESS)
+            return (onSale * share).roundToInt()
+        }
+
+        /** The highest tier [instability] reaches by its flaws or its richness, or nought where it has neither. */
+        fun tierReached(instability: Instability): Int = maxOf(
+            if (instability.index > 0) topTier(instability.index, instability.pages) else 0,
+            if (instability.richness > 0) tierOfRichness(instability.richness) else 0,
+        )
+
+        private const val BUYS_EVERYTHING_AT = Richness.COLLAPSES_AT * 0.95
+        private const val RICHNESS_SHARPNESS = 3
+
         /**
          * How many of [flaws] each tier from strange up to [top] is dealt, by tier: **in proportion to how dangerous
          * the tier is** (Jonah, 2026-10-21) — strange one share, harmful two, failing three — and what rounding leaves
@@ -670,7 +699,7 @@ data class Spending(
             setting: SpendingSetting = SpendingSetting.UNKNOWN,
         ): Spending {
             val flaws = instability.index
-            if (flaws <= 0) return NOTHING
+            if (flaws <= 0 && instability.richness <= 0) return NOTHING
             fun ladderOf(manifestation: Manifestation) = ladders[manifestation] ?: Ladder.ordinaryFor(manifestation)
 
             val random = XoroshiroRandomSource(seed xor DRAW_SALT)
@@ -702,18 +731,18 @@ data class Spending(
             /**
              * One step at [tier], or the tier under it where nothing is left at this one — **most often deepening
              * what is already bought** there, so an Age coming apart shows a few things strongly rather than every
-             * one of them a little, and two collapsing Ages differ.
+             * one of them a little, and two collapsing Ages differ. [among] is every tier to try, in order.
              */
-            fun buyOneAt(tier: Int) {
-                for (trying in tier downTo STRANGE) {
-                    val open = Manifestation.entries.filterNot(::isShutOut)
+            fun buyOneAt(among: Iterable<Int>, sold: List<Manifestation> = Manifestation.entries) {
+                for (trying in among) {
+                    val open = sold.filterNot(::isShutOut)
                         .associateWith { dialsOpenAt(it, trying) }
                         .filterValues { it.isNotEmpty() }
                     if (open.isEmpty()) continue
                     val deepenable = open.keys.filter { it in bought }
                     val deepens = deepenable.isNotEmpty() && random.nextDouble() < DEEPENS_WHAT_IT_HAS
-                    val among = if (deepens) deepenable else open.keys.toList()
-                    val manifestation = pickByLeaning(among, leanings, random.nextDouble())
+                    val candidates = if (deepens) deepenable else open.keys.toList()
+                    val manifestation = pickByLeaning(candidates, leanings, random.nextDouble())
                     val dials = open.getValue(manifestation)
                     val dial = dials[random.nextInt(dials.size)]
                     bought.getOrPut(manifestation) { mutableMapOf() }[dial] = nextStepOf(manifestation, dial) + 1
@@ -721,13 +750,28 @@ data class Spending(
                 }
             }
 
-            val top = topTier(flaws, instability.pages)
-            val slots = slotsPerTier(flaws, top)
-            // **The top tier's own step first**, so no exclusion a lower one drew can crowd it out; then the
-            // rest from the bottom up, so a dial that climbs — a deluge's height — has its lower steps
-            // bought by the time a higher slot asks for the next one.
-            buyOneAt(top)
-            for ((tier, count) in slots) repeat(count - if (tier == top) 1 else 0) { buyOneAt(tier) }
+            if (flaws > 0) {
+                val top = topTier(flaws, instability.pages)
+                val slots = slotsPerTier(flaws, top)
+                // **The top tier's own step first**, so no exclusion a lower one drew can crowd it out; then the
+                // rest from the bottom up, so a dial that climbs — a deluge's height — has its lower steps
+                // bought by the time a higher slot asks for the next one.
+                buyOneAt(top downTo STRANGE)
+                for ((tier, count) in slots) repeat(count - if (tier == top) 1 else 0) { buyOneAt(tier downTo STRANGE) }
+            }
+
+            // **Richness buys a share of what is on sale** (Jonah, 2026-12-26), so what a score brings holds however many
+            // manifestations there are, and never the collapse, which it brings outright or not at all.
+            val soldForRichness = Manifestation.entries.filter { it != Manifestation.COLLAPSE }
+            val onSale = soldForRichness.filter { setting.has.containsAll(ladderOf(it).needs) }
+                .sumOf { manifestation -> ladderOf(manifestation).dials.values.sumOf { it.most } }
+            val richest = tierOfRichness(instability.richness)
+            for ((tier, count) in slotsPerTier(stepsForRichness(instability.richness, onSale), richest)) {
+                repeat(count) { buyOneAt((tier downTo STRANGE) + (tier + 1..richest), soldForRichness) }
+            }
+            if (instability.collapsesFromRichness) {
+                bought[Manifestation.COLLAPSE] = ladderOf(Manifestation.COLLAPSE).dials.mapValues { it.value.most }.toMutableMap()
+            }
 
             // A collapse brings its companions, over what the flaws bought, wherever the Age has what they need.
             if (Manifestation.COLLAPSE in bought) {
@@ -760,14 +804,14 @@ data class Spending(
             if (drawnSoFar.size > MOST_REMEMBERED) drawnSoFar.clear()
             val setting = SpendingSetting.of(server, recipe.composition, recipe.template, recipe.seed, recipe.generatorVersion)
             val instability = recipe.charged
-            val drawn = drawnSoFar.computeIfAbsent(Drawn(instability.index, instability.pages, recipe.seed, setting)) {
+            val drawn = drawnSoFar.computeIfAbsent(Drawn(instability.index, instability.pages, instability.richness, recipe.seed, setting)) {
                 of(instability, recipe.seed, Ladder.list(server), setting)
             }
             return drawn.forced(recipe.forced, Ladder.list(server))
         }
 
         /** What a draw depends on, and so what one is remembered by. */
-        private data class Drawn(val flaws: Int, val pages: Int, val seed: Long, val setting: SpendingSetting)
+        private data class Drawn(val flaws: Int, val pages: Int, val richness: Int, val seed: Long, val setting: SpendingSetting)
 
         /**
          * Held per datapack load because a draw always comes out the same, and recipes that differ only in what a draw

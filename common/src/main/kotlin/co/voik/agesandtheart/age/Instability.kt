@@ -2,6 +2,8 @@ package co.voik.agesandtheart.age
 
 import co.voik.agesandtheart.InstabilityMode
 import co.voik.agesandtheart.age.aspect.Aspect
+import co.voik.agesandtheart.age.richness.InstabilityTerms
+import co.voik.agesandtheart.age.richness.Richness
 import com.mojang.serialization.Codec
 import com.mojang.serialization.DataResult
 import com.mojang.serialization.MapCodec
@@ -139,7 +141,12 @@ private data class SavedFlaw(val key: String, val words: List<String>, val aspec
  * The index is counted off the flaws rather than kept beside them, so the number and the reasons cannot
  * disagree. [pages] is how long the book was, which caps how far its instability may reach.
  */
-data class Instability(val flaws: List<Flaw>, val pages: Int = 0) {
+data class Instability(
+    val flaws: List<Flaw>,
+    val pages: Int = 0,
+    /** How rich the Age is, in points ([Richness]), where it was written under terms that charge for it: never saved here. */
+    val richness: Int = 0,
+) {
     /**
      * **How many distinct things are wrong** (design §5.0). Flaws raised by the same
      * words are one, as a saved Age's tension and fracture between two words are, so a sentence can never be much
@@ -149,11 +156,19 @@ data class Instability(val flaws: List<Flaw>, val pages: Int = 0) {
 
     val isCoherent: Boolean get() = flaws.isEmpty()
 
-    /** What an Age written under [mode] pays for, which is what every consequence reads; the desk's marks read the flaws. */
-    fun chargedUnder(mode: InstabilityMode): Instability = when (mode) {
+    /** How unsettled an Age this unstable looks through a panel, in flaws: a collapse's worth of riches is as bad as it gets. */
+    val unsettles: Int get() = index + (richness * FLAWS_LIKE_A_COLLAPSE / Richness.COLLAPSES_AT).toInt()
+
+    /** What an Age written under [terms] pays for, which is what every consequence reads; the desk's marks read the flaws. */
+    fun chargedUnder(terms: InstabilityTerms): Instability = when (terms.mode) {
         InstabilityMode.INCOHERENCE -> this
+        InstabilityMode.RICHNESS -> Instability(emptyList(), pages, terms.richness)
+        InstabilityMode.BOTH -> copy(richness = terms.richness)
         InstabilityMode.NONE -> NONE
     }
+
+    /** Whether the Age is rich enough to collapse, whatever else is so. */
+    val collapsesFromRichness: Boolean get() = richness >= Richness.COLLAPSES_AT
 
     override fun toString(): String = if (isCoherent) "coherent" else "instability $index"
 
@@ -180,6 +195,8 @@ data class Instability(val flaws: List<Flaw>, val pages: Int = 0) {
 
         private const val LONG_ENOUGH_FOR_ANY_TIER = 100
 
+        private const val FLAWS_LIKE_A_COLLAPSE = 8L
+
         /** What a forced flaw names as its cause, so a report never claims a sentence did it. */
         const val BY_HAND = "an index set by hand"
 
@@ -187,7 +204,7 @@ data class Instability(val flaws: List<Flaw>, val pages: Int = 0) {
             instance.group(
                 Flaw.CODEC.listOf().optionalFieldOf("flaws", emptyList()).forGetter(Instability::flaws),
                 Codec.INT.optionalFieldOf("pages", 0).forGetter(Instability::pages),
-            ).apply(instance, ::Instability)
+            ).apply(instance) { flaws, pages -> Instability(flaws, pages) }
         }
 
         val CODEC: Codec<Instability> = MAP_CODEC.codec()

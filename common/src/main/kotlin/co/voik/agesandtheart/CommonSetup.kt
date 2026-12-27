@@ -1,5 +1,6 @@
 package co.voik.agesandtheart
 
+import co.voik.agesandtheart.age.cataclysm.Cataclysms
 import co.voik.agesandtheart.compat.CreateLevels
 import co.voik.agesandtheart.content.ArcHover
 import co.voik.agesandtheart.content.LightRiding
@@ -202,6 +203,7 @@ object CommonSetup {
         Wounds.stocked(level, chunk)
         SeenConduits.stocked(level, chunk)
         Worsening.chunkArrived(level, chunk.pos)
+        Ages.recipeOf(level)?.let { Cataclysms.groundBreaks(level.server, it) }
     }
 
     /** A chunk unloading on the server. */

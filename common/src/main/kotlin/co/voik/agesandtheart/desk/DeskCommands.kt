@@ -1,8 +1,8 @@
 package co.voik.agesandtheart.desk
 
 import net.minecraft.util.Prediction
-import co.voik.agesandtheart.AgeConfig
 import co.voik.agesandtheart.Constants
+import co.voik.agesandtheart.age.richness.InstabilityTerms
 import co.voik.agesandtheart.advancement.AgeTriggers
 import co.voik.agesandtheart.advancement.WrittenAge
 import co.voik.agesandtheart.age.word.InkTier
@@ -135,13 +135,14 @@ object DeskCommands {
         book.set(AgeComponents.BOOK_SEED, player.writingSeed)
         // Read by the same expression `DescriptiveBookRecipe` reads it by, so what a book says and the Age
         // it makes can never be two different sentences.
-        book.set(AgeComponents.BOOK_READING, vocabulary.readout(vocabulary.written(pages, player.writingSeed)))
+        val written = vocabulary.written(pages, player.writingSeed)
+        book.set(AgeComponents.BOOK_READING, vocabulary.readout(written))
         // The one place a book is marked as somebody's own work (design §7.7).
         book.set(AgeComponents.BOOK_AUTHORED, true)
         // The Age's clock starts here, whenever the Age itself is made (design §5.3).
         val boundAt = player.level().server.overworld().gameTime
         book.set(AgeComponents.BOOK_WRITTEN_AT, boundAt)
-        book.set(AgeComponents.BOOK_INSTABILITY_MODE, AgeConfig.instabilityMode.get())
+        book.set(AgeComponents.BOOK_INSTABILITY_TERMS, InstabilityTerms.asOfNow(player.level().server, written.resolution.composition, written.resolution.template, player.writingSeed))
         // A crystal viewer's preview of exactly this sentence becomes the book's Age; any other is deleted.
         PreviewedAges.claim(player, words, player.writingSeed, payload.title.trim(), boundAt)
             ?.let { book.set(AgeComponents.AGE_ID, it) }

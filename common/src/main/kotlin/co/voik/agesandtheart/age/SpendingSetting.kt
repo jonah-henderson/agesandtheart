@@ -136,8 +136,24 @@ data class SpendingSetting(
             seed: Long,
             weighing: BiomeWeighing,
         ): Set<Showing> {
+            val biomes = biomesOf(server, composition, template, seed, weighing)
+            return buildSet {
+                if (growsTrees(server, composition, biomes, seed)) add(Showing.TREES)
+                if (buildsVillages(server, composition, template, biomes)) add(Showing.VILLAGES)
+                if (rains(composition, biomes)) add(Showing.RAIN)
+            }
+        }
+
+        /** Every biome [composition] grows over [template] at [seed], as the generator of [weighing]'s version weighs them. */
+        fun biomesOf(
+            server: MinecraftServer,
+            composition: AgeComposition,
+            template: AgeTemplate,
+            seed: Long,
+            weighing: BiomeWeighing = BiomeWeighing.ofGenerator(AgeRecipe.CURRENT_GENERATOR_VERSION),
+        ): Set<Holder<Biome>> {
             val biomeOptions = composition.optionsFor(Aspect.BIOMES, 0)
-            val biomes = template.biomeEntries(
+            return template.biomeEntries(
                 server.registryAccess(),
                 Biomes.preferencesIn(biomeOptions),
                 Biomes.keepsOnlyNamed(biomeOptions),
@@ -146,11 +162,6 @@ data class SpendingSetting(
                 weighing,
             )?.mapTo(LinkedHashSet()) { it.second }
                 ?: TheEndBiomeSource.create(server.registryAccess().lookupOrThrow(Registries.BIOME)).possibleBiomes()
-            return buildSet {
-                if (growsTrees(server, composition, biomes, seed)) add(Showing.TREES)
-                if (buildsVillages(server, composition, template, biomes)) add(Showing.VILLAGES)
-                if (rains(composition, biomes)) add(Showing.RAIN)
-            }
         }
 
         private fun growsTrees(

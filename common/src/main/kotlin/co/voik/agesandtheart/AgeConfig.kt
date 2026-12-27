@@ -1,5 +1,6 @@
 package co.voik.agesandtheart
 
+import co.voik.agesandtheart.age.richness.BlockWorths
 import co.voik.agesandtheart.content.ArcCrystalBlock
 import com.mojang.serialization.Codec
 import io.netty.buffer.ByteBuf
@@ -110,9 +111,15 @@ object AgeConfig {
 
     /**
      * What the Ages written from now on are made unstable by (design §2 "Extravagance"). **Read only as an Age is
-     * written**, whose recipe and book keep it (`AgeRecipe.instabilityMode`): changing it changes no Age that exists.
+     * written**, whose recipe and book keep it (`AgeRecipe.terms`): changing it changes no Age that exists.
      */
     val instabilityMode: ModConfigSpec.EnumValue<InstabilityMode>
+
+    /** What an owner scores blocks, tags and materials for richness, over the pack's own ([BlockWorths.readLine]). */
+    val richnessScores: ModConfigSpec.ConfigValue<List<String>>
+
+    /** How long an Age that collapses from richness lasts, in seconds from its first ground. */
+    val richAgesLastSeconds: ModConfigSpec.IntValue
 
     /** How many charges a supercharged block of arc crystal holds, each spent by one use (design §7.1.2). Read live. */
     val chargesInABlock: ModConfigSpec.IntValue
@@ -245,11 +252,30 @@ object AgeConfig {
         builder.comment("Instability").translation(translationOf(INSTABILITY)).push(INSTABILITY)
         instabilityMode = builder
             .comment(
-                "INCOHERENCE: words that contradict each other make an Age unstable. NONE: Ages are never unstable.",
+                "INCOHERENCE: words that contradict each other make an Age unstable. RICHNESS: writing in valuable",
+                "blocks does. BOTH: both do. NONE: Ages are never unstable.",
                 "Applies to Ages written from then on",
             )
             .translation(translationOf("instability_mode"))
             .defineEnum("instabilityMode", InstabilityMode.INCOHERENCE)
+        richnessScores = builder
+            .comment(
+                "Changes what a block counts for when instability comes from richness, one a line: block = score.",
+                "0 never counts. 1 collapses an Age made of it. 1000 collapses any Age that has more of it at all.",
+                "Also takes a block tag, #c:ores/tin = 0.5, or a whole material, iron = 0. The materials are",
+                "listed in data/agesandtheart/art/richness.json. Applies to Ages written from then on",
+            )
+            .translation(translationOf("richness_scores"))
+            .defineListAllowEmpty("richnessScores", emptyList(), { "minecraft:iron_block = 1.0" }) { line ->
+                line is String && BlockWorths.readLine(line) != null
+            }
+        richAgesLastSeconds = builder
+            .comment(
+                "How many seconds an Age that collapses from richness lasts, from when its first ground is made.",
+                "0: it is already over when its book is bound. Applies to Ages written from then on",
+            )
+            .translation(translationOf("rich_ages_last"))
+            .defineInRange("richAgesLastSeconds", DEFAULT_RICH_AGES_LAST, 0, LONGEST_RICH_AGES_LAST)
         builder.pop()
         builder.comment("Pause idle Ages").translation(translationOf(RESTING)).push(RESTING)
         agesKeptRunning = builder
@@ -293,6 +319,10 @@ object AgeConfig {
     private const val DEFAULT_GALE_WIND = 0.4
 
     private const val INSTABILITY = "instability"
+    private const val DEFAULT_RICH_AGES_LAST = 300
+
+    /** Three of Minecraft's days. */
+    private const val LONGEST_RICH_AGES_LAST = 3_600
 
     private const val RESTING = "resting"
     private const val DEFAULT_AGES_KEPT_RUNNING = 50
@@ -307,9 +337,17 @@ enum class InstabilityMode(val key: String) : StringRepresentable {
     /** Its book's contradictions. */
     INCOHERENCE("incoherence"),
 
+    /** How much of what is meant to stay scarce the book writes in, and not its contradictions. */
+    RICHNESS("richness"),
+
+    /** The two together. */
+    BOTH("both"),
+
     /** Nothing: its flaws are kept and still shown at the desk, and buy no manifestation and no end. */
     NONE("none"),
     ;
+
+    val chargesForRichness: Boolean get() = this == RICHNESS || this == BOTH
 
     override fun getSerializedName(): String = key
 

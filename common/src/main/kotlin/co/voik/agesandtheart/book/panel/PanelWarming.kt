@@ -90,6 +90,8 @@ object PanelWarming {
     private fun warm(server: MinecraftServer, stack: ItemStack) {
         // A book with no words is not bound and describes nothing yet.
         if (!stack.has(AgeComponents.BOOK_WORDS)) return
+        // Nor is there anything to make ready for one whose Age is already over.
+        if (stack.get(AgeComponents.BOOK_INSTABILITY_TERMS)?.isOverAtOnce == true) return
 
         // Cheap on every tick after the first: an Age already seen to is two map lookups and nothing else.
         val known = stack.get(AgeComponents.AGE_ID)?.let { server.getLevel(ResourceKey.create(Registries.DIMENSION, it)) }

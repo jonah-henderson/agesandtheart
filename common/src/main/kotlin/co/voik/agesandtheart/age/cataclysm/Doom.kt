@@ -57,6 +57,12 @@ data class ImpactTimeline(
         ImpactPhase.AFTER -> approach + entry + travel + heat + dust
     }
 
+    /** This, its approach cut or drawn out so that the strike comes [ticks] after it begins. */
+    fun strikingAfter(ticks: Int): ImpactTimeline {
+        val shortened = entry.coerceAtMost(ticks)
+        return copy(approach = ticks - shortened, entry = shortened)
+    }
+
     companion object {
         /** Short enough to watch whole while the look is being worked out: two minutes from speck to strike. */
         val PROTOTYPE = ImpactTimeline(

@@ -11,6 +11,7 @@ import co.voik.agesandtheart.age.Manifestation
 import co.voik.agesandtheart.age.Report
 import co.voik.agesandtheart.age.ReportFor
 import co.voik.agesandtheart.age.Spending
+import co.voik.agesandtheart.age.richness.Richness
 import co.voik.agesandtheart.age.SpendingSetting
 import co.voik.agesandtheart.age.consequence.Collapse
 import co.voik.agesandtheart.age.consequence.StrangeGravity
@@ -192,6 +193,10 @@ internal object ConsequenceInstruments {
 
         report.say { "${id.path}: instability ${recipe.instability.index}, $days days old" }
         report.fact("days", days) { "  days: $days" }
+        report.fact("mode", recipe.terms.mode.key) { "  charged for: ${recipe.terms.mode.key}" }
+        if (recipe.terms.mode.chargesForRichness) {
+            report.fact("richness", recipe.terms.richness) { "  richness: ${recipe.terms.richness} of ${Richness.COLLAPSES_AT}" }
+        }
         report.fact("drawn", drawn.toString()) { "  drew: $drawn" }
         report.fact("forced", recipe.forced.mapKeys { it.key.key }) {
             if (recipe.forced.isEmpty()) "  nothing forced"

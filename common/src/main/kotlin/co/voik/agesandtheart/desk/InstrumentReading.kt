@@ -1,6 +1,8 @@
 package co.voik.agesandtheart.desk
 
 import co.voik.agesandtheart.age.AgeRecipe
+import co.voik.agesandtheart.age.Instability
+import co.voik.agesandtheart.age.richness.InstabilityTerms
 import co.voik.agesandtheart.generation.Ages
 import co.voik.agesandtheart.age.resolution.Resolution
 import co.voik.agesandtheart.age.word.Vocabulary
@@ -58,6 +60,12 @@ abstract class InstrumentReading<Reading>(private val player: ServerPlayer?, pos
 
     /** What [resolved], the sentence laid out at the desk, comes to. */
     protected abstract fun ofTheSentence(writer: ServerPlayer, resolved: Resolution): Reading
+
+    /** The instability an Age of [resolved] would be charged for, bound here now. */
+    protected fun chargedNow(writer: ServerPlayer, resolved: Resolution): Instability {
+        val terms = InstabilityTerms.asOfNow(writer.level().server, resolved.composition, resolved.template, writer.writingSeed)
+        return resolved.instability.chargedUnder(terms)
+    }
 
     /** What a desk in the room with nothing readable laid on it comes to. */
     protected abstract fun ofAnIdleDesk(writer: ServerPlayer): Reading

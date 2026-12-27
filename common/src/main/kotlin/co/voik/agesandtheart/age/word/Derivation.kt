@@ -20,6 +20,7 @@ import net.minecraft.world.entity.MobCategory
 import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.levelgen.feature.Feature
+import net.minecraft.world.level.levelgen.placement.PlacedFeature
 import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider
 
 /**
@@ -188,6 +189,12 @@ object DerivedTags {
             watching(share.keys)
             holder.key().identifier().toString() to rules.profileFor(share, kinds.distinct())
         }.filterValues { it.isNotEmpty() }
+
+    /** Every block [placed] lays, whatever it chooses between. */
+    fun blocksPlacedBy(placed: PlacedFeature, registries: HolderLookup.Provider): List<Identifier> {
+        val ops = RegistryOps.create(JsonOps.INSTANCE, registries)
+        return placed.getFeatures().toList().flatMap { blocksNamedBy(it, ops, registries) }.distinct()
+    }
 
     /**
      * The blocks a configured feature's own data names, found by **encoding it and reading the ids back**.

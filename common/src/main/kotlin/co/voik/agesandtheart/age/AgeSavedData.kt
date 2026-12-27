@@ -49,6 +49,9 @@ class AgeSavedData() : SavedData() {
     /** Where each Age's `link in` was found, searched once and kept, or null where it was searched for and is not near. */
     private val linkedIn: MutableMap<Identifier, BlockPos?> = linkedMapOf()
 
+    /** When each Age its richness collapses first had ground, which outlives the Age — see [breakGround]. */
+    private val groundBroken: MutableMap<WrittenOnce, Long> = linkedMapOf()
+
     private constructor(
         written: List<WrittenAge>,
         counter: Int,
@@ -57,6 +60,7 @@ class AgeSavedData() : SavedData() {
         visited: List<Identifier>,
         fissureExits: List<LedFissures>,
         linkedIn: List<FoundLinkIn>,
+        groundBroken: List<BrokenGround>,
     ) : this() {
         written.forEach { recipes[it.id] = it.recipe }
         this.counter = counter
@@ -65,6 +69,18 @@ class AgeSavedData() : SavedData() {
         this.visited += visited
         fissureExits.forEach { this.fissureExits[it.age] = it.exit }
         linkedIn.forEach { this.linkedIn[it.age] = it.at.orElse(null) }
+        groundBroken.forEach { this.groundBroken[WrittenOnce(it.seed, it.writtenAt)] = it.at }
+    }
+
+    /** When the Age [recipe] describes first had ground, or null where it has had none or nobody asked to know. */
+    fun groundBrokeAt(recipe: AgeRecipe): Long? = groundBroken[WrittenOnce(recipe.seed, recipe.writtenAt)]
+
+    /**
+     * Records that the Age [recipe] describes first had ground at [time]. Filed by its writing rather than its id, and
+     * kept when the Age is removed, so an Age made again from the same book is as old as the first.
+     */
+    fun breakGround(recipe: AgeRecipe, time: Long) {
+        if (groundBroken.putIfAbsent(WrittenOnce(recipe.seed, recipe.writtenAt), time) == null) setDirty()
     }
 
     /** Whether [id]'s `link in` has been searched for. */
@@ -195,6 +211,8 @@ class AgeSavedData() : SavedData() {
                     .forGetter { saved -> saved.fissureExits.map { (age, exit) -> LedFissures(age, exit) } },
                 FoundLinkIn.LIST_CODEC.optionalFieldOf("linked_in", emptyList())
                     .forGetter { saved -> saved.linkedIn.map { (age, at) -> FoundLinkIn(age, java.util.Optional.ofNullable(at)) } },
+                BrokenGround.LIST_CODEC.optionalFieldOf("ground_broken", emptyList())
+                    .forGetter { saved -> saved.groundBroken.map { (age, at) -> BrokenGround(age.seed, age.writtenAt, at) } },
             ).apply(instance, ::AgeSavedData)
         }
 
@@ -243,6 +261,22 @@ private data class TimeSpent(val id: Identifier, val ticks: Long) {
                 Identifier.CODEC.fieldOf("id").forGetter(TimeSpent::id),
                 Codec.LONG.fieldOf("ticks").forGetter(TimeSpent::ticks),
             ).apply(instance, ::TimeSpent)
+        }.listOf()
+    }
+}
+
+/** One writing of an Age, by what its book and its recipe both carry whatever becomes of its id. */
+private data class WrittenOnce(val seed: Long, val writtenAt: Long)
+
+/** When one Age first had ground, by its writing. */
+private data class BrokenGround(val seed: Long, val writtenAt: Long, val at: Long) {
+    companion object {
+        val LIST_CODEC: Codec<List<BrokenGround>> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                Codec.LONG.fieldOf("seed").forGetter(BrokenGround::seed),
+                Codec.LONG.fieldOf("written_at").forGetter(BrokenGround::writtenAt),
+                Codec.LONG.fieldOf("at").forGetter(BrokenGround::at),
+            ).apply(instance, ::BrokenGround)
         }.listOf()
     }
 }

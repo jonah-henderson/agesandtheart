@@ -363,8 +363,8 @@ object PanelViews {
         return EndedAges.leadsToAnEndedAge(server, stack)
     }
 
-    /** The Age's index as it is charged, and nought for a level that is not one of ours — the Spire has no book. */
-    private fun instabilityOf(level: ServerLevel): Int = Ages.recipeOf(level)?.charged?.index ?: 0
+    /** How unsettled the Age's panel is, in flaws, and nought for a level that is not one of ours — the Spire has no book. */
+    private fun instabilityOf(level: ServerLevel): Int = Ages.recipeOf(level)?.charged?.unsettles ?: 0
 
     private fun hold(level: ServerLevel, centre: ChunkPos) =
         level.chunkSource.addTicketWithRadius(PANEL_TICKET, centre, PanelRing.HELD_RADIUS_CHUNKS)

@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.age
 
 import co.voik.agesandtheart.InstabilityMode
+import co.voik.agesandtheart.age.richness.InstabilityTerms
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.worldgen.biome.ClimateAxis
 import co.voik.agesandtheart.age.aspect.Taggable
@@ -228,8 +229,11 @@ class RecipeCheck : FunSpec({
         )
         fun reread(recipe: AgeRecipe) =
             AgeRecipe.CODEC.parse(NbtOps.INSTANCE, AgeRecipe.CODEC.encodeStart(NbtOps.INSTANCE, recipe).getOrThrow()).getOrThrow()
-        val excused = reread(contradictory.copy(instabilityMode = InstabilityMode.NONE))
+        val excused = reread(contradictory.copy(terms = InstabilityTerms(InstabilityMode.NONE)))
         check(excused.instability.index == 8 && excused.charged.isCoherent) { "written under none, it pays for ${excused.charged}" }
+        val rich = contradictory.copy(terms = InstabilityTerms(InstabilityMode.RICHNESS, richness = 1_200, lastsTicks = 600))
+        check(reread(rich).terms == rich.terms) { "a rich Age's terms came back as ${reread(rich).terms}" }
+        check(reread(rich).charged.let { it.index == 0 && it.collapsesFromRichness }) { "charged for riches, it pays for ${reread(rich).charged}" }
         check(reread(contradictory).charged.index == 8) { "saved without a mode, it pays for ${reread(contradictory).charged}" }
     }
 

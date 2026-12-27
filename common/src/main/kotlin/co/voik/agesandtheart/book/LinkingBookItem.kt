@@ -135,7 +135,7 @@ class LinkingBookItem(properties: Properties) : Item(properties) {
             AgeComponents.BOOK_SEED,
             AgeComponents.BOOK_AUTHORED,
             AgeComponents.BOOK_WRITTEN_AT,
-            AgeComponents.BOOK_INSTABILITY_MODE,
+            AgeComponents.BOOK_INSTABILITY_TERMS,
             AgeComponents.AGE_ID,
         )
 

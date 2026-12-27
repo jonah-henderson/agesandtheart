@@ -48,14 +48,12 @@ sealed interface EndCondition {
         }
     }
 
-    /** The book's flaws reaching at least tier [atLeast]: one strange, two harmful, three failing. */
+    /** The book's flaws or its richness reaching at least tier [atLeast]: one strange, two harmful, three failing. */
     data class Tier(val atLeast: Int) : EndCondition {
         override val type get() = TIER
 
-        override fun holdsFor(age: Unravelling, kind: CataclysmKind): Boolean {
-            val flaws = age.instability.index
-            return flaws > 0 && Spending.topTier(flaws, age.instability.pages) >= atLeast
-        }
+        override fun holdsFor(age: Unravelling, kind: CataclysmKind): Boolean =
+            Spending.tierReached(age.instability) >= atLeast
     }
 
     /** One Age in [share], drawn from its seed and the kind, so the same Age always draws the same. */

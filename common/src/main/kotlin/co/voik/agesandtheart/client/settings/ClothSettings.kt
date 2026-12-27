@@ -14,6 +14,7 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style
 import net.neoforged.neoforge.common.ModConfigSpec
+import java.util.Optional
 
 /**
  * Whether Cloth Config is installed, under either loader's name for it — **apart from [ClothSettings]**, so asking never
@@ -136,6 +137,12 @@ object ClothSettings {
                 .setMin((range?.min as? Double) ?: Double.NEGATIVE_INFINITY)
                 .setMax((range?.max as? Double) ?: Double.POSITIVE_INFINITY)
                 .setDefaultValue(setting.default() as Double).setTooltip(*tooltip).setSaveConsumer(::saving)
+            is List<*> -> entries.startStrList(setting.name, now.filterIsInstance<String>())
+                .setDefaultValue((setting.default() as List<*>).filterIsInstance<String>()).setTooltip(*tooltip).setSaveConsumer(::saving)
+                .setCellErrorSupplier { line ->
+                    val problem = if (setting.value.spec.test(listOf(line))) null else NOT_READABLE
+                    Optional.ofNullable(problem)
+                }
             else -> null
         }
         if (locked != null) built?.setRequirement(NEVER)
@@ -169,6 +176,7 @@ object ClothSettings {
     private val NEVER = Requirement { false }
 
     private val TITLE: Component = Component.translatable("config.${Constants.MOD_ID}.title")
+    private val NOT_READABLE: Component = Component.translatable("config.${Constants.MOD_ID}.not_readable")
     private val OPEN_A_WORLD: Component = Component.translatable("config.${Constants.MOD_ID}.open_a_world")
     private val SET_BY_THE_SERVER: Component = Component.translatable("config.${Constants.MOD_ID}.set_by_the_server")
 }

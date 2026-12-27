@@ -2,6 +2,7 @@ package co.voik.agesandtheart.age.cataclysm
 
 import co.voik.agesandtheart.age.AgeComposition
 import co.voik.agesandtheart.age.AgeRecipe
+import co.voik.agesandtheart.age.AgeSavedData
 import co.voik.agesandtheart.age.Spending
 import co.voik.agesandtheart.age.phenomena.Happenings
 import co.voik.agesandtheart.datapack.PerReload
@@ -18,7 +19,9 @@ import java.util.IdentityHashMap
  * An end comes one of three ways, and nothing else learns which: **forced** by hand (`/age cataclysm`), **written**
  * by a word naming its phenomenon, or **inflicted** where the Age's instability meets its kind's
  * [CataclysmRule.inflictedWhen]. A written or inflicted end is derived, never stored: its approach begins when the
- * Age was written and lasts its rule's timeline, so whether an Age has ended is a function of its recipe.
+ * Age was written and lasts its rule's timeline, so whether an Age has ended is a function of its recipe — but for one
+ * its richness collapses, which strikes when the server that wrote it said, counted from the Age's first ground
+ * ([groundBreaks]).
  */
 object Cataclysms {
 
@@ -28,6 +31,7 @@ object Cataclysms {
     /** The end coming to the Age [recipe] describes, or null where none is. */
     fun of(server: MinecraftServer, recipe: AgeRecipe): Doom? {
         recipe.forcedCataclysm?.let { return it }
+        if (awaitsGround(server, recipe)) return derivedFor(server, recipe)
         // A preview's end starts now, whenever it is asked, so only a bound Age's is remembered.
         if (recipe.writtenAt == AgeRecipe.NOT_YET_WRITTEN) return derivedFor(server, recipe)
         val remembered = dooms.of(server)
@@ -45,7 +49,34 @@ object Cataclysms {
     private fun derivedFor(server: MinecraftServer, recipe: AgeRecipe): Doom? {
         val cause = causeOf(server, recipe) ?: return null
         val rule = CataclysmRule.list(server).getValue(cause.kind)
-        return Doom(cause.kind, approachBeginsFor(server, recipe), rule.timeline, Doom.bearingFor(recipe.seed))
+        val asWritten = Doom(cause.kind, approachBeginsFor(server, recipe), rule.timeline, Doom.bearingFor(recipe.seed))
+        if (!recipe.terms.collapsesFromRichness) return asWritten
+        val ofItsRiches = asWritten.copy(startsAt = groundBrokeAt(server, recipe), timeline = rule.timeline.strikingAfter(recipe.terms.lastsTicks))
+        return listOf(ofItsRiches, asWritten.takeIf { cause.isWritten }).filterNotNull().minBy(Doom::impactAt)
+    }
+
+    /**
+     * When the clock of an Age its richness collapses began: with its first ground, or now while it has none, so it stands
+     * at its start until then. One over at once began as it was written, having no use for ground.
+     */
+    private fun groundBrokeAt(server: MinecraftServer, recipe: AgeRecipe): Long {
+        if (recipe.terms.isOverAtOnce) return approachBeginsFor(server, recipe)
+        return AgeSavedData.get(server).groundBrokeAt(recipe) ?: server.overworld().gameTime
+    }
+
+    /** Whether the end coming to [recipe] is counted from its first ground, and it has none yet. */
+    private fun awaitsGround(server: MinecraftServer, recipe: AgeRecipe): Boolean {
+        val isTimedFromItsGround = recipe.terms.collapsesFromRichness && !recipe.terms.isOverAtOnce
+        return isTimedFromItsGround && AgeSavedData.get(server).groundBrokeAt(recipe) == null
+    }
+
+    /**
+     * The Age [recipe] describes has ground, so that somebody could be mining it: the clock of one its richness collapses
+     * begins, if it has not. Kept apart from the Age and never taken back, so its book is no way into a second one.
+     */
+    fun groundBreaks(server: MinecraftServer, recipe: AgeRecipe) {
+        if (recipe.writtenAt == AgeRecipe.NOT_YET_WRITTEN || !awaitsGround(server, recipe)) return
+        AgeSavedData.get(server).breakGround(recipe, server.overworld().gameTime)
     }
 
     /** Whether the Age [recipe] describes has ended by [time], so that every link into it fails. */
@@ -85,7 +116,9 @@ object Cataclysms {
     }
 
     private fun inflictedBy(server: MinecraftServer, age: Unravelling): Cause? {
-        val calling = CataclysmRule.list(server).filter { (kind, rule) -> rule.inflictedWhen?.holdsFor(age, kind) == true }.keys
+        val rules = CataclysmRule.list(server)
+        val calling = rules.filter { (kind, rule) -> rule.inflictedWhen?.holdsFor(age, kind) == true }.keys
+            .ifEmpty { if (age.instability.collapsesFromRichness) rules.keys else emptySet() }
         if (calling.isEmpty()) return null
         val drawn = calling.sortedBy { it.ordinal }[XoroshiroRandomSource(age.seed xor KIND_SALT).nextInt(calling.size)]
         return Cause(drawn, isWritten = false)
