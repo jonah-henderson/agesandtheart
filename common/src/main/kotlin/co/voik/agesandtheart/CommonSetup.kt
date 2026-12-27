@@ -38,6 +38,7 @@ import co.voik.agesandtheart.optics.LevelLight
 import co.voik.agesandtheart.optics.SeenConduits
 import co.voik.agesandtheart.page.PageLearning
 import co.voik.agesandtheart.book.BookFinders
+import co.voik.agesandtheart.book.LecternBooks
 import co.voik.agesandtheart.book.panel.PanelMapViews
 import co.voik.agesandtheart.book.panel.PanelViews
 import co.voik.agesandtheart.book.panel.PanelWarming
@@ -202,6 +203,7 @@ object CommonSetup {
     fun chunkLoaded(level: ServerLevel, chunk: ChunkAccess) {
         Wounds.stocked(level, chunk)
         SeenConduits.stocked(level, chunk)
+        LecternBooks.writeBlanksIn(level, chunk)
         Worsening.chunkArrived(level, chunk.pos)
         Ages.recipeOf(level)?.let { Cataclysms.groundBreaks(level.server, it) }
     }

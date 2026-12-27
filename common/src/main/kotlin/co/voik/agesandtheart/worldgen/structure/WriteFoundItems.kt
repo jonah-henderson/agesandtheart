@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.worldgen.structure
 
 import co.voik.agesandtheart.age.word.WordRarity
+import co.voik.agesandtheart.book.DescriptiveBookItem
 import co.voik.agesandtheart.content.AgeComponents
 import co.voik.agesandtheart.content.AgeContent
 import com.mojang.serialization.MapCodec
@@ -16,8 +17,8 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 /**
  * Leaves what a template saved in its blocks to be written afresh, so no two structures hold the same thing:
  * a blank page is marked to be drawn **for whoever first takes it** (`PageWordFunction.writeForFinder`), and a
- * descriptive book is set back to blank, which writes itself as a basic book the first time it is opened
- * (`DescriptiveBookItem.writeIfBlank`). Neither can be written here: a structure is placed with nobody there.
+ * descriptive book is set back to blank, which is written as a basic book as its chunk loads
+ * (`LecternBooks.writeBlanksIn`), or here where the structure is placed by a command in a chunk already loaded.
  *
  * A page's word is drawn from the [rarity] buckets named, or from all of them where none are.
  *
@@ -41,11 +42,17 @@ class WriteFoundItems(private val rarity: Set<String>?) : StructureProcessor {
         val placing = level as? ServerLevelAccessor ?: return processedBlockInfo
         val registries = placing.registryAccess()
 
+        fun blankBook(count: Int): ItemStack {
+            val book = ItemStack(AgeContent.DESCRIPTIVE_BOOK, count)
+            if (placing.level.server.isSameThread) DescriptiveBookItem.writeUnreadIfBlank(book, placing.level)
+            return book
+        }
+
         val written = TemplateItems.rewritten(saved, registries) { stack ->
             val isBlankPage = stack.`is`(AgeContent.PAGE) && !stack.has(AgeComponents.PAGE_WORD)
             when {
                 isBlankPage -> stack.copy().also { it.set(AgeComponents.PAGE_DRAWN_FOR, rarity.orEmpty()) }
-                stack.`is`(AgeContent.DESCRIPTIVE_BOOK) -> ItemStack(AgeContent.DESCRIPTIVE_BOOK, stack.count)
+                stack.`is`(AgeContent.DESCRIPTIVE_BOOK) -> blankBook(stack.count)
                 else -> stack
             }
         } ?: return processedBlockInfo

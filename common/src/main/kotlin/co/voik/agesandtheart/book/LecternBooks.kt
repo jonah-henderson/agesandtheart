@@ -22,6 +22,7 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.LecternBlock
 import net.minecraft.world.level.block.entity.LecternBlockEntity
+import net.minecraft.world.level.chunk.ChunkAccess
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.Vec3
@@ -191,6 +192,19 @@ object LecternBooks {
         // Guarded so the screen class is never loaded on a dedicated server.
         if (level.isClientSide) BookScreenOpener.openFromLectern(lectern.book, lectern.blockPos)
         if (player is ServerPlayer) PageLearning.study(player, lectern.book)
+    }
+
+    /**
+     * Writes every blank descriptive book on a lectern in [chunk] as it loads, before anybody is sent it, so a library's
+     * book has its title and cover when it is first seen. A structure leaves it blank, being placed off the main thread.
+     */
+    fun writeBlanksIn(level: ServerLevel, chunk: ChunkAccess) {
+        for (pos in chunk.blockEntitiesPos) {
+            if (chunk.getBlockState(pos).block !is LecternBlock) continue
+            val lectern = chunk.getBlockEntity(pos) as? LecternBlockEntity ?: continue
+            // Marked on the chunk rather than through the lectern, which would ask the level for a chunk still loading.
+            if (DescriptiveBookItem.writeUnreadIfBlank(lectern.book, level)) chunk.markUnsaved()
+        }
     }
 
     private fun open(state: BlockState, level: ServerLevel, pos: BlockPos, lectern: LecternBlockEntity) {
