@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.desk
 
+import co.voik.agesandtheart.AgeConfig
 import co.voik.agesandtheart.age.AgeRecipe
 import co.voik.agesandtheart.age.reward.EarlyGameRareMaterial
 import co.voik.agesandtheart.age.reward.Survey
@@ -114,7 +115,13 @@ private class LiveSurvey(player: ServerPlayer?, pos: BlockPos) : InstrumentReadi
     }
 
     override fun ofTheSentence(writer: ServerPlayer, resolved: Resolution): Survey? =
-        Survey.of(writer.level().server, resolved.composition, resolved.template, resolved.instability, writer.writingSeed)
+        Survey.of(
+            writer.level().server,
+            resolved.composition,
+            resolved.template,
+            resolved.instability.chargedUnder(AgeConfig.instabilityMode.get()),
+            writer.writingSeed,
+        )
 
     override fun ofAnIdleDesk(writer: ServerPlayer): Survey? = null
 
@@ -128,7 +135,7 @@ private class LiveSurvey(player: ServerPlayer?, pos: BlockPos) : InstrumentReadi
     override fun ofTheWorld(writer: ServerPlayer, recipe: AgeRecipe?): Survey? {
         if (recipe == null) return null
         val composition = recipe.composition ?: return null
-        return Survey.of(writer.level().server, composition, recipe.template, recipe.instability, recipe.seed)
+        return Survey.of(writer.level().server, composition, recipe.template, recipe.charged, recipe.seed)
     }
 
     override fun record(reading: Survey?) {

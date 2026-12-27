@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.desk
 
+import co.voik.agesandtheart.AgeConfig
 import co.voik.agesandtheart.age.AgeRecipe
 import co.voik.agesandtheart.age.AgeTemplate
 import co.voik.agesandtheart.age.Instability
@@ -137,7 +138,7 @@ private class LiveReading(player: ServerPlayer?, pos: BlockPos) : InstrumentRead
     }
 
     override fun ofTheSentence(writer: ServerPlayer, resolved: Resolution): Tremor =
-        Tremor.of(writer.level().server, resolved.instability, writer.writingSeed, resolved.composition, resolved.template)
+        Tremor.of(writer.level().server, resolved.instability.chargedUnder(AgeConfig.instabilityMode.get()), writer.writingSeed, resolved.composition, resolved.template)
 
     override fun ofAnIdleDesk(writer: ServerPlayer): Tremor =
         Tremor.of(writer.level().server, Instability.NONE, writer.writingSeed, composition = null, AgeTemplate.ORDINARY)
@@ -153,7 +154,7 @@ private class LiveReading(player: ServerPlayer?, pos: BlockPos) : InstrumentRead
         val server = writer.level().server
         val tremor = Tremor.of(
             server,
-            recipe?.instability ?: Instability.NONE,
+            recipe?.charged ?: Instability.NONE,
             recipe?.seed ?: writer.writingSeed,
             recipe?.composition,
             recipe?.template ?: AgeTemplate.ORDINARY,

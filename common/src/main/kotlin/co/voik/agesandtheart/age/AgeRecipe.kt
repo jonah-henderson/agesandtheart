@@ -1,5 +1,7 @@
 package co.voik.agesandtheart.age
 
+import co.voik.agesandtheart.AgeConfig
+import co.voik.agesandtheart.InstabilityMode
 import co.voik.agesandtheart.age.cataclysm.Doom
 import co.voik.agesandtheart.age.aspect.Biomes
 import co.voik.agesandtheart.age.aspect.Claim
@@ -86,7 +88,15 @@ data class AgeRecipe(
      * **Written**, unlike [forced], so an Age that has ended stays ended.
      */
     val forcedCataclysm: Doom? = null,
+    /**
+     * What the server made Ages unstable by when this one was written, which it keeps whatever the server says later.
+     * One saved without it was written before there was a choice.
+     */
+    val instabilityMode: InstabilityMode = InstabilityMode.INCOHERENCE,
 ) {
+    /** The instability this Age pays for, which is what every consequence reads. */
+    val charged: Instability get() = instability.chargedUnder(instabilityMode)
+
     /** How long this Age has existed, in ticks, against [server]'s overworld clock. Never negative. */
     fun ageAt(server: MinecraftServer): Long =
         (server.overworld().gameTime - writtenAt).coerceAtLeast(0L)
@@ -198,8 +208,10 @@ data class AgeRecipe(
                 Codec.BOOL.optionalFieldOf("authored", false).forGetter(AgeRecipe::authored),
                 // Absent on every Age with no end coming.
                 Doom.CODEC.optionalFieldOf("cataclysm").forGetter { Optional.ofNullable(it.forcedCataclysm) },
+                InstabilityMode.CODEC.optionalFieldOf("instability_mode", InstabilityMode.INCOHERENCE)
+                    .forGetter(AgeRecipe::instabilityMode),
             ).apply(instance) {
-                world, seed, version, character, instability, words, writtenAt, template, authored, cataclysm,
+                world, seed, version, character, instability, words, writtenAt, template, authored, cataclysm, instabilityMode,
                 ->
                 AgeRecipe(
                     world = world
@@ -248,6 +260,7 @@ data class AgeRecipe(
                     writtenAt = writtenAt,
                     authored = authored,
                     forcedCataclysm = cataclysm.orElse(null),
+                    instabilityMode = instabilityMode,
                 )
             }
         }
@@ -280,12 +293,14 @@ data class AgeRecipe(
             writtenAt = server.overworld().gameTime,
             template = template,
             authored = authored,
+            instabilityMode = AgeConfig.instabilityMode.get(),
         )
 
         /**
          * A fresh recipe for an Age somebody wrote: the resolved composition and its instability, and [pages]
          * as they were laid — `age` and the rest of the structure included, so the book can be read back.
-         * Its clock runs from [writtenAt], which is now unless a book says when it was bound.
+         * Its clock runs from [writtenAt], which is now unless a book says when it was bound, and it is made unstable by
+         * [instabilityMode], the server's unless the book was bound under another.
          */
         fun written(
             server: MinecraftServer,
@@ -294,6 +309,7 @@ data class AgeRecipe(
             seed: Long,
             authored: Boolean = true,
             writtenAt: Long = server.overworld().gameTime,
+            instabilityMode: InstabilityMode = AgeConfig.instabilityMode.get(),
         ): AgeRecipe = AgeRecipe(
             seamed(AgeWorld.Composed(resolution.composition), seed),
             seed,
@@ -303,6 +319,7 @@ data class AgeRecipe(
             writtenAt = writtenAt,
             template = resolution.template,
             authored = authored,
+            instabilityMode = instabilityMode,
         )
 
         /**

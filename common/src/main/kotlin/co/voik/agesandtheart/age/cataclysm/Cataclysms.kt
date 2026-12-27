@@ -81,7 +81,7 @@ object Cataclysms {
     /** The kind the Age's instability calls down, drawn from its seed where several would. */
     private fun inflictedOn(server: MinecraftServer, recipe: AgeRecipe): Cause? {
         if (recipe.generatorVersion < FIRST_GENERATOR_INFLICTING_ENDS) return null
-        return inflictedBy(server, Unravelling(recipe.instability, Spending.of(server, recipe), recipe.seed))
+        return inflictedBy(server, Unravelling(recipe.charged, Spending.of(server, recipe), recipe.seed))
     }
 
     private fun inflictedBy(server: MinecraftServer, age: Unravelling): Cause? {

@@ -94,6 +94,7 @@ object ClothSettings {
         "phenomena.maxPhenomena" to Page.PERFORMANCE,
         "phenomena.phenomenaLimitScope" to Page.PERFORMANCE,
         "phenomena" to Page.BALANCE,
+        "instability" to Page.BALANCE,
         "villagers" to Page.BALANCE,
         "fusion_compounder" to Page.BALANCE,
         "drying_rack" to Page.BALANCE,

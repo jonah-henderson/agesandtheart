@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.age
 
+import co.voik.agesandtheart.InstabilityMode
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.worldgen.biome.ClimateAxis
 import co.voik.agesandtheart.age.aspect.Taggable
@@ -217,6 +218,19 @@ class RecipeCheck : FunSpec({
         val encoded = AgeRecipe.CODEC.encodeStart(JsonOps.INSTANCE, written).getOrThrow()
         val read = AgeRecipe.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow()
         check(read.template == AgeTemplate.INFERNAL) { "the recipe came back on ${read.template}" }
+    }
+
+    test("an Age keeps what it was made unstable by, and one saved before the choice pays for its contradictions") {
+        val contradictory = AgeRecipe(
+            AgeWorld.Composed(AgeComposition(terrains = listOf(Terrain.HILLS))),
+            seed = 11L,
+            instability = Instability.forced(8),
+        )
+        fun reread(recipe: AgeRecipe) =
+            AgeRecipe.CODEC.parse(NbtOps.INSTANCE, AgeRecipe.CODEC.encodeStart(NbtOps.INSTANCE, recipe).getOrThrow()).getOrThrow()
+        val excused = reread(contradictory.copy(instabilityMode = InstabilityMode.NONE))
+        check(excused.instability.index == 8 && excused.charged.isCoherent) { "written under none, it pays for ${excused.charged}" }
+        check(reread(contradictory).charged.index == 8) { "saved without a mode, it pays for ${reread(contradictory).charged}" }
     }
 
     test("an end coming to an Age round-trips, and an Age with none reads back with none") {

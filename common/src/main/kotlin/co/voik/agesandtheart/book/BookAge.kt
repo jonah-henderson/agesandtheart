@@ -35,19 +35,20 @@ object BookAge {
     fun of(server: MinecraftServer, stack: ItemStack): ServerLevel? {
         val id = idFor(server, stack)
         val level = Ages.ensure(server, id, DescriptiveBookRecipe.of(stack, server, id))
-        stampWrittenAt(server, stack, id)
+        stampWriting(server, stack, id)
         return level
     }
 
     /**
-     * Gives a book bound without a time — found, or bound before books carried one — its Age's, so an Age
-     * rebuilt from the book keeps its clock. A preview's time is never copied, since it is no time at all.
+     * Gives a book bound without a time — found, or bound before books carried one — its Age's, and what that Age is
+     * made unstable by, so an Age rebuilt from the book keeps both. A preview's time is never copied, since it is no time at all.
      */
-    private fun stampWrittenAt(server: MinecraftServer, stack: ItemStack, id: Identifier) {
+    private fun stampWriting(server: MinecraftServer, stack: ItemStack, id: Identifier) {
         if (stack.has(AgeComponents.BOOK_WRITTEN_AT)) return
-        val writtenAt = AgeSavedData.get(server).recipe(id)?.writtenAt ?: return
-        if (writtenAt == AgeRecipe.NOT_YET_WRITTEN) return
-        stack.set(AgeComponents.BOOK_WRITTEN_AT, writtenAt)
+        val recipe = AgeSavedData.get(server).recipe(id) ?: return
+        if (recipe.writtenAt == AgeRecipe.NOT_YET_WRITTEN) return
+        stack.set(AgeComponents.BOOK_WRITTEN_AT, recipe.writtenAt)
+        stack.set(AgeComponents.BOOK_INSTABILITY_MODE, recipe.instabilityMode)
     }
 
     /**

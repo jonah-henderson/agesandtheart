@@ -116,7 +116,7 @@ data class Danger(
         ): Danger {
             val composition = (recipe.world as? AgeWorld.Composed)?.composition
                 ?: return Danger(emptyList(), terminal = NOTHING, table)
-            return of(composition, recipe.instability, recipe.seed, table, ladders, setting, census)
+            return of(composition, recipe.charged, recipe.seed, table, ladders, setting, census)
         }
 
         /**

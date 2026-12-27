@@ -1,6 +1,11 @@
 package co.voik.agesandtheart
 
 import co.voik.agesandtheart.content.ArcCrystalBlock
+import com.mojang.serialization.Codec
+import io.netty.buffer.ByteBuf
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.util.StringRepresentable
 import net.neoforged.neoforge.common.ModConfigSpec
 
 /**
@@ -102,6 +107,12 @@ object AgeConfig {
      * `RuntimeLevelResting`. Read live, about once a second.
      */
     val agesKeptRunning: ModConfigSpec.IntValue
+
+    /**
+     * What the Ages written from now on are made unstable by (design §2 "Extravagance"). **Read only as an Age is
+     * written**, whose recipe and book keep it (`AgeRecipe.instabilityMode`): changing it changes no Age that exists.
+     */
+    val instabilityMode: ModConfigSpec.EnumValue<InstabilityMode>
 
     /** How many charges a supercharged block of arc crystal holds, each spent by one use (design §7.1.2). Read live. */
     val chargesInABlock: ModConfigSpec.IntValue
@@ -231,6 +242,15 @@ object AgeConfig {
             .translation(translationOf("tornadoes_destroy_blocks"))
             .define("tornadoesDestroyBlocks", true)
         builder.pop()
+        builder.comment("Instability").translation(translationOf(INSTABILITY)).push(INSTABILITY)
+        instabilityMode = builder
+            .comment(
+                "INCOHERENCE: words that contradict each other make an Age unstable. NONE: Ages are never unstable.",
+                "Applies to Ages written from then on",
+            )
+            .translation(translationOf("instability_mode"))
+            .defineEnum("instabilityMode", InstabilityMode.INCOHERENCE)
+        builder.pop()
         builder.comment("Pause idle Ages").translation(translationOf(RESTING)).push(RESTING)
         agesKeptRunning = builder
             .comment(
@@ -272,12 +292,31 @@ object AgeConfig {
     private const val MOST_PHENOMENA_AT_ONCE = 64
     private const val DEFAULT_GALE_WIND = 0.4
 
+    private const val INSTABILITY = "instability"
+
     private const val RESTING = "resting"
     private const val DEFAULT_AGES_KEPT_RUNNING = 50
     private const val FEWEST_AGES_KEPT_RUNNING = 1
     private const val MOST_AGES_KEPT_RUNNING = 100
 
     private const val EASTER_EGGS = "easter_eggs"
+}
+
+/** What an Age is made unstable by. */
+enum class InstabilityMode(val key: String) : StringRepresentable {
+    /** Its book's contradictions. */
+    INCOHERENCE("incoherence"),
+
+    /** Nothing: its flaws are kept and still shown at the desk, and buy no manifestation and no end. */
+    NONE("none"),
+    ;
+
+    override fun getSerializedName(): String = key
+
+    companion object {
+        val CODEC: Codec<InstabilityMode> = StringRepresentable.fromEnum(InstabilityMode::values)
+        val STREAM_CODEC: StreamCodec<ByteBuf, InstabilityMode> = ByteBufCodecs.VAR_INT.map(entries::get, InstabilityMode::ordinal)
+    }
 }
 
 /** What one ceiling on running phenomena is shared by. */

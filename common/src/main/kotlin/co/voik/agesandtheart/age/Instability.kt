@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.age
 
+import co.voik.agesandtheart.InstabilityMode
 import co.voik.agesandtheart.age.aspect.Aspect
 import com.mojang.serialization.Codec
 import com.mojang.serialization.DataResult
@@ -147,6 +148,12 @@ data class Instability(val flaws: List<Flaw>, val pages: Int = 0) {
     val index: Int get() = flaws.distinctBy { it.words.toSet() }.size
 
     val isCoherent: Boolean get() = flaws.isEmpty()
+
+    /** What an Age written under [mode] pays for, which is what every consequence reads; the desk's marks read the flaws. */
+    fun chargedUnder(mode: InstabilityMode): Instability = when (mode) {
+        InstabilityMode.INCOHERENCE -> this
+        InstabilityMode.NONE -> NONE
+    }
 
     override fun toString(): String = if (isCoherent) "coherent" else "instability $index"
 

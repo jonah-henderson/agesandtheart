@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.desk
 
 import net.minecraft.util.Prediction
+import co.voik.agesandtheart.AgeConfig
 import co.voik.agesandtheart.Constants
 import co.voik.agesandtheart.advancement.AgeTriggers
 import co.voik.agesandtheart.advancement.WrittenAge
@@ -140,6 +141,7 @@ object DeskCommands {
         // The Age's clock starts here, whenever the Age itself is made (design §5.3).
         val boundAt = player.level().server.overworld().gameTime
         book.set(AgeComponents.BOOK_WRITTEN_AT, boundAt)
+        book.set(AgeComponents.BOOK_INSTABILITY_MODE, AgeConfig.instabilityMode.get())
         // A crystal viewer's preview of exactly this sentence becomes the book's Age; any other is deleted.
         PreviewedAges.claim(player, words, player.writingSeed, payload.title.trim(), boundAt)
             ?.let { book.set(AgeComponents.AGE_ID, it) }

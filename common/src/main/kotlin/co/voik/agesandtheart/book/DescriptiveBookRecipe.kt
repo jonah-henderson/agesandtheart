@@ -1,5 +1,7 @@
 package co.voik.agesandtheart.book
 
+import co.voik.agesandtheart.AgeConfig
+import co.voik.agesandtheart.InstabilityMode
 import co.voik.agesandtheart.age.AgeRecipe
 import co.voik.agesandtheart.age.word.Vocabulary
 import co.voik.agesandtheart.content.AgeComponents
@@ -26,9 +28,17 @@ object DescriptiveBookRecipe {
             // Age handed over already written is one you may live in and never one you are paid for.
             authored = stack.get(AgeComponents.BOOK_AUTHORED) == true,
             writtenAt = stack.get(AgeComponents.BOOK_WRITTEN_AT),
+            instabilityMode = modeOf(stack),
             server = server,
             ageId = ageId,
         )
+
+    /** What the book's Age is made unstable by: what it was bound under, or the server's now for one not yet written to an Age. */
+    private fun modeOf(stack: ItemStack): InstabilityMode {
+        stack.get(AgeComponents.BOOK_INSTABILITY_MODE)?.let { return it }
+        val wasBoundBeforeTheChoice = stack.has(AgeComponents.BOOK_WRITTEN_AT)
+        return if (wasBoundBeforeTheChoice) InstabilityMode.INCOHERENCE else AgeConfig.instabilityMode.get()
+    }
 
     /**
      * The Age a book holding [words] at [seed] would describe — asked by the crystal viewer before the book
@@ -42,6 +52,7 @@ object DescriptiveBookRecipe {
         writtenAt: Long?,
         server: MinecraftServer,
         ageId: Identifier,
+        instabilityMode: InstabilityMode = AgeConfig.instabilityMode.get(),
     ): AgeRecipe {
         val clock = writtenAt ?: server.overworld().gameTime
         if (words.isEmpty()) return sayingNothing(server, ageId, clock)
@@ -53,7 +64,7 @@ object DescriptiveBookRecipe {
         if (!vocabulary.spellsABook(spoken)) return sayingNothing(server, ageId, clock)
         val written = vocabulary.written(spoken, drawnAt)
         if (written.drawn.landed.isEmpty()) return sayingNothing(server, ageId, clock)
-        return AgeRecipe.written(server, written.resolution, spoken, drawnAt, authored, clock)
+        return AgeRecipe.written(server, written.resolution, spoken, drawnAt, authored, clock, instabilityMode)
     }
 
     /**

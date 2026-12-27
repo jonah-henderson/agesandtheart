@@ -100,10 +100,10 @@ object PreviewedAges {
         return null
     }
 
-    /** Stamps [boundAt] as the moment [age] was written, before any rename, so its clock runs from the bind. */
+    /** Stamps [boundAt] as the moment [age] was written, under the server's settings then, before any rename, so its clock runs from the bind. */
     private fun startTheClock(server: MinecraftServer, age: Identifier, boundAt: Long) {
         val recipe = AgeSavedData.get(server).recipe(age) ?: return
-        Ages.retell(server, age, recipe.copy(writtenAt = boundAt))
+        Ages.retell(server, age, recipe.copy(writtenAt = boundAt, instabilityMode = AgeConfig.instabilityMode.get()))
     }
 
     /** The id [age] goes by after [title]: renamed now, or held for it until its warming finishes. */
