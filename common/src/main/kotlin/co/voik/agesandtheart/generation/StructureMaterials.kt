@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.generation
 
+import co.voik.agesandtheart.age.aspect.Holders
 import co.voik.agesandtheart.age.aspect.Materials
 import co.voik.agesandtheart.age.aspect.Options
 import co.voik.agesandtheart.age.aspect.Parameter
@@ -8,8 +9,6 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.RegistryAccess
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
-import net.minecraft.data.BlockFamilies
-import net.minecraft.data.BlockFamily
 import net.minecraft.resources.Identifier
 import net.minecraft.util.RandomSource
 import net.minecraft.world.level.ChunkPos
@@ -36,7 +35,8 @@ import java.util.function.Predicate
  * What a book built the Age's structures of — `nether_bricks structures`, `nether_bricks villages` — laid in
  * as each structure is placed: **its commonest full block becomes the material**, and so does every variant of
  * that block the material has one of too, so cobblestone stairs become nether brick stairs. Where the material
- * has no variants, as a block of diamond has none, only the commonest block is swapped.
+ * has no variants, as a block of diamond has none, only the commonest block is swapped. `all stone villages` swaps
+ * every block it can instead ([WholeBlocks]).
  *
  * The commonest block is found once per structure, by replaying all its pieces into a draft and counting, so
  * every chunk of one structure agrees on it. Answered off a thread-local the Age's generator sets around its own
@@ -51,12 +51,17 @@ object StructureMaterials {
         val weatheringEvery: StructureWeathering = StructureWeathering.NONE,
         val weatheringBySet: Map<Identifier, StructureWeathering> = emptyMap(),
         val seed: Long = 0L,
+        /** Which are built of it throughout, by set, and not only in place of their commonest block: `all stone villages`. */
+        val wholly: Holders = Holders.NOBODY,
     ) {
 
         val isNothing: Boolean get() = everyStructure == null && bySet.isEmpty() && weatheringEvery.isNothing && weatheringBySet.isEmpty()
 
         /** The material of a structure in [sets] — its set's own, else the Age's. */
         fun of(sets: List<Identifier>): Block? = sets.firstNotNullOfOrNull(bySet::get) ?: everyStructure
+
+        /** Whether a structure in [sets] is its material throughout. */
+        fun isWholly(sets: List<Identifier>): Boolean = sets.any { wholly.includes(it.toString()) }
 
         /** How a structure in [sets] is weathered — its set's own, else the Age's. */
         fun weatheringOf(sets: List<Identifier>): StructureWeathering = sets.firstNotNullOfOrNull(weatheringBySet::get) ?: weatheringEvery
@@ -75,7 +80,7 @@ object StructureMaterials {
                     options.holdersOfAny(Structures.POROSITY).only
                 val weatheringBySet = weathered.mapNotNull(Identifier::tryParse)
                     .associateWith { StructureWeathering.of(options, salt, it) }.filterValues { !it.isNothing }
-                return Written(everyStructure, bySet, StructureWeathering.of(options, salt), weatheringBySet, salt)
+                return Written(everyStructure, bySet, StructureWeathering.of(options, salt), weatheringBySet, salt, options.holdersOfAny(Structures.WHOLLY))
             }
 
             private fun blockNamed(spelled: String): Block? {
@@ -100,6 +105,8 @@ object StructureMaterials {
             val sets = setsHolding[structure] ?: return null
             return written.of(sets)
         }
+
+        fun isWholly(structure: Structure): Boolean = setsHolding[structure]?.let(written::isWholly) == true
 
         fun weatheringOf(structure: Structure): StructureWeathering {
             val sets = setsHolding[structure] ?: return StructureWeathering.NONE
@@ -133,10 +140,13 @@ object StructureMaterials {
         val now = building.get() ?: return null
         val material = now.materialOf(start.structure)
         val weathering = now.weatheringOf(start.structure)
+        if (material != null && now.isWholly(start.structure)) {
+            return through(level, Swapping(level, { WholeBlocks.laidAs(it, material) ?: it }, weathering, now.seed))
+        }
         val palette = material?.let { palettes.getOrPut(start) { Palette.of(commonestBlockOf(start, level, manager, generator), it) } }
         val swaps = palette != null && !palette.isEmpty
         if (!swaps && weathering.isNothing) return null
-        return through(level, Swapping(level, palette.takeIf { swaps } ?: Palette.NONE, weathering, now.seed))
+        return through(level, Swapping(level, (palette.takeIf { swaps } ?: Palette.NONE)::swapped, weathering, now.seed))
     }
 
     /** The blocks one structure's material takes the place of, each by the block it becomes. */
@@ -149,14 +159,10 @@ object StructureMaterials {
         companion object {
             val NONE = Palette(emptyMap())
 
-            private val FAMILIES: Map<Block, BlockFamily> by lazy {
-                BlockFamilies.getAllFamilies().toList().associateBy(BlockFamily::getBaseBlock)
-            }
-
             fun of(commonest: Block?, material: Block): Palette {
                 if (commonest == null || commonest == material) return Palette(emptyMap())
-                val theirs = FAMILIES[commonest]?.variants.orEmpty()
-                val ours = FAMILIES[material]?.variants.orEmpty()
+                val theirs = WholeBlocks.FAMILIES[commonest]?.variants.orEmpty()
+                val ours = WholeBlocks.FAMILIES[material]?.variants.orEmpty()
                 val variants = theirs.mapNotNull { (variant, block) -> ours[variant]?.let { block to it } }
                 return Palette(mapOf(commonest to material) + variants)
             }
@@ -189,20 +195,19 @@ object StructureMaterials {
         Proxy.newProxyInstance(level.javaClass.classLoader, arrayOf(WorldGenLevel::class.java), handler) as WorldGenLevel
 
     /**
-     * The real level, with every block set into it swapped through [palette] and weathered — one weathering leaves
+     * The real level, with every block set into it [swapped] and weathered — one weathering leaves
      * unlaid is reported laid, so a piece carries on as it would.
      */
     private class Swapping(
         private val real: WorldGenLevel,
-        private val palette: Palette,
+        private val swapped: (BlockState) -> BlockState,
         private val weathering: StructureWeathering,
         private val seed: Long,
     ) : InvocationHandler {
         override fun invoke(proxy: Any, method: Method, arguments: Array<Any?>?): Any? {
             val given = arguments ?: emptyArray()
             if (method.name == "setBlock") {
-                val swapped = palette.swapped(given[1] as BlockState)
-                given[1] = weathering.weathered(given[0] as BlockPos, swapped, seed) ?: return true
+                given[1] = weathering.weathered(given[0] as BlockPos, swapped(given[1] as BlockState), seed) ?: return true
             }
             return invokeOn(real, method, given)
         }

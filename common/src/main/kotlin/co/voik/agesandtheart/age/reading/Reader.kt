@@ -70,7 +70,7 @@ private class Pass(
                 reading.takeIf { readTerm(reading, terms.drop(index + 1)) }
             }
         }
-        banTheAgeBefore(terms)
+        handBackToTheAge(terms)
         val polarities = terms.flatMap { term -> term.pages.map { it to term.polarity } }.toMap()
         return Reading(
             pages = pages.indices.map { at ->
@@ -83,14 +83,15 @@ private class Pass(
     }
 
     /**
-     * A ban still travelling when the book ends is given to the last `age` before it: `age no dirt` is an Age with no
-     * dirt, a ban being said of the whole Age wherever it stands. Nothing else after the last `age` is.
+     * A ban still travelling when the book ends is given to the last `age` before it, and a block it is all of likewise:
+     * `age no dirt` is an Age with no dirt and `age all stone` one of stone, each being said of the whole Age wherever it
+     * stands. Nothing else after the last `age` is.
      */
-    private fun banTheAgeBefore(terms: List<Term>) {
-        val bans = travelling.filter { it.offer.concept == CoreConcepts.BAN }
+    private fun handBackToTheAge(terms: List<Term>) {
+        val ofTheWholeAge = travelling.filter { it.offer.concept in OF_THE_WHOLE_AGE }
         val lastAge = terms.lastOrNull(Term::isAge) ?: return
-        if (bans.isEmpty()) return
-        travelling = bans
+        if (ofTheWholeAge.isEmpty()) return
+        travelling = ofTheWholeAge
         handOut(lastAge.pages.single())
     }
 
@@ -205,6 +206,7 @@ private class Pass(
             if (ownAcceptance != null) {
                 handedOut += placementOf(at, null, null, ownAcceptance, reaching)
                 placed += reaching.page
+                if (reaching.offer.concept == CoreConcepts.WHOLLY) toParts += builtOf(at, reaching)
                 continue
             }
             for (part in Aspect.entries) {
@@ -216,6 +218,15 @@ private class Pass(
         handedOut += kept
         placed += kept.map(Placement::from)
         travelling = emptyList()
+    }
+
+    /** A block the whole Age is of, as the rock, the ground and what is built take it themselves, each for certain. */
+    private fun builtOf(at: Int, wholly: Travelling): List<Placement> {
+        val block = wholly.copy(offer = wholly.offer.copy(concept = CoreConcepts.BLOCK))
+        return BUILT_OF_A_BLOCK.mapNotNull { part ->
+            val taking = partTaking(part, block.offer) ?: return@mapNotNull null
+            placementOf(at, taking.page, part, taking.acceptance, block)
+        }
     }
 
     /**
@@ -293,10 +304,17 @@ private class Pass(
         }
     }
 
-    /** What the page at [at] offers in [sense]: a block made a ban for the Age where `no` stood before it. */
+    /**
+     * What the page at [at] offers in [sense]: a block made a ban for the Age where `no` stood before it, and all of what
+     * takes it where `all` did.
+     */
     private fun offersOf(at: Int, sense: Sense, term: Term): List<Travelling> = sense.offers.map { offer ->
-        val banned = term.polarity == Polarity.EXCEPT && !sense.endsAPhrase && offer.concept == CoreConcepts.BLOCK
-        val offered = if (banned) offer.copy(concept = CoreConcepts.BAN, audience = Audience.TheAge) else offer
+        val isABlock = !sense.endsAPhrase && offer.concept == CoreConcepts.BLOCK
+        val offered = when {
+            isABlock && term.polarity == Polarity.EXCEPT -> offer.copy(concept = CoreConcepts.BAN, audience = Audience.TheAge)
+            isABlock && term.everyKind -> offer.copy(concept = CoreConcepts.WHOLLY)
+            else -> offer
+        }
         Travelling(at, offered, joined = term.joined)
     }
 
@@ -382,5 +400,13 @@ private class Pass(
         is Effect.Admits -> effect.aspect == part
         is Effect.Restricts -> effect.aspect == part
         else -> false
+    }
+
+    private companion object {
+        /** What is said of the whole Age whether it stands before the `age` or after it. */
+        val OF_THE_WHOLE_AGE = setOf(CoreConcepts.BAN, CoreConcepts.WHOLLY)
+
+        /** The parts of the world a block can be the stuff of. */
+        val BUILT_OF_A_BLOCK = listOf(Aspect.TERRAIN, Aspect.SURFACE, Aspect.STRUCTURES)
     }
 }

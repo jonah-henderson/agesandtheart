@@ -242,6 +242,8 @@ class AgeChunkGenerator(
     private val seaBubbled: SeaBubbles? = null,
     /** The blocks the book banned, which no chunk of the Age is generated holding — see [BannedBlocks]. */
     private val banned: Set<Block> = emptySet(),
+    /** What every solid block of the Age is laid as, or null for an Age of many. Not serialised, like [lives]. */
+    private val wholly: WholeBlocks.Age? = null,
     /** Whether no new living thing may be made in this Age by anything at all — see [StruckCreatures]. */
     val nothingLives: Boolean = false,
     /** How many times its vanilla cap each spawn pass holds here, a pass left out holding vanilla's — see [SpawnCaps]. */
@@ -1746,6 +1748,11 @@ class AgeChunkGenerator(
         PlasmaSea.consume(this, chunk)
         // Last of all, so nothing laid after can put back what the book banned.
         BannedBlocks.sweep(level, chunk, banned)
+    }
+
+    /** Lays [chunk], decorated and all its neighbours with it, wholly of what the book said: `all stone age`. */
+    fun layWholly(chunk: ChunkAccess) {
+        wholly?.lay(chunk)
     }
 
     /**

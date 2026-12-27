@@ -397,6 +397,7 @@ class Sections(private val corpus: WordCorpus) {
             is Effect.Abundance -> listOf(null to said("asks", "for", "${Rung.spelled(effect.rung)} times as many"))
             is Effect.MadeOf -> listOf(null to said("made", "of", effect.substance))
             is Effect.Bans -> listOf(null to said("bans", "", effect.block))
+            is Effect.Wholly -> listOf(null to said("is all", "", effect.block))
             is Effect.LinksIn -> listOf(null to said("links in", effect.anchor.aspect.page, effect.anchor.members.joinToString(" ")))
         }
 

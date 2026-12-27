@@ -80,6 +80,17 @@ class ThingsCheck : FunSpec({
         check(landed("all jungle trees age").none { it.polarity == Polarity.ONLY }) { "`all jungle trees` made the Age nothing but jungle" }
     }
 
+    test("`all` before a block is all of what the block is said of, but for the blocks named of some one thing") {
+        fun wholly(book: String) = effects(book).filterIsInstance<Effect.Wholly>().map { it.block }
+        for (book in listOf("all stone age", "age all stone", "all stone age gold_block villages")) {
+            check(wholly(book) == listOf("minecraft:stone")) { "'$book' was wholly ${wholly(book)}" }
+            check(drawn(book).dangling.isEmpty()) { "'$book' dangles ${drawn(book).dangling}" }
+        }
+        check(set("all stone villages age", Aspect.STRUCTURES, "wholly") == listOf("true")) { "the villages were not stone throughout" }
+        check(landed("all stone villages age").none { it.everyKind }) { "`all stone villages` was every kind of village" }
+        check(wholly("stone age").isEmpty() && drawn("all lava age").dangling.any { it.written == "all" }) { "a plain or a flowing Age was made whole" }
+    }
+
     test("`ocean` is the biome named alone, and the sea where it is described or struck") {
         fun partsOf(book: String) = landed(book).map { it.place.aspect }.toSet()
         for (book in listOf("ocean age", "only ocean age")) check(partsOf(book) == setOf(Aspect.BIOMES)) { "'$book' landed on ${partsOf(book)}" }

@@ -79,7 +79,7 @@ class EffectAsking(private val corpus: WordCorpus, private val questions: Questi
             is Effect.Mints -> aMinting(effect, then)
             is Effect.Template -> aTemplateWorld(effect.name, then)
             is Effect.Abundance -> aRung(effect.rung, then)
-            is Effect.MadeOf, is Effect.Bans, is Effect.LinksIn -> says("this is made by an offer's value, not written")
+            is Effect.MadeOf, is Effect.Bans, is Effect.Wholly, is Effect.LinksIn -> says("this is made by an offer's value, not written")
         }
     }
 
@@ -421,6 +421,7 @@ class EffectAsking(private val corpus: WordCorpus, private val questions: Questi
             EffectTemplate.Verb.TEMPLATE to "the world the book starts from",
             EffectTemplate.Verb.MADE_OF to "what the thing is built of",
             EffectTemplate.Verb.BANS to "the block the value names, from the whole Age",
+            EffectTemplate.Verb.WHOLLY to "every solid block of the Age, into the block the value names",
             EffectTemplate.Verb.ABUNDANCE to "how many there are, by the value's amount",
         )
 

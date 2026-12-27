@@ -160,7 +160,8 @@ sealed interface StructureWord {
     /**
      * Every kind of the thing after it, wherever that thing is said to be: `all monsters in desert` is each monster in
      * the desert, and `all monsters` each of them in every place. One biome is a kind of itself, so an Age that is `all
-     * desert` is [Only] desert.
+     * desert` is [Only] desert. Before a block it is the block's instead, where what the block is said of can be all of it:
+     * `all stone age`, `all stone villages`.
      */
     data object All : StructureWord {
         override val id = "all".location()

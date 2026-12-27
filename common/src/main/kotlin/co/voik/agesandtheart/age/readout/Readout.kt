@@ -206,7 +206,7 @@ private class Telling(
      */
     private fun termOf(page: Int): ReadoutTerm? {
         val word = words.word(written[page]) ?: return null
-        val base = term(word, emptyList()) ?: return null
+        val base = term(word, emptyList())?.copy(quantifier = ReadoutTerm.WHOLLY.takeIf { isAllOfSomething(page) }) ?: return null
         val reshaper = reading.placements.filter { it.from == page }.flatMap { it.carrying }.firstOrNull { it != page }
         val takenStraightAfter = reading.placements.firstOrNull { it.from == page && it.at == page + 1 }?.at
         val pairedWith = reshaper ?: takenStraightAfter ?: return base
@@ -214,6 +214,10 @@ private class Telling(
         val plain = if (reshaper != null) "${written[page]} ${written[reshaper]}" else base.plain
         return base.copy(nameKey = pairing, plain = plain)
     }
+
+    /** Whether the page at [page] is a block something is made of throughout: `all stone age`. */
+    private fun isAllOfSomething(page: Int): Boolean =
+        reading.placements.any { it.from == page && it.offer.concept == CoreConcepts.WHOLLY }
 
     private fun term(word: Word, landed: List<Landing>): ReadoutTerm? = ReadoutTerm(
         word = word.id,

@@ -34,6 +34,9 @@ data class ReadoutTerm(
         /** The [quantifier] of a thing asked for in every kind: "all monsters". */
         const val EVERY_KIND = "all"
 
+        /** The [quantifier] of a block something is made of throughout: "nothing but stone". */
+        const val WHOLLY = "wholly"
+
         val CODEC: Codec<ReadoutTerm> = RecordCodecBuilder.create { instance ->
             instance.group(
                 Identifier.CODEC.fieldOf("word").forGetter(ReadoutTerm::word),

@@ -9,6 +9,7 @@
     { "concept": "colour", "becomes": [ { "sets": "colour" } ] },
     { "concept": "size", "becomes": [ { "sets": "size" } ] },
     { "concept": "block", "only": [ "#agesandtheart:makes_a_world" ], "becomes": [ { "sets": "foliage" } ], "tags_only_when_offered_for_it": true },
+    { "concept": "wholly", "only": [ "#agesandtheart:makes_a_world" ], "becomes": [ { "sets": "foliage" }, { "sets": { "wholly": "true" } } ] },
     { "concept": "amount", "becomes": [ { "abundance": "$" } ] }
   ]
 }

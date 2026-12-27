@@ -2,9 +2,13 @@ package co.voik.agesandtheart.age.consequence
 
 import co.voik.agesandtheart.age.aspect.Holders
 import co.voik.agesandtheart.age.aspect.TreeFoliage
+import co.voik.agesandtheart.generation.WholeBlocks
 import co.voik.agesandtheart.worldgen.feature.TreeKinds
 import net.minecraft.core.BlockPos
+import net.minecraft.world.level.WorldGenLevel
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.levelgen.feature.FallenTreeFeature
+import net.minecraft.world.level.levelgen.feature.Feature
 import net.minecraft.world.level.levelgen.feature.TreeFeature
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.levelgen.feature.foliageplacers.FoliagePlacer
@@ -13,6 +17,11 @@ import net.minecraft.world.level.levelgen.placement.PlacedFeature
 import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement
 import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
+import java.lang.reflect.Proxy
+import java.util.function.BiConsumer
 import java.util.function.Predicate
 
 /**
@@ -29,8 +38,8 @@ object StrangeGround {
     private val decorating = ThreadLocal<Decorating?>()
     private val abandoning = ThreadLocal<Boolean?>()
 
-    /** The block a sapling growing on this thread grows in place of its leaves, where its Age said one. */
-    private val saplingGrowsWith = ThreadLocal<BlockState?>()
+    /** What a sapling growing on this thread grows in place of its leaves, where its Age said one. */
+    private val saplingGrowsWith = ThreadLocal<TreeFoliage.Grown?>()
 
     /** The placed feature this thread is placing now, so a tree inside it can ask whether it is one of the bare. */
     private val placing = ThreadLocal<String?>()
@@ -44,7 +53,7 @@ object StrangeGround {
         /** The logs of the kinds of tree left bare (`bare birch`), each bare wherever it stands. */
         val leaflessLogs: Set<Block>,
         /** What each kind of tree a book grew of something grows in place of its leaves (`diamond_block cherry`). */
-        val foliageByLog: Map<Block, BlockState>,
+        val foliageByLog: Map<Block, TreeFoliage.Grown>,
     )
 
     /**
@@ -61,7 +70,7 @@ object StrangeGround {
         decoration: () -> Unit,
     ) {
         val leaflessLogs = consequence.leafless.only.flatMap(logsOf).toSet()
-        val foliageByLog = foliage.byFeature.flatMap { (member, block) -> logsOf(member).map { log -> log to block } }.toMap()
+        val foliageByLog = foliage.byFeature.flatMap { (member, block) -> logsOf(member).map { log -> log to TreeFoliage.Grown(block, foliage.wholly.includes(member)) } }.toMap()
         val wanted = Decorating(seed, consequence.stamped, consequence.leafless, foliage, idOf, leaflessLogs, foliageByLog)
         if (wanted.stamped.isNobody && wanted.leafless.isNobody && foliage.isNothing) return decoration()
         val was = decorating.get()
@@ -73,10 +82,10 @@ object StrangeGround {
         }
     }
 
-    /** Grows a sapling through [growing] with [block] in place of its leaves, answering whether it grew. */
-    fun growingWith(block: BlockState, growing: () -> Boolean): Boolean {
+    /** Grows a sapling through [growing] with [grown] in place of its leaves, answering whether it grew. */
+    fun growingWith(grown: TreeFoliage.Grown, growing: () -> Boolean): Boolean {
         val was = saplingGrowsWith.get()
-        saplingGrowsWith.set(block)
+        saplingGrowsWith.set(grown)
         try {
             return growing()
         } finally {
@@ -133,15 +142,50 @@ object StrangeGround {
      */
     @JvmStatic
     fun grownWithItsFoliage(setter: FoliagePlacer.FoliageSetter, tree: TreeFeature): FoliagePlacer.FoliageSetter {
-        val doing = decorating.get()
-        val ofItsKind = doing?.foliageByLog?.get(TreeKinds.logOf(tree))
-        val ofItsFeature = placing.get()?.let { doing?.foliage?.byFeature?.get(it) }
-        val grownWith = ofItsFeature ?: ofItsKind ?: doing?.foliage?.everyTree ?: saplingGrowsWith.get() ?: return setter
+        val grownWith = grownInPlaceOfLeaves(TreeKinds.logOf(tree))?.block ?: return setter
         return object : FoliagePlacer.FoliageSetter {
             override fun set(pos: BlockPos, state: BlockState) = setter.set(pos, grownWith)
 
             override fun isSet(pos: BlockPos): Boolean = setter.isSet(pos)
         }
+    }
+
+    /** [setter] laying a trunk's logs, or its roots, as what [tree] grows for leaves where its book made it that throughout. */
+    @JvmStatic
+    fun trunkOfItsFoliage(setter: BiConsumer<BlockPos, BlockState>, tree: TreeFeature): BiConsumer<BlockPos, BlockState> {
+        val grownWith = grownInPlaceOfLeaves(TreeKinds.logOf(tree))?.takeIf { it.isTheTrunkToo } ?: return setter
+        return BiConsumer { at, state -> setter.accept(at, WholeBlocks.laidAs(state, grownWith.block.block) ?: state) }
+    }
+
+    /** [level], or a view of it laying a tree that lies fallen as its kind is grown, where [feature] is one of a block throughout. */
+    @JvmStatic
+    fun levelFor(level: WorldGenLevel, feature: Feature): WorldGenLevel {
+        if (decorating.get() == null || feature !is FallenTreeFeature) return level
+        val log = TreeKinds.blockOf(feature.trunkProvider())
+        val material = grownInPlaceOfLeaves(log)?.takeIf { it.isTheTrunkToo }?.block?.block ?: return level
+        return Proxy.newProxyInstance(level.javaClass.classLoader, arrayOf(WorldGenLevel::class.java), Felled(level, material)) as WorldGenLevel
+    }
+
+    /** The real level, with every block laid in it laid as [material]. */
+    private class Felled(private val real: WorldGenLevel, private val material: Block) : InvocationHandler {
+        override fun invoke(proxy: Any, method: Method, arguments: Array<Any?>?): Any? {
+            val given = arguments ?: emptyArray()
+            if (method.name in LAYS_A_BLOCK) given[1] = (given[1] as BlockState).let { WholeBlocks.laidAs(it, material) ?: it }
+            return try {
+                method.invoke(real, *given)
+            } catch (thrown: InvocationTargetException) {
+                throw thrown.targetException
+            }
+        }
+    }
+
+    /** What a tree whose trunk is [log], placed on this thread, grows in place of its leaves, or null where it grows leaves. */
+    private fun grownInPlaceOfLeaves(log: Block?): TreeFoliage.Grown? {
+        val foliage = decorating.get()?.foliage
+        val ofItsFeature = placing.get()?.let { id -> foliage?.byFeature?.get(id)?.let { TreeFoliage.Grown(it, foliage.wholly.includes(id)) } }
+        val ofItsKind = decorating.get()?.foliageByLog?.get(log)
+        val ofEveryTree = foliage?.everyTree?.let { TreeFoliage.Grown(it, foliage.wholly.everyone) }
+        return ofItsFeature ?: ofItsKind ?: ofEveryTree ?: saplingGrowsWith.get()
     }
 
     /**
@@ -161,6 +205,8 @@ object StrangeGround {
         val location = runCatching { single.templateLocation }.getOrNull() ?: return false
         return location.path.contains(ABANDONED_PIECES)
     }
+
+    private val LAYS_A_BLOCK = setOf("setBlock", "setBlockAndUpdate")
 
     /** Where vanilla keeps an abandoned village's pieces: `village/<kind>/zombie/…`. */
     private const val ABANDONED_PIECES = "/zombie/"

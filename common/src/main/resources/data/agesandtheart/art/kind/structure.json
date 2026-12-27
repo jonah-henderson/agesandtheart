@@ -19,6 +19,22 @@
       ]
     },
     {
+      "concept": "wholly",
+      "only": [
+        "#agesandtheart:makes_a_world"
+      ],
+      "becomes": [
+        {
+          "sets": "material"
+        },
+        {
+          "sets": {
+            "wholly": "true"
+          }
+        }
+      ]
+    },
+    {
       "concept": "size",
       "becomes": [
         {

@@ -1,10 +1,12 @@
 package co.voik.agesandtheart.age.reading
 
 import co.voik.agesandtheart.age.aspect.Aspect
+import co.voik.agesandtheart.age.aspect.Materials
 import co.voik.agesandtheart.age.aspect.Polarity
 import co.voik.agesandtheart.age.resolution.Effect
 import co.voik.agesandtheart.age.words.CoreConcepts
 import co.voik.agesandtheart.age.words.Sense
+import co.voik.agesandtheart.age.words.Value
 import co.voik.agesandtheart.age.words.Word
 import co.voik.agesandtheart.age.words.Words
 import net.minecraft.resources.Identifier
@@ -18,7 +20,7 @@ data class Term(
     val polarity: Polarity = Polarity.ASSERTED,
     val sitedIn: Identifier? = null,
     val everywhere: Boolean = false,
-    /** Whether every kind of it is meant: `all monsters`. */
+    /** Whether every kind of it is meant, `all monsters`, or of a block, all of what it is said of: `all stone age`. */
     val everyKind: Boolean = false,
     /** Whether an `of` turned this round to stand after the word it is said of: `herds` in `herds of warden`. */
     val saidOfWhatFollows: Boolean = false,
@@ -130,7 +132,7 @@ class Arranging internal constructor(val pages: List<String>, private val words:
     /**
      * A plain word, as a term of its own, taking any polarity waiting for it: a thing takes it, and a word offering only
      * blocks takes `no` as a ban (`no snow`). A describing word lets it pass on to the thing it describes: `no red trees`.
-     * A waiting `all` is taken by the next thing alike, beside any polarity.
+     * A waiting `all` is taken by the next thing alike, beside any polarity, or by a block what follows can be all of.
      */
     fun addWord(at: Int) {
         val sense = senseAt(at)
@@ -140,6 +142,12 @@ class Arranging internal constructor(val pages: List<String>, private val words:
         val isABannedBlock = waiting?.second == Polarity.EXCEPT && offersOnlyBlocks
         val takesIt = waiting != null && (isAThing || isABannedBlock)
         if (takesIt) pendingPolarity = null
+        if (isABannedBlock) pendingEveryKind = null
+        if (pendingEveryKind != null && isABlockOfAll(at)) {
+            pendingEveryKind = null
+            terms += Term(listOf(at), everyKind = true)
+            return
+        }
         val biome = biomeNamedAt(at)
         val isAwaited = isAThing && pendingEveryKind != null
         // `all jungle trees` is every kind of tree in the jungle, where `all jungle` alone would be nothing but jungle.
@@ -157,6 +165,32 @@ class Arranging internal constructor(val pages: List<String>, private val words:
             else -> Polarity.ASSERTED
         }
         terms += Term(listOf(at), polarity, sitedIn = sitedIn, everyKind = isEveryKind)
+    }
+
+    /** Whether the page at [at] is a block that the thing or `age` it is said of can be all of. */
+    private fun isABlockOfAll(at: Int): Boolean {
+        val sense = senseAt(at) ?: return false
+        val block = sense.offers.singleOrNull { it.concept == CoreConcepts.BLOCK }?.value as? Value.Text ?: return false
+        val isSolid = !block.isTag && Materials.makesAWorld(block.text) && !Materials.holdsAFluid(block.text)
+        return !sense.endsAPhrase && isSolid && canBeAllOfABlock(at + 1)
+    }
+
+    /**
+     * Whether what is described at [from] takes a block as the whole of it: an `age`, structures or trees. Describing
+     * words and what `and` joins are passed over. Where nothing more is described it is said of the `age` before, as a
+     * ban is.
+     */
+    private fun canBeAllOfABlock(from: Int): Boolean {
+        for (at in from..pages.lastIndex) {
+            val structure = structureAt(at)
+            if (structure == StructureWord.And) continue
+            if (structure != null) return structure == StructureWord.Age
+            val sense = senseAt(at) ?: continue
+            if (!sense.endsAPhrase) continue
+            // A minted thing is of its one block already: `all gold_block pyramids` is every one.
+            return sense.acceptanceOf(CoreConcepts.WHOLLY) != null && sense.means.none { it is Effect.Mints }
+        }
+        return terms.any(Term::isAge)
     }
 
     internal fun finish() {

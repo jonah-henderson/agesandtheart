@@ -517,6 +517,7 @@ object AgeGeneration {
             surfacePitted = SurfacePits.of(composition.optionsFor(Aspect.SURFACE), seed),
             seaBubbled = SeaBubbles.of(composition.optionsFor(Aspect.SEA), seed),
             banned = BannedBlocks.named(composition.banned),
+            wholly = WholeBlocks.Age.of(composition.wholly, seed),
             // What the Age's instability bought. Derived here rather than restated: these were three lines
             // recomputing `Consequence.of`'s own arithmetic, which is how a copy comes to drift from it.
             bought = Consequence.of(server, recipe),

@@ -33,6 +33,13 @@ internal val Landing.linksIn: LinkAnchor?
 internal val Landing.banned: Set<String>
     get() = effects.filterIsInstance<Effect.Bans>().map { it.block }.toSet()
 
+/** The blocks this makes the whole Age of: `all stone age`. */
+internal val Landing.wholly: Set<String>
+    get() = effects.filterIsInstance<Effect.Wholly>().map { it.block }.toSet()
+
+/** Whether this is said of the whole Age rather than of any part of it: a ban, a block it is all made of, a link's arrival. */
+internal val Landing.isOfTheWholeAge: Boolean get() = banned.isNotEmpty() || wholly.isNotEmpty() || linksIn != null
+
 /** Its bars, by tag, signed as `Bars` reads one. */
 internal val Landing.bars: Map<String, Double>
     get() = effects.filterIsInstance<Effect.Restricts>().fold(emptyMap()) { held, next -> held + next.bars }
@@ -131,7 +138,7 @@ val Effect.decision: String
         is Effect.Mints -> Decision.MINTS
         is Effect.MadeOf -> Decision.SUBSTANCE
         is Effect.Bends, is Effect.Leans, is Effect.LeansEverywhere, is Effect.Abundance, is Effect.Template,
-        is Effect.Bans, is Effect.LinksIn -> Decision.KEPT
+        is Effect.Bans, is Effect.Wholly, is Effect.LinksIn -> Decision.KEPT
     }
 
 /** Whether this effect came to nothing, where [lost] is what came to nothing at its landing's place. */

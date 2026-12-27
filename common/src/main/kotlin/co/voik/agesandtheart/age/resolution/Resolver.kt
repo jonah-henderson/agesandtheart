@@ -8,7 +8,9 @@ import co.voik.agesandtheart.age.LinkAnchor
 import co.voik.agesandtheart.age.Register
 import co.voik.agesandtheart.age.Seam
 import co.voik.agesandtheart.age.Spread
+import co.voik.agesandtheart.age.MadeWholly
 import co.voik.agesandtheart.age.aspect.Aspect
+import co.voik.agesandtheart.age.aspect.MATERIAL_PARAMETERS
 import co.voik.agesandtheart.age.aspect.Phenomena
 import co.voik.agesandtheart.age.aspect.Phenomenon
 import co.voik.agesandtheart.age.aspect.Polarity
@@ -29,9 +31,8 @@ object Resolver {
 
     /** [book] resolved at [seed]; a [draw] given in place of its own holds two books to one, so they differ only by what they say. */
     fun resolve(world: WorldFacts, book: Book, seed: Long, draw: Long = drawOf(book, seed)): Resolution {
-        // A ban or a link-in is said of the whole Age rather than of any part of it, so it is set aside from what each
-        // part resolves.
-        val (ofTheWholeAge, landings) = book.landings.partition { it.banned.isNotEmpty() || it.linksIn != null }
+        // What is said of the whole Age rather than of any part of it is set aside from what each part resolves.
+        val (ofTheWholeAge, landings) = book.landings.partition(Landing::isOfTheWholeAge)
         val resolving = Resolving(world, landings, draw, book.possible.map(Landing::at).toSet())
         resolving.flaws += book.chargedBeforeResolving
         resolving.flaws += bannedButAskedFor(book.possible)
@@ -40,7 +41,11 @@ object Resolver {
         val template = book.template?.let(AgeTemplate::named) ?: AgeTemplate.ORDINARY
         val spokenTo = resolving.said.map { it.aspect }.toSet() + listOfNotNull(Aspect.TERRAIN.takeIf { resolving.mixesUnaskedLand(template) })
         val composition = with(resolving) { reconciled(countedMembers(counted(mintedFeatures(resolved)))) }.laidOver(template.world(), spokenTo)
-            .copy(banned = ofTheWholeAge.flatMap { it.banned }.toSet(), linkIn = ofTheWholeAge.firstNotNullOfOrNull { it.linksIn })
+            .copy(
+                banned = ofTheWholeAge.flatMap { it.banned }.toSet(),
+                wholly = whollyMadeOf(ofTheWholeAge, landings),
+                linkIn = ofTheWholeAge.firstNotNullOfOrNull { it.linksIn },
+            )
         resolving.flaws += resolving.mintingsThatCannotHold()
         resolving.flaws += resolving.tidesWithNoMoon(composition)
         resolving.flaws += resolving.weatherUnderARoof(composition)
@@ -55,6 +60,26 @@ object Resolver {
             lostDecisions = resolving.lostDecisions(),
             divided = resolving.divisions(),
         )
+    }
+
+    /**
+     * What `all stone age` makes the Age of, but for the blocks [landings] name for some one thing: `all stone age
+     * gold_block villages` has villages of gold.
+     */
+    private fun whollyMadeOf(ofTheWholeAge: List<Landing>, landings: List<Landing>): MadeWholly? {
+        val blocks = ofTheWholeAge.flatMap { it.wholly }.toSet().ifEmpty { return null }
+        val banned = ofTheWholeAge.flatMap { it.banned }.toSet()
+        val named = landings.filterNot(Landing::fromTheWholeAge).flatMap(::blocksNamedBy).toSet()
+        return MadeWholly(blocks - banned, named - blocks)
+    }
+
+    private fun blocksNamedBy(landing: Landing): List<String> = landing.effects.mapNotNull { effect ->
+        when (effect) {
+            is Effect.Sets -> effect.value.takeIf { effect.parameter.name in MATERIAL_PARAMETERS }
+            is Effect.MadeOf -> effect.substance
+            is Effect.Chooses -> effect.member.takeIf { effect.aspect == Aspect.SEA }
+            else -> null
+        }
     }
 
     /**

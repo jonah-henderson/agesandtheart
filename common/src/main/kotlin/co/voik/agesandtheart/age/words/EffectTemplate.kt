@@ -56,6 +56,7 @@ sealed interface EffectTemplate {
                 Verb.TEMPLATE -> text?.let { Effect.Template(it) }
                 Verb.MADE_OF -> text?.let { Effect.MadeOf(it) }
                 Verb.BANS -> text?.let { Effect.Bans(it) }
+                Verb.WHOLLY -> text?.let { Effect.Wholly(it) }
                 Verb.ABUNDANCE -> (value as? Value.Amount)?.let { Effect.Abundance(it.multiple) }
             }
         }
@@ -92,6 +93,7 @@ sealed interface EffectTemplate {
         TEMPLATE("template", Targets.NONE),
         MADE_OF("made_of", Targets.NONE),
         BANS("bans", Targets.NONE),
+        WHOLLY("wholly", Targets.NONE),
         ABUNDANCE("abundance", Targets.NONE),
     }
 
@@ -163,6 +165,7 @@ private data class EffectSpelling(
     val template: String? = null,
     val madeOf: String? = null,
     val bans: String? = null,
+    val wholly: String? = null,
     val abundance: Either<String, Double>? = null,
     /** What a taking `sets` or `bends` reads each value as. */
     val readAs: Map<String, String>? = null,
@@ -208,6 +211,7 @@ private data class EffectSpelling(
         scalar(template, EffectTemplate.Verb.TEMPLATE, Effect::Template)
         scalar(madeOf, EffectTemplate.Verb.MADE_OF, Effect::MadeOf)
         scalar(bans, EffectTemplate.Verb.BANS, Effect::Bans)
+        scalar(wholly, EffectTemplate.Verb.WHOLLY, Effect::Wholly)
         abundance?.ifLeft { taking(EffectTemplate.Verb.ABUNDANCE, it) }?.ifRight { templates += EffectTemplate.Fixed(Effect.Abundance(it)) }
         return when {
             problems.isNotEmpty() -> DataResult.error { problems.joinToString("; ") }
@@ -251,6 +255,7 @@ private data class EffectSpelling(
         if (template != null) add("template")
         if (madeOf != null) add("made_of")
         if (bans != null) add("bans")
+        if (wholly != null) add("wholly")
         if (abundance != null) add("abundance")
     }
 
@@ -290,6 +295,7 @@ private data class EffectSpelling(
                 EffectTemplate.Verb.TEMPLATE -> EffectSpelling(template = target)
                 EffectTemplate.Verb.MADE_OF -> EffectSpelling(madeOf = target)
                 EffectTemplate.Verb.BANS -> EffectSpelling(bans = target)
+                EffectTemplate.Verb.WHOLLY -> EffectSpelling(wholly = target)
                 EffectTemplate.Verb.ABUNDANCE -> EffectSpelling(abundance = Either.left(target))
             }
         }
@@ -307,6 +313,7 @@ private data class EffectSpelling(
             is Effect.Template -> EffectSpelling(template = effect.name)
             is Effect.MadeOf -> EffectSpelling(madeOf = effect.substance)
             is Effect.Bans -> EffectSpelling(bans = effect.block)
+            is Effect.Wholly -> EffectSpelling(wholly = effect.block)
             is Effect.Abundance -> EffectSpelling(abundance = Either.right(effect.rung))
             is Effect.LinksIn -> error("an arrival is made by its structure word, never written in a file")
         }
@@ -331,14 +338,15 @@ private data class EffectSpelling(
                 Codec.STRING.optionalFieldOf("template").forGetter { Optional.ofNullable(it.template) },
                 Codec.STRING.optionalFieldOf("made_of").forGetter { Optional.ofNullable(it.madeOf) },
                 Codec.STRING.optionalFieldOf("bans").forGetter { Optional.ofNullable(it.bans) },
+                Codec.STRING.optionalFieldOf("wholly").forGetter { Optional.ofNullable(it.wholly) },
                 targetOr(Codec.DOUBLE).optionalFieldOf("abundance").forGetter { it.abundance.optional() },
                 STRINGS.optionalFieldOf("as").forGetter { Optional.ofNullable(it.readAs) },
                 Codec.STRING.optionalFieldOf("when").forGetter { Optional.ofNullable(it.whenNamed) },
-            ).apply(instance) { sets, bends, chooses, admits, excludes, restricts, leans, mints, template, madeOf, bans, abundance, readAs, whenNamed ->
+            ).apply(instance) { sets, bends, chooses, admits, excludes, restricts, leans, mints, template, madeOf, bans, wholly, abundance, readAs, whenNamed ->
                 EffectSpelling(
                     sets.orElse(null), bends.orElse(null), chooses.orElse(null), admits.orElse(null), excludes.orElse(null),
                     restricts.orElse(null), leans.orElse(null), mints.orElse(null), template.orElse(null), madeOf.orElse(null),
-                    bans.orElse(null), abundance.orElse(null), readAs.orElse(null), whenNamed.orElse(null),
+                    bans.orElse(null), wholly.orElse(null), abundance.orElse(null), readAs.orElse(null), whenNamed.orElse(null),
                 )
             }
         }

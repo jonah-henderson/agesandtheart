@@ -34,7 +34,7 @@ data class Clash(val firmer: Landing, val weaker: Landing, val aspect: Aspect, v
  * population another adds to. A word never clashes with itself, and what is said of the Age whole clashes with nothing.
  */
 fun clashesAmong(world: WorldFacts, possible: List<Landing>, draw: Long): List<Clash> {
-    val ofItsParts = possible.filter { it.banned.isEmpty() && it.linksIn == null }
+    val ofItsParts = possible.filter { !it.isOfTheWholeAge }
     val mintingClauses = mintingClausesIn(ofItsParts)
     val sayings = ofItsParts.groupBy(::whereSaid)
     val found = mutableListOf<Clash>()
@@ -182,6 +182,7 @@ internal fun bannedButAskedFor(possible: List<Landing>): List<Flaw> {
             is Effect.Sets -> effect.value == block
             is Effect.Chooses -> effect.member == block
             is Effect.MadeOf -> effect.substance == block
+            is Effect.Wholly -> effect.block == block
             is Effect.Mints -> effect.unstated == block
             else -> false
         }

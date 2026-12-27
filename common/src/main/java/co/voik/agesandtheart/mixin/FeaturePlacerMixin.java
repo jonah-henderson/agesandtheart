@@ -27,7 +27,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  *
  * <p>And places through a view that crumbles what the feature builds of rock above the ground, in an Age whose
  * features are worn ({@link CrumbledFeatures}), and holes it in one whose features are porous ({@link PorousFeatures});
- * the same one thread-local read each anywhere else.
+ * and lays a fallen tree of its Age's own block where the trees are of one throughout; the same one thread-local read each
+ * anywhere else.
  */
 @Mixin(FeaturePlacer.class)
 public abstract class FeaturePlacerMixin {
@@ -51,6 +52,6 @@ public abstract class FeaturePlacerMixin {
         BlockPos origin,
         boolean biomeCheck
     ) {
-        return StrangeGround.place(placed, random, drawing -> feature.place(PorousFeatures.levelFor(CrumbledFeatures.levelFor(level)), generator, drawing, at));
+        return StrangeGround.place(placed, random, drawing -> feature.place(StrangeGround.levelFor(PorousFeatures.levelFor(CrumbledFeatures.levelFor(level)), feature), generator, drawing, at));
     }
 }

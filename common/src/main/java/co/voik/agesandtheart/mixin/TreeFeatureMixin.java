@@ -28,7 +28,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * leaves after decoration would miss those a neighbouring chunk's trees reach in with later.
  *
  * <p>The trunk setter beside it bends a tree in the wind ({@link FlagTrees}), the two setters then moving each block
- * before vanilla records it, so the decorations and the leaves' distances follow the bent tree.
+ * before vanilla records it, so the decorations and the leaves' distances follow the bent tree. It and the roots' lay
+ * the block the leaves are grown of where the book made the tree that throughout ({@link StrangeGround#trunkOfItsFoliage}).
  *
  * <p>Vanilla then writes each leaf's distance from the trunk, and may come to one twice. In a structure built of another
  * block the first writing can turn a leaf into that block, which has no distance to write: it is left as it is.
@@ -58,7 +59,19 @@ public abstract class TreeFeatureMixin {
         index = 4
     )
     private BiConsumer<BlockPos, BlockState> agesandtheart$bentTrunk(BiConsumer<BlockPos, BlockState> setter) {
-        return FlagTrees.trunk(setter);
+        return FlagTrees.trunk(StrangeGround.trunkOfItsFoliage(setter, (TreeFeature) (Object) this));
+    }
+
+    @ModifyArg(
+        method = "place",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/world/level/levelgen/feature/TreeFeature;doPlace(Lnet/minecraft/world/level/WorldGenLevel;Lnet/minecraft/util/RandomSource;Lnet/minecraft/core/BlockPos;Ljava/util/function/BiConsumer;Ljava/util/function/BiConsumer;Lnet/minecraft/world/level/levelgen/feature/foliageplacers/FoliagePlacer$FoliageSetter;)Z"
+        ),
+        index = 3
+    )
+    private BiConsumer<BlockPos, BlockState> agesandtheart$rootsOfItsFoliage(BiConsumer<BlockPos, BlockState> setter) {
+        return StrangeGround.trunkOfItsFoliage(setter, (TreeFeature) (Object) this);
     }
 
     @Redirect(

@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "The Age itself: what reaches it, it hands to every part that takes it. It takes a template and a ban itself."
+    "The Age itself: what reaches it, it hands to every part that takes it. It takes a template, a ban and a block it is all made of itself."
   ],
   "behaviour": "age",
   "terminal": true,
@@ -19,6 +19,14 @@
       "becomes": [
         {
           "bans": "$"
+        }
+      ]
+    },
+    {
+      "concept": "wholly",
+      "becomes": [
+        {
+          "wholly": "$"
         }
       ]
     }

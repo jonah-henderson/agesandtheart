@@ -94,7 +94,18 @@ object Richness {
     /** One block the book uses, and what its score is multiplied by for how. */
     private data class Use(val block: Identifier, val times: Double)
 
-    private fun usesIn(composition: AgeComposition, seed: Long, uses: RichnessTable.Uses, placed: Placed): List<Use> =
+    /**
+     * Every block the book uses. An Age wholly of some block is that block's ground and buildings together, and holds
+     * nothing else but what it spares.
+     */
+    private fun usesIn(composition: AgeComposition, seed: Long, uses: RichnessTable.Uses, placed: Placed): List<Use> {
+        val written = usesWritten(composition, seed, uses, placed)
+        val wholly = composition.wholly ?: return written
+        val spared = blocksNamed(wholly.butFor.toList()).toSet()
+        return blocksNamed(wholly.of.toList()).map { Use(it, uses.ground + uses.built) } + written.filter { it.block in spared }
+    }
+
+    private fun usesWritten(composition: AgeComposition, seed: Long, uses: RichnessTable.Uses, placed: Placed): List<Use> =
         groundOf(composition).map { Use(it, uses.ground) } +
             builtOf(composition).map { Use(it, uses.built) } +
             composition.optionsFor(Aspect.FEATURES, 0).let { features ->

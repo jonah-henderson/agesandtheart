@@ -15,6 +15,7 @@
     "CarvedPumpkinBlockMixin",
     "ChunkGeneratorMixin",
     "ChunkHolderMixin",
+    "ChunkStatusTasksMixin",
     "DelayedCrashMixin",
     "DragonHoldingPatternMixin",
     "DragonPhaseAccessor",

@@ -27,7 +27,7 @@ object GrownTrees {
 
     private fun grownOf(written: TreeFoliage, server: ServerLevel, tree: Feature, grow: BooleanSupplier): Boolean {
         if (written.isNothing) return grow.asBoolean
-        val block = written.ofSapling(tree, server.registryAccess()) ?: return grow.asBoolean
-        return StrangeGround.growingWith(block) { grow.asBoolean }
+        val grown = written.ofSapling(tree, server.registryAccess()) ?: return grow.asBoolean
+        return StrangeGround.growingWith(grown) { grow.asBoolean }
     }
 }

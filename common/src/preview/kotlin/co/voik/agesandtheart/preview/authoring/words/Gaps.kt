@@ -247,8 +247,8 @@ class Gaps(private val corpus: WordCorpus) {
         /** What begins a setting's name that only an Age written before a generator change holds, and no word says. */
         const val FORMER = "former_"
 
-        /** The concepts the reader makes itself: a ban from `no` before a block, and the polarity `no` and `only` offer. */
-        val MADE_BY_THE_READER = setOf(CoreConcepts.READING, CoreConcepts.BAN, "polarity".location())
+        /** The concepts the reader makes itself: a ban from `no` before a block, all of one from `all`, and the polarity `no` and `only` offer. */
+        val MADE_BY_THE_READER = setOf(CoreConcepts.READING, CoreConcepts.BAN, CoreConcepts.WHOLLY, "polarity".location())
 
         /** The bar a word begun for a tag asks its members to clear. */
         const val TAG_BAR = 0.3

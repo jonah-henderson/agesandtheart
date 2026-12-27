@@ -72,6 +72,9 @@ object Structures {
      */
     val MATERIAL = Parameter.material("material", help = "The block the structures are built of.").perMember()
 
+    /** Whether every whole block of what is built is [MATERIAL], and not its commonest alone: `all stone villages`. */
+    val WHOLLY = Parameter.flag("wholly", help = "Whether the structures are built of their material throughout.").perMember()
+
     /**
      * How far apart what is built stands — `sparse villages` set wide and evenly apart, `clustered villages` close and
      * as near as they like to one another (R3, Jonah). Held member by member, as a structure set's own grid.

@@ -14,6 +14,9 @@ object CoreConcepts {
     /** A block the Age never places. */
     val BAN: Identifier = "ban".location()
 
+    /** A material `all` stands before: what takes it is made of that block and nothing else. */
+    val WHOLLY: Identifier = "wholly".location()
+
     /** A nudge toward members carrying tags, and the tags a member must clear: the descriptions a polarity can narrow by. */
     val LEAN: Identifier = "lean".location()
     val BAR: Identifier = "bar".location()

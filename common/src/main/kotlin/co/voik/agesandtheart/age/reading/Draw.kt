@@ -343,16 +343,16 @@ private class Drawing(
         }
     }
 
-    /** What the Age took itself that is said of it whole: a ban, and where a link arrives. */
+    /** What the Age took itself that is said of it whole: a ban, a block it is all made of, and where a link arrives. */
     private fun ofTheWholeAge(handedOut: List<Placement>): List<Landing> {
-        val bans = handedOut.filter { it.part == null }.mapNotNull { placement ->
-            val banned = placement.effects.filterIsInstance<Effect.Bans>().ifEmpty { return@mapNotNull null }
-            Landing(banned, WHOLE_AGE, written[placement.from], placement.from, placement.at, placement.chance)
+        val ofItsBlocks = handedOut.filter { it.part == null }.mapNotNull { placement ->
+            val said = placement.effects.filter { it is Effect.Bans || it is Effect.Wholly }.ifEmpty { return@mapNotNull null }
+            Landing(said, WHOLE_AGE, written[placement.from], placement.from, placement.at, placement.chance)
         }
         val arrival = reading.arrival?.let { arrival ->
             Landing(listOf(Effect.LinksIn(arrival.anchor)), Place(arrival.anchor.aspect), written[arrival.page], arrival.page, arrival.page, CERTAIN)
         }
-        return bans + listOfNotNull(arrival)
+        return ofItsBlocks + listOfNotNull(arrival)
     }
 
     /** What a thing says, ready to become landings for whichever of its placements land. */
@@ -496,7 +496,7 @@ private class Drawing(
         is Effect.LeansEverywhere -> Aspect.entries.filter { it.holds == Holds.CATALOGUE || it.holds == Holds.WEIGHTED_SET }
         is Effect.Mints -> listOf(part ?: Aspect.FEATURES)
         is Effect.Abundance, is Effect.MadeOf -> listOfNotNull(part)
-        is Effect.Template, is Effect.Bans, is Effect.LinksIn -> emptyList()
+        is Effect.Template, is Effect.Bans, is Effect.Wholly, is Effect.LinksIn -> emptyList()
     }
 
     private fun localised(effect: Effect, aspect: Aspect): Effect = if (effect is Effect.LeansEverywhere) Effect.Leans(aspect, effect.weights) else effect

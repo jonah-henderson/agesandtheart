@@ -191,6 +191,11 @@ object Features {
         .perMember(honouredWhere { feature, _ -> FeatureShape.growsTrees(feature) })
         .onlyWhenAimed()
 
+    /** Whether a tree's trunk is [FOLIAGE] too, and not its leaves alone: `all stone trees`. */
+    val WHOLLY = Parameter.flag("wholly", help = "Whether the trees are their block throughout, trunk and leaves.")
+        .perMember(honouredWhere { feature, _ -> FeatureShape.growsTrees(feature) })
+        .onlyWhenAimed()
+
     /**
      * How far what the features build of rock above the ground has crumbled — `eroded features`. None unsaid, and only
      * ever away, never shaped: the boulders, spikes and formations lose blocks, the trees are left alone.

@@ -84,6 +84,11 @@ sealed interface Effect {
         override val narrows get() = true
     }
 
+    /** The block every solid block of the Age becomes, whatever laid it: `all stone age`. */
+    data class Wholly(val block: String) : Effect {
+        override val narrows get() = true
+    }
+
     /** Where a link into the Age arrives — `link in jungle`. */
     data class LinksIn(val anchor: LinkAnchor) : Effect {
         override val narrows get() = false
