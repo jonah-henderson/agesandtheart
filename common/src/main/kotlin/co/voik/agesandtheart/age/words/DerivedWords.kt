@@ -75,7 +75,8 @@ object DerivedWords {
 
     /**
      * Every placed feature, the unit a biome's list holds: a thing, but for a kind of tree named for its wood (`oak`,
-     * `spruce`, `red_poplar`), which is a quality said of what holds it — `oak trees`, `oak age` — and never stands alone.
+     * `spruce`, `red_poplar`), which is a quality said of what holds it, `oak trees` and `oak age`, and
+     * the trees themselves where it is put somewhere: `acacia in desert`.
      * [tagsOf] answers a feature's tags, by key.
      */
     fun features(registries: HolderLookup.Provider, tagsOf: (String) -> Map<String, Double> = { emptyMap() }): List<Word> =
@@ -91,8 +92,11 @@ object DerivedWords {
         return isWooded && !namesAThing
     }
 
-    private fun quality(id: Identifier, member: String) =
-        Word(id, listOf(Sense(offers = listOf(Offer(CoreConcepts.MEMBER, Value.Text(member))))), Speech.ADJECTIVE)
+    private fun quality(id: Identifier, member: String): Word {
+        val ofWhatHoldsIt = Sense(offers = listOf(Offer(CoreConcepts.MEMBER, Value.Text(member))), isDefault = true)
+        val thingPut = thing(id, Aspect.FEATURES, member, FEATURE, Speech.ADJECTIVE).senses.map { it.copy(onlyWherePut = true) }
+        return Word(id, listOf(ofWhatHoldsIt) + thingPut, Speech.ADJECTIVE)
+    }
 
     private const val WOODED = "wooded"
     private const val NAME_SEPARATOR = '_'

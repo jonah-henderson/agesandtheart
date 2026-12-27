@@ -5,6 +5,7 @@ import co.voik.agesandtheart.age.Register
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Holds
 import co.voik.agesandtheart.age.aspect.Rung
+import co.voik.agesandtheart.age.aspect.Sea
 import co.voik.agesandtheart.age.aspect.Share
 import co.voik.agesandtheart.age.aspect.Taggable
 import co.voik.agesandtheart.age.aspect.Terrain
@@ -106,6 +107,9 @@ internal fun Resolving.fill(aspect: Aspect): List<Filling> {
 /** The members [landing] keeps in [aspect]: the one it chose, or those of the pool it accepts. */
 internal fun Resolving.carriersOf(landing: Landing, aspect: Aspect): List<Taggable> {
     landing.choice?.let { return listOf(it) }
+    // An Age with no sea stands over open air.
+    val isStruckWhole = landing.effects.any { it is Effect.Excludes && Effect.Excludes.EVERY_MEMBER in it.members }
+    if (aspect == Aspect.SEA && isStruckWhole) return listOf(Sea.NONE)
     val pool = world.availableToBroadWordsIn(aspect) + landing.admitted.mapNotNull(aspect::presetFor)
     return pool.distinct().filter { landing.accepts(it, world.tagsOf(it)) }
 }

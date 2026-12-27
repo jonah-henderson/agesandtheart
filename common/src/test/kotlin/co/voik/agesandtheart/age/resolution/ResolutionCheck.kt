@@ -94,7 +94,7 @@ class ResolutionCheck : FunSpec({
     test("weather under a roof is charged, whether a word or the rock made the roof") {
         for (weather in listOf("tempest", "deluge", "blizzard", "rainbow")) {
             check(resolved("age $weather").incoherentPairs().isEmpty()) { "$weather under an open sky was charged" }
-            val written = resolved("age lost $weather").incoherentPairs()
+            val written = resolved("lost age $weather").incoherentPairs()
             check(setOf("lost", weather) in written) { "$weather under a written roof charged $written" }
             val rock = resolved("age subterranean $weather").incoherentPairs()
             check(setOf("subterranean", weather) in rock) { "$weather under roofing rock charged $rock" }

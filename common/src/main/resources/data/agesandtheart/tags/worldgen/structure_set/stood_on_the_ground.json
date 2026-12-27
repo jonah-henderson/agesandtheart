@@ -1,0 +1,12 @@
+{
+  "_comment": [
+    "Structure sets vanilla builds at a fixed height, under the sea or in the nether, that are meant to be seen. Where a",
+    "book puts one on land it is not its own (`ocean_monuments in plains`) it is stood on the ground there rather than",
+    "inside it. A pack adds its own here."
+  ],
+  "replace": false,
+  "values": [
+    "minecraft:ocean_monuments",
+    "minecraft:nether_complexes"
+  ]
+}

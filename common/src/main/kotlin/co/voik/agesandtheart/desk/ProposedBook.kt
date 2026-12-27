@@ -111,7 +111,7 @@ object ProposedBook {
         val heads: List<String> = byPage.keys.sorted().filter { page -> wordOf(page)?.let(::isAThingThatTakes) == true }
 
         private fun isAThingThatTakes(word: Word): Boolean =
-            word.senses.any { it.endsAPhrase && it.behaviour == null && it.acceptances.isNotEmpty() }
+            word.senses.any { !it.onlyWherePut && it.endsAPhrase && it.behaviour == null && it.acceptances.isNotEmpty() }
 
         val modifiers: List<String> = heads.toHashSet().let { headPages ->
             byPage.keys.sorted().filter { page -> page !in headPages && wordOf(page) != null }
@@ -216,6 +216,7 @@ object ProposedBook {
                 if (knows("no")) add { listOf("no", member) }
                 if (knows("only")) add { listOf("only", member) }
                 if (knows("everywhere")) add { listOf(member, "everywhere") }
+                if (knows("all")) add { listOf("all", member) }
                 if (knows("in")) add { words.biomes.randomOrNull(random)?.let { listOf(member, "in", it) } }
                 if (knows("of")) add { words.members.randomOrNull(random)?.let { other -> listOf(other, "of", member) } }
                 if (knows("link") && knows("in")) add { listOf("link", "in", member) }

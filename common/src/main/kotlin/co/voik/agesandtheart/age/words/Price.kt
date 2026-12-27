@@ -14,7 +14,7 @@ object Price {
     const val FLOOR_PRICE = 1
 
     fun of(word: Word, concepts: Map<Identifier, Concept>): Int =
-        word.price ?: word.senses.maxOf { sense -> ofSense(sense, concepts) }.coerceAtLeast(FLOOR_PRICE)
+        word.price ?: word.senses.filterNot(Sense::onlyWherePut).maxOf { sense -> ofSense(sense, concepts) }.coerceAtLeast(FLOOR_PRICE)
 
     private fun ofSense(sense: Sense, concepts: Map<Identifier, Concept>): Int {
         val certain = sense.offers.filter { it.chance == Offer.CERTAIN }

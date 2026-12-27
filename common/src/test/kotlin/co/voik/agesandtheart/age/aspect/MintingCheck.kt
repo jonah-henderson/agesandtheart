@@ -166,7 +166,8 @@ class MintingCheck : FunSpec({
     test("materials laid side by side in a minting contend") {
         val pits = pitsIn("mud", "sand", "pits")
         check(pits.size == 1 && pits.single().substances.size == 1) { "'mud sand pits' left $pits" }
-        val displaced = flawsOf("mud", "sand", "pits").filter { it.register == Register.INCOHERENT }
+        // The one displaced is drawn onto some other word, which may charge it again.
+        val displaced = flawsOf("mud", "sand", "pits").filter { it.register == Register.INCOHERENT && it.words.toSet() == setOf("mud", "sand") }
         check(displaced.size == 1) { "'mud sand pits' charged ${flawsOf("mud", "sand", "pits")}" }
     }
 

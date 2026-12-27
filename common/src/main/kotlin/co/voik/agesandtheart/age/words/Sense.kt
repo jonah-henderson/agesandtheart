@@ -35,6 +35,8 @@ data class Sense(
     val consumesWholePage: Boolean = false,
     /** Whether this is the sense read where its neighbours fit two. */
     val isDefault: Boolean = false,
+    /** Whether this is read only of a word put somewhere, and then always: the trees `acacia in desert` puts there. */
+    val onlyWherePut: Boolean = false,
     /** The kind [kind] names, once loaded. Never written. */
     val inherited: Kind? = null,
 ) {
@@ -92,10 +94,11 @@ data class Sense(
                 PackNames.CODEC.optionalFieldOf("behaviour").forGetter { Optional.ofNullable(it.behaviour) },
                 Codec.BOOL.optionalFieldOf("consumes_whole_page", false).forGetter(Sense::consumesWholePage),
                 Codec.BOOL.optionalFieldOf("default", false).forGetter(Sense::isDefault),
-            ).apply(instance) { terminal, part, means, offers, accepts, kind, behaviour, consumesWholePage, isDefault ->
+                Codec.BOOL.optionalFieldOf("only_where_put", false).forGetter(Sense::onlyWherePut),
+            ).apply(instance) { terminal, part, means, offers, accepts, kind, behaviour, consumesWholePage, isDefault, onlyWherePut ->
                 Sense(
                     terminal.orElse(null), part.orElse(null), means, offers, accepts, kind.orElse(null), behaviour.orElse(null),
-                    consumesWholePage, isDefault,
+                    consumesWholePage, isDefault, onlyWherePut,
                 )
             }
         }

@@ -27,6 +27,8 @@ data class Landing(
     val sitedIn: Identifier? = null,
     /** Whether it is widened to every place: `cats everywhere`. */
     val everywhere: Boolean = false,
+    /** Whether every kind of it is asked for: `all monsters`. */
+    val everyKind: Boolean = false,
     val polarity: Polarity = Polarity.ASSERTED,
     /** Whether `age` handed it to its part, rather than its being said of that part: what is said of a part outranks it. */
     val fromTheWholeAge: Boolean = false,

@@ -19,6 +19,8 @@ class ClimateNeighbours(private val biomes: Collection<Holder<Biome>>, private v
         return asWarm && alikeInRain && isWater(one) == isWater(other)
     }
 
-    private fun isWater(biome: Holder<Biome>): Boolean =
-        biome.`is`(BiomeTags.IS_OCEAN) || biome.`is`(BiomeTags.IS_DEEP_OCEAN) || biome.`is`(BiomeTags.IS_RIVER)
+    companion object {
+        fun isWater(biome: Holder<Biome>): Boolean =
+            biome.`is`(BiomeTags.IS_OCEAN) || biome.`is`(BiomeTags.IS_DEEP_OCEAN) || biome.`is`(BiomeTags.IS_RIVER)
+    }
 }

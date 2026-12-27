@@ -30,7 +30,7 @@ class AnyBookCheck : FunSpec({
 
     test("random rows of real pages resolve, and alike twice") {
         val authored = ShippedCorpus.vocabulary.authoredWords.map { it.name }
-        val structure = listOf("and", "in", "everywhere", "only", "no", "teeming", "sparse")
+        val structure = listOf("and", "in", "everywhere", "all", "only", "no", "teeming", "sparse")
         val pages = authored + structure + listOf("villages", "trees", "jungle", "stone", "gold_block", "sun", "climate")
         val random = Random(SEED)
         repeat(ROWS) { row ->

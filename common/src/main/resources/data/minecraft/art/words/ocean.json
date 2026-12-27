@@ -1,0 +1,29 @@
+{
+  "_comment": [
+    "The ocean biome where it is named alone, chosen among biomes or a place something is in, and the sea where it is",
+    "described or struck: `red ocean`, `lava ocean`, `no ocean`."
+  ],
+  "speech": "noun",
+  "senses": [
+    {
+      "kind": "biome",
+      "means": [
+        {
+          "chooses": {
+            "biomes": "minecraft:ocean"
+          }
+        }
+      ],
+      "offers": [
+        {
+          "concept": "member",
+          "value": "minecraft:ocean"
+        }
+      ],
+      "default": true
+    },
+    {
+      "kind": "sea"
+    }
+  ]
+}

@@ -69,7 +69,8 @@ private fun Resolving.weighedIn(
     val struckThoughHeldBack = world.candidatesFor(aspect).filter { it !in curatedMembers && isStruckByA(speaking, it) }
     val named = speaking.flatMap(::namedBy).distinct().mapNotNull(aspect::presetFor)
     val drawnFrom = (curated + named + struckThoughHeldBack).distinct()
-    val claims = drawnFrom.mapNotNull { member -> claimForMember(member, pool, speaking, aspect, member in curatedMembers, ground) }
+    val asked = drawnFrom.mapNotNull { member -> claimForMember(member, pool, speaking, aspect, member in curatedMembers, ground) }
+    val claims = broughtWhereThereIsNone(asked, aspect, ground)
     loseWhatWasStruck(speaking, claims, ::namedBy)
     val reached = drawnAmong(claims, drawnFrom, speaking, aspect, pool)
     val capped = if (aspect == Aspect.SPAWNS && ground == null) withCaps(composition, drawnFrom, claims, speaking, aspect) else composition
@@ -79,6 +80,25 @@ private fun Resolving.weighedIn(
     val timed = asOftenAsTheirRungs(capped.withOptions(aspect, pool.name, claimed), reached, speaking)
     return seldomWhereFew(timed, speaking, pool)
 }
+
+/**
+ * [claims] with a few of each kind asked for in one biome ([ground]) marked to come in where that biome has none of it:
+ * `trees in desert` is a few kinds of tree, where `all trees in desert` is every kind. Drawn among those that grow
+ * somewhere, and only where no less than ordinary was asked for.
+ */
+private fun Resolving.broughtWhereThereIsNone(claims: List<Claim>, aspect: Aspect, ground: Identifier?): List<Claim> {
+    val howMany = BROUGHT_OF_A_KIND[aspect]
+    if (howMany == null || ground == null) return claims
+    fun mayComeIn(claim: Claim) = claim.density >= Rung.ORDINARY && aspect.presetFor(claim.value)?.let(world::isPresentAnyway) == true
+    val seed = mix64(draw xor aspect.ordinal.toLong() xor ground.hashCode().toLong())
+    val chosen = claims.filter { it.kind != null }.groupBy { it.kind }.flatMap { (kind, ofTheKind) ->
+        drawnFew(ofTheKind.filter(::mayComeIn).map { it to ALIKE }, howMany, mix64(seed xor kind.hashCode().toLong())).map { kind to it }
+    }.toSet()
+    return claims.map { if ((it.kind to it.value) in chosen) it.copy(introducedIfAbsent = true) else it }
+}
+
+/** How many of a kind come into a biome that has none of it: enough creatures that some suit the place. */
+private val BROUGHT_OF_A_KIND = mapOf(Aspect.FEATURES to 3, Aspect.SPAWNS to 6, Aspect.STRUCTURES to 2)
 
 /** Whether a rung said of [member] by name says how often it comes rather than how much of it there is. */
 private fun saysHowOften(member: Taggable) = (member as? Phenomenon)?.comesAsOftenAsItsRung == true
@@ -197,11 +217,14 @@ private fun Resolving.claimForMember(
 
     fun namesItOutright(said: Landing) = said.choice?.key == member.key || member.key in said.admitted
     val namedOutright = reaching.any(::namesItOutright)
-    val widened = reaching.any { it.everywhere }
+    val isPutInABiome = namedOutright && ground != null
+    val widened = isPutInABiome || reaching.any { it.everywhere || it.everyKind }
     val growsInPlaces = aspect in GROWS_IN_PLACES
     val namedWhereItGrows = namedOutright && growsInPlaces && !widened
     val described = polarity == null && !widened && (!namedOutright || namedWhereItGrows)
-    val speaksForItself = namedOutright && !world.isPresentAnyway(member)
+    // `all phenomena`, `structures everywhere`: nothing is said of any one member but that it is wanted.
+    val isAskedForWithTheRest = reaching.any { it.effects.isEmpty() && (it.everywhere || it.everyKind) }
+    val speaksForItself = isAskedForWithTheRest || isPutInABiome || (namedOutright && !world.isPresentAnyway(member))
     val nothingToSay = polarity == null && Rung.isOrdinary(weight) && alreadyInThePool && !speaksForItself
     if (nothingToSay) return null
     return Claim(
@@ -211,7 +234,12 @@ private fun Resolving.claimForMember(
         confinedTo = ground,
         onlyWhereItGrows = described,
         introducedIfAbsent = described && namedOutright,
-        everywhere = widened && aspect == Aspect.PHENOMENA,
+        kind = insisting.firstOrNull()?.word.takeIf { described && !namedOutright && ground != null },
+        everywhere = when (aspect) {
+            Aspect.PHENOMENA -> reaching.any { it.everywhere }
+            Aspect.STRUCTURES -> widened
+            else -> false
+        },
     )
 }
 
@@ -286,7 +314,7 @@ private fun Resolving.drawnAmong(
             .map(::withoutTheAmount)
     }
     val lifted = reached
-        .filter { it.onlyWhereItGrows && !it.introducedIfAbsent && it.density > Rung.ORDINARY }
+        .filter { it.onlyWhereItGrows && !it.introducedIfAbsent && it.kind == null && it.density > Rung.ORDINARY }
         .map { it to leanedOn(it) }
         .filter { (_, leaned) -> leaned > NO_LEAN }
     if (lifted.size <= allowed) return reached

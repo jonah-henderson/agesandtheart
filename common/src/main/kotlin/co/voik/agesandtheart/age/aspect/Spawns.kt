@@ -231,8 +231,10 @@ object Spawns {
         seed: Long = 0L,
         /** Every creature the game spawns in a pass, for [VARIETY] to draw on. */
         joiningFrom: (Identifier?, MobCategory) -> List<MobSpawnSettings.SpawnerData> = { _, _ -> emptyList() },
+        /** Every creature one biome offers — [WhereThingsGrow.creaturesListedIn]. */
+        livingIn: (Identifier) -> Set<Identifier> = { emptySet() },
     ): Living {
-        val herded = herdedIn(options, spawning, livesSomewhere)
+        val herded = herdedIn(options, spawning, Residents(livesSomewhere, livingIn))
         val variety = varietyOf(options, seed)
         val living = if (variety > NO_VARIETY) withVariety(herded, joiningFrom) else herded
         return if (options.isTrue(NONE_BELOW)) withNoneBelow(living) else living
@@ -296,8 +298,8 @@ object Spawns {
         override fun herds(creature: Identifier): Boolean = living.herds(creature)
     }
 
-    private fun herdedIn(options: Options, spawning: Spawning, livesSomewhere: Set<Identifier>): Living {
-        val living = unherdedIn(options, spawning, livesSomewhere)
+    private fun herdedIn(options: Options, spawning: Spawning, residents: Residents): Living {
+        val living = unherdedIn(options, spawning, residents)
         val herds = herdsIn(options)
         if (herds.isEmpty()) return living
         return object : Living {
@@ -366,7 +368,7 @@ object Spawns {
         },
     )
 
-    private fun unherdedIn(options: Options, spawning: Spawning, livesSomewhere: Set<Identifier>): Living {
+    private fun unherdedIn(options: Options, spawning: Spawning, residents: Residents): Living {
         val claims = options.claimsOn(LIVES)
         if (LIVES.skewOf(claims).isSilent && claims.none { it.confinedTo != null }) {
             return Living { _, _, _, offered -> offered }
@@ -395,7 +397,7 @@ object Spawns {
                 val kept = lastNarrowed[arrivals]?.takeIf { it.offered === offered }?.kept
                     ?: narrowed(offered, asked).also { lastNarrowed[arrivals] = Narrowed(offered, it) }
                 val candidates = couldArrive.computeIfAbsent(arrivals) {
-                    resolved(asked.skew, category, spawning, livesSomewhere)
+                    resolved(asked.skew, category, spawning, residents, biome)
                 }
                 return added(kept, candidates, where)
             }
@@ -544,6 +546,9 @@ object Spawns {
 
     private const val CAP_MARK = ':'
 
+    /** Every creature the pack offers somewhere, and those one biome offers. */
+    private class Residents(val somewhere: Set<Identifier>, val of: (Identifier) -> Set<Identifier>)
+
     /** Which biome's list, and which of vanilla's passes — what a set of arrivals is the answer to. */
     private data class Arrivals(val biome: Identifier?, val category: MobCategory)
 
@@ -586,6 +591,13 @@ object Spawns {
             .filter { it.introduces(growsSomewhere = false) }
             .mapNotNull { claim -> claim.id?.let { it to claim.density } }
 
+    /** Every creature a claim puts in one biome, and which: `iron_golem in plains`. */
+    fun creaturesPutInABiome(options: Options): List<Claim> {
+        val claims = options.claimsOn(LIVES)
+        return claims.mapNotNull { it.confinedTo }.distinct()
+            .flatMap { ground -> LIVES.skewOf(claims, ground).wanted.filter { it.confinedTo == ground && it.isPutInABiome } }
+    }
+
     /**
      * Every creature [asked] wants that vanilla can be told to try in [category].
      *
@@ -597,15 +609,18 @@ object Spawns {
         asked: Skew,
         category: MobCategory,
         spawning: Spawning,
-        livesSomewhere: Set<Identifier>,
+        residents: Residents,
+        biome: Identifier?,
     ): List<Arriving> {
+        val kindsHere = asked.kindsAmong(biome?.let(residents.of).orEmpty())
         // A creature named without `everywhere` comes in only where the pack offers it nowhere; one that
         // lives somewhere is thickened there by [narrowed] instead. **A description never stocks a menu**
         // (Jonah, 2026-10-16): `teeming monsters` is more monsters where monsters live, and it was putting
         // zombie nautiluses and hadalfish on offer in every biome. `everywhere` is how a writer asks for
         // them in every place, and its claims are not descriptions.
         fun mayBeAdded(claim: Claim): Boolean = when {
-            claim.introducedIfAbsent -> claim.introduces(claim.id in livesSomewhere)
+            claim.introducedIfAbsent && claim.kind != null -> claim.kind !in kindsHere
+            claim.introducedIfAbsent -> claim.introduces(claim.id in residents.somewhere)
             claim.onlyWhereItGrows -> false
             else -> !claim.bringsNothingAbout
         }

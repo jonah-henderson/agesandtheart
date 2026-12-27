@@ -80,6 +80,7 @@
     ],
     "widened_age": [
       {"produce":["age","only","swamp","teeming","frog","everywhere","green","air"]},
+      {"produce":["age","all","fish","in","warm_ocean","bright","stars"]},
       {"produce":["age","deep","water","sea","teeming","axolotl","everywhere"]},
       {"produce":["age","insular","landmass","reefs","warm","climate","teeming","axolotl","everywhere","[colour]","waters"]},
       {"produce":["age","teeming","sniffer","everywhere","[colour]","grass"]},

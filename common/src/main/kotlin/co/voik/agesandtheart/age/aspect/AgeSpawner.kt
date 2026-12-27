@@ -66,6 +66,8 @@ class AgeSpawner(
          * They did, and the census faithfully reproduced the spawner's mistake rather than exposing it.
          */
         val surface: Heightmap.Types,
+        /** The one biome it is put in, or null for all of them. */
+        val within: Identifier? = null,
     )
 
     private val choosing: WeightedList<Placement> =
@@ -97,6 +99,7 @@ class AgeSpawner(
         }
         val standing = standsAt(chosen, level, candidate)
         if (standing !is Outcome.Standing) return standing
+        if (chosen.within != null && !level.getBiome(standing.at).`is`(chosen.within)) return Outcome.WrongBiome
         if (alreadyEnoughAround(chosen, level, candidate)) return Outcome.EnoughAlready
         return standing
     }
@@ -146,6 +149,8 @@ class AgeSpawner(
         data object OutsideTheWorld : Outcome
         /** Vanilla's own placement rule for the type said no. */
         data object WrongPlacement : Outcome
+        /** It was put in one biome, and this is another. */
+        data object WrongBiome : Outcome
         /** And its own spawn rule — the light, the block below, the difficulty. */
         data object WrongConditions : Outcome
         /** Its box would not clear where it stands. */
@@ -271,7 +276,10 @@ class AgeSpawner(
         fun placing(options: Options, spawning: Spawning): AgeSpawner? {
             val herds = Spawns.herdsIn(options)
             val wanted = Spawns.claimedCreatures(options)
-                .mapNotNull { (id, density) -> placementOf(id, density, spawning, herds[id]) }
+                .mapNotNull { (id, density) -> placementOf(id, density, spawning, herds[id]) } +
+                Spawns.creaturesPutInABiome(options).mapNotNull { claim ->
+                    claim.id?.let { placementOf(it, claim.density, spawning, herds[it])?.copy(within = claim.confinedTo) }
+                }
             return if (wanted.isEmpty()) null else AgeSpawner(wanted)
         }
 

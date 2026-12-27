@@ -209,6 +209,8 @@ class AgeChunkGenerator(
     val incongruity: Incongruity = Incongruity.NONE,
     /** Where a `varied structures` Age lets its structures stand, or null for their own biomes. Not serialised. */
     private val structureHomes: LooserHomes.Homes? = null,
+    /** Where the book said its structures stand, or null where it did not. Not serialised, like [lives]. */
+    val structurePlaces: StructurePlaces? = null,
     /**
      * The biome vanilla's rock wears over its abyss, or null where it has none — it has one only where the book
      * asked for a deep sea, unlike a rock of ours, which has one wherever its sea is deep enough. Not serialised,
@@ -874,16 +876,18 @@ class AgeChunkGenerator(
         structureTemplateManager: StructureTemplateManager,
         level: ResourceKey<Level>,
     ) {
-        StrangeGround.startingStructures(consequence) {
-            DeepWrecks.starting(biomeSource.possibleBiomes()) {
-                JigsawSizes.starting(jigsawSizes) {
-                    LooserHomes.starting(structureHomes) {
-                        if (incongruity.structures) {
-                            IncongruousStructures.starting(state.levelSeed, biomeSource.possibleBiomes(), incongruity.formerHeights) {
+        val started = StructurePlaces.starting(structurePlaces) {
+            StrangeGround.startingStructures(consequence) {
+                DeepWrecks.starting(biomeSource.possibleBiomes()) {
+                    JigsawSizes.starting(jigsawSizes) {
+                        LooserHomes.starting(structureHomes) {
+                            if (incongruity.structures) {
+                                IncongruousStructures.starting(state.levelSeed, biomeSource.possibleBiomes(), incongruity.formerHeights) {
+                                    super.createStructures(registryAccess, state, structureManager, centerChunk, structureTemplateManager, level)
+                                }
+                            } else {
                                 super.createStructures(registryAccess, state, structureManager, centerChunk, structureTemplateManager, level)
                             }
-                        } else {
-                            super.createStructures(registryAccess, state, structureManager, centerChunk, structureTemplateManager, level)
                         }
                     }
                 }
@@ -892,13 +896,15 @@ class AgeChunkGenerator(
         for ((structure, start) in centerChunk.allStarts) {
             if (!start.isValid) continue
             val misplacedInTheAbyss = DeepWrecks.standsInTheAbyss(structure) && !isOverTheAbyss(start, centerChunk, state.randomState())
-            if (misplacedInTheAbyss || floatsOnTheSea(start, centerChunk, state.randomState())) {
+            val floats = !started.wasPut(structure) && floatsOnTheSea(start, centerChunk, state.randomState())
+            if (misplacedInTheAbyss || floats) {
                 centerChunk.setStartForStructure(structure, StructureStart.INVALID_START)
                 continue
             }
             // Moved to its height last, so the sea and the void judge it where vanilla built it: a height a book set it
             // at, or where an incongruous Age drew it.
-            val settled = settledOverTheVoid(start, centerChunk, state.randomState())
+            val overGround = settledOverTheVoid(start, centerChunk, state.randomState())
+            val settled = if (started.standsOnTheGround(structure)) stoodOnTheGround(overGround, centerChunk, state.randomState()) else overGround
             val booked = StructureHeights.moved(settled, structureHeights)
             val movedWhole = incongruity.structures && !incongruity.formerHeights
             val placed = if (booked !== settled || !movedWhole) booked else IncongruousStructures.moved(
@@ -909,6 +915,22 @@ class AgeChunkGenerator(
             )
             if (placed !== start) centerChunk.setStartForStructure(structure, placed)
         }
+    }
+
+    /**
+     * [start], built at a height of its own, moved whole to stand on the land under it: its floor on the ground at its
+     * middle. One over water is where it was built to stand, and is left.
+     */
+    private fun stoodOnTheGround(start: StructureStart, chunk: ChunkAccess, randomState: RandomState): StructureStart {
+        if (!start.isValid) return start
+        val box = start.boundingBox
+        val surface = getBaseHeight(box.center.x, box.center.z, Heightmap.Types.WORLD_SURFACE_WG, chunk, randomState)
+        val bed = getBaseHeight(box.center.x, box.center.z, Heightmap.Types.OCEAN_FLOOR_WG, chunk, randomState)
+        val isOverWater = bed < surface
+        if (isOverWater) return start
+        val by = surface - 1 - box.minY()
+        for (piece in start.pieces) piece.move(0, by, 0)
+        return StructureStart(start.structure, start.chunkPos, start.references, PiecesContainer(start.pieces))
     }
 
     /**
@@ -1656,8 +1678,10 @@ class AgeChunkGenerator(
     ): ChunkGeneratorStructureState {
         // Registered means "came out of the registry untouched". Anything we rescaled is a direct holder.
         val everyOneIsRegistered = structureSets.all { it.kind() == Holder.Kind.REFERENCE }
-        // An incongruous Age keeps every set, whatever biomes it grows — see [StructuresAnywhere].
-        val seenBy = if (incongruity.structures) StructuresAnywhere(biomes, structureSets) else biomes
+        // An incongruous Age, or one whose book says where its structures stand, keeps every set, whatever biomes it
+        // grows — see [StructuresAnywhere].
+        val standAnywhere = incongruity.structures || structurePlaces != null
+        val seenBy = if (standAnywhere) StructuresAnywhere(biomes, structureSets) else biomes
         if (everyOneIsRegistered) {
             return ChunkGeneratorStructureState.createForNormal(
                 randomState,

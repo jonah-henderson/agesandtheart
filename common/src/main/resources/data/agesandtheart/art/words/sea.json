@@ -1,6 +1,8 @@
 {
   "_comment": [
-    "The sea: how deep it stands, whether it climbs, what fills it. A block that can be a sea is one."
+    "The sea: how deep it stands, whether it climbs, what fills it. A block that can be a sea is one. One page to a writer",
+    "with `waters`, so what is said of the water's colour, murk and holdings is taken here too, though only `waters` takes",
+    "it from the whole Age. `ocean` is this wherever it is described or struck."
   ],
   "terminal": true,
   "part": "sea",
@@ -73,6 +75,64 @@
         {
           "sets": "porosity",
           "when": "porous"
+        }
+      ],
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "murk",
+      "becomes": [
+        {
+          "sets": "waters.murk"
+        }
+      ],
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "colour",
+      "becomes": [
+        {
+          "sets": "waters.colour"
+        }
+      ],
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "treasure",
+      "becomes": [
+        {
+          "sets": {
+            "waters.treasure": "true"
+          }
+        }
+      ],
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "colours_cycling",
+      "becomes": [
+        {
+          "sets": {
+            "waters.colours_cycling": "true"
+          }
+        }
+      ],
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "pace",
+      "becomes": [
+        {
+          "sets": "waters.colour_cycle_pace"
+        }
+      ],
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "colour_cycle_pace",
+      "becomes": [
+        {
+          "sets": "waters.colour_cycle_pace"
         }
       ],
       "chance_from_whole_age": 0.0

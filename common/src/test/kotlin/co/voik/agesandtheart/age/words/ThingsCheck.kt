@@ -71,6 +71,22 @@ class ThingsCheck : FunSpec({
         check(drawn("age jungle_tree").dangling.isEmpty()) { "jungle_tree, a noun, did not stand as a thing" }
     }
 
+    test("a wood put somewhere is its trees, and `all` is every kind of what follows it") {
+        for (book in listOf("acacia in desert age", "cherry in desert age", "no oak in desert age")) {
+            check(drawn(book).dangling.isEmpty()) { "'$book' dangles ${drawn(book).dangling}" }
+        }
+        check(landed("all monsters in desert age").any { it.everyKind && it.sitedIn?.path == "desert" }) { "every monster was not put in the desert" }
+        check(landed("all jungle age").all { it.polarity == Polarity.ONLY }) { "`all jungle` was not nothing but jungle" }
+        check(landed("all jungle trees age").none { it.polarity == Polarity.ONLY }) { "`all jungle trees` made the Age nothing but jungle" }
+    }
+
+    test("`ocean` is the biome named alone, and the sea where it is described or struck") {
+        fun partsOf(book: String) = landed(book).map { it.place.aspect }.toSet()
+        for (book in listOf("ocean age", "only ocean age")) check(partsOf(book) == setOf(Aspect.BIOMES)) { "'$book' landed on ${partsOf(book)}" }
+        for (book in listOf("lava ocean age", "deep ocean age", "no ocean age")) check(Aspect.BIOMES !in partsOf(book)) { "'$book' was the biome" }
+        check(effects("lava ocean age") == effects("lava sea age")) { "a lava ocean is not a lava sea" }
+    }
+
     test("`no monsters` strikes every hostile creature, and `teeming monsters` asks four times as many") {
         val struck = landed("no monsters age").filter { it.polarity == Polarity.EXCEPT }
         check(struck.any { landing -> landing.effects.any { it is Effect.Restricts && "hostile" in it.bars } }) { "no monsters: $struck" }

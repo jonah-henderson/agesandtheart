@@ -45,6 +45,20 @@ object FallenTrees {
         return Felling(fallenTrees, logs).placed(feature)
     }
 
+    /** [feature] with each thing it chooses between or lays in turn made over by [placed], or null where it does neither. */
+    // RandomSelectorFeature is deprecated and vanilla's own features are still built of it.
+    @Suppress("DEPRECATION")
+    internal fun chooserOf(feature: Feature, placed: (Holder<PlacedFeature>) -> Holder<PlacedFeature>): Feature? = when (feature) {
+        is RandomSelectorFeature -> RandomSelectorFeature(
+            feature.features().map { WeightedPlacedFeature(placed(it.feature()), it.chance()) }, placed(feature.defaultFeature()),
+        )
+        is RandomBooleanSelectorFeature -> RandomBooleanSelectorFeature(placed(feature.featureTrue()), placed(feature.featureFalse()))
+        is SimpleRandomSelectorFeature -> SimpleRandomSelectorFeature(HolderSet.direct(feature.features().map(placed)))
+        is WeightedRandomSelectorFeature -> WeightedRandomSelectorFeature(feature.features().map(placed))
+        is SequenceFeature -> SequenceFeature(HolderSet.direct(feature.features().map(placed)))
+        else -> null
+    }
+
     private class Felling(private val fallenTrees: List<Holder.Reference<Feature>>, private val logs: Set<Block>?) {
 
         fun placed(feature: Holder<PlacedFeature>): Holder<PlacedFeature> {
@@ -52,7 +66,7 @@ object FallenTrees {
             val held = placed.feature().value()
             val rebuilt = when (held) {
                 is TreeFeature -> if (falls(held)) standingOrFallen(placed.feature(), held) else return feature
-                else -> chooserOf(held) ?: return feature
+                else -> chooserOf(held, ::placed) ?: return feature
             }
             return Holder.direct(PlacedFeature(Holder.direct(rebuilt), placed.placement()))
         }
@@ -65,20 +79,6 @@ object FallenTrees {
             val standing = Holder.direct(PlacedFeature(tree, emptyList()))
             val fallen = Holder.direct(PlacedFeature(Holder.direct(fallenOf(held)), emptyList()))
             return RandomSelectorFeature(listOf(WeightedPlacedFeature(fallen, SHARE_FALLEN)), standing)
-        }
-
-        /** [feature] with each tree it chooses between felled, or null where it chooses nothing. */
-        // RandomSelectorFeature is deprecated and vanilla's own features are still built of it.
-        @Suppress("DEPRECATION")
-        private fun chooserOf(feature: Feature): Feature? = when (feature) {
-            is RandomSelectorFeature -> RandomSelectorFeature(
-                feature.features().map { WeightedPlacedFeature(placed(it.feature()), it.chance()) }, placed(feature.defaultFeature()),
-            )
-            is RandomBooleanSelectorFeature -> RandomBooleanSelectorFeature(placed(feature.featureTrue()), placed(feature.featureFalse()))
-            is SimpleRandomSelectorFeature -> SimpleRandomSelectorFeature(HolderSet.direct(feature.features().map(::placed)))
-            is WeightedRandomSelectorFeature -> WeightedRandomSelectorFeature(feature.features().map(::placed))
-            is SequenceFeature -> SequenceFeature(HolderSet.direct(feature.features().map(::placed)))
-            else -> null
         }
 
         /** Vanilla's fallen tree of [tree]'s log, or its fallen oak laid of [tree]'s trunk. */

@@ -95,10 +95,14 @@ object IncongruousStructures {
     @JvmStatic
     fun isBuildingAnywhere(): Boolean = placing.get() != null
 
-    /** The biomes [structure] may stand in: every one while this thread builds anywhere, else its looser homes. */
+    /**
+     * The biomes [structure] may stand in: every one while this thread builds anywhere, else its looser homes, as the
+     * book's own word on where it stands leaves them.
+     */
     @JvmStatic
-    fun biomesFor(structure: Structure): HolderSet<Biome> =
-        placing.get()?.everyBiome ?: DeepWrecks.biomesFor(structure) ?: LooserHomes.biomesFor(structure) ?: structure.biomes()
+    fun biomesFor(structure: Structure): HolderSet<Biome> = StructurePlaces.biomesFor(
+        placing.get()?.everyBiome ?: DeepWrecks.biomesFor(structure) ?: LooserHomes.biomesFor(structure) ?: structure.biomes(),
+    )
 
     /** Where a jigsaw structure's start is, and what it is projected onto — vanilla's own unless drawn otherwise. */
     class JigsawStart(val at: BlockPos, val projection: Optional<Heightmap.Types>)

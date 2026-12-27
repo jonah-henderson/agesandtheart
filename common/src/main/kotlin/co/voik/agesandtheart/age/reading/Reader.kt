@@ -175,7 +175,7 @@ private class Pass(
         val named = if (tookAMember) sense.means.filterNot { namesMembersOf(it, sense.speaksFor) } else sense.means
         val saidOfIt = placements.flatMap(Placement::effects).mapNotNull { (it as? Effect.Sets)?.parameter }.toSet()
         val own = named.map { EffectTemplate.fencedTo(it, sense.speaksFor) }.filterNot { (it as? Effect.Sets)?.parameter in saidOfIt }
-        phrases += Phrase(at, sense.speaksFor, own, placements, term.polarity, term.sitedIn, term.everywhere, term.joined)
+        phrases += Phrase(at, sense.speaksFor, own, placements, term.polarity, term.sitedIn, term.everywhere, term.everyKind, term.joined)
         val itsPartFollows = isThePageOf(sense.speaksFor, next)
         fun goesOn(it: Travelling) = it.page !in tookFrom && (it.offer.audience != Audience.Anyone || itsPartFollows)
         return reaching.filter { travelling -> placements.none { it.from == travelling.page && it.offer == travelling.offer } }
@@ -287,7 +287,8 @@ private class Pass(
      */
     private fun fitsAnyOf(term: Term, offer: Offer): Boolean = term.pages.any { at ->
         words.word(pages[at])?.senses.orEmpty().any { sense ->
-            val acceptance = matching.acceptanceFor(sense, offer)
+            val isRead = !sense.onlyWherePut || term.sitedIn != null || term.everywhere
+            val acceptance = matching.acceptanceFor(sense, offer).takeIf { isRead }
             acceptance != null && matching.valueFits(sense, acceptance, offer)
         }
     }
@@ -305,15 +306,18 @@ private class Pass(
      * the seed's. A describing sense nothing after it takes ([isReadLater]) is never chosen, nor one a place was said of.
      * So `teeming large beds piles` is the furniture, the default, the piles taking what it lets through; `clay beds` the
      * feature, which alone takes a block; `beds age` the feature, since the furniture is never said of the whole Age; and
-     * `torchflower in jungle` the plant, where `torchflower patches` are of the block.
+     * `torchflower in jungle` the plant, where `torchflower patches` are of the block. A name shared by a member and a
+     * whole part is the whole where something is said of it or it is struck, `red ocean` and `no ocean`, and the member
+     * where it is only named or a word after it takes it: `ocean biomes`.
      */
     private fun senseFor(at: Int, term: Term, after: List<Term>): Sense {
         val next = after.firstOrNull()
         val all = words.word(pages[at])?.senses.orEmpty()
-        val chosen = if (all.size == 1) 0 else {
+        val isSaidOfAPlace = term.sitedIn != null || term.everywhere
+        val wherePut = all.indexOfFirst { it.onlyWherePut }.takeIf { isSaidOfAPlace && it >= 0 }
+        val chosen = wherePut ?: if (all.size == 1) 0 else {
             val nextReads = next != null && !next.isAge
             fun passes(sense: Sense) = nextReads && sense.offers.any { fitsAnyOf(requireNotNull(next), it) }
-            val isSaidOfAPlace = term.sitedIn != null || term.everywhere
             fun hasAReader(sense: Sense): Boolean = sense.endsAPhrase || (!isSaidOfAPlace && isReadLater(at, sense, term, after))
             fun placed(sense: Sense): Int {
                 val letsThrough = nextReads && (!sense.endsAPhrase || passes(sense))
@@ -324,11 +328,15 @@ private class Pass(
                 }
                 return travelling.filter { placesIt(it.offer) }.map { it.page }.distinct().size
             }
-            val readable = all.indices.filter { hasAReader(all[it]) }.ifEmpty { all.indices.toList() }
+            val anywhere = all.indices.filterNot { all[it].onlyWherePut }
+            val readable = anywhere.filter { hasAReader(all[it]) }.ifEmpty { anywhere }
             val mostPlaced = readable.maxOf { placed(all[it]) }
             val placingMost = readable.filter { placed(all[it]) == mostPlaced }
-            val passing = placingMost.filter { passes(all[it]) }.ifEmpty { placingMost }
-            placingMost.firstOrNull { all[it].isDefault }
+            val taken = placingMost.filter { passes(all[it]) }
+            val passing = taken.ifEmpty { placingMost }
+            val isDescribedOrStruck = mostPlaced > 0 || term.polarity == Polarity.EXCEPT
+            val whole = placingMost.firstOrNull { words.isAPartsPage(all[it]) }.takeIf { isDescribedOrStruck && taken.isEmpty() }
+            whole ?: placingMost.firstOrNull { all[it].isDefault }
                 ?: passing[Random(mix64(seed xor at.toLong())).nextInt(passing.size)]
         }
         if (all.size > 1) senses[at] = chosen

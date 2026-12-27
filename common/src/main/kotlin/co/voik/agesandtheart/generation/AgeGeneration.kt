@@ -386,6 +386,17 @@ object AgeGeneration {
                 ),
             )
             .holding(if (grounds == null) emptyList() else landformBiomesIn(server, composition, ground, seed, table, sea))
+        val structuresBuilt = Structures.structureSets(
+            server,
+            composition.optionsFor(Aspect.STRUCTURES, 0),
+            recipe.template.standingStructures,
+            if (hasAnAbyss) WRECKAGE_ON_AN_ABYSS_FLOOR else emptyMap(),
+            withoutWhatIsBuiltUnderground = composition.hasNothingBeneathIt,
+            salt = seed,
+        )
+        val structurePlaces = if (recipe.generatorVersion < FIRST_GENERATOR_PUTTING_THINGS_IN_A_BIOME) null else {
+            StructurePlaces.of(server, composition.optionsFor(Aspect.STRUCTURES, 0), structuresBuilt, biomeSource.possibleBiomes(), seed)
+        }
         return AgeChunkGenerator(
             biomeSource,
             ourGround?.rock ?: AgeRock.Vanillas(
@@ -435,14 +446,7 @@ object AgeGeneration {
             // One answer for the whole dimension — vanilla places structures against the level, and what
             // it starts from is the template's: the overworld's sets in the nether was the same bug the
             // biomes had.
-            Structures.structureSets(
-                server,
-                composition.optionsFor(Aspect.STRUCTURES, 0),
-                recipe.template.standingStructures,
-                if (hasAnAbyss) WRECKAGE_ON_AN_ABYSS_FLOOR else emptyMap(),
-                withoutWhatIsBuiltUnderground = composition.hasNothingBeneathIt,
-                salt = seed,
-            ).let { built -> built + DeepWrecks.structureSets(server, hasAnAbyss, built) } +
+            (structurePlaces?.sets ?: structuresBuilt) + DeepWrecks.structureSets(server, hasAnAbyss, structuresBuilt) +
                 CavernRuins.structureSets(server, composition, danger),
             // **The climate the biomes are looked up by, and it comes from the same world they do.** This
             // was the overworld's for every Age, so a landform of ours over the infernal template chose
@@ -465,6 +469,7 @@ object AgeGeneration {
                     seed,
                     rockBlocks,
                     veinsMadeUpFor = composition.optionsFor(Aspect.UNDERGROUND, 0).steer(Underground.VEINS, seed).takeIf { ourGround != null },
+                    rootsPutTrees = recipe.generatorVersion >= FIRST_GENERATOR_PUTTING_THINGS_IN_A_BIOME,
                 ),
                 listOfNotNull(
                     Deposits.layer(danger, rockBlocks, isEnding = Cataclysms.causeOf(server, recipe)?.isWritten == false),
@@ -487,6 +492,7 @@ object AgeGeneration {
                 WhereThingsGrow.creaturesListed(server.registryAccess()),
                 seed,
                 VariedInhabitants.joiningIn(server.registryAccess().lookupOrThrow(Registries.BIOME).listElements().toList()),
+                livingIn = { biome -> WhereThingsGrow.creaturesListedIn(server.registryAccess(), biome) },
             ),
             spawnCaps = Spawns.capsOf(composition.optionsFor(Aspect.SPAWNS, 0)),
             landformArrival = if (grounds == null) null else landformArrivalIn(composition, ground, seed),
@@ -499,6 +505,7 @@ object AgeGeneration {
             nothingLives = Spawns.nothingLives(composition.optionsFor(Aspect.SPAWNS, 0)),
             incongruity = Incongruity.of(composition),
             structureHomes = structureHomesIn(composition, biomeSource, seed),
+            structurePlaces = structurePlaces,
             vanillasAbyss = vanillasAbyss,
             seaIsWater = seaIsWater,
             structuresBuiltOf = StructureMaterials.Written.of(composition.optionsFor(Aspect.STRUCTURES), seed),
@@ -930,6 +937,9 @@ object AgeGeneration {
 
     /** The first generator whose Ages begin their day at an hour their words draw with their seed. */
     private const val FIRST_GENERATOR_OF_WORDED_HOURS = 33
+
+    /** The first generator that puts structures and trees where the book says ([StructurePlaces], `PutTrees`). */
+    private const val FIRST_GENERATOR_PUTTING_THINGS_IN_A_BIOME = 34
 
     /** So which sea wins is decorrelated from everything else this seed decides. */
     private const val WATERLINE_SALT = 0x5EA_1E7EL

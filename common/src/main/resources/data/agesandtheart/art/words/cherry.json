@@ -1,13 +1,35 @@
 {
   "_comment": [
     "Cherry: vanilla's own tree, as its sapling grows it, said of what holds it -- `cherry trees`, `cherry features`,",
-    "`cherry age` -- and never standing alone. The word derived as `cherry_checked`, renamed."
+    "`cherry age` -- and the trees themselves where put somewhere. The word derived as `cherry_checked`, renamed."
   ],
   "speech": "adjective",
-  "offers": [
+  "senses": [
     {
-      "concept": "member",
-      "value": "minecraft:cherry_checked"
+      "offers": [
+        {
+          "concept": "member",
+          "value": "minecraft:cherry_checked"
+        }
+      ],
+      "default": true
+    },
+    {
+      "kind": "feature",
+      "means": [
+        {
+          "chooses": {
+            "features": "minecraft:cherry_checked"
+          }
+        }
+      ],
+      "offers": [
+        {
+          "concept": "member",
+          "value": "minecraft:cherry_checked"
+        }
+      ],
+      "only_where_put": true
     }
   ]
 }

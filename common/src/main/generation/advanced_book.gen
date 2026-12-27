@@ -13,7 +13,7 @@ terminals word
 # server, which is no reason to leave it out.
 
 # What these books must teach, because nothing else on the critical path does (plan, Phase 7 "Still open"):
-# - Every grammatical word, each doing visible work: `and`, `only`, `no`, `in`, `everywhere`, `link`, `of`, and the four
+# - Every grammatical word, each doing visible work: `and`, `only`, `no`, `in`, `everywhere`, `all`, `link`, `of`, and the four
 #   rungs `scarce`, `few`, `plentiful` and `teeming`.
 # - Danger: the words for a hostile crowd and the weather it suits, in common ink, scoring under the danger
 #   line (`lines.pays_at`, art/danger.json) — no found Age earns a reward, so the hunt for deretheni starts
@@ -110,6 +110,7 @@ sited_age =
 # `everywhere`: a creature in every kind of country, not only its own.
 widened_age =
     age only swamp teeming frog everywhere green air
+    | age all fish in warm_ocean bright stars
     | age deep water sea teeming axolotl everywhere
     | age insular landmass reefs warm climate teeming axolotl everywhere [colour] waters
     | age teeming sniffer everywhere [colour] grass

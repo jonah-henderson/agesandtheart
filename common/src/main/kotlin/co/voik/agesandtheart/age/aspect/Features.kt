@@ -7,6 +7,7 @@ import co.voik.agesandtheart.worldgen.feature.FeatureDensity
 import co.voik.agesandtheart.worldgen.feature.DeepLake
 import co.voik.agesandtheart.worldgen.feature.FallenTrees
 import co.voik.agesandtheart.worldgen.feature.LaidWhole
+import co.voik.agesandtheart.worldgen.feature.PutTrees
 import co.voik.agesandtheart.worldgen.feature.TreeKinds
 import co.voik.agesandtheart.worldgen.field.Toppled
 import co.voik.agesandtheart.worldgen.feature.FeatureShape
@@ -343,6 +344,8 @@ object Features {
          * the copper and iron there come larger and oftener instead.
          */
         veinsMadeUpFor: Double? = null,
+        /** Whether trees a book put somewhere are scattered and rooted there ([PutTrees]), as every Age's are but the oldest's. */
+        rootsPutTrees: Boolean = true,
     ): (Holder<Biome>) -> BiomeGenerationSettings {
         val claims = options.claimsOn(PLACES)
         val asked = PLACES.skewOf(claims)
@@ -355,6 +358,7 @@ object Features {
             // it *is* gets added to them. Carried here because this is where a feature is rebuilt.
             rock = rock,
             veinsMadeUpFor = veinsMadeUpFor?.coerceIn(0.0, 1.0),
+            rootsPutTrees = rootsPutTrees,
         )
         val scoped = claims.any { it.confinedTo != null }
         if (asked.isSilent && !scoped && shape.asksForNothing) {
@@ -395,6 +399,7 @@ object Features {
                     it,
                     wanted(
                         server, here, salt, grown, clearings, shape, confined, inOneOrder, grownSomewhere,
+                        WhereThingsGrow.featuresGrownIn(it.value()),
                         GrowingTrees(somewhere = treesGrownSomewhere, here = WhereThingsGrow.treeLogsGrownIn(it.value())),
                     ),
                     bentWhereItGrows(here),
@@ -422,6 +427,7 @@ object Features {
         val rock: List<BlockState>,
         /** How far the veins a rock of ours lacks were asked for, or null. */
         private val veinsMadeUpFor: Double?,
+        val rootsPutTrees: Boolean,
     ) {
         /** Nothing turned, and nothing to reach — the case where a feature is handed back untouched. */
         val asksForNothing: Boolean
@@ -539,6 +545,7 @@ object Features {
         confinedElsewhere: List<Claim>,
         inOneOrder: List<Claim>,
         grownSomewhere: Set<Identifier>,
+        grownHere: Set<Identifier>,
         trees: GrowingTrees,
     ): Map<Int, List<Holder<VanillaPlacedFeature>>> {
         val features = server.registryAccess().lookupOrThrow(Registries.PLACED_FEATURE)
@@ -550,20 +557,35 @@ object Features {
             return found != null && FeatureShape.isAFormation(found)
         }
         val formationsFromElsewhere = confinedElsewhere.filter { it !in asked.wanted && placesAFormation(it) }
+        val kindsHere = asked.kindsAmong(grownHere)
         val listedHere = (asked.wanted + formationsFromElsewhere).toSet()
+        fun isALoneTree(claim: Claim): Boolean =
+            claim.id?.let { features.get(ResourceKey.create(Registries.PLACED_FEATURE, it)).orElse(null) }?.let(PutTrees::isLone) == true
+        val loneTreesIn = if (!shape.rootsPutTrees) emptyMap() else {
+            inOneOrder.filter { it.polarity != Polarity.EXCEPT && isALoneTree(it) }.groupingBy { it.confinedTo }.eachCount()
+        }
+        // Every kind of tree said together makes a wood of them all, not each kind's wood over the last.
+        fun shareOfLoneTrees(claim: Claim, found: Holder<VanillaPlacedFeature>): Double {
+            val kinds = loneTreesIn[claim.confinedTo] ?: return 1.0
+            return if (PutTrees.isLone(found)) (LONE_TREES_AT_ONCE / kinds).coerceAtMost(1.0) else 1.0
+        }
         // Vanilla refuses to decorate where two biomes list the same two features in a different order.
         for (claim in inOneOrder.filter(listedHere::contains)) {
             val named = claim.id ?: continue
             // A description, or a naming of something some biome grows, asks for more of it where it
             // grows rather than for it here — see [bentWhereItGrows] and `Claim.introduces`.
-            val bendsWhatIsHere = claim.madeOf == null && !claim.introduces(named in grownSomewhere)
+            val isAbsent = if (claim.kind != null) claim.kind !in kindsHere else named !in grownSomewhere
+            val bendsWhatIsHere = claim.madeOf == null && !claim.introduces(growsSomewhere = !isAbsent)
             if (bendsWhatIsHere) continue
             val found = features.get(ResourceKey.create(Registries.PLACED_FEATURE, named)).orElse(null)
             if (found == null) {
                 Constants.LOG.warn("An Age asked to grow '{}', which is no placed feature in this pack", named)
                 continue
             }
-            if (claim.onlyWhereItGrows && trees.growsOnlyElsewhere(found)) continue
+            // Said to be everywhere at no more than ordinary, it is already here as it was asked for.
+            val isAlreadyHere = named in grownHere && claim.madeOf == null && Rung.isOrdinary(claim.density) && !asked.startsFromNothing
+            if (isAlreadyHere) continue
+            if (claim.onlyWhereItGrows && claim.kind == null && trees.growsOnlyElsewhere(found)) continue
             // **Minted where the claim says what it is made of** — `ink springs` is vanilla's own spring
             // running with something it never runs with. The pattern keeps its placement, its rarity and
             // its step; only the substance changes.
@@ -577,7 +599,10 @@ object Features {
                 val substances = pool.keys.toList().ifEmpty { claim.substances.mapNotNull { drawnSubstance(server, it, salt, claim.value) } }
                 val minted = if (substances.isEmpty()) found else FeatureShape.mintedFrom(found, substances, drawsOneEach = pool.size > 1, weights = pool)
                 val scattered = claim.frequency?.let { FeatureShape.scatteredAtFrequency(minted, it) } ?: minted
-                val shaped = FeatureShape.arranged(scattered, claim.arrangement ?: shape.arrangementOf(found), claim.spacing ?: shape.spacingOf(found))
+                val isPutHere = !claim.onlyWhereItGrows || claim.kind != null
+                val standing = if (shape.rootsPutTrees) PutTrees.scattered(scattered) else scattered
+                val rooted = if (shape.rootsPutTrees && isPutHere) PutTrees.rooted(standing) else standing
+                val shaped = FeatureShape.arranged(rooted, claim.arrangement ?: shape.arrangementOf(found), claim.spacing ?: shape.spacingOf(found))
                 // **Shaped before the amount**, so what is scaled is the shape and not the placement the
                 // amount prepends to.
                 val reshaped = FeatureShape.reshaped(
@@ -593,13 +618,15 @@ object Features {
                 val kept = claim.territory?.let { FeatureShape.keptToTerritory(confined, it) } ?: confined
                 val knockedOver = if (claim.toppled) FeatureShape.toppled(kept) else kept
                 val felled = shape.felled(knockedOver, named = found)
-                val finished = FeatureShape.perforated(FeatureDensity.applied(felled, claim.density), claim.porosity ?: shape.porosityOf(found), salt)
+                val finished = FeatureShape.perforated(FeatureDensity.applied(felled, claim.density * shareOfLoneTrees(claim, found)), claim.porosity ?: shape.porosityOf(found), salt)
                 // Last, since everything before it knows a feature by its type; the pool's draw inside the halves'
                 // laying, so a bed is drawn before it is laid whole.
                 // A formation draws its own, at each one's origin: a placement is a chunk of it, not the whole of one.
                 val drawsPerPlacement = pool.size > 1 && !FeatureShape.isAFormation(found)
                 val drawnEachTime = if (drawsPerPlacement) FeatureShape.oneOfAPool(finished, pool) else finished
-                if (substances.any(LaidWhole::comesInTwoHalves)) FeatureShape.laidWhole(drawnEachTime) else drawnEachTime
+                val whole = if (substances.any(LaidWhole::comesInTwoHalves)) FeatureShape.laidWhole(drawnEachTime) else drawnEachTime
+                // One nothing was changed of is the registry's own, which some biomes already list, in an order of theirs.
+                if (whole === found) Holder.direct(VanillaPlacedFeature(found.value().feature(), found.value().placement())) else whole
             }
             byStep.getOrPut(stepFor(named, found.value(), biomes)) { mutableListOf() } += laid
             clearingOver(laid, clearings)?.let { byStep.getOrPut(CLEARING_STEP) { mutableListOf() } += it }
@@ -653,6 +680,9 @@ object Features {
     }
 
     private const val TAG_MARK = '#'
+
+    /** How many kinds of lone tree stand as thickly as each would alone; more share the ground between them. */
+    private const val LONE_TREES_AT_ONCE = 4.0
 
     /** How much larger copper and iron grow at most, on the size axis, making up for veins: about a quarter. */
     private const val LARGEST_FOR_VEINS = 0.16

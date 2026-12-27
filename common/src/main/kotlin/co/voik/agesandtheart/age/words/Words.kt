@@ -41,6 +41,12 @@ data class Words(
     /** The word that is [part]'s own page — `sky`, `landmass` — which `age` hands what it takes to. */
     fun partPage(part: Aspect): Word? = byName[part.page]?.takeIf { it.id.namespace == Constants.MOD_ID }
 
+    /** Whether [sense] is a part's own page under another name: `ocean` read as the `sea`. */
+    fun isAPartsPage(sense: Sense): Boolean {
+        val page = sense.speaksFor?.let(::partPage) ?: return false
+        return sense.kind == page.id && sense.means.isEmpty() && sense.offers.isEmpty()
+    }
+
     companion object {
         /** No words at all, which is what a vocabulary is stood up with before its words are read. */
         val NONE = Words(emptyMap(), emptyMap(), emptyMap(), emptyList())

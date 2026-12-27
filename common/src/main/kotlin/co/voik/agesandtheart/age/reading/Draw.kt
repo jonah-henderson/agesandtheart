@@ -253,9 +253,18 @@ private class Drawing(
             joined = phrase.joined,
             sitedIn = phrase.sitedIn,
             everywhere = phrase.everywhere,
+            everyKind = phrase.everyKind,
             biome = biomeNamedBy(phrase),
-            isAPartsPage = part != null && words.partPage(part)?.id == words.word(written[phrase.head])?.id,
+            isAPartsPage = part != null && isReadAsThePageOf(part, phrase.head),
         )
+    }
+
+    /** Whether the page at [head] is [part]'s own, or was read as it: `sea`, and `ocean` where it is one. */
+    private fun isReadAsThePageOf(part: Aspect, head: Int): Boolean {
+        val page = words.partPage(part) ?: return false
+        val word = words.word(written[head]) ?: return false
+        val sense = reading.pages[head].sense?.let(word.senses::getOrNull) ?: word.defaultSense
+        return word.id == page.id || (sense != null && words.isAPartsPage(sense))
     }
 
     /** The biome a phrase's thing names, where it is one: what is said of a biome is said in it. */
@@ -319,7 +328,9 @@ private class Drawing(
         val isAPopulationOfMembers = part.holds == Holds.WEIGHTED_SET && part.pool?.startsEmpty != true
         val namedAreThereAnyway = named.orEmpty().all { membership.isThereByDefault(part, it) }
         val isAsserted = phrase.polarity == Polarity.ASSERTED
-        return namesMembers && describes && !asksForAnAmount && isAsserted && isAPopulationOfMembers && namedAreThereAnyway
+        // Said of a place they are asked for there: `red trees in desert` is red trees where there were none.
+        val isPut = phrase.sitedIn != null || phrase.everywhere || phrase.everyKind
+        return !isPut && namesMembers && describes && !asksForAnAmount && isAsserted && isAPopulationOfMembers && namedAreThereAnyway
     }
 
     private fun namesMembers(effect: Effect) = effect is Effect.Chooses || effect is Effect.Restricts
@@ -363,6 +374,7 @@ private class Drawing(
         val joined: Int?,
         val sitedIn: Identifier?,
         val everywhere: Boolean,
+        val everyKind: Boolean,
         /** The biome it names, in which what it takes is said, or null where it is no biome. */
         val biome: Identifier?,
         /** Whether its thing is its part's own page — `features` — which, struck with nothing to narrow it, is every member. */
@@ -382,7 +394,7 @@ private class Drawing(
                 val namer = landing.firstOrNull { placement -> placement.effects.any(::namesMembers) }.takeIf { own.none(::namesMembers) }
                 return if (namer == null) said(struck, word, head, CERTAIN, joined) else said(struck, written[namer.from], namer.from, CERTAIN, joined)
             }
-            val bringsABody = members is Members.Body
+            val bringsABody = members is Members.Body || widensItsWholePart(landing)
             val ownLandings = if (own.isEmpty() && bringsABody) said(emptyList(), word, head, CERTAIN, joined, alwaysAtThePart = true)
                 else said(own, word, head, CERTAIN, joined)
             val taken = landing.flatMap { placement ->
@@ -394,6 +406,16 @@ private class Drawing(
                 said(placement.effects, written[placement.from], placement.from, placement.chance, placement.joined, saidOf = saidOf)
             }
             return ownLandings + taken.mapNotNull(::sitedInItsBiome)
+        }
+
+        /**
+         * Whether it asks for the whole of its part in every place or in every kind, with nothing but an amount said of it:
+         * `structures everywhere`, `all phenomena`. What happens in an Age stands in no place, so only `all` asks for all of it.
+         */
+        private fun widensItsWholePart(landing: List<Placement>): Boolean {
+            val isOnlyAnAmount = landing.flatMap { it.effects }.all { it is Effect.Abundance }
+            val isWidened = everyKind || (everywhere && part != Aspect.PHENOMENA)
+            return isAPartsPage && isWidened && isOnlyAnAmount && part?.holds == Holds.WEIGHTED_SET && part != Aspect.BIOMES
         }
 
         /**
@@ -419,7 +441,7 @@ private class Drawing(
         ): List<Landing> {
             val grouped = if (alwaysAtThePart && part != null) listOf(Place(part, saidOf) to effects) else landingsOf(effects, part, saidOf)
             return grouped.map { (place, here) ->
-                Landing(here, place, by, page, head, chance, joinedBy, sitedIn, everywhere, polarity)
+                Landing(here, place, by, page, head, chance, joinedBy, sitedIn, everywhere, everyKind, polarity)
             }
         }
 

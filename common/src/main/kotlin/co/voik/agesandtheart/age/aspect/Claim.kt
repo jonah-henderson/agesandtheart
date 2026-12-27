@@ -71,6 +71,12 @@ data class Claim(
      */
     val introducedIfAbsent: Boolean = false,
     /**
+     * The kind this was asked for as one of, in the one biome it is confined to, or null: the `monsters` of `monsters in
+     * desert`. A kind is absent where the biome has none of it, whatever other biomes have, and then those of it marked
+     * [introducedIfAbsent] come in.
+     */
+    val kind: String? = null,
+    /**
      * How big this one is, or null to take the Age's own — **a size that belongs to its clause**.
      *
      * `colossal gold_block obelisks, tiny rings` asks for two sizes in one book, and a `Parameter` holds
@@ -112,8 +118,10 @@ data class Claim(
      */
     val territory: Int? = null,
     /**
-     * Whether a phenomenon was asked for in every place — `meteors everywhere`, which fall from anywhere in the sky
-     * rather than from the Age's rings. Set on phenomena alone.
+     * Whether a phenomenon was asked for in every place, `meteors everywhere`, which fall from anywhere in the sky rather
+     * than from the Age's rings; or a structure was, `villages everywhere`, which then stands in any biome, or in the one
+     * it is confined to, whether or not it belongs there. Set on those two alone, since a creature or a feature is asked
+     * for in every place by not being held to where it grows ([onlyWhereItGrows]).
      */
     val everywhere: Boolean = false,
 ) {
@@ -134,6 +142,9 @@ data class Claim(
      */
     fun introduces(growsSomewhere: Boolean): Boolean =
         !onlyWhereItGrows || (introducedIfAbsent && !growsSomewhere)
+
+    /** Whether this puts its member in the one biome it is confined to, whether or not it belongs there. */
+    val isPutInABiome: Boolean get() = confinedTo != null && !onlyWhereItGrows && polarity != Polarity.EXCEPT
 
     /** The value read as a registry id, or null where it is not one. */
     val id: Identifier? get() = Identifier.tryParse(value)
@@ -170,6 +181,7 @@ data class Claim(
             }
             if (onlyWhereItGrows) add(WHERE_IT_GROWS)
             if (introducedIfAbsent) add(INTRODUCED_IF_ABSENT)
+            kind?.let { add("$OF_KIND$SETS$it") }
             if (!Rung.isOrdinary(density)) add("$AMOUNT$SETS${Rung.spelled(density)}")
             madeOf?.let { add("$OF$SETS$it") }
             ownSize?.let { add("$SIZE$SETS${Rung.spelled(it)}") }
@@ -205,6 +217,8 @@ data class Claim(
 
         /** And how one says it comes in all the same where it grows nowhere — see [Claim.introducedIfAbsent]. */
         const val INTRODUCED_IF_ABSENT = "introduced_if_absent"
+        /** And the kind it was asked for as one of — see [Claim.kind]. */
+        const val OF_KIND = "of_kind"
         const val EXCEPT = "except"
         const val AMOUNT = "amount"
         const val IN = "in"
@@ -254,6 +268,7 @@ data class Claim(
                 valueOf(parts, OF),
                 onlyWhereItGrows = parts.any { it == WHERE_IT_GROWS },
                 introducedIfAbsent = parts.any { it == INTRODUCED_IF_ABSENT },
+                kind = valueOf(parts, OF_KIND),
                 size = valueOf(parts, SIZE)?.toDoubleOrNull(),
                 height = valueOf(parts, HEIGHT)?.toDoubleOrNull(),
                 depth = valueOf(parts, DEPTH)?.toDoubleOrNull(),
@@ -308,6 +323,9 @@ data class Skew(
 
     /** Whether the sentence said anything at all about this distribution. */
     val isSilent: Boolean get() = !startsFromNothing && wanted.isEmpty() && struck.isEmpty()
+
+    /** The kinds asked for here that [present] holds some of ([Claim.kind]). */
+    fun kindsAmong(present: Set<Identifier>): Set<String> = wanted.filter { it.id in present }.mapNotNull { it.kind }.toSet()
 
     companion object {
         /**

@@ -4,6 +4,7 @@ import co.voik.agesandtheart.Constants
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Polarity
 import co.voik.agesandtheart.age.reading.Drawn
+import co.voik.agesandtheart.age.reading.Phrase
 import co.voik.agesandtheart.age.reading.Reading
 import co.voik.agesandtheart.age.resolution.Effect
 import co.voik.agesandtheart.age.resolution.Landing
@@ -53,14 +54,21 @@ private class Telling(
     fun clauses(): List<ReadoutClause> {
         val theAge = ofTheAge()
         val things = reading.phrases.sortedBy { it.head }.flatMap { phrase ->
-            val head = words.word(written[phrase.head]) ?: return@flatMap emptyList()
-            clausesOf(head, phrase.head, phrase.head, phrase.part, phrase.polarity, phrase.sitedIn, phrase.everywhere)
+            val head = headOf(phrase) ?: return@flatMap emptyList()
+            clausesOf(head, phrase.head, phrase.head, phrase.part, phrase.polarity, phrase.sitedIn, phrase.everywhere, phrase.everyKind)
         }
         val dangled = drawn.dangling.flatMap { dangled ->
             val taker = dangled.drawnOnto?.let(words::word) ?: return@flatMap emptyList()
-            clausesOf(taker, null, dangled.page, taker.defaultSense?.speaksFor, Polarity.ASSERTED, null, false)
+            clausesOf(taker, null, dangled.page, taker.defaultSense?.speaksFor, Polarity.ASSERTED, null, everywhere = false, everyKind = false)
         }
         return listOfNotNull(theAge) + joined(things + dangled)
+    }
+
+    /** The word a phrase is about: the part's own page where its thing was read as that, `ocean` as the `sea`. */
+    private fun headOf(phrase: Phrase): Word? {
+        val word = words.word(written[phrase.head]) ?: return null
+        val isAPartsPage = senseReadAt(phrase.head)?.let(words::isAPartsPage) == true
+        return if (isAPartsPage) phrase.part?.let(words::partPage) else word
     }
 
     // ----- What held -----
@@ -98,6 +106,7 @@ private class Telling(
         polarity: Polarity,
         sitedIn: Identifier?,
         everywhere: Boolean,
+        everyKind: Boolean,
     ): List<ReadoutClause> {
         val about = part ?: return emptyList()
         val landed = landedOf(saidOf)
@@ -111,8 +120,10 @@ private class Telling(
         val members = pages.filter { page -> offersAMember(page) && ofOthers[page].orEmpty().any { it.aspect == about && it.namesMembers } }
         val substances = pages.filter { page -> ofOthers[page].orEmpty().any { landing -> landing.effects.any { it is Effect.MadeOf } } }
         val described = pages - amounts.toSet() - members.toSet()
+        // One biome alone is `only` it, and a thing something else was said of is said to be so, not to be all.
+        val saysEveryKind = everyKind && described.isEmpty() && polarity == Polarity.ASSERTED
         val headTerm = term(head, own)?.copy(
-            quantifier = amounts.firstOrNull()?.let { written[it] },
+            quantifier = amounts.firstOrNull()?.let { written[it] } ?: ReadoutTerm.EVERY_KIND.takeIf { saysEveryKind },
             polarity = polarity,
             share = shareOf(own),
         ) ?: return emptyList()
@@ -130,7 +141,12 @@ private class Telling(
         }
         if (isThePartsPage) {
             val emptied = own.any { landing -> landing.effects.any { it is Effect.Excludes && Effect.Excludes.EVERY_MEMBER in it.members } }
-            val itself = listOf(headTerm.copy(polarity = Polarity.EXCEPT)).takeIf { emptied }.orEmpty()
+            val isAskedForWhole = own.any { landing -> landing.effects.isEmpty() && (landing.everywhere || landing.everyKind) }
+            val itself = when {
+                emptied -> listOf(headTerm.copy(polarity = Polarity.EXCEPT))
+                isAskedForWhole -> listOf(headTerm.copy(quantifier = ReadoutTerm.EVERY_KIND))
+                else -> emptyList()
+            }
             fun isAnAmountOfTheWhole(landing: Landing) =
                 landing.place.members == Members.All && landing.effects.any { it is Effect.Abundance }
             fun countsTheWholeAt(page: Int) = ofOthers[page].orEmpty().any(::isAnAmountOfTheWhole)

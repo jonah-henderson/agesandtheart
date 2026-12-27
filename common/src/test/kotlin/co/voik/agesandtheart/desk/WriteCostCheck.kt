@@ -154,6 +154,7 @@ private const val A_FIFTH_OF_A_BOTTLE = 0.2
 
 private val WANTED_INK = mapOf(
     "and" to InkTier.FINE,
+    "all" to InkTier.FINE,
     "only" to InkTier.FINE,
     "no" to InkTier.FINE,
     "in" to InkTier.FINE,

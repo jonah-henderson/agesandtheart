@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.mixin;
 
 import co.voik.agesandtheart.generation.IncongruousStructures;
+import co.voik.agesandtheart.generation.StructurePlaces;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceKey;
@@ -23,7 +24,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * In an {@code incongruous structures} Age, a structure may stand in any biome, and is told where it is being tried
- * so the height drawn for it holds for the whole start ({@link IncongruousStructures}).
+ * so the height drawn for it holds for the whole start ({@link IncongruousStructures}). In one whose book says where
+ * its structures stand, each is held to the biomes it said ({@link StructurePlaces}).
  *
  * <p><b>Why a mixin, and what was checked first.</b> {@code tryGenerateStructure} is private and builds the
  * structure's biome test from {@code Structure.biomes()} inline; neither loader has a structure-start event that
@@ -48,6 +50,7 @@ public abstract class ChunkGeneratorMixin {
         CallbackInfoReturnable<Boolean> callback
     ) {
         IncongruousStructures.beginning(sourceChunkPos);
+        StructurePlaces.beginning(selected);
     }
 
     @Redirect(

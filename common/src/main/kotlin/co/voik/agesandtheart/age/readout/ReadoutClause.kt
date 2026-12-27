@@ -31,6 +31,9 @@ data class ReadoutTerm(
     val share: Int? = null,
 ) {
     companion object {
+        /** The [quantifier] of a thing asked for in every kind: "all monsters". */
+        const val EVERY_KIND = "all"
+
         val CODEC: Codec<ReadoutTerm> = RecordCodecBuilder.create { instance ->
             instance.group(
                 Identifier.CODEC.fieldOf("word").forGetter(ReadoutTerm::word),

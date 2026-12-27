@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.age.reading
 
 import co.voik.agesandtheart.age.LinkAnchor
+import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Polarity
 import co.voik.agesandtheart.age.resolution.Effect
 import co.voik.agesandtheart.age.words.Offer
@@ -78,20 +79,25 @@ sealed interface StructureWord {
         }
     }
 
-    /** Sites the thing before it in the biome after it: `beautiful plants in jungle`. */
+    /**
+     * Sites the thing before it in the biome after it, `beautiful plants in jungle`, or in every place: `trees in all
+     * biomes`.
+     */
     data object In : StructureWord {
         override val id = "in".location()
 
         override fun arrange(at: Int, row: Arranging): Int {
             val thing = row.lastThing()
-            val biome = row.biomeNamedAt(at + 1)
-            if (thing == null || biome == null) {
+            val placeAt = if (row.structureAt(at + 1) == All) at + 2 else at + 1
+            val biome = row.biomeNamedAt(placeAt)
+            val isEveryBiome = row.isThePageOf(Aspect.BIOMES, placeAt)
+            if (thing == null || (biome == null && !isEveryBiome)) {
                 row.dangles(at)
                 return 0
             }
-            row.replaceLast(thing.copy(sitedIn = biome))
-            row.binds(at, at + 1)
-            return 1
+            row.putLast(thing, biome)
+            row.binds(*(at..placeAt).toList().toIntArray())
+            return placeAt - at
         }
     }
 
@@ -105,7 +111,7 @@ sealed interface StructureWord {
                 row.dangles(at)
                 return 0
             }
-            row.replaceLast(thing.copy(everywhere = true))
+            row.putLast(thing, sitedIn = null)
             row.binds(at)
             return 0
         }
@@ -150,13 +156,27 @@ sealed interface StructureWord {
             return 0
         }
     }
+
+    /**
+     * Every kind of the thing after it, wherever that thing is said to be: `all monsters in desert` is each monster in
+     * the desert, and `all monsters` each of them in every place. One biome is a kind of itself, so an Age that is `all
+     * desert` is [Only] desert.
+     */
+    data object All : StructureWord {
+        override val id = "all".location()
+
+        override fun arrange(at: Int, row: Arranging): Int {
+            row.awaitEveryKind(at)
+            return 0
+        }
+    }
 }
 
 /** Every structure word there is, by the name a word file's `behaviour` gives. */
 object StructureWords {
     val ALL: List<StructureWord> = listOf(
         StructureWord.Age, StructureWord.And, StructureWord.Of, StructureWord.In, StructureWord.Everywhere,
-        StructureWord.Link, StructureWord.Only, StructureWord.No,
+        StructureWord.Link, StructureWord.Only, StructureWord.No, StructureWord.All,
     )
 
     val IDS: Set<Identifier> = ALL.map(StructureWord::id).toSet()

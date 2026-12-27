@@ -1,13 +1,35 @@
 {
   "_comment": [
     "Pale oak: vanilla's own tree, as its sapling grows it, said of what holds it -- `pale_oak trees`, `pale_oak features`,",
-    "`pale_oak age` -- and never standing alone. The word derived as `pale_oak_checked`, renamed."
+    "`pale_oak age` -- and the trees themselves where put somewhere. The word derived as `pale_oak_checked`, renamed."
   ],
   "speech": "adjective",
-  "offers": [
+  "senses": [
     {
-      "concept": "member",
-      "value": "minecraft:pale_oak_checked"
+      "offers": [
+        {
+          "concept": "member",
+          "value": "minecraft:pale_oak_checked"
+        }
+      ],
+      "default": true
+    },
+    {
+      "kind": "feature",
+      "means": [
+        {
+          "chooses": {
+            "features": "minecraft:pale_oak_checked"
+          }
+        }
+      ],
+      "offers": [
+        {
+          "concept": "member",
+          "value": "minecraft:pale_oak_checked"
+        }
+      ],
+      "only_where_put": true
     }
   ]
 }

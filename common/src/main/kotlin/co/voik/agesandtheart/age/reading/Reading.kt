@@ -62,7 +62,7 @@ sealed interface Fate {
 
 /**
  * A thing and what was said of it: its own meaning, what it took from the pages before it, and what its term carries —
- * a polarity, a biome it is sited in, whether it is everywhere, and the `and` that joined it to others.
+ * a polarity, a biome it is sited in, whether it is everywhere or every kind of it, and the `and` that joined it to others.
  */
 data class Phrase(
     val head: Int,
@@ -72,6 +72,7 @@ data class Phrase(
     val polarity: Polarity = Polarity.ASSERTED,
     val sitedIn: Identifier? = null,
     val everywhere: Boolean = false,
+    val everyKind: Boolean = false,
     /** The first page of the `and` joining it to others, or null where nothing joined it. */
     val joined: Int? = null,
 )

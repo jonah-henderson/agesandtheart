@@ -1,0 +1,20 @@
+{
+  "_comment": [
+    "The bare ground a tree roots in where a book put it in a biome that grows none (`acacia in desert`), beside whatever",
+    "its sapling lives in. Ground only, and nothing a village builds its roofs of."
+  ],
+  "replace": false,
+  "values": [
+    "#minecraft:dirt",
+    "#minecraft:sand",
+    "#minecraft:terracotta",
+    "#minecraft:base_stone_overworld",
+    "#minecraft:base_stone_nether",
+    "#minecraft:nylium",
+    "minecraft:gravel",
+    "minecraft:snow_block",
+    "minecraft:soul_sand",
+    "minecraft:soul_soil",
+    "minecraft:end_stone"
+  ]
+}

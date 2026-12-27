@@ -27,7 +27,7 @@ class Usage(val words: Words, membership: Membership) {
     /** Every thing and part's page there is, each sense of it that takes anything. */
     val takers: List<Taker> by lazy {
         words.all.flatMap { word ->
-            word.senses.filter { it.endsAPhrase && it.behaviour == null && it.acceptances.isNotEmpty() }.map { Taker(word, it) }
+            word.senses.filter { !it.onlyWherePut && it.endsAPhrase && it.behaviour == null && it.acceptances.isNotEmpty() }.map { Taker(word, it) }
         }
     }
 
@@ -42,9 +42,10 @@ class Usage(val words: Words, membership: Membership) {
     fun takes(taker: Word, word: Word): Boolean = taker.senses.any { sense -> takesAnythingOf(sense, word) }
 
     /** The concepts of what [word] offers that some sense of [taker] would take. */
-    fun conceptsTaken(taker: Word, word: Word): Set<Identifier> = taker.senses.flatMap { sense ->
-        word.senses.flatMap { it.offers }.filter { takes(sense, it) }.map { it.concept }
-    }.toSet()
+    fun conceptsTaken(taker: Word, word: Word): Set<Identifier> = taker.senses.flatMap { conceptsTaken(it, word) }.toSet()
+
+    private fun conceptsTaken(sense: Sense, word: Word): Set<Identifier> =
+        word.senses.flatMap { it.offers }.filter { takes(sense, it) }.map { it.concept }.toSet()
 
     /**
      * Whether [taker] would take something of [word]'s that says something of it, more than a lean: `dreamlike` only nudges
@@ -52,9 +53,12 @@ class Usage(val words: Words, membership: Membership) {
      */
     fun describes(taker: Word, word: Word): Boolean = (conceptsTaken(taker, word) - CoreConcepts.LEAN).isNotEmpty()
 
-    /** The parts of the world [word] says something of, more than a lean ([describes]), through the things that take it. */
+    /**
+     * The parts of the world [word] says something of, more than a lean ([describes]), through the senses that take it:
+     * `plasma` fills an `ocean` as the sea it is there, and says nothing of the biome.
+     */
     fun partsDescribed(word: Word): Set<Aspect> =
-        takers.filter { it.word.id != word.id && describes(it.word, word) }.mapNotNull(Taker::part).toSet()
+        takers.filter { it.word.id != word.id && (conceptsTaken(it.sense, word) - CoreConcepts.LEAN).isNotEmpty() }.mapNotNull(Taker::part).toSet()
 
     /** Every other word's thing that would take something [word] offers. */
     fun takersOf(word: Word): List<Taker> = takers.filter { it.word.id != word.id && takesAnythingOf(it.sense, word) }

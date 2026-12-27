@@ -75,6 +75,8 @@ object ReadoutWriting {
             val ordinal = clause.body?.takeIf { (bodies[about] ?: 0) > 1 }?.let { ordinal(it + 1) }
             val (emptying, terms) = clause.terms.partition { isTheWhole(it, about) && it.polarity == Polarity.EXCEPT }
             if (emptying.isNotEmpty()) return listOf(sentence(about, "none", "", where, ordinal))
+            val asksForItWhole = terms.any { isTheWhole(it, about) && it.quantifier == ReadoutTerm.EVERY_KIND }
+            if (asksForItWhole) return if (said(key("${about.key}.every")) == null) emptyList() else listOf(sentence(about, "every", "", where, ordinal))
             val (named, described) = terms.partition { it.speech.names }
             val subject = clause.subject
             if (subject != null) return sentencesOf(about, subject, clause.collective, described, named, where, ordinal)

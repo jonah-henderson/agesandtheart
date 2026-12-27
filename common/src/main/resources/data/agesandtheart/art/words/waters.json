@@ -1,6 +1,7 @@
 {
   "_comment": [
-    "The water: how murky, what colour, and what it holds."
+    "The water: how murky, what colour, and what it holds. One page to a writer with `sea`, so its depth, climbing and what",
+    "fills it are taken here too, though only `sea` takes them from the whole Age."
   ],
   "terminal": true,
   "part": "waters",
@@ -64,6 +65,56 @@
         {
           "sets": "sea.porosity",
           "when": "porous"
+        }
+      ],
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "depth",
+      "becomes": [
+        {
+          "sets": "sea.depth"
+        }
+      ],
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "height",
+      "becomes": [
+        {
+          "sets": "sea.depth"
+        }
+      ],
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "climbing",
+      "becomes": [
+        {
+          "sets": {
+            "sea.climbing": "true"
+          }
+        }
+      ],
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "block",
+      "only": [
+        "#agesandtheart:makes_a_sea"
+      ],
+      "becomes": [
+        {
+          "chooses": "sea"
+        }
+      ],
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "member",
+      "becomes": [
+        {
+          "chooses": "sea"
         }
       ],
       "chance_from_whole_age": 0.0

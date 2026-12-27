@@ -18,6 +18,8 @@ data class Term(
     val polarity: Polarity = Polarity.ASSERTED,
     val sitedIn: Identifier? = null,
     val everywhere: Boolean = false,
+    /** Whether every kind of it is meant: `all monsters`. */
+    val everyKind: Boolean = false,
     /** Whether an `of` turned this round to stand after the word it is said of: `herds` in `herds of warden`. */
     val saidOfWhatFollows: Boolean = false,
     val isAge: Boolean = false,
@@ -33,6 +35,7 @@ data class Term(
         polarity = if (polarity == Polarity.ASSERTED) passedOn.polarity else polarity,
         sitedIn = sitedIn ?: passedOn.sitedIn,
         everywhere = everywhere || passedOn.everywhere,
+        everyKind = everyKind || passedOn.everyKind,
     )
 }
 
@@ -63,6 +66,8 @@ class Arranging internal constructor(val pages: List<String>, private val words:
     val fates = mutableMapOf<Int, Fate>()
     var arrival: Arrival? = null
     private var pendingPolarity: Pair<Int, Polarity>? = null
+    private var pendingEveryKind: Int? = null
+    private var placeOfEveryKind: Identifier? = null
 
     fun word(at: Int): Word? = pages.getOrNull(at)?.let(words::word)
 
@@ -82,6 +87,19 @@ class Arranging internal constructor(val pages: List<String>, private val words:
         terms[terms.lastIndex] = term
     }
 
+    /**
+     * The last term, [thing], put in one biome, or in every place where [sitedIn] is null. A kind of tree is a thing only
+     * once it is put somewhere, so what waited for one is its: `no acacia in savanna`.
+     */
+    fun putLast(thing: Term, sitedIn: Identifier?) {
+        val put = if (sitedIn == null) thing.copy(everywhere = true) else thing.copy(sitedIn = sitedIn)
+        val wasAThing = thing.pages.any { senseAt(it)?.endsAPhrase == true }
+        if (wasAThing) return replaceLast(put)
+        replaceLast(put.copy(polarity = pendingPolarity?.second ?: put.polarity, everyKind = put.everyKind || pendingEveryKind != null))
+        pendingPolarity = null
+        pendingEveryKind = null
+    }
+
     fun binds(vararg pages: Int) = pages.forEach { fates[it] = Fate.Structure }
 
     fun dangles(at: Int) {
@@ -94,9 +112,17 @@ class Arranging internal constructor(val pages: List<String>, private val words:
         binds(at)
     }
 
+    fun awaitEveryKind(at: Int) {
+        pendingEveryKind?.let(::dangles)
+        pendingEveryKind = at
+        binds(at)
+    }
+
     fun addAge(at: Int) {
         pendingPolarity?.let { (waiting, _) -> dangles(waiting) }
         pendingPolarity = null
+        pendingEveryKind?.let(::dangles)
+        pendingEveryKind = null
         terms += Term(listOf(at), isAge = true)
         binds(at)
     }
@@ -104,6 +130,7 @@ class Arranging internal constructor(val pages: List<String>, private val words:
     /**
      * A plain word, as a term of its own, taking any polarity waiting for it: a thing takes it, and a word offering only
      * blocks takes `no` as a ban (`no snow`). A describing word lets it pass on to the thing it describes: `no red trees`.
+     * A waiting `all` is taken by the next thing alike, beside any polarity.
      */
     fun addWord(at: Int) {
         val sense = senseAt(at)
@@ -113,16 +140,41 @@ class Arranging internal constructor(val pages: List<String>, private val words:
         val isABannedBlock = waiting?.second == Polarity.EXCEPT && offersOnlyBlocks
         val takesIt = waiting != null && (isAThing || isABannedBlock)
         if (takesIt) pendingPolarity = null
-        terms += Term(listOf(at), polarity = if (takesIt) waiting.second else Polarity.ASSERTED)
+        val biome = biomeNamedAt(at)
+        val isAwaited = isAThing && pendingEveryKind != null
+        // `all jungle trees` is every kind of tree in the jungle, where `all jungle` alone would be nothing but jungle.
+        val isThePlaceOfWhatFollows = isAwaited && biome != null && senseAt(at + 1)?.speaksFor in STANDS_IN_A_BIOME
+        if (isThePlaceOfWhatFollows) placeOfEveryKind = biome
+        val isEveryKind = isAwaited && !isThePlaceOfWhatFollows
+        val sitedIn = placeOfEveryKind.takeIf { isEveryKind }
+        if (isEveryKind) {
+            pendingEveryKind = null
+            placeOfEveryKind = null
+        }
+        val polarity = when {
+            takesIt -> waiting.second
+            isEveryKind && biome != null -> Polarity.ONLY
+            else -> Polarity.ASSERTED
+        }
+        terms += Term(listOf(at), polarity, sitedIn = sitedIn, everyKind = isEveryKind)
     }
 
     internal fun finish() {
         pendingPolarity?.let { (waiting, _) -> dangles(waiting) }
+        pendingEveryKind?.let(::dangles)
     }
+
+    /** Whether the page at [at] is [part]'s own. */
+    fun isThePageOf(part: Aspect, at: Int): Boolean = word(at)?.let { it.id == words.partPage(part)?.id } == true
 
     /** The biome [at] names, where its word is one: the one member of the biomes it chooses. */
     fun biomeNamedAt(at: Int): Identifier? {
         val choice = senseAt(at)?.means?.singleOrNull() as? Effect.Chooses ?: return null
         return if (choice.aspect == Aspect.BIOMES) Identifier.tryParse(choice.member) else null
+    }
+
+    private companion object {
+        /** The parts whose things can be put in one biome. */
+        val STANDS_IN_A_BIOME = setOf(Aspect.FEATURES, Aspect.SPAWNS, Aspect.STRUCTURES)
     }
 }

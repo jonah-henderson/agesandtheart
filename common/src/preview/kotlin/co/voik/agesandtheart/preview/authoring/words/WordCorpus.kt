@@ -12,7 +12,6 @@ import co.voik.agesandtheart.age.words.DerivedWords
 import co.voik.agesandtheart.age.words.Kind
 import co.voik.agesandtheart.age.words.Word
 import co.voik.agesandtheart.age.words.Words
-import co.voik.agesandtheart.location
 import co.voik.agesandtheart.preview.authoring.ServerSnapshot
 import com.google.gson.JsonParser
 import com.mojang.serialization.JsonOps
@@ -22,8 +21,11 @@ import net.minecraft.core.registries.Registries
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.io.path.extension
+import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.name
 import kotlin.io.path.nameWithoutExtension
 
 /**
@@ -100,12 +102,21 @@ class WordCorpus(
     fun writing(words: Words): Writing = Writing(words, vocabulary, membership) { false }
 
     companion object {
-        /** Everything under [directory] of our pack's data, each read by [codecFor], failing on a file that does not read. */
+        /**
+         * Everything under [directory] in every namespace our jar writes in, each read by [codecFor], failing on a file
+         * that does not read.
+         */
         fun <T> shipped(directory: String, codecFor: (Identifier) -> MapCodec<T>): List<T> =
-            MinecraftRegistries.resourceRoot().resolve("data/agesandtheart/$directory").listDirectoryEntries()
+            MinecraftRegistries.resourceRoot().resolve("data").listDirectoryEntries().sorted()
+                .filter { it.resolve(directory).isDirectory() }
+                .flatMap { namespace -> shippedIn(namespace.name, namespace.resolve(directory), codecFor) }
+
+        private fun <T> shippedIn(namespace: String, directory: Path, codecFor: (Identifier) -> MapCodec<T>): List<T> =
+            directory.listDirectoryEntries()
                 .filter { it.extension == "json" }
                 .map { file ->
-                    codecFor(file.nameWithoutExtension.location()).codec().parse(JsonOps.INSTANCE, JsonParser.parseString(Files.readString(file)))
+                    val id = Identifier.fromNamespaceAndPath(namespace, file.nameWithoutExtension)
+                    codecFor(id).codec().parse(JsonOps.INSTANCE, JsonParser.parseString(Files.readString(file)))
                         .getOrThrow { IllegalStateException("${file.fileName} does not read: $it") }
                 }
 
