@@ -5,6 +5,7 @@ import co.voik.agesandtheart.age.LinkAnchor
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Taggable
 import co.voik.agesandtheart.age.aspect.Bars
+import co.voik.agesandtheart.age.aspect.Holds
 import co.voik.agesandtheart.age.aspect.Polarity
 
 /** What a landing claims, read off its effects — the questions the resolver asks of every claim it weighs. */
@@ -124,6 +125,13 @@ internal fun Landing.accepts(member: Taggable, tags: Map<String, Double>, share:
     if (polarity != Polarity.ASSERTED) return effects.filterIsInstance<Effect.Restricts>().all { Bars.cleared(tags, it.bars, share) }
     return Bars.cleared(tags, bars, share)
 }
+
+/**
+ * Whether it rules out of a catalogue the members it describes: `no frozen sea` takes the ice away and asks for nothing.
+ * `no sea` describes none, and is not one of these.
+ */
+internal val Landing.rulesOutWhatItDescribes: Boolean
+    get() = polarity == Polarity.EXCEPT && aspect.holds == Holds.CATALOGUE && narrowsMembers && Effect.Excludes.EVERY_MEMBER !in struck
 
 /** The tags it narrows toward. */
 internal val Landing.wanted: Set<String> get() = bars.filterValues(Bars::isAtLeast).keys

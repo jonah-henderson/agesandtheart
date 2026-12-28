@@ -127,6 +127,7 @@ private fun meet(one: Landing, other: Landing, mintingClauses: Set<Pair<Aspect, 
 
 /** What [one] and [other] clash over at [aspect], asked one way round, or null where they do not. */
 private fun clashBetween(world: WorldFacts, aspect: Aspect, one: Landing, other: Landing): List<String>? {
+    if (one.rulesOutWhatItDescribes || other.rulesOutWhatItDescribes) return ruledOutBetween(world, one, other)
     for ((parameter, mine) in one.settings) {
         val theirs = other.settings[parameter] ?: continue
         if (!canBothHold(mine, theirs) && !world.agreeOnAMaterial(mine, theirs)) return listOf(parameter)
@@ -150,6 +151,16 @@ private fun clashBetween(world: WorldFacts, aspect: Aspect, one: Landing, other:
         other.polarity == Polarity.ASSERTED && other.narrows
     if (onlyAgainstAnother) return listOf(Polarity.ONLY.name.lowercase())
     return null
+}
+
+/**
+ * The member [other] chooses where [one] rules it out: `no cratered landmass` beside another word's cratered land. One
+ * asked for only by what it is like clashes with nothing here, as another member may still answer it.
+ */
+private fun ruledOutBetween(world: WorldFacts, one: Landing, other: Landing): List<String>? {
+    val chosen = other.choice.takeUnless { other.rulesOutWhatItDescribes } ?: return null
+    val isRuledOut = one.rulesOutWhatItDescribes && one.accepts(chosen, world.tagsOf(chosen))
+    return listOf(chosen.key).takeIf { isRuledOut }
 }
 
 /**

@@ -40,7 +40,11 @@ object Resolver {
         val filled = Aspect.entries.associateWith { resolving.fill(it) }
         val resolved = with(resolving) { describedMembers(weighed(steer(cast(compose(filled))))) }
         val template = book.template?.let(AgeTemplate::named) ?: AgeTemplate.ORDINARY
-        val spokenTo = resolving.said.map { it.aspect }.toSet() + listOfNotNull(Aspect.TERRAIN.takeIf { resolving.mixesUnaskedLand(template, resolved) })
+        // A word that only rules something out asks for nothing, so the template's own stays unless it is what was ruled out.
+        val askedOf = resolving.said.filterNot { it.rulesOutWhatItDescribes }.map { it.aspect }
+        val ruledOutOfTheTemplate = template.world().presets.filter(resolving::isRuledOut).map { it.aspect }
+        val mixedUnasked = listOfNotNull(Aspect.TERRAIN.takeIf { resolving.mixesUnaskedLand(template, resolved) })
+        val spokenTo = (askedOf + ruledOutOfTheTemplate + mixedUnasked).toSet()
         val described = with(resolving) { reconciled(countedMembers(counted(mintedFeatures(resolved)))) }.laidOver(template.world(), spokenTo)
             .copy(
                 banned = ofTheWholeAge.flatMap { it.banned }.toSet(),
@@ -106,7 +110,7 @@ object Resolver {
      * how big its caves are, since that rock's own are as they are; the nether and the End keep theirs.
      */
     private fun Resolving.mixesUnaskedLand(template: AgeTemplate, resolved: AgeComposition): Boolean {
-        val saidNothingOfTheLand = speakingTo(Aspect.TERRAIN).isEmpty()
+        val saidNothingOfTheLand = speakingTo(Aspect.TERRAIN).all { it.rulesOutWhatItDescribes }
         val standsOnTheOverworld = template.ownRock == Terrain.OVERWORLD
         if (!saidNothingOfTheLand || !standsOnTheOverworld) return false
         val ofTheCaves = resolved.optionsFor(Aspect.UNDERGROUND, 0).chosen
@@ -145,7 +149,7 @@ object Resolver {
         fun roofs(landing: Landing): Boolean {
             val sealsTheSky = landing.settings[Sky.SEALED.name] == true.toString()
             val rock = Terrain.entries.firstOrNull { it.key == landing.choice?.key }
-            val choosesRockThatRoofs = landing.aspect == Aspect.TERRAIN && rock?.roofsTheWorld == true
+            val choosesRockThatRoofs = !landing.rulesOutWhatItDescribes && landing.aspect == Aspect.TERRAIN && rock?.roofsTheWorld == true
             return sealsTheSky || choosesRockThatRoofs
         }
         val roofing = said.filter(::roofs)

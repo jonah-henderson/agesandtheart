@@ -45,15 +45,21 @@ private const val INCAPABLE_FACTOR = 0.04
 
 /**
  * What fills [aspect]: one preset, or several where what landed left it no way to be one thing. Each narrowing
- * landing says which presets it keeps; those are gathered into territories, landings satisfiable together; then one
+ * landing says which presets it keeps, of those no word rules out ([isRuledOut]); those are gathered into territories, landings satisfiable together; then one
  * preset is drawn per territory, tilted by every lean. A spatial aspect seats every territory; one that cannot divide
  * keeps the first, and drops the rest — what the words disagreed over is charged as incoherence, not here.
  */
 internal fun Resolving.fill(aspect: Aspect): List<Filling> {
     if (aspect.holds != Holds.CATALOGUE) return emptyList()
-    val speaking = speakingTo(aspect)
-    val pool = world.availableToBroadWordsIn(aspect) +
+    val (rulingOut, speaking) = speakingTo(aspect).partition { it.rulesOutWhatItDescribes }
+    for (landing in rulingOut.filter { carriersOf(it, aspect).isEmpty() }) {
+        lose(landing, Decision.MEMBERS)
+        flaws += flaw(Register.UNBACKED, listOf(landing), aspect)
+    }
+    val everyMember = world.availableToBroadWordsIn(aspect) +
         speaking.flatMap { it.admitted }.distinct().mapNotNull(aspect::presetFor)
+    val pool = everyMember.filterNot(::isRuledOut)
+    if (pool.isEmpty() && everyMember.isNotEmpty()) flaws += flaw(Register.INCOHERENT, rulingOut, aspect)
     val narrowing = ranked(aspect, speaking.filter { it.narrows && it.narrowsMembers })
 
     val territories = mutableListOf<Territory>()
@@ -61,7 +67,7 @@ internal fun Resolving.fill(aspect: Aspect): List<Filling> {
     // land one of its senses, so `colossal archipelagic landmass` is large islands rather than two territories.
     val (steering, choosing) = narrowing.partition { steersInstead(aspect, it) }
     for (landing in choosing + steering) {
-        val carriers = carriersOf(landing, aspect)
+        val carriers = carriersOf(landing, aspect).filterNot(::isRuledOut)
         if (carriers.isEmpty()) {
             lose(landing, Decision.MEMBERS)
             if (steersInstead(aspect, landing)) continue
@@ -103,6 +109,10 @@ internal fun Resolving.fill(aspect: Aspect): List<Filling> {
     chosen += company(aspect, kept, speaking, chosen, room)
     return sharedOut(aspect, chosen, speaking)
 }
+
+/** Whether a word rules [member] out of its catalogue by describing it: ice, to `no frozen sea`. */
+internal fun Resolving.isRuledOut(member: Taggable): Boolean =
+    speakingTo(member.aspect).any { it.rulesOutWhatItDescribes && it.accepts(member, world.tagsOf(member)) }
 
 /** The members [landing] keeps in [aspect]: the one it chose, or those of the pool it accepts. */
 internal fun Resolving.carriersOf(landing: Landing, aspect: Aspect): List<Taggable> {

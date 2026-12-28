@@ -9,6 +9,7 @@ import co.voik.agesandtheart.age.aspect.Features
 import co.voik.agesandtheart.age.aspect.Phenomena
 import co.voik.agesandtheart.age.aspect.Phenomenon
 import co.voik.agesandtheart.age.aspect.Rung
+import co.voik.agesandtheart.age.aspect.Sea
 import co.voik.agesandtheart.age.aspect.SkyBodies
 import co.voik.agesandtheart.age.aspect.Span
 import co.voik.agesandtheart.age.aspect.Spawns
@@ -37,6 +38,20 @@ class ResolutionCheck : FunSpec({
             val spelled = ShippedBooks.resolved(row).composition.toString()
             check("[except]" in spelled && "except,amount" !in spelled) { "'$row' came back as $spelled" }
         }
+    }
+
+    test("`no` before a described land, sea or underground rules it out, and asks for nothing in its place") {
+        for (seed in 0L..<20L) {
+            fun composed(row: String) = ShippedBooks.resolved(row, seed).composition
+            check(composed("age no molten sea").seas == listOf(Sea.WATER)) { "'no molten sea' poured ${composed("age no molten sea").seas}" }
+            check(!composed("age no frozen sea").seaNamed) { "'no frozen sea' asked for a sea" }
+            val land = composed("age no cratered landmass").terrains
+            check(land == listOf(Terrain.OVERWORLD) || land.all(Terrain::standsUnasked)) { "'no cratered landmass' stood on $land" }
+            check(composed("age no hollow underground").underground == Underground.NOISE_CAVES)
+            check(composed("age pillared landmass no cratered landmass").terrains == listOf(Terrain.PILLARS))
+        }
+        val besideAnother = ShippedBooks.resolved("age molten sea no frozen sea")
+        check(besideAnother.incoherentPairs().isEmpty()) { "ruling out what nothing asked for was charged: ${besideAnother.instability.flaws}" }
     }
 
     test("a strike spares what it marks with a bang, and asks for nothing it leaves standing") {
