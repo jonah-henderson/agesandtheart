@@ -471,6 +471,7 @@ object AgeGeneration {
                     veinsMadeUpFor = composition.optionsFor(Aspect.UNDERGROUND, 0).steer(Underground.VEINS, seed).takeIf { ourGround != null },
                     rootsPutTrees = recipe.generatorVersion >= FIRST_GENERATOR_PUTTING_THINGS_IN_A_BIOME,
                     fellsEvenly = recipe.generatorVersion >= FIRST_GENERATOR_FELLING_TREES_EVENLY,
+                    strikesTreesInForests = recipe.generatorVersion >= FIRST_GENERATOR_STRIKING_TREES_IN_FORESTS,
                 ),
                 listOfNotNull(
                     Deposits.layer(danger, rockBlocks, isEnding = Cataclysms.causeOf(server, recipe)?.isWritten == false),
@@ -945,6 +946,9 @@ object AgeGeneration {
 
     /** The first generator that chooses a fallen tree from a standing one by an even draw ([FallenTrees]). */
     private const val FIRST_GENERATOR_FELLING_TREES_EVENLY = 34
+
+    /** The first generator that takes a struck kind of tree out of the forests that choose among it ([StruckTrees]). */
+    private const val FIRST_GENERATOR_STRIKING_TREES_IN_FORESTS = 34
 
     /** So which sea wins is decorrelated from everything else this seed decides. */
     private const val WATERLINE_SALT = 0x5EA_1E7EL

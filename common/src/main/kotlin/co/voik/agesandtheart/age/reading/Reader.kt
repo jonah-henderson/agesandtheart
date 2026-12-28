@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.age.reading
 
 import co.voik.agesandtheart.age.aspect.Aspect
+import co.voik.agesandtheart.age.aspect.Bars
 import co.voik.agesandtheart.age.aspect.Polarity
 import co.voik.agesandtheart.age.resolution.Effect
 import co.voik.agesandtheart.age.words.Acceptance
@@ -185,9 +186,9 @@ private class Pass(
         val next = after.firstOrNull()
         fates[at] = Fate.Closed
         placed += at
-        val taken = gathered(sense, reaching).flatMap { take(at, sense, it) }
         // A negated or `only` thing is struck or kept as described, and only a description of member kinds can say which.
         val isNarrowed = term.polarity != Polarity.ASSERTED
+        val taken = gathered(sense, reaching).flatMap { take(at, sense, it) }.map { if (isNarrowed) pickingOut(sense, it) else it }
         // `only teeming villages` keeps its villages teeming: an amount stacks on what `only` keeps, never on what `no` strikes.
         fun isAnAmountKept(placement: Placement) =
             term.polarity == Polarity.ONLY && placement.effects.isNotEmpty() && placement.effects.all { it is Effect.Abundance }
@@ -222,6 +223,19 @@ private class Pass(
         if (!matching.valueFits(sense, acceptance, reaching.offer)) return emptyList()
         val carried = reaching.carrying.flatMap { take(at, sense, it) }
         return listOf(placementOf(at, sense, sense.speaksFor, acceptance, reaching)) + carried
+    }
+
+    /**
+     * [placement] as the bar it is on a struck or kept [sense], where its value picks out some members: `no red trees`. What
+     * a word offers this part alone is a look it gives it, the grey of `frozen`'s leaves, and picks out none.
+     */
+    private fun pickingOut(sense: Sense, placement: Placement): Placement {
+        val part = sense.speaksFor ?: return placement
+        if (placement.offer.audience != Audience.Anyone) return placement
+        val tag = sense.acceptanceOf(placement.offer.concept)?.picksOut?.tagFor(placement.offer.value) ?: return placement
+        val bars = mapOf(tag to Bars.CARRIES_IT)
+        val offer = placement.offer.copy(concept = CoreConcepts.BAR, value = Value.Bars(bars))
+        return placement.copy(offer = offer, effects = listOf(Effect.Restricts(part, bars)))
     }
 
     /** The Age: what it accepts itself — a template, a ban — and the rest to every part that takes it. */

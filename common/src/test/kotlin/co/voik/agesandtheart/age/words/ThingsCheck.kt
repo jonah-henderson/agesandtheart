@@ -3,6 +3,7 @@ package co.voik.agesandtheart.age.words
 import co.voik.agesandtheart.NEEDS_REGISTRIES
 import co.voik.agesandtheart.ShippedCorpus
 import co.voik.agesandtheart.age.aspect.Aspect
+import co.voik.agesandtheart.age.aspect.Claim
 import co.voik.agesandtheart.age.aspect.Polarity
 import co.voik.agesandtheart.age.reading.Draw
 import co.voik.agesandtheart.age.reading.Drawn
@@ -69,6 +70,18 @@ class ThingsCheck : FunSpec({
         check(drawn("age spruce").dangling.any { it.written == "spruce" }) { "a derived spruce stood alone" }
         check(Effect.Chooses(Aspect.FEATURES, "minecraft:spruce") in effects("spruce trees age")) { "spruce trees: ${effects("spruce trees age")}" }
         check(drawn("age jungle_tree").dangling.isEmpty()) { "jungle_tree, a noun, did not stand as a thing" }
+    }
+
+    test("a struck tree is struck as described: by its leaves' colour, its girth, and every word said of it") {
+        fun struck(book: String): Set<String> = ShippedCorpus.vocabulary.written("$book age".split(" "), 0L).resolution.composition
+            .optionsFor(Aspect.FEATURES, 0).chosen["grows"].orEmpty().map(Claim::read)
+            .filter { it.polarity == Polarity.EXCEPT }.map { it.value.removePrefix("minecraft:") }.toSet()
+        check(struck("no oak trees") == setOf("oak")) { "no oak trees struck ${struck("no oak trees")}" }
+        check(struck("no red trees") == setOf("red_poplar", "red_poplar_leaf_litter")) { "no red trees struck ${struck("no red trees")}" }
+        check(struck("no blue trees").isEmpty()) { "no blue trees struck ${struck("no blue trees")}" }
+        val giants = struck("no large trees")
+        check("mega_spruce_checked" in giants && "dark_oak_checked" in giants && "pale_oak_checked" in giants) { "no large trees struck $giants" }
+        check(giants.none { it in setOf("spruce", "oak", "fancy_oak_checked", "jungle_tree") }) { "no large trees struck the small ones: $giants" }
     }
 
     test("a wood put somewhere is its trees, and `all` is every kind of what follows it") {

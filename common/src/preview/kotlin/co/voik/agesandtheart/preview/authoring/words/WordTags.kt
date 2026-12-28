@@ -5,6 +5,7 @@ import co.voik.agesandtheart.age.words.Acceptance
 import co.voik.agesandtheart.age.words.EffectTemplate
 import co.voik.agesandtheart.age.words.Offer
 import co.voik.agesandtheart.age.words.Outcome
+import co.voik.agesandtheart.age.words.PickedOut
 import co.voik.agesandtheart.age.words.Sense
 import co.voik.agesandtheart.age.words.Value
 import co.voik.agesandtheart.age.words.ValueFilter
@@ -69,7 +70,12 @@ object WordTags {
                 }
                 else -> outcome
             }
-            return acceptance.copy(only = only, outcome = outcome)
+            return acceptance.copy(only = only, outcome = outcome, picksOut = acceptance.picksOut?.let(::pickedOut))
+        }
+
+        private fun pickedOut(pickedOut: PickedOut): PickedOut? = when (pickedOut) {
+            PickedOut.ByItsName -> pickedOut
+            is PickedOut.ByTag -> pickedOut.tags.mapNotNull { (value, tag) -> each(tag)?.let { value to it } }.toMap().ifEmpty { null }?.let(PickedOut::ByTag)
         }
 
         private fun template(template: EffectTemplate): EffectTemplate? = when (template) {

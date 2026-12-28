@@ -18,6 +18,8 @@ import java.util.Optional
  * { "concept": "direction", "folds": true }
  * { "concept": "strength", "becomes": [ … ], "chance_from_whole_age": 0, "can_resolve_dangling_offers": false }
  * { "concept": "block", "becomes": [ { "sets": "foliage" } ], "tags_only_when_offered_for_it": true }
+ * { "concept": "colour", "becomes": [ { "sets": "colour" } ], "picks_out": "$" }
+ * { "concept": "size", "becomes": [ { "sets": "size" } ], "picks_out": { "0.5..0.5": "large" } }
  * ```
  */
 data class Acceptance(
@@ -37,9 +39,41 @@ data class Acceptance(
      * are `diamond_block` said of trees or `frozen`'s blocks for the features, never the blocks `red` offers the ground.
      */
     val tagsOnlyWhenOfferedForIt: Boolean = false,
+    /** Which of its members the value picks out where the thing is struck or kept, or null where it picks out none. */
+    val picksOut: PickedOut? = null,
 ) {
     companion object {
         val CODEC: Codec<Acceptance> = AcceptanceSpelling.CODEC.flatXmap(AcceptanceSpelling::read) { DataResult.success(AcceptanceSpelling.of(it)) }
+    }
+}
+
+/**
+ * Which members a value said of a struck or kept thing picks out, by the tag they carry: `no red trees` strikes the trees
+ * tagged `red`, where `red trees` turns every tree's leaves red.
+ */
+sealed interface PickedOut {
+    /** The tag [value] picks out, or null where it picks out none. */
+    fun tagFor(value: Value): String?
+
+    /** The members carrying a tag of the value's own name: a colour's. */
+    data object ByItsName : PickedOut {
+        override fun tagFor(value: Value): String? = (value as? Value.Text)?.text
+    }
+
+    /** The members carrying the tag [tags] gives the value, and none for a value it does not hold. */
+    data class ByTag(val tags: Map<String, String>) : PickedOut {
+        override fun tagFor(value: Value): String? = (value as? Value.Text)?.let { tags[it.text] }
+    }
+
+    companion object {
+        val CODEC: Codec<PickedOut> = Codec.either(Codec.STRING, Codec.unboundedMap(Codec.STRING, Codec.STRING)).flatXmap(
+            { spelled -> spelled.map(::named, { DataResult.success(ByTag(it)) }) },
+            { pickedOut -> DataResult.success(if (pickedOut is ByTag) Either.right(pickedOut.tags) else Either.left(EffectTemplate.THE_VALUE)) },
+        )
+
+        private fun named(spelled: String): DataResult<PickedOut> =
+            if (spelled == EffectTemplate.THE_VALUE) DataResult.success(ByItsName)
+            else DataResult.error { "'$spelled' picks out nothing: write '${EffectTemplate.THE_VALUE}' for the value's own name, or a tag for each value" }
     }
 }
 
@@ -84,6 +118,7 @@ private data class AcceptanceSpelling(
     val chanceFromWholeAge: Double,
     val canResolveDanglingOffers: Boolean,
     val tagsOnlyWhenOfferedForIt: Boolean,
+    val picksOut: PickedOut?,
 ) {
     fun read(): DataResult<Acceptance> {
         val outcomes = listOfNotNull(
@@ -96,7 +131,7 @@ private data class AcceptanceSpelling(
         val outcome = outcomes.singleOrNull()
             ?: return DataResult.error { "an acceptance of ${PackNames.spell(concept)} names ${outcomes.size} outcomes, where it takes exactly one" }
         val filter = only?.map({ ValueFilter.OneOf(it.toSet()) }, { ValueFilter.Clearing(it) }) ?: ValueFilter.Anything
-        return DataResult.success(Acceptance(concept, filter, outcome, chanceFromWholeAge, canResolveDanglingOffers, tagsOnlyWhenOfferedForIt))
+        return DataResult.success(Acceptance(concept, filter, outcome, chanceFromWholeAge, canResolveDanglingOffers, tagsOnlyWhenOfferedForIt, picksOut))
     }
 
     companion object {
@@ -118,6 +153,7 @@ private data class AcceptanceSpelling(
                 chanceFromWholeAge = acceptance.chanceFromWholeAge,
                 canResolveDanglingOffers = acceptance.canResolveDanglingOffers,
                 tagsOnlyWhenOfferedForIt = acceptance.tagsOnlyWhenOfferedForIt,
+                picksOut = acceptance.picksOut,
             )
         }
 
@@ -136,10 +172,11 @@ private data class AcceptanceSpelling(
                 Codec.doubleRange(0.0, Offer.CERTAIN).optionalFieldOf("chance_from_whole_age", Offer.CERTAIN).forGetter(AcceptanceSpelling::chanceFromWholeAge),
                 Codec.BOOL.optionalFieldOf("can_resolve_dangling_offers", true).forGetter(AcceptanceSpelling::canResolveDanglingOffers),
                 Codec.BOOL.optionalFieldOf("tags_only_when_offered_for_it", false).forGetter(AcceptanceSpelling::tagsOnlyWhenOfferedForIt),
-            ).apply(instance) { concept, only, becomes, folds, renames, scales, drops, fromWholeAge, resolvesDangling, tagsOnlyForIt ->
+                PickedOut.CODEC.optionalFieldOf("picks_out").forGetter { Optional.ofNullable(it.picksOut) },
+            ).apply(instance) { concept, only, becomes, folds, renames, scales, drops, fromWholeAge, resolvesDangling, tagsOnlyForIt, picksOut ->
                 AcceptanceSpelling(
                     concept, only.orElse(null), becomes.orElse(null), folds, renames.orElse(null), scales.orElse(null), drops,
-                    fromWholeAge, resolvesDangling, tagsOnlyForIt,
+                    fromWholeAge, resolvesDangling, tagsOnlyForIt, picksOut.orElse(null),
                 )
             }
         }

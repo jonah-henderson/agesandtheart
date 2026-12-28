@@ -13,6 +13,9 @@ object Bars {
     /** The whole of every at-least bar — the strict reading, what a word reaches in every Age. */
     const val STRICT = 1.0
 
+    /** The bar a description of a struck or kept thing sets: that a member carry the tag at all, as a group's bars ask. */
+    const val CARRIES_IT = 0.3
+
     fun isAtLeast(bar: Double): Boolean = bar > 0.0
 
     fun isAtMost(bar: Double): Boolean = bar < 0.0

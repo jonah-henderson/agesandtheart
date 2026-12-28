@@ -1,6 +1,7 @@
 {
   "_comment": [
-    "Every tree: the features that are wooded. Said of them, a colour is their leaves' and a block what their leaves are made of, kind by kind; a tree before it says which: `oak trees`."
+    "Every tree: the features that are wooded. Said of them, a colour is their leaves' and a block what their leaves are made of, kind by kind; a tree before it says which: `oak trees`.",
+    "Struck or kept, a colour is the leaves they have, `no red trees`, and a size the giants: `no large trees` leaves none on a trunk two blocks wide."
   ],
   "speech": "plural",
   "kind": "features",
@@ -31,7 +32,20 @@
         {
           "sets": "colour"
         }
-      ]
+      ],
+      "picks_out": "$"
+    },
+    {
+      "concept": "size",
+      "becomes": [
+        {
+          "sets": "size"
+        }
+      ],
+      "picks_out": {
+        "0.5..0.5": "large",
+        "1.0..1.0": "large"
+      }
     }
   ]
 }

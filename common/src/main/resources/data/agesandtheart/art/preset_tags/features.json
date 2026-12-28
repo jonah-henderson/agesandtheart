@@ -1,4 +1,17 @@
 {
+  "minecraft:cherry_checked": {
+    "_comment": [
+      "As much in flower as the grove's own cherries: a little more, and `no flowers` takes the cherries out of the groves."
+    ],
+    "tags": {
+      "flowering": 0.25
+    }
+  },
+  "minecraft:rooted_azalea_tree": {
+    "tags": {
+      "green": 0.8
+    }
+  },
   "minecraft:ore_diamond": {
     "tags": {
       "hostile": 0.3

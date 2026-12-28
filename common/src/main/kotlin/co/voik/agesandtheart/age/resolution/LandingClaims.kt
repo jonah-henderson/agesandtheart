@@ -5,6 +5,7 @@ import co.voik.agesandtheart.age.LinkAnchor
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Taggable
 import co.voik.agesandtheart.age.aspect.Bars
+import co.voik.agesandtheart.age.aspect.Polarity
 
 /** What a landing claims, read off its effects — the questions the resolver asks of every claim it weighs. */
 internal val Landing.aspect: Aspect get() = place.aspect
@@ -88,15 +89,21 @@ internal fun Landing.strikes(member: Taggable, tags: Map<String, Double>): Boole
 internal fun Landing.withinItsLimits(tags: Map<String, Double>): Boolean =
     bars.filterValues(Bars::isAtMost).all { (tag, bar) -> (tags[tag] ?: 0.0) <= -bar }
 
-/** How far it leans the draw toward [member], by key or by a `#tag` it carries, summed. */
-internal fun Landing.leanOn(member: Taggable, tags: Map<String, Double>): Double =
-    effects.filterIsInstance<Effect.Leans>().flatMap { it.weights.entries }.sumOf { (named, weight) ->
+/**
+ * How far it leans the draw toward [member], by key or by a `#tag` it carries, summed. Struck or kept, it leans toward none
+ * outside what its bars narrow it to: `no red trees` leaves the poppies `red` likes.
+ */
+internal fun Landing.leanOn(member: Taggable, tags: Map<String, Double>): Double {
+    val isNarrowedPast = polarity != Polarity.ASSERTED && bars.isNotEmpty() && !accepts(member, tags)
+    if (isNarrowedPast) return 0.0
+    return effects.filterIsInstance<Effect.Leans>().flatMap { it.weights.entries }.sumOf { (named, weight) ->
         when {
             named == member.key -> weight
             named.startsWith(TAG_MARK) -> weight * (tags[named.drop(1)] ?: 0.0)
             else -> 0.0
         }
     }
+}
 
 /** How strongly the member carries its best wanted tag, [PULL_PER_CARRIED] times over. */
 internal fun Landing.pullOn(tags: Map<String, Double>): Double =
@@ -113,6 +120,8 @@ internal fun Landing.claimOn(member: Taggable, tags: Map<String, Double>): Doubl
 internal fun Landing.accepts(member: Taggable, tags: Map<String, Double>, share: Double = Bars.STRICT): Boolean {
     choice?.let { return it.key == member.key }
     if (strikes(member, tags)) return false
+    // Struck or kept as described, by every word of the description: `no frozen trees` is what is both.
+    if (polarity != Polarity.ASSERTED) return effects.filterIsInstance<Effect.Restricts>().all { Bars.cleared(tags, it.bars, share) }
     return Bars.cleared(tags, bars, share)
 }
 

@@ -468,7 +468,7 @@ private class Drawing(
         if (effect !is Effect.Leans) return effect
         val towardTags = effect.weights.filter { (named, weight) -> named.startsWith(TAG_MARK) && weight > 0.0 }
         if (towardTags.isEmpty()) return effect
-        return Effect.Restricts(effect.aspect, towardTags.keys.associate { it.drop(1) to CARRIES_IT })
+        return Effect.Restricts(effect.aspect, towardTags.keys.associate { it.drop(1) to Bars.CARRIES_IT })
     }
 
     /**
@@ -517,9 +517,6 @@ private class Drawing(
 
     companion object {
         private const val CERTAIN = 1.0
-
-        /** What a bar made of a lean asks: that a member carry the tag at all, as a group's bars ask. */
-        private const val CARRIES_IT = 0.3
 
         private const val TAG_MARK = "#"
 

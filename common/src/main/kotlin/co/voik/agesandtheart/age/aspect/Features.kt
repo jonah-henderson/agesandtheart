@@ -8,6 +8,7 @@ import co.voik.agesandtheart.worldgen.feature.DeepLake
 import co.voik.agesandtheart.worldgen.feature.FallenTrees
 import co.voik.agesandtheart.worldgen.feature.LaidWhole
 import co.voik.agesandtheart.worldgen.feature.PutTrees
+import co.voik.agesandtheart.worldgen.feature.StruckTrees
 import co.voik.agesandtheart.worldgen.feature.TreeKinds
 import co.voik.agesandtheart.worldgen.field.Toppled
 import co.voik.agesandtheart.worldgen.feature.FeatureShape
@@ -353,6 +354,8 @@ object Features {
         rootsPutTrees: Boolean = true,
         /** Whether a tree falls or stands by an even draw ([FallenTrees]), as every Age's do but the older ones'. */
         fellsEvenly: Boolean = true,
+        /** Whether a struck kind of tree goes from the forests that choose among it ([StruckTrees]), as in every Age but the older ones. */
+        strikesTreesInForests: Boolean = true,
     ): (Holder<Biome>) -> BiomeGenerationSettings {
         val claims = options.claimsOn(PLACES)
         val asked = PLACES.skewOf(claims)
@@ -384,7 +387,9 @@ object Features {
         //
         // It bit the moment a formation went into every biome. A minted spring is the same shape of bug
         // and had simply never been generated over enough ground to meet a second biome carrying it.
-        val grown = ConcurrentHashMap<Claim, Holder<VanillaPlacedFeature>>()
+        val grown = ConcurrentHashMap<Pair<Claim, StruckTrees>, Holder<VanillaPlacedFeature>>()
+        // What each set of struck features leaves of a forest, one per set for the same reason.
+        val strikes = ConcurrentHashMap<Set<Identifier>, StruckTrees>()
         // A dug formation's second pass, one per formation for the same reason.
         val clearings = ConcurrentHashMap<Holder<VanillaPlacedFeature>, Holder<VanillaPlacedFeature>>()
         // Scaling a biome's own feature makes a new one too, so it is memoised for the same reason —
@@ -403,16 +408,22 @@ object Features {
                 // A claim confined to one biome is absent from every other, so each biome's
                 // settings are built from what applies *there*.
                 val here = PLACES.skewOf(claims, it.unwrapKey().orElse(null)?.identifier())
+                val struck = here.struck.mapNotNull(Identifier::tryParse).toSet()
+                val struckTrees = strikes.computeIfAbsent(if (strikesTreesInForests) struck else emptySet()) { named ->
+                    StruckTrees(named, server.registryAccess())
+                }
                 settingsFrom(
                     it,
                     wanted(
                         server, here, salt, grown, clearings, shape, confined, inOneOrder, grownSomewhere,
                         WhereThingsGrow.featuresGrownIn(it.value()),
                         GrowingTrees(somewhere = treesGrownSomewhere, here = WhereThingsGrow.treeLogsGrownIn(it.value())),
+                        struckTrees,
                     ),
                     bentWhereItGrows(here),
                     bent,
-                    here.struck.mapNotNull(Identifier::tryParse).toSet(),
+                    struck,
+                    struckTrees,
                     here.startsFromNothing,
                     shape,
                 )
@@ -520,17 +531,18 @@ object Features {
 
         private val rebuilt = ConcurrentHashMap<Holder<VanillaPlacedFeature>, Holder<VanillaPlacedFeature>>()
 
-        fun applied(feature: Holder<VanillaPlacedFeature>): Holder<VanillaPlacedFeature> =
+        /** [feature] made over as the Age's dials say of [named], the feature it was made from. */
+        fun applied(feature: Holder<VanillaPlacedFeature>, named: Holder<VanillaPlacedFeature> = feature): Holder<VanillaPlacedFeature> =
             if (asksForNothing) {
                 feature
             } else {
                 rebuilt.computeIfAbsent(feature) {
-                    val arranged = FeatureShape.arranged(it, arrangementOf(it), spacingOf(it))
-                    FeatureShape.reshaped(arranged, sizeOf(it), thicknessOf(it), heightOf(it), rock, registries)
-                        .let { reshaped -> FeatureShape.heightened(reshaped, tallnessOf(it)) }
-                        .let { reshaped -> FeatureShape.deepened(reshaped, depth = null, altitude = altitudeOf(it)) }
-                        .let { reshaped -> felled(reshaped, named = it) }
-                        .let { reshaped -> FeatureShape.perforated(reshaped, porosityOf(it), salt) }
+                    val arranged = FeatureShape.arranged(it, arrangementOf(named), spacingOf(named))
+                    FeatureShape.reshaped(arranged, sizeOf(named), thicknessOf(named), heightOf(named), rock, registries)
+                        .let { reshaped -> FeatureShape.heightened(reshaped, tallnessOf(named)) }
+                        .let { reshaped -> FeatureShape.deepened(reshaped, depth = null, altitude = altitudeOf(named)) }
+                        .let { reshaped -> felled(reshaped, named) }
+                        .let { reshaped -> FeatureShape.perforated(reshaped, porosityOf(named), salt) }
                 }
             }
     }
@@ -548,7 +560,7 @@ object Features {
         server: MinecraftServer,
         asked: Skew,
         salt: Long,
-        grown: ConcurrentHashMap<Claim, Holder<VanillaPlacedFeature>>,
+        grown: ConcurrentHashMap<Pair<Claim, StruckTrees>, Holder<VanillaPlacedFeature>>,
         clearings: ConcurrentHashMap<Holder<VanillaPlacedFeature>, Holder<VanillaPlacedFeature>>,
         shape: Shape,
         confinedElsewhere: List<Claim>,
@@ -556,6 +568,7 @@ object Features {
         grownSomewhere: Set<Identifier>,
         grownHere: Set<Identifier>,
         trees: GrowingTrees,
+        struckTrees: StruckTrees,
     ): Map<Int, List<Holder<VanillaPlacedFeature>>> {
         val features = server.registryAccess().lookupOrThrow(Registries.PLACED_FEATURE)
         val biomes = server.registryAccess().lookupOrThrow(Registries.BIOME)
@@ -595,18 +608,19 @@ object Features {
             val isAlreadyHere = named in grownHere && claim.madeOf == null && Rung.isOrdinary(claim.density) && !asked.startsFromNothing
             if (isAlreadyHere) continue
             if (claim.onlyWhereItGrows && claim.kind == null && trees.growsOnlyElsewhere(found)) continue
+            val left = struckTrees.leftOf(found) ?: continue
             // **Minted where the claim says what it is made of** — `ink springs` is vanilla's own spring
             // running with something it never runs with. The pattern keeps its placement, its rarity and
             // its step; only the substance changes.
             //
             // Built once for the whole Age and shared by every biome that carries it: what comes out is a
             // *new* placed feature, and the sorted list decoration reads is indexed by identity.
-            val laid = grown.computeIfAbsent(claim) {
+            val laid = grown.computeIfAbsent(claim to struckTrees) {
                 // A tag said alone is a pool each placement draws one block from, so piles differ and each is
                 // of one block. Among several substances a tag is drawn once for the Age, and the rest mingle.
                 val pool = claim.substances.singleOrNull()?.let { poolNamed(server, it) }.orEmpty()
                 val substances = pool.keys.toList().ifEmpty { claim.substances.mapNotNull { drawnSubstance(server, it, salt, claim.value) } }
-                val minted = if (substances.isEmpty()) found else FeatureShape.mintedFrom(found, substances, drawsOneEach = pool.size > 1, weights = pool)
+                val minted = if (substances.isEmpty()) left else FeatureShape.mintedFrom(found, substances, drawsOneEach = pool.size > 1, weights = pool)
                 val scattered = claim.frequency?.let { FeatureShape.scatteredAtFrequency(minted, it) } ?: minted
                 val isPutHere = !claim.onlyWhereItGrows || claim.kind != null
                 val standing = if (shape.rootsPutTrees) PutTrees.scattered(scattered) else scattered
@@ -782,6 +796,7 @@ object Features {
         bendingWhereItGrows: Map<Identifier, Double>,
         bent: ConcurrentHashMap<Pair<Holder<VanillaPlacedFeature>, Double>, Holder<VanillaPlacedFeature>>,
         struck: Set<Identifier>,
+        struckTrees: StruckTrees,
         startsFromNothing: Boolean,
         shape: Shape,
     ): BiomeGenerationSettings {
@@ -794,17 +809,18 @@ object Features {
         kept.forEachIndexed { step, atStep ->
             atStep.filterNot { idOf(it) in struck }
                 .forEach { feature ->
+                    val left = struckTrees.leftOf(feature) ?: return@forEach
                     val bending = idOf(feature)?.let(bendingWhereItGrows::get)
                     val oftener = shape.oftenerForVeins(feature)
                     val amount = if (oftener == 1.0) bending else (bending ?: 1.0) * oftener
                     val asOften = if (amount == null) {
-                        feature
+                        left
                     } else {
-                        bent.computeIfAbsent(feature to amount) { (it, density) ->
+                        bent.computeIfAbsent(left to amount) { (it, density) ->
                             FeatureDensity.applied(it, density)
                         }
                     }
-                    built.addFeature(step, shape.applied(asOften))
+                    built.addFeature(step, shape.applied(asOften, named = if (left === feature) asOften else feature))
                 }
         }
         for ((step, features) in added) {

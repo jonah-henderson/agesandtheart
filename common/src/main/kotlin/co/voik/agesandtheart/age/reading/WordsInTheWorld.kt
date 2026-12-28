@@ -16,6 +16,7 @@ import co.voik.agesandtheart.age.words.EffectTemplate
 import co.voik.agesandtheart.age.words.Kind
 import co.voik.agesandtheart.age.words.Offer
 import co.voik.agesandtheart.age.words.Outcome
+import co.voik.agesandtheart.age.words.PickedOut
 import co.voik.agesandtheart.age.words.Sense
 import co.voik.agesandtheart.age.words.Value
 import co.voik.agesandtheart.age.words.ValueFilter
@@ -145,7 +146,9 @@ class WordsInTheWorld(
             is ValueFilter.OneOf -> tagsAmong(filter.keys)
             is ValueFilter.Clearing -> filter.bars.keys
         }
-        return unknownTagProblems(tags).map { "taking ${acceptance.concept.path} only $it" }
+        val pickedOut = (acceptance.picksOut as? PickedOut.ByTag)?.tags?.values.orEmpty().toSet()
+        return unknownTagProblems(tags).map { "taking ${acceptance.concept.path} only $it" } +
+            unknownTagProblems(pickedOut).map { "picking out by ${acceptance.concept.path} $it" }
     }
 
     private fun offeredTagProblems(offer: Offer): List<String> {

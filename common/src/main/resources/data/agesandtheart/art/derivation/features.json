@@ -4,6 +4,8 @@
     "the tags of the blocks its configuration names -- see DerivedTags. Vanilla tags no placed feature, so",
     "these two are the whole of it, and they cover each other: a monster room names no block and a",
     "simple_block names nothing but one.",
+    "A tree by itself is also the block its leaves are, `oak_leaves`, and `giant_tree` where its trunk is two",
+    "blocks wide: what `no green trees` and `no large trees` strike.",
     "Anything here is overridden per member by art/preset_tags/features.json.",
     "The `c:` rules are the convention tags both loaders share, which is what a modded ore or stone",
     "carries. They match nothing in a world with no mods in it, and that is not a fault -- only",
@@ -24,6 +26,46 @@
     "fallen_tree": {
       "wooded": 0.7,
       "grown": 0.5
+    },
+    "giant_tree": {
+      "large": 1.0
+    },
+    "oak_leaves": {
+      "green": 1.0
+    },
+    "birch_leaves": {
+      "green": 1.0
+    },
+    "spruce_leaves": {
+      "green": 1.0
+    },
+    "jungle_leaves": {
+      "green": 1.0
+    },
+    "acacia_leaves": {
+      "green": 1.0
+    },
+    "dark_oak_leaves": {
+      "green": 1.0
+    },
+    "mangrove_leaves": {
+      "green": 1.0
+    },
+    "cherry_leaves": {
+      "magenta": 0.8
+    },
+    "pale_oak_leaves": {
+      "grey": 0.8,
+      "white": 0.5
+    },
+    "red_poplar_leaves": {
+      "red": 1.0
+    },
+    "orange_poplar_leaves": {
+      "orange": 1.0
+    },
+    "yellow_poplar_leaves": {
+      "yellow": 1.0
     },
     "huge_fungus": {
       "fungal": 1.0,

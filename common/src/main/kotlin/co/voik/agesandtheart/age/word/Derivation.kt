@@ -4,6 +4,7 @@ import co.voik.agesandtheart.age.words.DerivedWords
 import co.voik.agesandtheart.Constants
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Materials
+import co.voik.agesandtheart.worldgen.feature.TreeKind
 import com.google.gson.JsonElement
 import com.mojang.serialization.Codec
 import com.mojang.serialization.JsonOps
@@ -187,8 +188,19 @@ object DerivedTags {
             val blocks = leaves.flatMap { blocksNamedBy(it, ops, registries) }.distinct()
             val share = shareOfBlocksCarrying(blocks)
             watching(share.keys)
-            holder.key().identifier().toString() to rules.profileFor(share, kinds.distinct())
+            holder.key().identifier().toString() to rules.profileFor(share, kinds.distinct() + treeFactsOf(holder))
         }.filterValues { it.isNotEmpty() }
+
+    /**
+     * What a tree by itself says of its kind, named as kinds: the block its leaves are, `red_poplar_leaves`, and
+     * [GIANT_TREE] where its trunk is two blocks wide. A forest's mixed choice is of no one kind and says neither.
+     */
+    private fun treeFactsOf(feature: Holder<PlacedFeature>): List<String> {
+        val tree = TreeKind.ofLone(feature) ?: return emptyList()
+        return listOfNotNull(tree.leaves?.let { BuiltInRegistries.BLOCK.getKey(it).path }, GIANT_TREE.takeIf { tree.isGiant })
+    }
+
+    private const val GIANT_TREE = "giant_tree"
 
     /** Every block [placed] lays, whatever it chooses between. */
     fun blocksPlacedBy(placed: PlacedFeature, registries: HolderLookup.Provider): List<Identifier> {
