@@ -22,7 +22,8 @@
     "ice spikes and its offers across the rainbow, the air, the vault and the aurora are frozen's now. Two words",
     "that looked as though they should differ and did not, which is the case for having one.",
     "",
-    "`frozen rock` is rock of ice."
+    "`frozen rock` and `frozen underground` are rock of ice, `frozen surface` ground of snow or ice, `frozen sea` always",
+    "a sea of ice, where a frozen Age only leans to one, and `frozen weather` cold enough to snow."
   ],
   "speech": "adjective",
   "offers": [
@@ -53,6 +54,25 @@
         "#frozen": 0.5
       },
       "for": "sea"
+    },
+    {
+      "concept": "bar",
+      "value": {
+        "frozen": ">0.7"
+      },
+      "for": "sea",
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "for": "weather",
+      "chance_from_whole_age": 0.0,
+      "means": [
+        {
+          "sets": {
+            "climate.temperature": "-0.95..-0.45"
+          }
+        }
+      ]
     },
     {
       "concept": "lean",
@@ -243,6 +263,23 @@
       "value": "#frozen",
       "for": "rock",
       "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "block",
+      "value": "#frozen",
+      "for": "surface",
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "for": "underground",
+      "chance_from_whole_age": 0.0,
+      "means": [
+        {
+          "sets": {
+            "landmass.stone": "#frozen"
+          }
+        }
+      ]
     },
     {
       "for": "rainbow",
