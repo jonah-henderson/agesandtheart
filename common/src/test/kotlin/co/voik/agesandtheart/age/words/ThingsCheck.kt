@@ -5,6 +5,8 @@ import co.voik.agesandtheart.ShippedCorpus
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Claim
 import co.voik.agesandtheart.age.aspect.Polarity
+import co.voik.agesandtheart.age.aspect.Terrain
+import co.voik.agesandtheart.age.aspect.Underground
 import co.voik.agesandtheart.age.reading.Draw
 import co.voik.agesandtheart.age.reading.Drawn
 import co.voik.agesandtheart.age.reading.Reader
@@ -112,6 +114,17 @@ class ThingsCheck : FunSpec({
         val onLand = teeming("teeming landmass age")
         check("minecraft:cow" in onLand && "minecraft:cod" !in onLand && "minecraft:zombie" !in onLand) { "the land teems with $onLand" }
         check(Effect.Chooses(Aspect.TERRAIN, "archipelagic") in effects("scarce landmass age")) { "little land was no islands" }
+        val below = teeming("teeming underground age")
+        check("minecraft:bat" in below && "minecraft:warden" !in below && "minecraft:zombie" !in below) { "the caves teem with $below" }
+    }
+
+    test("an amount of the underground is how many caves it has, and never stands on rock whose caves are as they are") {
+        for ((word, density) in listOf("scarce" to "-1.0..-1.0", "plentiful" to "0.5..0.5", "teeming" to "1.0..1.0")) {
+            check(set("$word underground age", Aspect.UNDERGROUND, "density") == listOf(density)) { "$word underground: ${effects("$word underground age")}" }
+        }
+        val fixed = (0L..<40L).map { ShippedCorpus.resolved(it, "plentiful", "underground").composition }
+            .filter { it.underground == Underground.NOISE_CAVES && Terrain.OVERWORLD in it.terrains }
+        check(fixed.isEmpty()) { "${fixed.size} Ages of plentiful caves kept vanilla's" }
     }
 
     test("what is said of a biome stays its own before `biomes`, and what it cannot take goes on to the thing after it") {

@@ -1,9 +1,11 @@
 {
   "_comment": [
     "How much of what it is said of there is, as a multiple of what there would be. Four times. Said of a place it is",
-    "what lives there: `teeming sea` all that swims but what hunts you, `teeming landmass` the animals on the land."
+    "what lives there: `teeming sea` all that swims but what hunts you, `teeming landmass` the animals on the land,",
+    "`teeming underground` what lives in caves, and four times as many caves for it."
   ],
   "speech": "adjective",
+  "price": 1,
   "offers": [
     {
       "concept": "amount",
@@ -55,6 +57,27 @@
                 "fauna": ">0.3",
                 "aquatic": "<0.3",
                 "cavernous": "<0.3"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "for": "underground",
+      "chance_from_whole_age": 0.0,
+      "means": [
+        {
+          "sets": {
+            "underground.density": "1.0..1.0"
+          }
+        },
+        {
+          "abundance_of": {
+            "inhabitants": {
+              "times": 4.0,
+              "only": {
+                "cavernous": ">0.3"
               }
             }
           }

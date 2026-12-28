@@ -19,6 +19,7 @@ import co.voik.agesandtheart.age.aspect.Sea
 import co.voik.agesandtheart.age.aspect.Sky
 import co.voik.agesandtheart.age.aspect.SkyBodies
 import co.voik.agesandtheart.age.aspect.Terrain
+import co.voik.agesandtheart.age.aspect.Underground
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource
 
 /**
@@ -39,7 +40,7 @@ object Resolver {
         val filled = Aspect.entries.associateWith { resolving.fill(it) }
         val resolved = with(resolving) { describedMembers(weighed(steer(cast(compose(filled))))) }
         val template = book.template?.let(AgeTemplate::named) ?: AgeTemplate.ORDINARY
-        val spokenTo = resolving.said.map { it.aspect }.toSet() + listOfNotNull(Aspect.TERRAIN.takeIf { resolving.mixesUnaskedLand(template) })
+        val spokenTo = resolving.said.map { it.aspect }.toSet() + listOfNotNull(Aspect.TERRAIN.takeIf { resolving.mixesUnaskedLand(template, resolved) })
         val described = with(resolving) { reconciled(countedMembers(counted(mintedFeatures(resolved)))) }.laidOver(template.world(), spokenTo)
             .copy(
                 banned = ofTheWholeAge.flatMap { it.banned }.toSet(),
@@ -101,12 +102,16 @@ object Resolver {
 
     /**
      * Whether an Age whose book said nothing of its land stands on a mixture of the ordinary country ([fill] drew it)
-     * rather than its world's own rock. Only over the overworld's, half the time; the nether and the End keep theirs.
+     * rather than its world's own rock. Only over the overworld's, half the time, or always where the book said how many or
+     * how big its caves are, since that rock's own are as they are; the nether and the End keep theirs.
      */
-    private fun Resolving.mixesUnaskedLand(template: AgeTemplate): Boolean {
+    private fun Resolving.mixesUnaskedLand(template: AgeTemplate, resolved: AgeComposition): Boolean {
         val saidNothingOfTheLand = speakingTo(Aspect.TERRAIN).isEmpty()
         val standsOnTheOverworld = template.ownRock == Terrain.OVERWORLD
         if (!saidNothingOfTheLand || !standsOnTheOverworld) return false
+        val ofTheCaves = resolved.optionsFor(Aspect.UNDERGROUND, 0).chosen
+        val turnsItsCaves = Underground.DENSITY.name in ofTheCaves || Terrain.SIZE.name in ofTheCaves
+        if (turnsItsCaves && resolved.underground == Underground.NOISE_CAVES) return true
         return XoroshiroRandomSource(draw xor Resolving.UNASKED_LAND_SALT xor MIXTURE_SALT).nextDouble() < UNASKED_LAND_MIXED
     }
 

@@ -1,12 +1,25 @@
 {
   "_comment": [
-    "How much of what it is said of there is, as a multiple of what there would be. Twice."
+    "How much of what it is said of there is, as a multiple of what there would be. Twice. `plentiful underground` is twice as many",
+    "hollows in the rock."
   ],
   "speech": "adjective",
+  "price": 1,
   "offers": [
     {
       "concept": "amount",
       "value": 2.0
+    },
+    {
+      "for": "underground",
+      "chance_from_whole_age": 0.0,
+      "means": [
+        {
+          "sets": {
+            "underground.density": "0.5..0.5"
+          }
+        }
+      ]
     }
   ]
 }

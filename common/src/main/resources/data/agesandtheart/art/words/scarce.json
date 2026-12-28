@@ -1,7 +1,7 @@
 {
   "_comment": [
     "How much of what it is said of there is, as a multiple of what there would be. A quarter. `scarce landmass` is little",
-    "land: a sea with a few small islands."
+    "land: a sea with a few small islands. `scarce underground` is mostly solid rock, a quarter as many hollows in it."
   ],
   "speech": "adjective",
   "price": 1,
@@ -22,6 +22,17 @@
         {
           "sets": {
             "landmass.size": "-1.0..-0.6"
+          }
+        }
+      ]
+    },
+    {
+      "for": "underground",
+      "chance_from_whole_age": 0.0,
+      "means": [
+        {
+          "sets": {
+            "underground.density": "-1.0..-1.0"
           }
         }
       ]
