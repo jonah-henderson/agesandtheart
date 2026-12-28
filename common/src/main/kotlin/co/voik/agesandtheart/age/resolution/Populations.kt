@@ -306,7 +306,13 @@ private fun Resolving.drawnAmong(
         val among = reached.filter { it.polarity != Polarity.EXCEPT && isDescribed(it) }
             .map { it to (ALIKE + leanedOn(it)).coerceAtLeast(NO_LEAN) }
         val howMany = amountBringsAbout(amount, drawnFrom.size, mix64(seed xor AMOUNT_SALT)) - brought
-        val chosen = drawnFew(among, howMany, seed)
+        // Those that answer what was said of them all come first: `few swift phenomena` are ones with a pace.
+        val dials = dialsSaidOfTheWhole(speaking)
+        val (answering, others) = among.partition { (claim, _) ->
+            dials.isEmpty() || (Phenomenon.named(claim.value)?.answers(dials) ?: 0) > 0
+        }
+        val chosenFirst = drawnFew(answering, howMany, seed)
+        val chosen = chosenFirst + drawnFew(others, howMany - chosenFirst.size, seed)
         fun withoutTheAmount(claim: Claim) =
             if (claim.polarity == Polarity.EXCEPT) claim else claim.copy(density = Rung.legible(claim.density / amount))
         return reached.filter { !isDescribed(it) || it.value in chosen }
@@ -323,7 +329,7 @@ private fun Resolving.drawnAmong(
 }
 
 /** The amount said of the whole of [pool] where it starts empty — `plentiful phenomena` — or null where none was. */
-private fun amountSaidOfTheWhole(speaking: List<Landing>, pool: Pool): Double? {
+internal fun amountSaidOfTheWhole(speaking: List<Landing>, pool: Pool): Double? {
     if (!pool.startsEmpty) return null
     val amount = abundanceOf(speaking.filter { it.members == null && it.polarity == Polarity.ASSERTED })
     return amount.takeUnless { Rung.isOrdinary(it) }
@@ -348,7 +354,7 @@ private const val A_FEW = 2
 private const val GIVE_OR_TAKE = 1
 
 /** How likely a member is to be drawn for an amount before any lean on it: every one alike. */
-private const val ALIKE = 1.0
+internal const val ALIKE = 1.0
 
 // Arbitrary, only so that how many are drawn and which are drawn fall apart.
 private const val AMOUNT_SALT = 0x414D_4F55_4E54L
@@ -375,7 +381,7 @@ private fun seldomWhereFew(composition: AgeComposition, speaking: List<Landing>,
 private val SELDOM = Span(-1.0, -0.6)
 
 /** [howMany] of [among], drawn without replacement and weighted by how hard each was leaned on. */
-private fun drawnFew(among: List<Pair<Claim, Double>>, howMany: Int, seed: Long): Set<String> {
+internal fun drawnFew(among: List<Pair<Claim, Double>>, howMany: Int, seed: Long): Set<String> {
     val left = among.toMutableList()
     val chosen = mutableSetOf<String>()
     var roll = seed

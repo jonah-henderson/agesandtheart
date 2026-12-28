@@ -3,6 +3,8 @@ package co.voik.agesandtheart.age.words
 import co.voik.agesandtheart.NEEDS_REGISTRIES
 import co.voik.agesandtheart.ShippedCorpus
 import co.voik.agesandtheart.age.aspect.Aspect
+import co.voik.agesandtheart.age.aspect.Phenomena
+import co.voik.agesandtheart.age.aspect.Phenomenon
 import co.voik.agesandtheart.age.aspect.Polarity
 import co.voik.agesandtheart.age.reading.Draw
 import co.voik.agesandtheart.age.reading.Reader
@@ -10,6 +12,7 @@ import co.voik.agesandtheart.age.reading.WorldMembership
 import co.voik.agesandtheart.age.resolution.Effect
 import co.voik.agesandtheart.age.resolution.Landing
 import co.voik.agesandtheart.age.resolution.ParameterKey
+import co.voik.agesandtheart.age.resolution.Resolution
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 
@@ -53,6 +56,42 @@ class PhenomenaCheck : FunSpec({
         check(seeds.none { seed -> effects("windswept landmass age", seed).any { it is Effect.Chooses && it.aspect == Aspect.PHENOMENA } }) {
             "windswept landmass brought weather"
         }
+    }
+
+    test("a book speaking of its phenomena and naming none has one brought about that answers what it said of them") {
+        fun resolved(row: String) = seeds.map { ShippedCorpus.vocabulary.written(row.split(" "), it).resolution }
+        fun brought(row: String): Set<Phenomenon?> = resolved(row).map { it.brought }.toSet()
+        fun happening(resolution: Resolution) = Phenomena.claimsIn(resolution.composition.optionsFor(Aspect.PHENOMENA, 0)).map { it.value }
+
+        check(null !in brought("phenomena age") && brought("phenomena age").size > 6) { "phenomena brought ${brought("phenomena age")}" }
+        val swift = brought("swift phenomena age")
+        check(swift.isNotEmpty() && swift.all { it != null && Phenomena.PACE in it.parameters }) { "swift phenomena brought $swift" }
+        check(resolved("swift phenomena age").all { happening(it) == listOf(it.brought?.key) }) { "what was brought does not happen" }
+
+        val withoutMeteors = resolved("no meteors swift phenomena age")
+        check(withoutMeteors.none { "meteors" in happening(it) || it.brought == null }) { "struck meteors came all the same, or nothing did" }
+        val underARoof = brought("phenomena nether age")
+        check(underARoof.none { it == null || it.needsOpenSky }) { "under a roof came $underARoof" }
+
+        for (row in listOf("swift age", "tempest and swift phenomena age", "no phenomena age", "teeming phenomena age", "beautiful phenomena age")) {
+            check(brought(row) == setOf(null)) { "$row needed nothing brought, and had ${brought(row)}" }
+        }
+    }
+
+    test("a colour said of the phenomena is worn by an aurora or a rainbow among them, but not beside the word that brought it") {
+        fun worn(row: String, part: Aspect, seed: Long = 0L): List<String> =
+            ShippedCorpus.vocabulary.written(row.split(" "), seed).resolution.composition.optionsFor(part).chosen["colour"].orEmpty()
+
+        val red = seeds.associateWith { ShippedCorpus.vocabulary.written(listOf("red", "phenomena", "age"), it).resolution.brought }
+        check(red.values.toSet() == setOf(Phenomenon.METEORS, Phenomenon.AURORA, Phenomenon.RAINBOW)) { "red phenomena brought ${red.values.toSet()}" }
+        val parts = mapOf(Phenomenon.AURORA to Aspect.AURORA, Phenomenon.RAINBOW to Aspect.RAINBOW)
+        for ((phenomenon, part) in parts) {
+            val seed = red.entries.first { it.value == phenomenon }.key
+            check(worn("red phenomena age", part, seed) == listOf("red")) { "$phenomenon wore ${worn("red phenomena age", part, seed)}" }
+        }
+        check(worn("red and green aurora phenomena age", Aspect.AURORA) == listOf("red", "green")) { "not both, crown first" }
+        check(worn("blue aurora red phenomena age", Aspect.AURORA) == listOf("blue")) { "the aurora's own colour gave way" }
+        check(worn("frozen phenomena age", Aspect.AURORA).isEmpty()) { "a frozen aurora lost its own colours" }
     }
 
     test("a disposition is the creatures' it is said of, and every creature's said of the whole Age") {

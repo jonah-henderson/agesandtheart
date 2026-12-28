@@ -62,7 +62,15 @@ private class Telling(
             val taker = dangled.drawnOnto?.let(words::word) ?: return@flatMap emptyList()
             clausesOf(taker, null, dangled.page, taker.defaultSense?.speaksFor, Polarity.ASSERTED, null, everywhere = false, everyKind = false)
         }
-        return listOfNotNull(theAge) + joined(things + dangled)
+        return listOfNotNull(theAge) + joined(listOfNotNull(broughtAbout()) + things + dangled)
+    }
+
+    /** The phenomenon drawn for a book that named none: "its phenomena include meteors". */
+    private fun broughtAbout(): ReadoutClause? {
+        val word = resolution.brought?.let { words.word(it.key) } ?: return null
+        // A part's own page, `aurora`, has no speech of its own, and is a thing here.
+        val asAThing = term(word, emptyList())?.copy(speech = word.speech ?: Speech.NOUN)
+        return ReadoutClause(Aspect.PHENOMENA, listOfNotNull(asAThing))
     }
 
     /** The word a phrase is about: the part's own page where its thing was read as that, `ocean` as the `sea`. */

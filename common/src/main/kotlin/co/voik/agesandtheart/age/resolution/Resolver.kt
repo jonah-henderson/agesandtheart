@@ -40,12 +40,15 @@ object Resolver {
         val resolved = with(resolving) { describedMembers(weighed(steer(cast(compose(filled))))) }
         val template = book.template?.let(AgeTemplate::named) ?: AgeTemplate.ORDINARY
         val spokenTo = resolving.said.map { it.aspect }.toSet() + listOfNotNull(Aspect.TERRAIN.takeIf { resolving.mixesUnaskedLand(template) })
-        val composition = with(resolving) { reconciled(countedMembers(counted(mintedFeatures(resolved)))) }.laidOver(template.world(), spokenTo)
+        val described = with(resolving) { reconciled(countedMembers(counted(mintedFeatures(resolved)))) }.laidOver(template.world(), spokenTo)
             .copy(
                 banned = ofTheWholeAge.flatMap { it.banned }.toSet(),
                 wholly = whollyMadeOf(ofTheWholeAge, landings),
                 linkIn = ofTheWholeAge.firstNotNullOfOrNull { it.linksIn },
             )
+        val brought = resolving.phenomenonBroughtTo(described)
+        val happening = if (brought == null) described else described.withHappening(brought)
+        val composition = resolving.phenomenaColoured(happening)
         resolving.flaws += resolving.mintingsThatCannotHold()
         resolving.flaws += resolving.tidesWithNoMoon(composition)
         resolving.flaws += resolving.weatherUnderARoof(composition)
@@ -59,6 +62,7 @@ object Resolver {
             cameToNothing = resolving.cameToNothing(),
             lostDecisions = resolving.lostDecisions(),
             divided = resolving.divisions(),
+            brought = brought,
         )
     }
 

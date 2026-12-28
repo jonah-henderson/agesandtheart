@@ -297,6 +297,9 @@ enum class Phenomenon(
     /** Whether this needs weather to happen at all, which a roofed Age has none of. */
     val needsWeather: Boolean get() = insistsOn != WeatherConditions.ORDINARY
 
+    /** Whether a roof over the Age keeps it out: all but what happens in the ground, on it, or in the air anywhere. */
+    val needsOpenSky: Boolean get() = this != TECTONICS && this != OVERGROWTH && this != FOG
+
     /**
      * The dials this phenomenon has, said of it alone: how often it comes where it comes and goes, how hard it
      * is where instability has harsh dials for it, and how fast it goes where it moves or grows. A page that says
@@ -310,7 +313,8 @@ enum class Phenomenon(
             SANDFALL -> listOf(Phenomena.FREQUENCY, Phenomena.STRENGTH, Phenomena.PACE, Phenomena.SIZE)
             TORNADO -> listOf(Phenomena.FREQUENCY, Phenomena.STRENGTH, Phenomena.PACE)
             TEMPEST, BLIZZARD, FOG, TECTONICS, DELUGE, GALE -> listOf(Phenomena.FREQUENCY, Phenomena.STRENGTH)
-            AURORA, RAINBOW -> listOf(Phenomena.FREQUENCY)
+            // A colour said of the phenomena is laid on the curtain or the bow itself, which wear their own (`phenomenaColoured`).
+            AURORA, RAINBOW -> listOf(Phenomena.FREQUENCY, Phenomena.COLOUR)
             INFERNO -> listOf(Phenomena.STRENGTH)
             OVERGROWTH -> listOf(Phenomena.PACE)
             ASTEROID -> emptyList()

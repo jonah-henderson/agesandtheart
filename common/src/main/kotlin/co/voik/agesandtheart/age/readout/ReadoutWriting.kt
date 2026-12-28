@@ -77,7 +77,9 @@ object ReadoutWriting {
             if (emptying.isNotEmpty()) return listOf(sentence(about, "none", "", where, ordinal))
             val asksForItWhole = terms.any { isTheWhole(it, about) && it.quantifier == ReadoutTerm.EVERY_KIND }
             if (asksForItWhole) return if (said(key("${about.key}.every")) == null) emptyList() else listOf(sentence(about, "every", "", where, ordinal))
-            val (named, described) = terms.partition { it.speech.names }
+            // Nothing that happens is what anything is made of: "its phenomena include tectonics".
+            fun isAThing(term: ReadoutTerm) = term.speech.names || (about == Aspect.PHENOMENA && term.speech == Speech.MASS)
+            val (named, described) = terms.partition(::isAThing)
             val subject = clause.subject
             if (subject != null) return sentencesOf(about, subject, clause.collective, described, named, where, ordinal)
             return buildList {

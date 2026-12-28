@@ -5,6 +5,7 @@ import co.voik.agesandtheart.age.AgeTemplate
 import co.voik.agesandtheart.age.Flaw
 import co.voik.agesandtheart.age.Instability
 import co.voik.agesandtheart.age.aspect.Aspect
+import co.voik.agesandtheart.age.aspect.Phenomenon
 import co.voik.agesandtheart.age.aspect.Taggable
 
 /** A book as resolution is handed it: what landed where, and what the reading already knew about it. */
@@ -40,6 +41,8 @@ data class Resolution(
     val lostDecisions: Map<LandingAt, Set<String>> = emptyMap(),
     /** Which share of a part divided between rival words each landing went to, where they did not ask for it with `and`. */
     val divided: Map<LandingAt, Int> = emptyMap(),
+    /** The phenomenon drawn for a book that spoke of its phenomena and named none ([phenomenonBroughtTo]). */
+    val brought: Phenomenon? = null,
 )
 
 /** What resolution asks of the world beyond the book: the members each part holds, and what each is like. */

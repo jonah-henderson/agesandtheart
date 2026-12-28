@@ -411,7 +411,16 @@ private class Drawing(
                 }
                 said(placement.effects, written[placement.from], placement.from, placement.chance, placement.joined, saidOf = saidOf)
             }
-            return ownLandings + taken.mapNotNull(::sitedInItsBiome)
+            return listOfNotNull(thePhenomenaThemselves()) + ownLandings + taken.mapNotNull(::sitedInItsBiome)
+        }
+
+        /**
+         * The `phenomena` page itself, landing even where it says nothing more: with none named, one is brought about.
+         * Never widened here, since that would ask for every one of them.
+         */
+        private fun thePhenomenaThemselves(): Landing? {
+            if (!isAPartsPage || part != Aspect.PHENOMENA) return null
+            return Landing(emptyList(), Place(Aspect.PHENOMENA), word, head, head, CERTAIN)
         }
 
         /**

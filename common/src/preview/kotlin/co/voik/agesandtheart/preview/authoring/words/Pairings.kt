@@ -208,7 +208,7 @@ class Pairings(private val corpus: WordCorpus, private val standIn: Word? = null
     // -- whether it holds -------------------------------------------------------------------------------
 
     /**
-     * The word, as [sense] alone with [offer] made certain, and the offer as it is laid. An offer that never applies said
+     * The word, as [sense] alone with [offer] made certain, and the offer as it is laid, wherever it is said. An offer that never applies said
      * of a thing stays so, made certain from the whole Age, where it does apply.
      */
     private data class Probe(val word: Word, val offer: Offer) {
@@ -220,7 +220,7 @@ class Pairings(private val corpus: WordCorpus, private val standIn: Word? = null
         val chance = if (offer.chance > Offer.NEVER) Offer.CERTAIN else Offer.NEVER
         val certain = offer.copy(chance = chance, ownChanceFromWholeAge = fromTheWholeAge)
         val offered = sense.offers.filterNot { isAnAlternativeTo(offer, it) }.map { if (it == offer) certain else it }
-        val laid = sense.copy(offers = offered, isDefault = true)
+        val laid = sense.copy(offers = offered, isDefault = true, onlyWherePut = false)
         return Probe(Word("$PROBE$index".location(), listOf(laid)), certain)
     }
 
@@ -245,10 +245,16 @@ class Pairings(private val corpus: WordCorpus, private val standIn: Word? = null
     /** What one book did with the offer: never placed it, lost it, kept it to no end, or changed the Age. */
     private enum class InOneBook { NOT_PLACED, CAME_TO_NOTHING, CHANGED_NOTHING, CHANGED }
 
+    /** The one of these the probe is laid before: their part's own page where it is among them, or the first. */
+    private fun wordSpokenTo(takers: Takers): Word {
+        val page = takers.part?.let(words::partPage)
+        return takers.words.firstOrNull { it.id == page?.id } ?: takers.words.first()
+    }
+
     /** Whether the offer holds where [takers] take it: the probe laid before one of them, in several books. */
     private fun holdOf(probe: Probe, takers: Takers, probed: Probed): Hold {
         val viaTheAge = takers.isTheAge || probe.landsOnlyFromTheAge
-        val laid = if (viaTheAge) listOf(probe.word.name, AGE) else listOf(probe.word.name, takers.words.first().name, AGE)
+        val laid = if (viaTheAge) listOf(probe.word.name, AGE) else listOf(probe.word.name, wordSpokenTo(takers).name, AGE)
         val books = SEEDS.map { seed -> inOneBook(probe.offer, probed.read(laid, seed), viaTheAge, probed.writing, seed) }
         return when {
             books.all { it == InOneBook.NOT_PLACED } -> Hold.NEVER_PLACED
