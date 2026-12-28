@@ -294,22 +294,22 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     private var solidBoxesOf: CarBody? = null
 
     /**
-     * Its blocks as boxes in the world as it stands this tick, or null where they are nothing to bump into: standing as blocks,
-     * which are, or turned other than in quarter turns.
+     * Its blocks as boxes in the world as it stands this tick, or null where they are not: standing as blocks, or turned other
+     * than in quarter turns, as [turnedPose] says.
      */
     fun solidBoxes(): List<AABB>? {
         val here = solidPose() ?: return null
         val body = body()
         if (here == solidBoxesFor && body === solidBoxesOf) return solidBoxesThen
-        val boxes = if (isSolidAt(here)) body.solidBoxes.map(here::placeBoxFromFloor) else null
+        val boxes = if (here.isSquare && !isStandingAsBlocks) body.solidBoxes.map(here::placeBoxFromFloor) else null
         solidBoxesFor = here
         solidBoxesOf = body
         solidBoxesThen = boxes
         return boxes
     }
 
-    /** Whether its blocks are something to bump into from outside where it stands as [here] says. */
-    fun isSolidAt(here: CarPose): Boolean = here.isSquare && !isStandingAsBlocks
+    /** How it stands this tick, where it is turned so that its blocks are not boxes in the world. */
+    fun turnedPose(): CarPose? = solidPose()?.takeUnless { it.isSquare || isStandingAsBlocks }
 
     /** Whether it can be stood in, moving in its own space: not standing as blocks, which are stood in as any are. */
     fun canBeStoodIn(): Boolean = !isStandingAsBlocks
