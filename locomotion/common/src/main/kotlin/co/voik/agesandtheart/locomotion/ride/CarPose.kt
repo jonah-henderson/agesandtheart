@@ -78,14 +78,18 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
         private const val SWINGS_AT_MOST = 0.42
         private const val SWINGS_BY = 0.06
 
+        /** The pull it feels only half of, in blocks a tick a tick: a slighter one hardly stirs it, a harder one is felt nearly whole. */
+        private const val SWING_HALF_FELT = 0.006
+
         /** How long it takes to swing out and back, in ticks, and to settle; and how far back a pull is still felt. */
         private const val SWING_PERIOD = 44.0
         private const val SWING_SETTLES_IN = 12.0
         private const val SWING_FELT_FOR = 48
         private const val SWING_STEP = 2
 
-        /** How much of a pull is felt each step after it, as a hanging weight answers one, adding up to all of it. */
+        /** How much of the pull over each step back is felt now, as a hanging weight answers one, adding up to all of it. */
         private val SWING_WEIGHTS: List<Double> = (0..<SWING_FELT_FOR step SWING_STEP)
+            .map { it + SWING_STEP / 2.0 }
             .map { exp(-it / SWING_SETTLES_IN) * sin(2 * PI * it / SWING_PERIOD) }
             .let { felt -> felt.map { it / felt.sum() } }
 
@@ -147,7 +151,7 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
             val facing = onward.scale(cos(turnedBy)).add(trackRight.scale(sin(turnedBy)))
             val right = trackRight.scale(cos(turnedBy)).subtract(onward.scale(sin(turnedBy)))
             val swings = holding.mounting.swings && !isHeldRigid
-            val lean = if (swings) leanOf(track, holding, state, time, right) else rollOf(track, along, facing)
+            val lean = if (swings) leanOf(track, state, time, right) else rollOf(track, along, facing)
             val roughness = Roughness.of(track, holding, state, time, right, leansOut = !swings)
             val up = right.cross(facing)
             val heldAt = before.add(behind).scale(0.5).add(up.scale(roughness.lift))
@@ -213,10 +217,23 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
         }
 
         /** How far its top leans to its [right] as it swings out on bends, in radians: from all the pulls it has lately felt. */
-        private fun leanOf(track: Track, holding: Holding, state: CarState, time: Double, right: Vec3): Double {
-            val felt = SWING_WEIGHTS.withIndex().sumOf { (step, weight) -> weight * pullToTheRight(track, holding.reach, state, time - step * SWING_STEP) }
-            val isFacingBack = right.dot(track.rightAt(state.distanceAt(track, time))) < 0
+        private fun leanOf(track: Track, state: CarState, time: Double, right: Vec3): Double {
+            val along = (0..SWING_WEIGHTS.size).map { state.distanceAt(track, time - it * SWING_STEP) }
+            val pulled = SWING_WEIGHTS.withIndex().sumOf { (step, weight) -> weight * pullBetween(track, along[step + 1], along[step]) }
+            val felt = pulled * abs(pulled) / (abs(pulled) + SWING_HALF_FELT)
+            val isFacingBack = right.dot(track.rightAt(along.first())) < 0
             return SWINGS_AT_MOST * tanh(felt / SWINGS_BY) * if (isFacingBack) -1 else 1
+        }
+
+        /**
+         * How hard the track turned a car going [from] one place [to] another in a step, to the right of the way the track runs.
+         * It is the whole of the turn between them, so a short sharp bend is felt as much wherever in it a step ends.
+         */
+        private fun pullBetween(track: Track, from: Double, to: Double): Double {
+            if (from == to) return 0.0
+            val turn = track.towardAt(to).subtract(track.towardAt(from)).dot(track.rightAt((from + to) / 2))
+            val speed = (to - from) / SWING_STEP
+            return turn * speed / SWING_STEP
         }
 
         /** How hard the track was turning it at [time], to the right of the way the track runs. */

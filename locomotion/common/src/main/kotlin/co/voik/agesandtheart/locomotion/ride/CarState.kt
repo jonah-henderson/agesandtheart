@@ -9,7 +9,8 @@ import kotlin.math.abs
 /**
  * A car's run from [from] to [to], distances along its track, that set off at [departed], a level's game time. How it runs
  * follows from these and the track's climbs and falls between them, unless it [isSteady], as a lift is, and gravity is not
- * felt; or where it set off already moving at [brakingFrom], it is braking to a stop at [to].
+ * felt; or where it set off already moving at [brakingFrom], it is braking to a stop at [to]. One begun on the way carries
+ * on from the journey [before] it, which says where the car was until then.
  */
 data class Journey(
     val from: Double,
@@ -20,6 +21,7 @@ data class Journey(
     val isSteady: Boolean = false,
     val speedLimit: Double? = null,
     val startingSpeed: Double? = null,
+    val before: Journey? = null,
 ) {
 
     /** The run as last worked out, and the track it was worked out on. */
@@ -39,11 +41,24 @@ data class Journey(
     val isOnward: Boolean get() = to >= from
 
     fun distanceAt(track: Track, time: Double): Double {
+        if (before != null && time < departed) return before.distanceAt(track, time)
         val gone = runOn(track).distanceAt(time - departed)
         return if (isOnward) from + gone else from - gone
     }
 
-    fun speedAt(track: Track, time: Double): Double = runOn(track).speedAt(time - departed)
+    fun speedAt(track: Track, time: Double): Double {
+        if (before != null && time < departed) return before.speedAt(track, time)
+        return runOn(track).speedAt(time - departed)
+    }
+
+    /** It as the journey before one begun at [time]: with what came before it only as far back as is still felt then. */
+    fun rememberedAt(time: Long): Journey {
+        val hasOutlastedTheOneBefore = time - departed >= REMEMBERED_FOR
+        return copy(before = if (hasOutlastedTheOneBefore) null else before?.rememberedAt(time))
+    }
+
+    /** It and all before it begun [ticks] sooner. */
+    fun begunSooner(ticks: Long): Journey = copy(departed = departed - ticks, before = before?.begunSooner(ticks))
 
     fun isOverBy(track: Track, time: Double): Boolean = time - departed >= runOn(track).ticks
 
@@ -51,7 +66,10 @@ data class Journey(
     fun endsAt(track: Track): Double = departed + runOn(track).ticks
 
     companion object {
-        val CODEC: Codec<Journey> = RecordCodecBuilder.create { instance ->
+        /** How long after a change of journey the one before it is kept, in ticks: at least as long as a swinging car feels a bend. */
+        const val REMEMBERED_FOR = 60
+
+        val CODEC: Codec<Journey> = Codec.recursive("Journey") { journeyCodec -> RecordCodecBuilder.create { instance ->
             instance.group(
                 Codec.DOUBLE.fieldOf("from").forGetter(Journey::from),
                 Codec.DOUBLE.fieldOf("to").forGetter(Journey::to),
@@ -61,10 +79,13 @@ data class Journey(
                 Codec.BOOL.optionalFieldOf("steady", false).forGetter(Journey::isSteady),
                 Codec.DOUBLE.optionalFieldOf("speed_limit").forGetter { Optional.ofNullable(it.speedLimit) },
                 Codec.DOUBLE.optionalFieldOf("starting_speed").forGetter { Optional.ofNullable(it.startingSpeed) },
-            ).apply(instance) { from, to, departed, pace, brakingFrom, isSteady, speedLimit, startingSpeed ->
-                Journey(from, to, departed, pace, brakingFrom.orElse(null), isSteady, speedLimit.orElse(null), startingSpeed.orElse(null))
+                journeyCodec.optionalFieldOf("before").forGetter { Optional.ofNullable(it.before) },
+            ).apply(instance) { from, to, departed, pace, brakingFrom, isSteady, speedLimit, startingSpeed, before ->
+                Journey(
+                    from, to, departed, pace, brakingFrom.orElse(null), isSteady, speedLimit.orElse(null), startingSpeed.orElse(null), before.orElse(null),
+                )
             }
-        }
+        } }
     }
 }
 
@@ -119,7 +140,11 @@ data class CarState(
         val here = distanceAt(track, time.toDouble())
         val speed = speedAt(track, time.toDouble())
         if (!Run.hasRoomToCarryOn(abs(journey.to - here), pace, speed)) return null
-        return copy(journey = Journey(here, journey.to, time, pace, isSteady = journey.isSteady, speedLimit = speedLimit, startingSpeed = speed))
+        val carryingOn = Journey(
+            here, journey.to, time, pace,
+            isSteady = journey.isSteady, speedLimit = speedLimit, startingSpeed = speed, before = journey.rememberedAt(time),
+        )
+        return copy(journey = carryingOn)
     }
 
     /** Braking to a halt from where it is at [time], as sharply as [pace] stops; null where it is not moving. */
@@ -156,7 +181,7 @@ data class CarState(
         val speed = speedAt(track, time.toDouble())
         val isTooNearToBrake = abs(stopAt - here) < NEAR_ENOUGH || speed <= 0
         if (isTooNearToBrake) return copy(journey = null, standingAt = here)
-        return copy(journey = Journey(here, stopAt, time, pace, brakingFrom = speed))
+        return copy(journey = Journey(here, stopAt, time, pace, brakingFrom = speed, before = journey?.rememberedAt(time)))
     }
 
     /** Turning right round where it stands, or null where it is busy. */

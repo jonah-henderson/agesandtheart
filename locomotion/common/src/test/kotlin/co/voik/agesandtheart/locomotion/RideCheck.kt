@@ -35,12 +35,21 @@ class RideCheck : FunSpec({
     /** A car held by [mounting] as the debug car is, without it: its blocks are ours, which cannot be made once the registries are frozen. */
     fun heldBy(mounting: Mounting) = Holding(mounting, Vec3.ZERO, HALF_A_CAR)
 
-    fun laid(course: Course): Track {
-        val anchors = course.anchorsFrom(Vec3(100.0, 80.0, -40.0), Vec3(0.0, 0.0, 1.0)).map(BlockPos::containing)
+    fun laid(anchors: List<BlockPos>, mounting: Mounting): Track {
         val network = anchors.zipWithNext().fold(TrackNetwork(anchors.toSet(), emptyList())) { laid, (from, to) ->
-            laid.withLink(from, to, course.mounting.gauge, holdsLaidTrack = false).first
+            laid.withLink(from, to, mounting.gauge, holdsLaidTrack = false).first
         }
         return network.trackOf(checkNotNull(network.chainThrough(anchors.first())))
+    }
+
+    fun laid(course: Course): Track =
+        laid(course.anchorsFrom(Vec3(100.0, 80.0, -40.0), Vec3(0.0, 0.0, 1.0)).map(BlockPos::containing), course.mounting)
+
+    /** How far a car's top leans to its right, in degrees. */
+    fun leanOf(pose: CarPose): Double {
+        val up = pose.turned.transform(org.joml.Vector3d(0.0, 1.0, 0.0))
+        val right = pose.facing.cross(Vec3(0.0, 1.0, 0.0)).normalize()
+        return kotlin.math.asin(up.x * right.x + up.y * right.y + up.z * right.z) * 180 / PI
     }
 
     for (course in Course.entries) {
@@ -154,6 +163,37 @@ class RideCheck : FunSpec({
         }
     }
 
+    test("a swinging car does not tremble at full speed along track that is nearly straight") {
+        val mounting = Course.STRAIGHT.mounting
+        val drifting = (0..40).map { BlockPos(it / 3, 80, it * 8) }
+        val track = laid(drifting, mounting)
+        val sent = checkNotNull(CarState().sent(0, track, Pace.SMOOTH))
+        val ticks = (0..20_000).first { sent.isAtRest(track, it.toDouble()) }
+        val leans = (0..ticks).map { leanOf(CarPose.of(track, Holding(mounting, Vec3.ZERO, ON_ONE_BOGEY), sent, it.toDouble())) }
+        val fastest = leans.zipWithNext { a, b -> abs(b - a) }.max()
+        println("nearly straight: leans at most ${leans.maxOf(::abs)} degrees, by at most $fastest a tick")
+        check(fastest < TREMBLES_FROM) { "it leaned $fastest degrees in a tick" }
+    }
+
+    test("a throttle change or the brakes on a bend leave a swinging car leaning as it was") {
+        val track = laid(Course.MAGLEV)
+        val mounting = Course.STRAIGHT.mounting
+        val sent = checkNotNull(CarState().sent(0, track, Pace.SMOOTH))
+        fun leanAt(state: CarState, time: Double) = leanOf(CarPose.of(track, heldBy(mounting), state, time))
+        val mostLeaning = (0L..400L).maxBy { abs(leanAt(sent, it.toDouble())) }
+        val lean = leanAt(sent, mostLeaning.toDouble())
+        val throttledBack = checkNotNull(sent.carriedOnAt(mostLeaning, track, Pace.SMOOTH, Pace.SMOOTH.topSpeed / 2))
+        val braking = checkNotNull(sent.stopped(mostLeaning, track, Pace.SMOOTH))
+        val forgetful = throttledBack.copy(journey = throttledBack.journey?.copy(before = null))
+        println("on the bend: leans $lean, and ${leanAt(forgetful, mostLeaning.toDouble())} with nothing remembered")
+        check(abs(lean) > 5) { "it leaned only $lean on a real bend" }
+        for (changed in listOf(throttledBack, braking)) {
+            check(abs(leanAt(changed, mostLeaning.toDouble()) - lean) < 1e-6) { "it leaned $lean, then ${leanAt(changed, mostLeaning.toDouble())}" }
+            val written = CarState.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, changed).orThrow
+            check(CarState.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, written).orThrow == changed) { "it is not kept as it was" }
+        }
+    }
+
     test("a clock corrected late and unevenly still runs evenly") {
         val clock = RideClock()
         val random = java.util.Random(7)
@@ -180,4 +220,8 @@ class RideCheck : FunSpec({
 })
 
 private const val HALF_A_CAR = 1.5
+private const val ON_ONE_BOGEY = 0.25
 private const val NO_VISIBLE_LEAN = 0.01
+
+/** How far a swinging car leans in a tick where it is seen to tremble rather than sway, in degrees. */
+private const val TREMBLES_FROM = 1.5

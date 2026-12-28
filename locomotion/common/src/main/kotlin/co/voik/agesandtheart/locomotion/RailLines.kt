@@ -365,7 +365,7 @@ data class RailLine(
 
     /** This line with everything under way in it begun [ticks] sooner. */
     fun begunSooner(ticks: Long): RailLine = copy(
-        car = car.copy(journey = car.journey?.let { it.copy(departed = it.departed - ticks) }, turnedAt = car.turnedAt?.minus(ticks)),
+        car = car.copy(journey = car.journey?.begunSooner(ticks), turnedAt = car.turnedAt?.minus(ticks)),
         crossing = crossing?.let { it.copy(departed = it.departed - ticks) },
         throttleLever = throttleLever?.let { it.copy(startedAt = it.startedAt - ticks) },
         steeringLever = steeringLever?.let { it.copy(startedAt = it.startedAt - ticks) },
