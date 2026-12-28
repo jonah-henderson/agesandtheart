@@ -309,13 +309,14 @@ private class Drawing(
         val part = phrase.part ?: return null
         val holdsMembersToChooseBetween = part.holds == Holds.WEIGHTED_SET || (part.holds == Holds.CATALOGUE && !part.open)
         val bars = phrase.own.filterIsInstance<Effect.Restricts>().filter { it.aspect == part }.map { it.bars }
-        return if (!holdsMembersToChooseBetween || bars.isEmpty()) null else membersClearing(part, bars)
+        return if (!holdsMembersToChooseBetween || bars.isEmpty()) null else membersClearing(part, bars, phrase.placements.any(Placement::reachesHeldBack))
     }
 
-    /** The members of [part] the Age could hold that clear every one of [bars], or null where none does. */
-    private fun membersClearing(part: Aspect, bars: List<Map<String, Double>>): Set<String>? {
+    /** The members of [part] a broad word may land on, or with [evenHeldBack] every one, that clear all of [bars]; null where none does. */
+    private fun membersClearing(part: Aspect, bars: List<Map<String, Double>>, evenHeldBack: Boolean = false): Set<String>? {
+        val pool = if (evenHeldBack) world.candidatesFor(part) else world.availableToBroadWordsIn(part)
         fun clearsEveryBar(member: Taggable) = bars.all { Bars.cleared(world.tagsOf(member), it) }
-        return world.availableToBroadWordsIn(part).filter(::clearsEveryBar).map { it.key }.toSet().ifEmpty { null }
+        return pool.filter(::clearsEveryBar).map { it.key }.toSet().ifEmpty { null }
     }
 
     /**

@@ -298,7 +298,7 @@ private class Pass(
         val offer = reaching.offer.copy(value = matching.filled(reaching.offer))
         val effects = matching.effectsOf(sense, part, acceptance, reaching.offer)
         val alongWithIt = reaching.carrying.map(Travelling::page) + reaching.reshapedBy
-        return Placement(reaching.page, offer, at, part, effects, alongWithIt, reaching.joined)
+        return Placement(reaching.page, offer, at, part, effects, alongWithIt, reaching.joined, reachesHeldBack = acceptance.reachesHeldBack)
     }
 
     /**

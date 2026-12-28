@@ -276,13 +276,14 @@ class Sections(private val corpus: WordCorpus) {
         val fromTheAge = if (acceptance.chanceFromWholeAge == Offer.CERTAIN) "" else "  ${percent(acceptance.chanceFromWholeAge)} from the whole Age"
         val dangling = if (acceptance.canResolveDanglingOffers) "" else "  never a dangling page"
         val tagsForIt = if (acceptance.tagsOnlyWhenOfferedForIt) "  a #tag only for it" else ""
+        val heldBack = if (acceptance.reachesHeldBack) "  even members kept from broad words" else ""
         val pickedOut = if (acceptance.picksOut == null) "" else "  picks out members after no and only"
         return listOf(
             Ink(acceptance.concept.path.padEnd(CONCEPT_WIDTH), Palette.parameter),
             Ink(only, Palette.chosen),
             Ink(" → ", Palette.faint),
             Ink(outcome, Palette.value),
-            Ink(fromTheAge + dangling + tagsForIt + pickedOut, Palette.faint),
+            Ink(fromTheAge + dangling + tagsForIt + pickedOut + heldBack, Palette.faint),
         )
     }
 

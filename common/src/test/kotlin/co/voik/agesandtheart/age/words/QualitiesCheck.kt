@@ -64,6 +64,17 @@ class QualitiesCheck : FunSpec({
         check(Effect.Chooses(Aspect.UNDERGROUND, "great_halls") in effects("delved age")) { "delved age: ${effects("delved age")}" }
     }
 
+    test("`rich` is bigger patches of ore and never a bigger tree, and more of the trees and flowers it is said of") {
+        for (row in listOf("rich features age", "rich trees age", "rich flowers age")) {
+            check(set(row, Aspect.FEATURES, "size").isEmpty()) { "$row sized more than its ore: ${effects(row)}" }
+        }
+        check(set("rich features age", Aspect.FEATURES, "ore_size") == listOf("0.5..1.0")) { "rich features: ${effects("rich features age")}" }
+        for (row in listOf("rich trees age", "rich flowers age")) {
+            check(effects(row).any { it is Effect.Abundance }) { "$row brought no more of them: ${effects(row)}" }
+        }
+        check(effects("rich features age").none { it is Effect.Abundance }) { "rich features brought more of everything" }
+    }
+
     test("`charged`: thunder, the aurora and storms of the whole Age; a charged sky's aurora; a charged creeper, and only that") {
         val age = effects("charged age")
         check(set("charged age", Aspect.WEATHER, "thunder") == listOf("0.7..1.0")) { "charged age did not thunder: $age" }

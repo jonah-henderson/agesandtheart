@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "A deposit of ore, and nothing about whether it is worth having: `rich` is the word that means that."
+    "A deposit of ore, and nothing about whether it is worth having: `rich` is the word that means that, and its lean toward ore is already the oftener, so said of ores it only asks for them -- every one, the diamonds and emeralds broad words never reach among them (Jonah, 2026-12-28)."
   ],
   "speech": "plural",
   "kind": "features",
@@ -24,6 +24,15 @@
           "chooses": "features"
         }
       ]
+    },
+    {
+      "concept": "bounty",
+      "becomes": [
+        {
+          "abundance": 1.0
+        }
+      ],
+      "reaches_held_back": true
     }
   ]
 }

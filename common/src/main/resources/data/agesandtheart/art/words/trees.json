@@ -27,6 +27,14 @@
       ]
     },
     {
+      "concept": "bounty",
+      "becomes": [
+        {
+          "abundance": "$"
+        }
+      ]
+    },
+    {
       "concept": "colour",
       "becomes": [
         {

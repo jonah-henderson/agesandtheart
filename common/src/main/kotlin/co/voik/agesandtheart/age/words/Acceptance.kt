@@ -20,6 +20,7 @@ import java.util.Optional
  * { "concept": "block", "becomes": [ { "sets": "foliage" } ], "tags_only_when_offered_for_it": true }
  * { "concept": "colour", "becomes": [ { "sets": "colour" } ], "picks_out": "$" }
  * { "concept": "size", "becomes": [ { "sets": "size" } ], "picks_out": { "0.5..0.5": "large" } }
+ * { "concept": "bounty", "becomes": [ { "abundance": 1.0 } ], "reaches_held_back": true }
  * ```
  */
 data class Acceptance(
@@ -41,6 +42,11 @@ data class Acceptance(
     val tagsOnlyWhenOfferedForIt: Boolean = false,
     /** Which of its members the value picks out where the thing is struck or kept, or null where it picks out none. */
     val picksOut: PickedOut? = null,
+    /**
+     * Whether a group taking this is every member it describes, those kept from broad words among them: `rich ores` are
+     * the diamonds too, where `plentiful ores` leaves them as they were.
+     */
+    val reachesHeldBack: Boolean = false,
 ) {
     companion object {
         val CODEC: Codec<Acceptance> = AcceptanceSpelling.CODEC.flatXmap(AcceptanceSpelling::read) { DataResult.success(AcceptanceSpelling.of(it)) }
@@ -119,6 +125,7 @@ private data class AcceptanceSpelling(
     val canResolveDanglingOffers: Boolean,
     val tagsOnlyWhenOfferedForIt: Boolean,
     val picksOut: PickedOut?,
+    val reachesHeldBack: Boolean,
 ) {
     fun read(): DataResult<Acceptance> {
         val outcomes = listOfNotNull(
@@ -131,7 +138,9 @@ private data class AcceptanceSpelling(
         val outcome = outcomes.singleOrNull()
             ?: return DataResult.error { "an acceptance of ${PackNames.spell(concept)} names ${outcomes.size} outcomes, where it takes exactly one" }
         val filter = only?.map({ ValueFilter.OneOf(it.toSet()) }, { ValueFilter.Clearing(it) }) ?: ValueFilter.Anything
-        return DataResult.success(Acceptance(concept, filter, outcome, chanceFromWholeAge, canResolveDanglingOffers, tagsOnlyWhenOfferedForIt, picksOut))
+        return DataResult.success(
+            Acceptance(concept, filter, outcome, chanceFromWholeAge, canResolveDanglingOffers, tagsOnlyWhenOfferedForIt, picksOut, reachesHeldBack),
+        )
     }
 
     companion object {
@@ -154,6 +163,7 @@ private data class AcceptanceSpelling(
                 canResolveDanglingOffers = acceptance.canResolveDanglingOffers,
                 tagsOnlyWhenOfferedForIt = acceptance.tagsOnlyWhenOfferedForIt,
                 picksOut = acceptance.picksOut,
+                reachesHeldBack = acceptance.reachesHeldBack,
             )
         }
 
@@ -173,10 +183,11 @@ private data class AcceptanceSpelling(
                 Codec.BOOL.optionalFieldOf("can_resolve_dangling_offers", true).forGetter(AcceptanceSpelling::canResolveDanglingOffers),
                 Codec.BOOL.optionalFieldOf("tags_only_when_offered_for_it", false).forGetter(AcceptanceSpelling::tagsOnlyWhenOfferedForIt),
                 PickedOut.CODEC.optionalFieldOf("picks_out").forGetter { Optional.ofNullable(it.picksOut) },
-            ).apply(instance) { concept, only, becomes, folds, renames, scales, drops, fromWholeAge, resolvesDangling, tagsOnlyForIt, picksOut ->
+                Codec.BOOL.optionalFieldOf("reaches_held_back", false).forGetter(AcceptanceSpelling::reachesHeldBack),
+            ).apply(instance) { concept, only, becomes, folds, renames, scales, drops, fromWholeAge, resolvesDangling, tagsOnlyForIt, picksOut, reachesHeldBack ->
                 AcceptanceSpelling(
                     concept, only.orElse(null), becomes.orElse(null), folds, renames.orElse(null), scales.orElse(null), drops,
-                    fromWholeAge, resolvesDangling, tagsOnlyForIt, picksOut.orElse(null),
+                    fromWholeAge, resolvesDangling, tagsOnlyForIt, picksOut.orElse(null), reachesHeldBack,
                 )
             }
         }

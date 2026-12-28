@@ -4,6 +4,7 @@ import co.voik.agesandtheart.age.LinkAnchor
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Polarity
 import co.voik.agesandtheart.age.resolution.Effect
+import co.voik.agesandtheart.age.words.Acceptance
 import co.voik.agesandtheart.age.words.Offer
 import net.minecraft.resources.Identifier
 
@@ -93,4 +94,6 @@ data class Placement(
     val joined: Int? = null,
     /** The offer's chance where it was said of a thing, and its chance from the whole Age, times the part's, where `age` handed it out. */
     val chance: Double = offer.chance,
+    /** Whether the group that took it is every member it describes, those kept from broad words too ([Acceptance.reachesHeldBack]). */
+    val reachesHeldBack: Boolean = false,
 )

@@ -164,7 +164,7 @@ object Richness {
             val claim = claims[grown.feature]
             val sizes = listOfNotNull(
                 (claim?.size ?: features.steer(Features.SIZE, seed, member = grown.feature)).takeIf { grown.takesSize },
-                features.steer(Features.ORE_SIZE, seed).takeIf { grown.isOre },
+                features.steer(Features.ORE_SIZE, seed, member = grown.feature).takeIf { grown.isOre },
                 features.steer(Features.THICKNESS, seed, member = grown.feature).takeIf { grown.takesThickness },
             )
             val times = (claim?.density ?: Rung.ORDINARY) * timesTheSize(sizes.maxOrNull())

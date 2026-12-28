@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "What a world holds in the ground, and its waters give up to a line: treasure far oftener (Jonah, 2026-10-21). Bigger only where it is said of ore, since rich trees are not. The query is the fact -- these are ore -- and the weights are the judgement, because which ore is a prize is a fact about the game's economy and not about the rock.",
+    "What a world holds in the ground, and its waters give up to a line: treasure far oftener (Jonah, 2026-10-21). Bigger is the ore alone: `rich ores` come in bigger patches and oftener, `rich trees` and `rich flowers` only oftener. The query is the fact -- these are ore -- and the weights are the judgement, because which ore is a prize is a fact about the game's economy and not about the rock.",
     "",
     "`rich underground` and `rich rock` are thick with ore, in bigger patches, and on vanilla's rock its large veins come far oftener."
   ],
@@ -28,12 +28,18 @@
       "for": "waters"
     },
     {
+      "concept": "bounty",
+      "value": 1.5,
+      "for": "features",
+      "chance_from_whole_age": 0.0
+    },
+    {
       "for": "features",
       "chance_from_whole_age": 0.0,
       "means": [
         {
           "bends": {
-            "features.size": "0.5..1.0"
+            "features.ore_size": "0.5..1.0"
           }
         }
       ]

@@ -18,6 +18,8 @@ import co.voik.agesandtheart.math.mix64
 import co.voik.agesandtheart.math.unitDouble
 import net.minecraft.resources.Identifier
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource
+import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.roundToInt
 
 /** The parts of the world that grow in places, so naming a member asks for more where it grows. */
@@ -67,8 +69,11 @@ private fun Resolving.weighedIn(
     val curatedMembers = curated.toHashSet()
     // Kept from broad words so that `teeming monsters` brings no wardens; `no monsters` strikes them all the same.
     val struckThoughHeldBack = world.candidatesFor(aspect).filter { it !in curatedMembers && isStruckByA(speaking, it) }
+    // A group may be said to hold them all the same: `rich ores` are the diamonds too.
+    val spokenOf = speaking.flatMap { it.members.orEmpty() }.toSet()
+    val spokenOfThoughHeldBack = world.candidatesFor(aspect).filter { it !in curatedMembers && it.key in spokenOf }
     val named = speaking.flatMap(::namedBy).distinct().mapNotNull(aspect::presetFor)
-    val drawnFrom = (curated + named + struckThoughHeldBack).distinct()
+    val drawnFrom = (curated + named + struckThoughHeldBack + spokenOfThoughHeldBack).distinct()
     val asked = drawnFrom.mapNotNull { member -> claimForMember(member, pool, speaking, aspect, member in curatedMembers, ground) }
     val claims = broughtWhereThereIsNone(asked, aspect, ground)
     loseWhatWasStruck(speaking, claims, ::namedBy)
@@ -257,13 +262,18 @@ private fun Resolving.asksFor(member: Taggable, tags: Map<String, Double>, said:
     return said.polarity == Polarity.ASSERTED && (namesIt || insistsOn(member, tags, said, aspect))
 }
 
-/** How many times as much of a member [landings] ask for: every abundance among them, a joined run counted once. */
+/**
+ * How many times as much of a member [landings] ask for: every abundance among them, and of a joined run the one furthest
+ * from ordinary, so `rich and plentiful ores` are plentiful whichever is written first.
+ */
 internal fun abundanceOf(landings: List<Landing>): Double {
-    val asking = landings.filter { landing -> landing.effects.any { it is Effect.Abundance } }
-    val counted = asking.withIndex().distinctBy { (at, landing) -> landing.joined ?: (-1 - at) }.map { it.value }
-    return counted.fold(Rung.ORDINARY) { held, landing ->
-        held * landing.effects.filterIsInstance<Effect.Abundance>().fold(Rung.ORDINARY) { rung, it -> rung * it.rung }
+    val asked = landings.mapNotNull { landing ->
+        val rungs = landing.effects.filterIsInstance<Effect.Abundance>().map { it.rung }
+        if (rungs.isEmpty()) null else landing.joined to rungs.fold(Rung.ORDINARY, Double::times)
     }
+    val (alone, joined) = asked.partition { (run, _) -> run == null }
+    val ofEachRun = joined.groupBy({ (run, _) -> run }, { (_, rung) -> rung }).values.map { rungs -> rungs.maxBy { abs(ln(it)) } }
+    return (alone.map { (_, rung) -> rung } + ofEachRun).fold(Rung.ORDINARY, Double::times)
 }
 
 /**

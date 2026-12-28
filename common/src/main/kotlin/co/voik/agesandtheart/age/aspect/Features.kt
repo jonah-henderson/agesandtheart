@@ -240,8 +240,8 @@ object Features {
         ).perBiome().perMember(honouredWhere(FeatureShape::honoursSize))
 
     /**
-     * How big a patch of ore is, for the ore alone: `rich underground` is thick with ore in bigger patches, where a
-     * [SIZE] said of the whole Age would grow its trees with it. An ore takes the larger of the two.
+     * How big a patch of ore is, for the ore alone: `rich underground` and `rich features` are thick with ore in bigger
+     * patches, where a [SIZE] said of them would grow the trees too. An ore takes the larger of the two.
      */
     val ORE_SIZE = Parameter.ranged(
         "ore_size",
@@ -251,7 +251,7 @@ object Features {
             Parameter.Landmark(0.0, "ordinary"),
             Parameter.Landmark(1.0, "as big as it gets"),
         ),
-    )
+    ).perMember(honouredWhere { feature, _ -> FeatureShape.laysOre(feature) })
     val THICKNESS = Parameter.ranged(
         "thickness",
         help = "How thick a patch of them is.",
@@ -469,7 +469,7 @@ object Features {
          */
         fun sizeOf(feature: Holder<VanillaPlacedFeature>): Double? {
             val saidOfIt = options.steer(SIZE, salt, member = keyOf(feature))
-            val saidOfOre = if (FeatureShape.laysOre(feature)) options.steer(ORE_SIZE, salt) else null
+            val saidOfOre = if (FeatureShape.laysOre(feature)) options.steer(ORE_SIZE, salt, member = keyOf(feature)) else null
             val said = listOfNotNull(saidOfIt, saidOfOre).maxOrNull()
             val veins = veinsOf(feature) ?: return said
             return ((said ?: 0.0) + veins * LARGEST_FOR_VEINS).coerceAtMost(1.0)
