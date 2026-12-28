@@ -41,13 +41,7 @@ class GolemOnServerCheck : FunSpec({
      * Sprints until [isDone], or for as long as a golem could need. It looks for something to fight at random moments, so no
      * fixed time short of that is always enough.
      */
-    fun sprintUntil(isDone: () -> Boolean) {
-        var sprinted = 0
-        while (sprinted < LONG_ENOUGH_TO_FELL_A_ZOMBIE && !isDone()) {
-            server.sprint(LOOKED_EVERY)
-            sprinted += LOOKED_EVERY
-        }
-    }
+    fun sprintUntil(isDone: () -> Boolean) = server.sprintUntil(LONG_ENOUGH_TO_FELL_A_ZOMBIE, isDone)
 
     fun clear(vararg tags: String) = tags.forEach { inWorld("kill @e[tag=$it]") }
 
@@ -226,9 +220,6 @@ private const val FULL_CHARGE = 48
 
 /** Four shots at a shot a second, with time to find the zombie and turn to it. */
 private const val LONG_ENOUGH_TO_FELL_A_ZOMBIE = 160
-
-/** How many ticks pass between looks at whether a golem has done what is waited for. */
-private const val LOOKED_EVERY = 10
 
 /** A plain charge's worth of shots at a shot every two seconds, and a little more. */
 private const val FILLING_FROM_EMPTY_IN_A_BEAM = FULL_CHARGE * 40 + 40

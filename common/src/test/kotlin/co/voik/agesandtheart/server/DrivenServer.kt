@@ -56,6 +56,18 @@ class DrivenServer private constructor(lent: () -> RunningServer) {
     }
 
     /**
+     * Sprints a little at a time until [isDone], or for [atMost] ticks: for what happens at no fixed moment, with [atMost]
+     * longer than any luck should make it take. Whether it was done is for the check to ask.
+     */
+    fun sprintUntil(atMost: Int, isDone: () -> Boolean) {
+        var sprinted = 0
+        while (sprinted < atMost && !isDone()) {
+            sprint(LOOKED_EVERY)
+            sprinted += LOOKED_EVERY
+        }
+    }
+
+    /**
      * Steps a frozen server [ticks] ticks, returning once its clock has moved exactly that far — nothing else
      * moves a frozen clock, so that is the step being over.
      */
@@ -131,6 +143,9 @@ class DrivenServer private constructor(lent: () -> RunningServer) {
         /** What `tick query` says while a sprint is still running. */
         private const val SPRINTING = "is sprinting"
         private const val POLL_MILLIS = 50L
+
+        /** How many ticks [sprintUntil] runs between looks. */
+        private const val LOOKED_EVERY = 10
 
         /** A minute of polling, after which whatever was waited on is taken to have hung. */
         private const val MOST_POLLS = 1_200

@@ -63,9 +63,14 @@ class LightPulseOnServerCheck : FunSpec({
         set(PUT_OUT_X + 1, Y, Z, "minecraft:air")
         server.sprint(SETTLING_TICKS)
         ride(STRANDED, PUT_OUT_X)
-        server.sprint(SETTLING_TICKS)
+        fun isRiding() = passes("as @e[tag=$STRANDED] on vehicle if entity @s")
+        server.sprintUntil(LONG_ENOUGH_TO_BE_LET_OUT) { !isRiding() }
+        check(!isRiding()) {
+            val pulse = inWorld("execute as @e[tag=$STRANDED] on vehicle run data get entity @s")
+            val emitter = inWorld("data get block ${PUT_OUT_X + 2} $Y $Z")
+            "a rider in the dark was never let out: $pulse; the emitter: $emitter"
+        }
         check(isWithin(STRANDED, PUT_OUT_X + 3, Z)) { "a rider in the dark went on all the same" }
-        check(!passes("if entity @e[type=agesandtheart:player_light_pulse]")) { "a rider in the dark was never let out" }
     }
 
     /** A conduit from a capacitor into the back of a lens open as far as [aperture], with nothing past it but air and a floor. */
@@ -114,5 +119,8 @@ class LightPulseOnServerCheck : FunSpec({
         /** Three blocks to the corner, seven to the receiver, two on and three down; and one to get under way. */
         const val TICKS_TO_THE_DEAD_END = 16
         const val TICKS_BACK = 60
+
+        /** Light that is not there is waited for half a second; this is far past it. */
+        const val LONG_ENOUGH_TO_BE_LET_OUT = 200
     }
 }
