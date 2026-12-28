@@ -639,7 +639,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
             pace = pace,
             car = CarState(facesOnward = facesOnward, standingAt = standingAt),
             onLeg = legs.startedFrom,
-            body = kept(body, level, abilitiesWith(RailLine.abilitiesOf(laid), body), layouts),
+            body = kept(body, level, RailLine.abilitiesOf(laid).withBody(body), layouts),
         )
         keep(line)
         return line
@@ -656,11 +656,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     }
 
     /** What [line]'s car can do, for the controls its panels may carry. */
-    fun abilitiesOf(line: RailLine, level: ServerLevel): PanelAbilities = abilitiesWith(line.panelAbilities, bodyOf(line, level))
-
-    /** [abilities], with whether a car built of [body] can turn round: where it stands on a single bogey of some gauge. */
-    private fun abilitiesWith(abilities: PanelAbilities, body: CarBody): PanelAbilities =
-        abilities.copy(canTurnRound = body.holdings.any { body.isOnASingleBogey(it.mounting) })
+    fun abilitiesOf(line: RailLine, level: ServerLevel): PanelAbilities = line.panelAbilities.withBody(bodyOf(line, level))
 
     /** The body the car on [line] is built of, as changed on board: the debug car's until it is given one. */
     fun bodyOf(line: RailLine, level: ServerLevel): CarBody =
@@ -685,7 +681,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         fun needsABody(line: RailLine) = line.body?.let { CarBodies.of(level)[it.id] }?.let { !isAnOldDebugCar(it, line) } != true
         for (line in all.filter(::needsABody)) {
             val debugBody = CarBody.debug(line.mountings)
-            keep(line.copy(body = kept(debugBody, level, abilitiesWith(line.panelAbilities, debugBody))))
+            keep(line.copy(body = kept(debugBody, level, line.panelAbilities.withBody(debugBody))))
         }
         CarBodies.of(level).keepOnly(all.mapNotNullTo(mutableSetOf()) { it.body?.id })
     }
@@ -1663,7 +1659,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val before = line.body
         val isUnchanged = before != null && CarBodies.of(level)[before.id]?.isBuiltAs(found.body) == true
         val id = if (before != null && isUnchanged) before.id else CarBodies.of(level).add(found.body)
-        val abilities = abilitiesWith(line.panelAbilities, found.body)
+        val abilities = line.panelAbilities.withBody(found.body)
         val panels = found.body.panels.map { LinePanel(it.cell, (found.panels[it.cell] ?: line.panelAt(it.cell)).tidied(abilities)) }
         if (found.stillOpen.isNotEmpty()) doorsDue[line.id] = DoorsDue(found.stillOpen.keys, opens = false, level.gameTime + DOORS_SHUT_AFTER)
         return LineBody(id, found.body.holdings, panels, changed = found.stillOpen, opensDoorsAtDocks = before?.opensDoorsAtDocks ?: true)

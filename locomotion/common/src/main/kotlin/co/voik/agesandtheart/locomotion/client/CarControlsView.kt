@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.client.sendToServer
+import co.voik.agesandtheart.locomotion.EditCarPanelPayload
 import co.voik.agesandtheart.locomotion.InstrumentPanelBlockEntity
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.Locomotion
@@ -21,11 +22,13 @@ import co.voik.agesandtheart.locomotion.panel.PlacedControl
 import co.voik.agesandtheart.locomotion.ride.CarFrame
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import net.minecraft.client.Minecraft
+import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.item.Item
 import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.EntityHitResult
 import net.minecraft.world.phys.HitResult
 
 /**
@@ -59,7 +62,9 @@ object CarControlsView {
         val isSeatedToDrive = car != null && line != null && seat != null && SeatedDriving.throttleBefore(seat, car.body(), line::panelAt) != null
         if (isSeatedToDrive && !wasSeatedToDrive) player?.sendOverlayMessage(drivingKeysHint(minecraft))
         wasSeatedToDrive = isSeatedToDrive
-        val isLooking = player != null && pose != null && line != null && minecraft.gui.screen() == null
+        if (player != null) openTheEditorClicked(minecraft, player, aboard = car)
+        val isSneakingAboard = player != null && !player.isPassenger && player.isSecondaryUseActive
+        val isLooking = player != null && pose != null && line != null && minecraft.gui.screen() == null && !isSneakingAboard
         pointedAt = if (isLooking) {
             CarPanels.pressAimedAt(car.body(), line::panelAt, pose.fromFloorOf(player.getEyePosition()), pose.turnedBack(player.lookAngle))
         } else {
@@ -73,6 +78,25 @@ object CarControlsView {
         var isClicked = false
         while (minecraft.options.keyUse.consumeClick()) isClicked = true
         if (isClicked) sendToServer(WorkPanelPayload(aimed.cell, aimed.press))
+    }
+
+    /**
+     * Opens the editor of a panel [player] clicks on a car that does not stand as blocks, the one they are [aboard] or one they
+     * look at from outside: any panel, sneaking, or a blank one, as a panel standing in the world does. A click elsewhere is
+     * left alone. It is worked out here because a moving car is not where this client has it by the server's reckoning.
+     */
+    private fun openTheEditorClicked(minecraft: Minecraft, player: LocalPlayer, aboard: RailCar?) {
+        val mayEdit = !player.isPassenger && !player.isSpectator && !RailCar.isClickedPastOnThisClient && minecraft.gui.screen() == null
+        if (!mayEdit) return
+        val car = aboard ?: (minecraft.hitResult as? EntityHitResult)?.entity as? RailCar ?: return
+        val pose = car.pose ?: return
+        val line = LinesSeen.line(car.level(), car.lineId) ?: return
+        val body = car.body()
+        val cell = CarPanels.panelAimedAt(body, line::panelAt, pose.fromFloorOf(player.getEyePosition()), pose.turnedBack(player.lookAngle)) ?: return
+        val layout = line.panelAt(cell)
+        val opensTheEditor = layout.isBlank || player.isSecondaryUseActive
+        if (!opensTheEditor || !minecraft.options.keyUse.consumeClick()) return
+        PanelScreen.receivedForACar(EditCarPanelPayload(line.id, cell, layout, line.panelAbilities.withBody(body)))
     }
 
     /** Which of the rider's own keys drive the car. */

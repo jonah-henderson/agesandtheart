@@ -174,6 +174,18 @@ class CarBody(
         }
     }
 
+    /** The first of its blocks one at [eye] meets reaching to [reached], both from the middle of its floor, and how far off, squared. */
+    fun firstMet(eye: Vec3, reached: Vec3): Pair<BlockPos, Double>? {
+        fun metAt(cell: BlockPos): Double? {
+            val corner = fromFloor(cell)
+            val boxes = blocks.getValue(cell).getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).toAabbs()
+            return boxes.mapNotNull { it.move(corner).clip(eye, reached).orElse(null)?.distanceToSqr(eye) }.minOrNull()
+        }
+        val passed = AABB(eye, reached).inflate(1.0)
+        val near = blocks.keys.filter { passed.contains(fromFloor(it).add(0.5, 0.5, 0.5)) }
+        return near.mapNotNull { cell -> metAt(cell)?.let { cell to it } }.minByOrNull { it.second }
+    }
+
     /** [solidBoxes] as shapes. */
     val solidShapes: List<VoxelShape> by lazy { solidBoxes.map(Shapes::create) }
 

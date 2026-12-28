@@ -23,7 +23,6 @@ import net.minecraft.world.entity.InterpolationHandler
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.PositionPath
 import net.minecraft.world.entity.player.Player
-import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
@@ -98,7 +97,8 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
 
     /**
      * A player gets in at rest, or moves to another seat, by clicking a free seat, and the line notes the seat; or opens or
-     * shuts a door on board by clicking it, whichever is nearer.
+     * shuts a door on board by clicking it, whichever is nearer. Sneaking, they are offered help with it where it is stuck,
+     * unless it is a panel they aim at, a click their own client spends on opening its editor.
      */
     override fun interact(player: Player, hand: InteractionHand, location: Vec3): InteractionResult {
         if (player.isSecondaryUseActive) {
@@ -140,13 +140,7 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         val body = body()
         val eye = here.fromFloorOf(player.eyePosition)
         val reached = eye.add(here.turnedBack(player.lookAngle).scale(player.entityInteractionRange()))
-        fun metAt(cell: BlockPos): Double? {
-            val corner = body.fromFloor(cell)
-            val boxes = body.blocks.getValue(cell).getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).toAabbs()
-            return boxes.mapNotNull { it.move(corner).clip(eye, reached).orElse(null)?.distanceToSqr(eye) }.minOrNull()
-        }
-        val nearest = body.blocks.keys.mapNotNull { cell -> metAt(cell)?.let { cell to it } }.minByOrNull { it.second } ?: return null
-        return nearest.takeIf { it.first in body.doors }
+        return body.firstMet(eye, reached)?.takeIf { it.first in body.doors }
     }
 
     /** The seat [passenger] sits in, where they ride it. */

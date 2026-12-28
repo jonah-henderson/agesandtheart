@@ -51,6 +51,16 @@ object CarPanels {
     /** [inCar], measured from the car's floor, where [panel]'s face has it. */
     private fun onTheFace(body: CarBody, panel: BodyPanel, inCar: Vec3): Vec3 = panel.stance.onTheFace(inCar.subtract(body.fromFloor(panel.cell)))
 
+    /**
+     * The panel one at [eye] looking along [look], both measured in the car, aims at: the one a control of which they would
+     * press, or else the first of [body]'s blocks they reach, where that is a panel.
+     */
+    fun panelAimedAt(body: CarBody, layoutOf: (BlockPos) -> PanelLayout, eye: Vec3, look: Vec3): BlockPos? {
+        pressAimedAt(body, layoutOf, eye, look)?.let { return it.cell }
+        val met = body.firstMet(eye, eye.add(look.scale(REACH)))?.first ?: return null
+        return met.takeIf { cell -> body.panels.any { it.cell == cell } }
+    }
+
     /** The press a rider at [eye] looking along [look], both measured in the car, makes on the nearest of [body]'s panels they reach. */
     fun pressAimedAt(body: CarBody, layoutOf: (BlockPos) -> PanelLayout, eye: Vec3, look: Vec3): AimedPress? {
         val reached = eye.add(look.scale(REACH))
