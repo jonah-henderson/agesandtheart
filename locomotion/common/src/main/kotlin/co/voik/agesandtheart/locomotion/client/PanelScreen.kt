@@ -15,6 +15,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.StringWidget
+import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.layouts.FrameLayout
 import net.minecraft.client.gui.layouts.LinearLayout
 import net.minecraft.client.gui.screens.Screen
@@ -27,7 +28,7 @@ import kotlin.math.roundToInt
  * dragging it, taken off by dragging it away or right-clicking it, and clicked to change its mode where it has modes, as a
  * lamp's setting. What the face shows is [saved] as the screen is
  * closed: to a panel's block, or to the debug car's panel. Controls that do not apply to what the panel controls are shown
- * but cannot be placed.
+ * but cannot be placed. What the face shows can be copied and pasted onto another panel, less what does not apply there.
  */
 class PanelScreen(layout: PanelLayout, abilities: PanelAbilities, private val saved: (PanelLayout) -> Unit) : Screen(text("title")) {
     private val editing = PanelEditing(layout, abilities)
@@ -35,18 +36,33 @@ class PanelScreen(layout: PanelLayout, abilities: PanelAbilities, private val sa
 
     override fun init() {
         val columns = LinearLayout.horizontal().spacing(SPACING)
-        val catalogueHeight = face.height + Button.DEFAULT_HEIGHT + font.lineHeight + 2 * SPACING
+        val catalogueHeight = face.height + 2 * Button.DEFAULT_HEIGHT + font.lineHeight + 3 * SPACING
         val catalogue = DecoratedBox(PanelSurface.RAISED, CATALOGUE_PADDING)
         catalogue.holding(ControlCatalogue(editing, CATALOGUE_WIDTH, catalogueHeight))
         columns.addChild(catalogue)
         val right = LinearLayout.vertical().spacing(SPACING)
         right.addChild(StringWidget(title, font))
         right.addChild(face)
-        val buttons = LinearLayout.horizontal().spacing(SPACING)
         val buttonWidth = (face.width - SPACING) / 2
-        buttons.addChild(Button.builder(text("clear")) { editing.layout = PanelLayout.BLANK }.width(buttonWidth).build())
-        buttons.addChild(Button.builder(text("done")) { onClose() }.width(buttonWidth).build())
-        right.addChild(buttons)
+        fun button(name: String, pressed: () -> Unit): Button = Button.builder(text(name)) { pressed() }.width(buttonWidth).build()
+        fun addRow(first: Button, second: Button) {
+            val row = LinearLayout.horizontal().spacing(SPACING)
+            row.addChild(first)
+            row.addChild(second)
+            right.addChild(row)
+        }
+        val paste = button("paste") { copied?.let { editing.layout = it.tidied(editing.abilities) } }
+        fun offerToPaste() {
+            paste.active = copied != null
+            paste.setTooltip(Tooltip.create(text(if (paste.active) "paste_explained" else "nothing_copied")))
+        }
+        offerToPaste()
+        val copy = button("copy") {
+            copied = editing.layout
+            offerToPaste()
+        }
+        addRow(copy, paste)
+        addRow(button("clear") { editing.layout = PanelLayout.BLANK }, button("done", ::onClose))
         columns.addChild(right)
         columns.arrangeElements()
         FrameLayout.centerInRectangle(columns, rectangle)
@@ -88,6 +104,10 @@ class PanelScreen(layout: PanelLayout, abilities: PanelAbilities, private val sa
 
     companion object {
         private const val SPACING = 6
+
+        /** What was last copied off a panel, kept until the game is closed. */
+        private var copied: PanelLayout? = null
+
         private const val CATALOGUE_WIDTH = 150
         private val CATALOGUE_PADDING = Insets(4, 4, 4, 4)
 
