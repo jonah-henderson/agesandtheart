@@ -14,8 +14,8 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 
 /**
- * The screen for a car stuck where it stands: **Unstuck**, sending it back to a dock free for it, and **Deconstruct**, taking
- * it apart. Each is greyed out where it does not apply, and says what it does when hovered.
+ * The screen for a car stuck where it stands: **Unstuck**, sending it to a dock free for it, and **Deconstruct**, taking it
+ * apart. Each says what it does when hovered, and where a car cannot be sent its player is told why as they try.
  */
 class CarRescueScreen(private val offered: OfferRescuePayload) : Screen(text("title")) {
     override fun init() {
@@ -23,11 +23,9 @@ class CarRescueScreen(private val offered: OfferRescuePayload) : Screen(text("ti
         layout.addChild(StringWidget(title, font))
         val unstuck = Button.builder(text("unstuck")) { rescue(isDeconstructing = false) }
             .tooltip(Tooltip.create(text("a_dock_is_free"))).width(BUTTON_WIDTH).build()
-        unstuck.active = offered.isStuck && offered.hasADockFree
         layout.addChild(unstuck)
         val deconstruct = Button.builder(text("deconstruct")) { rescue(isDeconstructing = true) }
             .tooltip(Tooltip.create(text("nowhere_free"))).width(BUTTON_WIDTH).build()
-        deconstruct.active = offered.isStuck
         layout.addChild(deconstruct)
         layout.addChild(Button.builder(text("cancel")) { onClose() }.width(BUTTON_WIDTH).build())
         layout.arrangeElements()

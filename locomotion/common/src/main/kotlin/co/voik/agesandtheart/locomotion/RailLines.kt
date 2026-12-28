@@ -1937,64 +1937,53 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         return leg.route.withIndex().firstOrNull { (index, anchor) -> isUnderTheCar(index) && isADock(anchor) }?.value
     }
 
-    /** What came of a car stuck where it is being helped: a message for whoever asked, by its key; nothing where it is plain. */
-    enum class Rescued(val key: String?) {
-        GOING_BACK("car_going_back"),
-        GOING_TO_THE_NEAREST("car_going_to_the_nearest_dock"),
-        WAITING("car_waiting"),
-        AT_A_DOCK("car_at_a_dock"),
-        BUSY("car_busy"),
-        NOWHERE_FREE("car_nowhere_free"),
-        DECONSTRUCTED(null),
-        CANNOT_BE_TAKEN_APART("car_cannot_be_taken_apart"),
-        NO_CAR("no_car"),
-    }
-
     /**
-     * The car on line [id], stuck where it stands, sent back to the dock its journey began at, or where that one is taken,
-     * to the nearest dock free for it: one no other car stands at or is bound for. It waits there, as any car sent does,
-     * where its way is booked.
+     * The car on line [id], at rest, sent off to a dock free for it, one no other car stands at or is bound for: from where it is
+     * stuck, back to the dock its journey began at, or where that one is taken, the nearest; and from a dock, the nearest other.
+     * It waits, as any car sent does, where its way is booked. What whoever asked is told of it, by key.
      */
-    fun unstuck(id: Int, level: ServerLevel): Rescued {
-        val line = byId[id] ?: return Rescued.NO_CAR
-        if (!line.isAtRest(level.gameTime.toDouble())) return Rescued.BUSY
-        if (dockStoodAt(line, level) != null) return Rescued.AT_A_DOCK
+    fun unstuck(id: Int, level: ServerLevel): String? {
+        val line = byId[id] ?: return Called.NO_CAR.key
+        if (!line.isAtRest(level.gameTime.toDouble())) return Called.BUSY.key
+        val standsAt = dockStoodAt(line, level)
         val unwaited = line.copy(waiting = null)
         keep(unwaited)
-        for ((dock, routed) in docksFreeFor(unwaited, level)) {
+        var refused: Called? = null
+        for ((dock, routed) in docksFreeFor(unwaited, standsAt, level)) {
             val called = sendTo(routed, dock, level)
-            val isGoing = called == Called.COMING || called == Called.WAITING
-            if (!isGoing) continue
-            return when {
-                called == Called.WAITING -> Rescued.WAITING
-                dock == line.departedFrom -> Rescued.GOING_BACK
-                else -> Rescued.GOING_TO_THE_NEAREST
+            when (called) {
+                Called.WAITING -> return called.key
+                Called.COMING -> return if (standsAt == null && dock == line.departedFrom) "car_going_back" else "car_going_to_the_nearest_dock"
+                // Neither has to do with which dock it is, and why it cannot leave has been told already.
+                Called.HELD, Called.CANNOT_LEAVE -> return called.key.takeIf { called == Called.HELD }.also { putBack(line) }
+                else -> refused = refused ?: called
             }
         }
-        keep(line)
-        return Rescued.NOWHERE_FREE
+        putBack(line)
+        return refused?.key ?: "car_nowhere_free"
     }
 
-    /** Whether the car on [line] could be sent to a dock to get it unstuck: it stands nowhere, and some dock is free for it. */
-    fun hasADockFree(line: RailLine, level: ServerLevel): Boolean = docksFreeFor(line, level).any()
+    /** [line] kept as it was before it was tried and not sent; not where it is no longer a line, its car found to be one no longer. */
+    private fun putBack(line: RailLine) {
+        if (line.id in byId) keep(line)
+    }
 
     /**
-     * The car on line [id], stuck where nothing can be done for it, taken apart: taken up out of the world where it stands as
-     * blocks, and each of its blocks dropped where it is as a careful hand would take it, silk touch and shears both, and
-     * whatever its blocks held. Only a car at rest, at no dock.
+     * The car on line [id] taken apart wherever it is and whatever it is doing: taken up out of the world where it stands as
+     * blocks, as much of it as is still there, and each of its blocks dropped where it is as a careful hand would take it, silk
+     * touch and shears both, and whatever its blocks held. Whoever is in it is left where they are.
      */
-    fun deconstruct(id: Int, level: ServerLevel): Rescued {
-        val line = byId[id] ?: return Rescued.NO_CAR
-        val now = level.gameTime.toDouble()
-        if (!line.isAtRest(now)) return Rescued.BUSY
-        if (dockStoodAt(line, level) != null) return Rescued.AT_A_DOCK
-        val departure = departing(line, level) ?: return Rescued.CANNOT_BE_TAKEN_APART
-        departure.found?.let { CarsAsBlocks.takeUp(it, level) }
-        CarsTakenApart.dropEverything(departure.body, line.poseAt(now).placeFromFloor(), level)
+    fun deconstruct(id: Int, level: ServerLevel): Boolean {
+        val line = byId[id] ?: return false
+        val before = bodyOf(line, level)
+        val standing = StandingCars.of(level)[id]
+        val left = standing?.let { CarsAsBlocks.whatIsLeftOf(it, before, level) }
+        left?.let { CarsAsBlocks.takeUp(it, level) }
+        val takenApart = if (standing == null) before else left?.body
+        takenApart?.let { CarsTakenApart.dropEverything(it, line.poseAt(level.gameTime.toDouble()).placeFromFloor(), level) }
         bodies.remove(id)?.discard()
         StandingCars.of(level).forget(id)
-        remove(id)
-        return Rescued.DECONSTRUCTED
+        return remove(id)
     }
 
     /** The docks a car other than line [except]'s stands at, waits to go to, or will come to rest at. */
@@ -2004,17 +1993,16 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         }
 
     /**
-     * The docks free for the car on [line], each with the line routed there, the dock its journey began at first and the rest
-     * nearest first: those it can reach that no other car stands at or is bound for.
+     * The docks free for the car on [line], each with the line routed there, nearest first: those it can reach that no other
+     * car stands at or is bound for, nor it itself [standsAt]. Where it stands at none, the dock its journey began at is first.
      */
-
-    private fun docksFreeFor(line: RailLine, level: ServerLevel): Sequence<Pair<BlockPos, RailLine>> {
+    private fun docksFreeFor(line: RailLine, standsAt: BlockPos?, level: ServerLevel): Sequence<Pair<BlockPos, RailLine>> {
         val network = Tracks.of(level).network
         val time = level.gameTime.toDouble()
         val taken = docksTaken(level, except = line.id)
         fun lengthOf(routed: RailLine) = routed.legs.sumOf { it.track.length }
-        val departedFrom = line.departedFrom
-        val freeDocks = network.stops.keys.filter { it !in taken }
+        val departedFrom = line.departedFrom.takeIf { standsAt == null }
+        val freeDocks = network.stops.keys.filter { it !in taken && it != standsAt }
         return sequence {
             if (departedFrom != null && departedFrom in freeDocks) routedTo(line, departedFrom, network, level, time)?.let { yield(departedFrom to it) }
             val nearestFirst = freeDocks.filter { it != departedFrom }

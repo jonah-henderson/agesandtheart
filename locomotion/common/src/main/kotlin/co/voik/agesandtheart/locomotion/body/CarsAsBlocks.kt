@@ -123,6 +123,16 @@ object CarsAsBlocks {
         return foundOf(squared, withWhatHangs, level)
     }
 
+    /** All that is still there of the car [standing], built of [before] as it was set down, but what cannot be moved, to be taken apart. */
+    fun whatIsLeftOf(standing: StandingCar, before: CarBody, level: ServerLevel): Found? {
+        val squared = standing.squared
+        loadAround(squared.worldBoxOf(before.box.inflatedBy(1)), level)
+        fun mayMoveAt(position: BlockPos) = mayMove(CarriedBlocks.stateAt(level, position), position, level)
+        val cells = before.blocks.keys.map(squared::worldOf).filter { isACarsBlock(it, level) && mayMoveAt(it) }.toSet()
+        val withWhatHangs = cells + whatHangsOn(cells, level).filter(::mayMoveAt)
+        return foundOf(squared, if (withWhatHangs.size <= MOST_BLOCKS) withWhatHangs else cells, level) as? Found
+    }
+
     /** What finding a car to make it found: the blocks it would be, what is wrong with it, and the car, where nothing is. */
     class Detected(val blocks: Set<BlockPos>, val problems: List<Refused>, val found: Found?)
 
