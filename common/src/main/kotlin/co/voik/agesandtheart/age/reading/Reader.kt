@@ -114,7 +114,7 @@ private class Pass(
         val passesOn = next != null && !next.isAge && offered.any { takenByAnyOf(next, it.offer) } && !isDescribedItself(term, things, next)
         if (passesOn) {
             things.forEach { (at, _) -> fates[at] = Fate.PassedOn(next.pages.first()) }
-            travelling = travelling + offered
+            travelling = travelling.map { goingBy(things, it) } + offered
             return true
         }
         val reaching = travelling
@@ -122,6 +122,16 @@ private class Pass(
         for ((at, sense) in things) goingOn += close(at, sense, term, reaching, after)
         travelling = goingOn.distinct()
         return false
+    }
+
+    /** [reaching] as it goes on past [things] passing their own pages on, renamed where one of them renames it. */
+    private fun goingBy(things: List<Pair<Int, Sense>>, reaching: Travelling): Travelling {
+        if (reaching.offer.audience != Audience.Anyone) return reaching
+        for ((at, sense) in things) {
+            val renamed = sense.renamedInPassing(reaching.offer.concept) ?: continue
+            return reaching.copy(offer = reaching.offer.copy(concept = renamed), reshapedBy = reaching.reshapedBy + at)
+        }
+        return reaching
     }
 
     /**

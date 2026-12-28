@@ -203,11 +203,14 @@ private class Checking(
         concept.problemWith(parts)?.let { report(where, "offers ${PackNames.spell(concept.id)} a value that does not fit: $it") }
     }
 
-    /** A thing turns what it takes into effects or drops it; a describing word folds, renames, scales or drops it. */
+    /**
+     * A thing turns what it takes into effects or drops it, and may rename what goes by where it passes its page on; a
+     * describing word folds, renames, scales or drops it.
+     */
     private fun outcomeFits(acceptance: Acceptance, endsAPhrase: Boolean, where: Where) {
         val outcome = acceptance.outcome
         val thingsOnly = outcome is Outcome.Becomes
-        val describingOnly = outcome == Outcome.Folds || outcome is Outcome.Renames || outcome is Outcome.Scales
+        val describingOnly = outcome == Outcome.Folds || outcome is Outcome.Scales
         val concept = PackNames.spell(acceptance.concept)
         if (thingsOnly && !endsAPhrase) report(where, "describes, and so cannot turn $concept into effects: only a thing does")
         if (describingOnly && endsAPhrase) report(where, "is a thing, and so cannot pass $concept on: a thing ends the phrase")

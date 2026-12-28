@@ -54,11 +54,20 @@ data class Sense(
 
     /** The first acceptance of each concept, asked of every sense for every offer as a book is read. */
     private val acceptancesByConcept: Map<Identifier, Acceptance> by lazy {
-        acceptances.groupBy(Acceptance::concept).mapValues { (_, ofTheConcept) -> ofTheConcept.first() }
+        acceptances.filterNot(::isOnlyForPassingOn).groupBy(Acceptance::concept).mapValues { (_, ofTheConcept) -> ofTheConcept.first() }
     }
 
-    /** How it accepts [concept], or null where it does not. */
+    /** How it accepts [concept], or null where it does not, or where it is a thing that only renames it in passing. */
     fun acceptanceOf(concept: Identifier): Acceptance? = acceptancesByConcept[concept]
+
+    /**
+     * What a thing passing its page on to the word after it turns [concept] into for that word, or null where it leaves it
+     * alone: `swift rainbow sky` turns its colours fast, where `swift rainbow` closing a phrase takes no pace at all.
+     */
+    fun renamedInPassing(concept: Identifier): Identifier? =
+        acceptances.firstOrNull { it.concept == concept && isOnlyForPassingOn(it) }?.let { (it.outcome as? Outcome.Renames)?.concept }
+
+    private fun isOnlyForPassingOn(acceptance: Acceptance): Boolean = endsAPhrase && acceptance.outcome is Outcome.Renames
 
     fun withKind(kind: Kind): Sense = copy(inherited = kind)
 

@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "A rainbow in the sky, and how it shows. Said of anything whose colours may turn, it turns them, as `prismatic` does: `rainbow sky`. It offers itself as a member, so `rainbow phenomena` brings bows.",
+    "A rainbow in the sky, and how it shows. Said of anything whose colours may turn, it turns them, as `prismatic` does: `rainbow sky`, and `swift rainbow sky` faster. It offers itself as a member, so `rainbow phenomena` brings bows.",
     "A word said of the whole Age brings one about only now and then, one Age in ten: `colourless age` may hang a white bow. A word that names the rainbow outright brings it on its own chance, as `frozen`'s halo does."
   ],
   "terminal": true,
@@ -22,6 +22,10 @@
     }
   ],
   "accepts": [
+    {
+      "concept": "pace",
+      "renames": "colour_cycle_pace"
+    },
     {
       "concept": "colour",
       "becomes": [
