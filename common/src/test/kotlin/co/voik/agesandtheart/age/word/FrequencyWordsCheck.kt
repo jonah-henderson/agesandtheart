@@ -59,6 +59,16 @@ class FrequencyWordsCheck : FunSpec({
         }
     }
 
+    test("an amount of auroras or rainbows is how often one comes") {
+        for (seed in SEEDS) {
+            fun sky(vararg words: String) = Sky.specFor(ShippedCorpus.resolved(seed, *words).composition, seed)
+            val auroras = listOf("scarce", "few", "plentiful", "teeming").map { sky(it, "aurora").aurora!!.frequency }
+            val rainbows = listOf("scarce", "few", "plentiful", "teeming").map { sky(it, "rainbow").rainbow!!.frequency }
+            check(auroras == auroras.sorted() && auroras[1] < sky("aurora").aurora!!.frequency) { "seed $seed: auroras came $auroras" }
+            check(rainbows == rainbows.sorted() && rainbows[1] < sky("rainbow").rainbow!!.frequency) { "seed $seed: rainbows came $rainbows" }
+        }
+    }
+
     test("an Age saved with the weather's old dial name still reads") {
         val saved = JsonParser.parseString("""{"weather": {"rainfall": "0.5..0.9"}}""")
         val options = AspectOptions.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow()

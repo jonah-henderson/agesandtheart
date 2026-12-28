@@ -1,6 +1,7 @@
 {
   "_comment": [
     "A rainbow in the sky, and how it shows. Said of anything whose colours may turn, it turns them, as `prismatic` does: `rainbow sky`, and `swift rainbow sky` faster. It offers itself as a member, so `rainbow phenomena` brings bows.",
+    "An amount is how many days it comes, against the half to four fifths it would: `plentiful rainbow` nearly every day, `few rainbow` a third of them.",
     "A word said of the whole Age brings one about only now and then, one Age in ten: `colourless age` may hang a white bow. A word that names the rainbow outright brings it on its own chance, as `frozen`'s halo does."
   ],
   "terminal": true,
@@ -52,6 +53,22 @@
         }
       ],
       "chance_from_whole_age": 0.1
+    },
+    {
+      "concept": "amount",
+      "becomes": [
+        {
+          "sets": "frequency",
+          "as": {
+            "0.25": "-1.0..-0.9",
+            "0.5": "-0.7..-0.5",
+            "2.0": "0.8..0.9",
+            "4.0": "1.0..1.0"
+          }
+        }
+      ],
+      "chance_from_whole_age": 0.0,
+      "can_resolve_dangling_offers": false
     },
     {
       "concept": "frequency",
