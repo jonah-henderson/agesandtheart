@@ -82,16 +82,16 @@ open class InstrumentPanelBlock(properties: Properties) : BaseEntityBlock(proper
         val press = panel.pressBy(player) ?: return InteractionResult.PASS
         val placed = layout.at(press.column, press.row) ?: return InteractionResult.PASS
         val line = lines.lineStandingAround(pos, level)
-        if (placed.control.isALamp) {
-            val movedOn = placed.withLampMovedOn()
-            val changed = layout.replacing(movedOn)
+        if (placed.hasModes) {
+            val changed = layout.withModeMovedOn(placed)
             panel.carry(changed)
             line?.let { lines.cellStoodAt(it, pos, level)?.let { cell -> lines.setPanel(it.id, cell, changed) } }
-            WorkPanelPayload.lampMovedOn(player, movedOn, pos)
+            WorkPanelPayload.modeMovedOn(player, placed.withModeMovedOn(), pos)
             return InteractionResult.SUCCESS
         }
         if (line == null) return InteractionResult.PASS
-        WorkPanelPayload.work(player, lines, line, placed.control, press.button, pos)
+        val facing = line.facingOf(layout, stanceOf(state).facing.opposite.unitVec3, level.gameTime.toDouble())
+        WorkPanelPayload.work(player, lines, line, facing, placed.control, press.button, pos)
         return InteractionResult.SUCCESS
     }
 

@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.body.StandingCar
 import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import co.voik.agesandtheart.Constants
 import co.voik.agesandtheart.locomotion.body.BodyCushion
+import co.voik.agesandtheart.locomotion.body.BodyPanel
 import co.voik.agesandtheart.locomotion.body.CarBodies
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarsTakenApart
@@ -15,8 +16,10 @@ import co.voik.agesandtheart.locomotion.body.SavedTogether
 import co.voik.agesandtheart.locomotion.body.Squared
 import co.voik.agesandtheart.locomotion.body.StandingCars
 import co.voik.agesandtheart.locomotion.panel.CarPanels
+import co.voik.agesandtheart.locomotion.panel.ControlsFollow
 import co.voik.agesandtheart.locomotion.panel.LinePanel
 import co.voik.agesandtheart.locomotion.panel.PanelAbilities
+import co.voik.agesandtheart.locomotion.panel.PanelFacing
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.ride.CarOnTrack
 import co.voik.agesandtheart.locomotion.ride.CarPose
@@ -305,6 +308,17 @@ data class RailLine(
 
     /** What the panel in [cell] of its body carries; blank where it has none there. */
     fun panelAt(cell: BlockPos): PanelLayout = body?.panels?.firstOrNull { it.cell == cell }?.layout ?: PanelLayout.BLANK
+
+    /** Which way the controls of [layout] point at [time], on a panel of its car whose user looks along [look], in the world. */
+    fun facingOf(layout: PanelLayout, look: Vec3, time: Double): PanelFacing {
+        if (layout.follows == ControlsFollow.CAR) return PanelFacing.AS_THE_CAR
+        val onward = track.towardAt(car.distanceAt(track, time)).scale(if (car.facesOnward) 1.0 else -1.0)
+        return PanelFacing.of(look, poseAt(time), onward)
+    }
+
+    /** [facingOf] the panel [panel] of its body. */
+    fun facingOf(panel: BodyPanel, time: Double): PanelFacing =
+        facingOf(panelAt(panel.cell), poseAt(time).turned(panel.stance.facing.opposite.unitVec3), time)
 
     /** How it was last mounted on the track through [run]: as one of its legs is, or as it is known to have been. */
     fun mountingKnownFor(run: Chain): KnownMounting? =

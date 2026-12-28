@@ -1,6 +1,5 @@
 package co.voik.agesandtheart.locomotion.client
 
-import co.voik.agesandtheart.locomotion.panel.PanelReadings
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailCar
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
@@ -66,9 +65,8 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         state.cells = cellsOf(lit, standing.shades(level.cardinalLighting()))
         val isRiddenHere = Minecraft.getInstance().player?.let { it.vehicle === entity || CarFrame.carOf(it) === entity } == true
         val aimed = CarControlsView.pointedAt.takeIf { isRiddenHere }
-        val readings = PanelReadings.of(line, LinesSeen.networkIn(level), LinesSeen.clock.timeAt(partialTicks))
         fun pointedAtOn(panel: BlockPos) = aimed?.takeIf { it.cell == panel }?.let { line.panelAt(panel).at(it.press.column, it.press.row) }
-        state.fittings = CarFittings.of(body, line::panelAt, readings, level, partialTicks, lit::lightCoordsAt, standing::worldPositionOf, ::pointedAtOn)
+        state.fittings = CarFittings.of(body, line::panelAt, CarFittings.readingsOn(line, level, partialTicks), level, partialTicks, lit::lightCoordsAt, standing::worldPositionOf, ::pointedAtOn)
     }
 
     private fun drawsNothing(state: RailCarRenderState) {

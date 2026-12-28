@@ -34,6 +34,9 @@ data class PanelReadings(
     /** Whether a flashing lamp is lit now. */
     val isFlashLit: Boolean get() = floor(time / FLASH_TICKS).toLong() % 2 == 0L
 
+    /** These as a panel facing as [facing] says shows them, its throttle pushed forward for the way forward on it. */
+    fun shownBy(facing: PanelFacing): PanelReadings = copy(throttleShare = throttleShare * facing.forward)
+
     companion object {
         private const val FLASH_TICKS = 8.0
 

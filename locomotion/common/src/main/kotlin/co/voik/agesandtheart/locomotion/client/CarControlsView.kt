@@ -59,7 +59,7 @@ object CarControlsView {
         val pose = car?.pose
         val line = car?.let { LinesSeen.line(it.level(), it.lineId) }
         val seat = (player?.vehicle as? RailCar)?.seatOf(player)
-        val isSeatedToDrive = car != null && line != null && seat != null && SeatedDriving.throttleBefore(seat, car.body(), line::panelAt) != null
+        val isSeatedToDrive = car != null && line != null && seat != null && SeatedDriving.panelDrivenFrom(seat, car.body(), line::panelAt) != null
         if (isSeatedToDrive && !wasSeatedToDrive) player?.sendOverlayMessage(drivingKeysHint(minecraft))
         wasSeatedToDrive = isSeatedToDrive
         if (player != null) openTheEditorClicked(minecraft, player, aboard = car)

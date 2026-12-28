@@ -41,7 +41,11 @@ class InstrumentPanelRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntity
         state.stance = (panel.blockState.block as? InstrumentPanelBlock)?.stanceOf(panel.blockState)
         state.pointedAt = CarControlsView.pointedAtInTheWorld?.takeIf { it.panel == panel.blockPos }?.placed
         state.readings = panel.level?.takeUnless { panel.layout.isBlank }?.let { level ->
-            StandingSeen.lineStandingAround(level, panel.blockPos)?.let { line -> PanelReadings.of(line, LinesSeen.networkIn(level), LinesSeen.clock.timeAt(partialTicks)) }
+            StandingSeen.lineStandingAround(level, panel.blockPos)?.let { line ->
+                val time = LinesSeen.clock.timeAt(partialTicks)
+                val look = panel.blockState.getValue(InstrumentPanelBlock.FACING).opposite.unitVec3
+                PanelReadings.of(line, LinesSeen.networkIn(level), time).shownBy(line.facingOf(panel.layout, look, time))
+            }
         }
     }
 

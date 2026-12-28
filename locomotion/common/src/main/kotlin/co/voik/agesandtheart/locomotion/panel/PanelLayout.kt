@@ -3,28 +3,40 @@ package co.voik.agesandtheart.locomotion.panel
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 
-/** A control on a panel's face, its far left cell at [column] and [row]; a lamp lit as its [lamp] setting says. */
-data class PlacedControl(val control: PanelControl, val column: Int, val row: Int, val lamp: LampSetting = LampSetting.STEADY) {
+/** A control on a panel's face, its far left cell at [column] and [row]; a lamp lit as its [lamp] setting says, and what says whose forward the panel goes by, [follows]. */
+data class PlacedControl(
+    val control: PanelControl,
+    val column: Int,
+    val row: Int,
+    val lamp: LampSetting = LampSetting.STEADY,
+    val follows: ControlsFollow = ControlsFollow.PANEL,
+) {
     val right: Int get() = column + control.columns
     val bottom: Int get() = row + control.rows
 
     /** How it looks showing [readings], as [PanelControl.partsShowing] has it and a lamp lit as it is set. */
     fun partsShowing(readings: PanelReadings?): List<ControlPart> {
+        if (control == PanelControl.CONTROL_DIRECTION) return ControlLooks.controlDirection(follows)
         val lampColour = control.lampColour
         return if (readings != null && lampColour != null) ControlLooks.lamp(lampColour, lamp.isLitBy(readings)) else control.partsShowing(readings)
     }
 
-    /** A lamp with its setting moved on a click. */
-    fun withLampMovedOn(): PlacedControl = copy(lamp = lamp.next)
-
-    /** Whether a click moves it on to another mode, as a lamp's setting is. */
-    val hasModes: Boolean get() = control.isALamp
+    /** Whether a click only moves it on to another mode, as a lamp's setting is. */
+    val hasModes: Boolean get() = modeKey != null
 
     /** The mode it is in, as its name among the `call.` lang keys, where it has modes. */
-    val modeKey: String? get() = if (control.isALamp) lamp.key else null
+    val modeKey: String? get() = when {
+        control.isALamp -> lamp.key
+        control == PanelControl.CONTROL_DIRECTION -> "controls_follow_${follows.serializedName}"
+        else -> null
+    }
 
     /** This moved on to its next mode, where it has modes. */
-    fun withModeMovedOn(): PlacedControl = if (control.isALamp) withLampMovedOn() else this
+    fun withModeMovedOn(): PlacedControl = when {
+        control.isALamp -> copy(lamp = lamp.next)
+        control == PanelControl.CONTROL_DIRECTION -> copy(follows = follows.other)
+        else -> this
+    }
 
     fun covers(cellColumn: Int, cellRow: Int): Boolean = cellColumn in column..<right && cellRow in row..<bottom
 
@@ -38,6 +50,7 @@ data class PlacedControl(val control: PanelControl, val column: Int, val row: In
                 Codec.INT.fieldOf("column").forGetter(PlacedControl::column),
                 Codec.INT.fieldOf("row").forGetter(PlacedControl::row),
                 LampSetting.CODEC.optionalFieldOf("lamp", LampSetting.STEADY).forGetter(PlacedControl::lamp),
+                ControlsFollow.CODEC.optionalFieldOf("follows", ControlsFollow.PANEL).forGetter(PlacedControl::follows),
             ).apply(instance, ::PlacedControl)
         }
     }
@@ -51,6 +64,10 @@ data class PanelLayout(val placed: List<PlacedControl> = emptyList()) {
 
     val isBlank: Boolean get() = placed.isEmpty()
 
+    /** Whose forward its controls go by: its user's, unless a control on it says otherwise. */
+    val follows: ControlsFollow
+        get() = placed.firstOrNull { it.control == PanelControl.CONTROL_DIRECTION }?.follows ?: ControlsFollow.PANEL
+
     /** The control covering the cell at [column] and [row], if any. */
     fun at(column: Int, row: Int): PlacedControl? = placed.firstOrNull { it.covers(column, row) }
 
@@ -60,14 +77,27 @@ data class PanelLayout(val placed: List<PlacedControl> = emptyList()) {
         return isOnTheFace(wanted) && placed.none(wanted::overlaps)
     }
 
-    fun with(control: PanelControl, column: Int, row: Int, lamp: LampSetting = LampSetting.STEADY): PanelLayout =
-        PanelLayout(placed + PlacedControl(control, column, row, lamp))
+    /** This with [added] on it; a second control saying whose forward the panel goes by says what the first does. */
+    fun with(added: PlacedControl): PanelLayout {
+        val alreadySays = placed.firstOrNull { it.control == PanelControl.CONTROL_DIRECTION && it.control == added.control }
+        return PanelLayout(placed + if (alreadySays != null) added.copy(follows = alreadySays.follows) else added)
+    }
 
     fun without(removed: PlacedControl): PanelLayout = PanelLayout(placed - removed)
 
-    /** This with [changed] put in the place of the control at the same cells. */
-    fun replacing(changed: PlacedControl): PanelLayout =
-        PanelLayout(placed.map { if (it.column == changed.column && it.row == changed.row && it.control == changed.control) changed else it })
+    /** This with the control [clicked] moved on to its next mode, and with it any other that says the same of the whole panel. */
+    fun withModeMovedOn(clicked: PlacedControl): PanelLayout {
+        val changed = clicked.withModeMovedOn()
+        return PanelLayout(
+            placed.map {
+                when {
+                    it == clicked -> changed
+                    it.control == PanelControl.CONTROL_DIRECTION && changed.control == it.control -> it.copy(follows = changed.follows)
+                    else -> it
+                }
+            },
+        )
+    }
 
     /**
      * This, less any control off the face, on cells another already took, or that does not apply where it is: what a client

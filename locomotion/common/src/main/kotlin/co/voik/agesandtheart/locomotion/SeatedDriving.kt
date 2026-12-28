@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.body.BodyPanel
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.Seat
 import co.voik.agesandtheart.locomotion.panel.PanelControl
@@ -13,7 +14,7 @@ import java.util.UUID
 
 /**
  * A rider seated before a panel carrying a throttle and steering drives the car with their movement keys: forward held moves
- * the throttle lever on forward and back held moves it back, through stop and into reverse; left and right held move the
+ * the throttle lever on forward, as the panel has it, and back held moves it back, through stop and into reverse; left and right held move the
  * steering lever that way. The car takes each notch as its lever reaches it, and a lever let go settles into the nearest.
  */
 class SeatedDriving {
@@ -33,9 +34,9 @@ class SeatedDriving {
             val keys = rider.lastClientInput
             val before = keysBefore.put(rider.uuid, keys) ?: Input.EMPTY
             val line = lines[lineId] ?: return
-            seatOf(rider)?.let { throttleBefore(it, body, line::panelAt) } ?: continue
+            val panel = seatOf(rider)?.let { panelDrivenFrom(it, body, line::panelAt) } ?: continue
             letGo(lines, lineId, before, keys, level)
-            hold(lines, lineId, before, keys, level)
+            hold(lines, line, panel, before, keys, level)
         }
     }
 
@@ -48,12 +49,14 @@ class SeatedDriving {
         }
     }
 
-    /** Each lever whose keys in [keys] newly hold it one way moved on toward its end that way. */
-    private fun hold(lines: RailLines, lineId: Int, before: Input, keys: Input, level: ServerLevel) {
+    /** Each lever whose keys in [keys] newly hold it one way moved on toward its end that way, as [panel] has it. */
+    private fun hold(lines: RailLines, line: RailLine, panel: BodyPanel, before: Input, keys: Input, level: ServerLevel) {
         for (lever in Lever.entries) {
             val way = heldWay(lever, keys)
             val isNewlyHeld = way != 0 && way != heldWay(lever, before)
-            if (isNewlyHeld) lines.moveLever(lineId, lever, if (way > 0) lever.highest else lever.lowest, level)
+            if (!isNewlyHeld) continue
+            val wayOfTheCar = if (lever == Lever.THROTTLE) way * line.facingOf(panel, level.gameTime.toDouble()).forward else way
+            lines.moveLever(line.id, lever, if (wayOfTheCar > 0) lever.highest else lever.lowest, level)
         }
     }
 
@@ -76,10 +79,10 @@ class SeatedDriving {
         private const val HALF_A_BLOCK = 0.5
 
         /**
-         * The throttle a rider in [seat] drives by, on the nearest panel of [body] that faces the seat within reach and
+         * The panel a rider in [seat] drives by: the nearest of [body] that faces the seat within reach and
          * carries a throttle and steering, its layout as [layoutOf] gives it; null where none does.
          */
-        fun throttleBefore(seat: Seat, body: CarBody, layoutOf: (BlockPos) -> PanelLayout): PanelControl? {
+        fun panelDrivenFrom(seat: Seat, body: CarBody, layoutOf: (BlockPos) -> PanelLayout): BodyPanel? {
             fun middleOf(cell: BlockPos): Vec3 = body.fromFloor(cell).add(HALF_A_BLOCK, HALF_A_BLOCK, HALF_A_BLOCK)
             return body.panels
                 .filter { panel ->
@@ -89,10 +92,9 @@ class SeatedDriving {
                     isOnItsUsersSide && isWithinReach
                 }
                 .sortedBy { middleOf(it.cell).distanceToSqr(seat.at) }
-                .firstNotNullOfOrNull { panel ->
+                .firstOrNull { panel ->
                     val controls = layoutOf(panel.cell).placed.map { it.control }
-                    val throttle = controls.firstOrNull { it.isAThrottle }
-                    throttle?.takeIf { PanelControl.STEERING in controls }
+                    controls.any { it.isAThrottle } && PanelControl.STEERING in controls
                 }
         }
     }

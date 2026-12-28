@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion
 import co.voik.agesandtheart.locomotion.panel.DoorButtons
 import co.voik.agesandtheart.locomotion.panel.PanelAbilities
 import co.voik.agesandtheart.locomotion.panel.PanelControl
+import co.voik.agesandtheart.locomotion.panel.PanelFacing
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.panel.PanelPress
 import co.voik.agesandtheart.locomotion.panel.PlacedControl
@@ -25,7 +26,8 @@ import net.minecraft.sounds.SoundSource
  * A rider working a control on their car's panel. Each issues its command to the line, as anything else that works it does:
  * a stick moves the throttle a notch forward or back, setting off, easing to the notch's speed or braking at stop; the station selector
  * offers the line's stops to choose from; a lift's button sends the car to the stop of its number; compensation turns the
- * pace from one to the other. Displays work nothing, and a lamp clicked moves on to when it is next lit.
+ * pace from one to the other. Forward, and each side's doors, are as [PanelFacing] has them. Displays work nothing, and a lamp
+ * clicked moves on to when it is next lit, as anything with modes does to its next.
  */
 data class WorkPanelPayload(val cell: BlockPos, val press: PanelPress) : CustomPacketPayload {
     override fun type(): CustomPacketPayload.Type<WorkPanelPayload> = TYPE
@@ -47,24 +49,24 @@ data class WorkPanelPayload(val cell: BlockPos, val press: PanelPress) : CustomP
             val placed = line.panelAt(payload.cell).at(press.column, press.row) ?: return
             val isWhereItWasPressed = placed.column == press.column && placed.row == press.row
             if (!isWhereItWasPressed) return
-            if (placed.control.isALamp) {
-                val movedOn = placed.withLampMovedOn()
-                lines.setPanel(line.id, payload.cell, line.panelAt(payload.cell).replacing(movedOn))
-                lampMovedOn(player, movedOn, car.blockPosition())
+            if (placed.hasModes) {
+                lines.setPanel(line.id, payload.cell, line.panelAt(payload.cell).withModeMovedOn(placed))
+                modeMovedOn(player, placed.withModeMovedOn(), car.blockPosition())
                 return
             }
-            work(player, lines, line, placed.control, press.button, car.blockPosition())
+            val panel = lines.bodyOf(line, player.level()).panels.firstOrNull { it.cell == payload.cell } ?: return
+            work(player, lines, line, line.facingOf(panel, player.level().gameTime.toDouble()), placed.control, press.button, car.blockPosition())
         }
 
-        /** [player] told what a lamp they clicked is set to now, heard at [heardAt]. */
-        fun lampMovedOn(player: ServerPlayer, lamp: PlacedControl, heardAt: BlockPos) {
-            player.sendOverlayMessage(CallButtonBlock.message(lamp.lamp.key))
+        /** [player] told what [control], which they clicked, is set to now, heard at [heardAt]. */
+        fun modeMovedOn(player: ServerPlayer, control: PlacedControl, heardAt: BlockPos) {
+            control.modeKey?.let { player.sendOverlayMessage(CallButtonBlock.message(it)) }
             player.level().playSound(null, heardAt, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, CLICK_VOLUME, WORKED)
         }
 
-        /** [player] working [control] on a panel of [line]'s car, by its [button], heard at [heardAt]. */
-        fun work(player: ServerPlayer, lines: RailLines, line: RailLine, control: PanelControl, button: Int, heardAt: BlockPos) {
-            val isWorked = CarCommands(player, lines, line).work(control, button) ?: return
+        /** [player] working [control] on a panel of [line]'s car that faces as [facing] says, by its [button], heard at [heardAt]. */
+        fun work(player: ServerPlayer, lines: RailLines, line: RailLine, facing: PanelFacing, control: PanelControl, button: Int, heardAt: BlockPos) {
+            val isWorked = CarCommands(player, lines, line, facing).work(control, button) ?: return
             player.level().playSound(null, heardAt, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, CLICK_VOLUME, if (isWorked) WORKED else NOT_WORKED)
         }
 
@@ -74,8 +76,13 @@ data class WorkPanelPayload(val cell: BlockPos, val press: PanelPress) : CustomP
     }
 }
 
-/** What the controls on [line]'s panel do, worked by [rider], who is told on their screen what came of it where that is not plain. */
-private class CarCommands(private val rider: ServerPlayer, private val lines: RailLines, private val line: RailLine) {
+/** What the controls on a panel of [line]'s car do, facing as [facing] says and worked by [rider], who is told on their screen what came of it where that is not plain. */
+private class CarCommands(
+    private val rider: ServerPlayer,
+    private val lines: RailLines,
+    private val line: RailLine,
+    private val facing: PanelFacing = PanelFacing.AS_THE_CAR,
+) {
     private val level = rider.level()
 
     /** Whether [control] did what its [button] asks; null where it works nothing. */
@@ -94,7 +101,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
         PanelControl.SPEED_LIMIT -> offerSpeedLimit()
         PanelControl.DOORS_AT_DOCKS -> toggleDoorsAtDocks()
         PanelControl.DOOR_BUTTONS -> workDoors(button)
-        PanelControl.NEXT_STOP, PanelControl.SPEED_GAUGE,
+        PanelControl.NEXT_STOP, PanelControl.SPEED_GAUGE, PanelControl.CONTROL_DIRECTION,
         PanelControl.RED_LAMP, PanelControl.ORANGE_LAMP, PanelControl.YELLOW_LAMP, PanelControl.GREEN_LAMP,
         PanelControl.CYAN_LAMP, PanelControl.BLUE_LAMP, PanelControl.MAGENTA_LAMP, PanelControl.WHITE_LAMP,
         -> null
@@ -103,15 +110,15 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
     private fun tell(what: String, vararg about: Any) = rider.sendOverlayMessage(CallButtonBlock.message(what, *about))
 
     private fun go(): Boolean {
-        val isSent = lines.send(line.id, level)
+        val isSent = lines.send(line.id, level, isBackwards = facing.forward < 0)
         if (!isSent && lines.isHeld(line, level)) tell(RailLines.HELD_KEY)
         return isSent
     }
 
     private fun stop(): Boolean = lines.stop(line.id, level)
 
-    /** The throttle lever moved a notch [by] forward or back; the car takes the notch, and the rider is told, as it gets there. */
-    private fun moveThrottle(by: Int): Boolean = lines.stepLever(line.id, Lever.THROTTLE, by, level)
+    /** The throttle lever moved a notch [by] forward or back on the panel; the car takes the notch, and the rider is told, as it gets there. */
+    private fun moveThrottle(by: Int): Boolean = lines.stepLever(line.id, Lever.THROTTLE, by * facing.forward, level)
 
     private fun turnRound(): Boolean {
         val isTurned = lines.turnRound(line.id, level)
@@ -138,7 +145,7 @@ private class CarCommands(private val rider: ServerPlayer, private val lines: Ra
     }
 
     private fun workDoors(button: Int): Boolean? {
-        val sides = DoorButtons.sidesOf(button).ifEmpty { return null }
+        val sides = DoorButtons.sidesOf(button).map(facing::sideOf).toSet().ifEmpty { return null }
         val isWorked = lines.workDoors(line.id, sides, level)
         if (!isWorked) tell("no_doors_there")
         return isWorked

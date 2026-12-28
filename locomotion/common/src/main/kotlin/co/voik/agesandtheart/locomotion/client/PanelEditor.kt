@@ -2,7 +2,6 @@ package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.client.ui.Palette
 import co.voik.agesandtheart.locomotion.Locomotion
-import co.voik.agesandtheart.locomotion.panel.LampSetting
 import co.voik.agesandtheart.locomotion.panel.PanelAbilities
 import co.voik.agesandtheart.locomotion.panel.PanelCategory
 import co.voik.agesandtheart.locomotion.panel.PanelControl
@@ -30,7 +29,12 @@ class PanelEditing(var layout: PanelLayout, val abilities: PanelAbilities) {
      * A control being dragged, held [grabAcross] and [grabDown] cells in from its far left corner; [liftedFrom] is where it
      * was on the face, if it came from there rather than the catalogue.
      */
-    data class Held(val control: PanelControl, val grabAcross: Double, val grabDown: Double, val liftedFrom: PlacedControl?)
+    data class Held(val control: PanelControl, val grabAcross: Double, val grabDown: Double, val liftedFrom: PlacedControl?) {
+
+        /** It put down with its far left cell at [column] and [row], in the mode it was in. */
+        fun placedAt(column: Int, row: Int): PlacedControl =
+            liftedFrom?.copy(column = column, row = row) ?: PlacedControl(control, column, row)
+    }
 
     var held: Held? = null
 
@@ -59,7 +63,7 @@ class PanelEditing(var layout: PanelLayout, val abilities: PanelAbilities) {
     fun clickPressed(): Boolean {
         val pressing = pressed ?: return false
         pressed = null
-        if (pressing.placed.hasModes) layout = layout.replacing(pressing.placed.withModeMovedOn())
+        if (pressing.placed.hasModes) layout = layout.withModeMovedOn(pressing.placed)
         return true
     }
 
@@ -79,8 +83,8 @@ class PanelEditing(var layout: PanelLayout, val abilities: PanelAbilities) {
         val fitsThere = landingAt != null && layout.fits(dropped.control, landingAt.first, landingAt.second)
         val putBack = dropped.liftedFrom?.takeIf { landingAt != null }
         layout = when {
-            fitsThere -> layout.with(dropped.control, landingAt.first, landingAt.second, dropped.liftedFrom?.lamp ?: LampSetting.STEADY)
-            putBack != null -> layout.with(putBack.control, putBack.column, putBack.row, putBack.lamp)
+            fitsThere -> layout.with(dropped.placedAt(landingAt.first, landingAt.second))
+            putBack != null -> layout.with(putBack)
             else -> layout
         }
     }

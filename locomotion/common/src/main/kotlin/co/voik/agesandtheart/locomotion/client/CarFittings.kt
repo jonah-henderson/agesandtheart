@@ -4,6 +4,7 @@ import net.minecraft.world.level.Level
 import co.voik.agesandtheart.locomotion.RailLine
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.TrackAnchorBlockEntity
+import co.voik.agesandtheart.locomotion.body.BodyPanel
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarsAsBlocks
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
@@ -67,13 +68,13 @@ class CarFittings(
 
         /**
          * Those of a car built of [body], placed from the middle of its floor: its panels carrying what [layoutOf] says and
-         * showing [readings], the control [pointedAt] says of each drawn lighter, and each lit as [lightAt] says of its cell. A
+         * showing what [readingsOf] says, the control [pointedAt] says of each drawn lighter, and each lit as [lightAt] says of its cell. A
          * picture of a car, which stands nowhere, has its blocks stand by the player.
          */
         fun of(
             body: CarBody,
             layoutOf: (BlockPos) -> PanelLayout,
-            readings: PanelReadings,
+            readingsOf: (BodyPanel) -> PanelReadings,
             level: ClientLevel,
             partialTicks: Float,
             lightAt: (BlockPos) -> Int = { LightCoordsUtil.FULL_BRIGHT },
@@ -84,7 +85,7 @@ class CarFittings(
                 DetachedBlockEntities.moveTo(blockEntity, worldPositionOf(cell))
                 DetachedBlockEntities.extracted(blockEntity, lightAt(cell), partialTicks)?.let { DrawnByItsRenderer(body.fromFloor(cell), it) }
             },
-            body.panels.map { DrawnPanel(body.fromFloor(it.cell), it.stance, layoutOf(it.cell), pointedAt(it.cell), lightAt(it.cell), readings) },
+            body.panels.map { DrawnPanel(body.fromFloor(it.cell), it.stance, layoutOf(it.cell), pointedAt(it.cell), lightAt(it.cell), readingsOf(it)) },
             body.cushions.map { DrawnCushion(it.at.subtract(body.floorMiddle), drawnAs(it.facing, it.color, lightAt(BlockPos.containing(it.at)))) },
         )
 
@@ -94,8 +95,14 @@ class CarFittings(
         fun ofLine(line: RailLine, body: CarBody, level: Level): CarFittings {
             if (level !is ClientLevel) return NONE
             val partialTicks = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(true)
-            val readings = PanelReadings.of(line, LinesSeen.networkIn(level), LinesSeen.clock.timeAt(partialTicks))
-            return of(body, line::panelAt, readings, level, partialTicks)
+            return of(body, line::panelAt, readingsOn(line, level, partialTicks), level, partialTicks)
+        }
+
+        /** What each panel of the car on [line] shows now. */
+        fun readingsOn(line: RailLine, level: ClientLevel, partialTicks: Float): (BodyPanel) -> PanelReadings {
+            val time = LinesSeen.clock.timeAt(partialTicks)
+            val readings = PanelReadings.of(line, LinesSeen.networkIn(level), time)
+            return { panel -> if (readings.throttleShare == 0.0) readings else readings.shownBy(line.facingOf(panel, time)) }
         }
 
         /** Those of the car that [blocks] are, standing in [level], placed where they are in the world. */

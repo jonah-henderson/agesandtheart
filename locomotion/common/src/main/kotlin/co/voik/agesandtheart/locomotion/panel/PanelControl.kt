@@ -73,6 +73,7 @@ enum class PanelControl(
     SWING_LOCK("swing_lock", PanelCategory.CONFIGURATION, 1, 1, ControlLooks.toggle(ControlLooks.AMBER, guarded = true)),
     COMPENSATION("compensation", PanelCategory.CONFIGURATION, 1, 1, ControlLooks.dial()),
     SPEED_LIMIT("speed_limit", PanelCategory.CONFIGURATION, 1, 1, ControlLooks.rotaryKnob(ControlLooks.YELLOW)),
+    CONTROL_DIRECTION("control_direction", PanelCategory.CONFIGURATION, 1, 1, ControlLooks.controlDirection(ControlsFollow.PANEL)),
     DOORS_AT_DOCKS("doors_at_docks", PanelCategory.CONFIGURATION, 1, 1, ControlLooks.toggle(ControlLooks.WHITE, guarded = false)),
     DOOR_BUTTONS("door_buttons", PanelCategory.CONTROLS, 2, 2, ControlLooks.doorButtons()),
     NEXT_STOP("next_stop", PanelCategory.INFORMATION, 2, 1, ControlLooks.nextStop()),
@@ -108,7 +109,7 @@ enum class PanelControl(
         SWING_LOCK -> abilities.canSwing
         TURN_ROUND -> abilities.canTurnRound
         SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE, STATION_SELECTOR, LIFT_BUTTONS, LIFT_KEYPAD, GO, STOP, STEERING,
-        PRIORITY, LOCK_ORIENTATION, COMPENSATION, SPEED_LIMIT, DOORS_AT_DOCKS, DOOR_BUTTONS, NEXT_STOP, SPEED_GAUGE,
+        PRIORITY, LOCK_ORIENTATION, COMPENSATION, SPEED_LIMIT, CONTROL_DIRECTION, DOORS_AT_DOCKS, DOOR_BUTTONS, NEXT_STOP, SPEED_GAUGE,
         RED_LAMP, ORANGE_LAMP, YELLOW_LAMP, GREEN_LAMP, CYAN_LAMP, BLUE_LAMP, MAGENTA_LAMP, WHITE_LAMP,
         -> true
     }
@@ -254,7 +255,8 @@ internal object ControlLooks {
     }
 
     /**
-     * A button for each side's doors laid out as the car is seen from above, its front at the far edge: the top and bottom
+     * A button for each side's doors laid out as the car is seen from above, what is ahead of the panel's user at the far edge, or
+     * the car's front where the panel goes by the car: the top and bottom
      * doors at the left corners, and every door's in the middle.
      */
     fun doorButtons(): List<ControlPart> {
@@ -339,6 +341,9 @@ internal object ControlLooks {
         emptyList()
     }
 
+    /** A toggle, thrown toward the far edge where the panel's controls go by its user's forward, and back where by the car's. */
+    fun controlDirection(follows: ControlsFollow) = toggle(BLUE, guarded = false, isOn = follows == ControlsFollow.PANEL)
+
     /** A dial with its pointer turned [turned] from straight at the far edge, toward a mark either side. */
     fun dial(turned: Double = 0.0) = listOf(plate(1, 1)) +
         listOf(0.2 to 0.3, 0.5 to 0.16, 0.8 to 0.3).map { (x, y) -> square(x, y, 0.04, PLATE_HIGH, 0.4, WHITE) } +
@@ -406,7 +411,7 @@ internal object ControlLooks {
         PanelControl.DOORS_AT_DOCKS -> toggle(WHITE, guarded = false, isOn = readings.opensDoorsAtDocks)
         PanelControl.NEXT_STOP -> nextStop(isLive = true)
         PanelControl.SPEED_GAUGE -> speedGauge(turned = GAUGE_SWEEP * readings.speedShare)
-        PanelControl.STATION_SELECTOR, PanelControl.GO, PanelControl.STOP, PanelControl.DOOR_BUTTONS,
+        PanelControl.STATION_SELECTOR, PanelControl.GO, PanelControl.STOP, PanelControl.DOOR_BUTTONS, PanelControl.CONTROL_DIRECTION,
         PanelControl.RED_LAMP, PanelControl.ORANGE_LAMP, PanelControl.YELLOW_LAMP, PanelControl.GREEN_LAMP,
         PanelControl.CYAN_LAMP, PanelControl.BLUE_LAMP, PanelControl.MAGENTA_LAMP, PanelControl.WHITE_LAMP,
         -> control.parts
