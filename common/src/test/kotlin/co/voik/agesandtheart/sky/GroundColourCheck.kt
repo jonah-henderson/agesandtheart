@@ -52,7 +52,7 @@ class GroundColourCheck : FunSpec({
     }
 
     test("purple grass is purple grass") {
-        check(lookOf(grassOf("purple")).grass == purple) { "`purple grass` did not reach the grass" }
+        check(lookOf(grassOf("purple")).grass?.colours == listOf(purple)) { "`purple grass` did not reach the grass" }
     }
 
     test("and leaves it at that") {
@@ -72,9 +72,10 @@ class GroundColourCheck : FunSpec({
         check(look.grass == null) { "`red leaves` turned the grass red" }
     }
 
-    test("two colours joined both reach the leaves, of the whole Age and of one kind of tree") {
+    test("two colours joined both reach the grass, and the leaves of the whole Age and of one kind of tree") {
         val yellow = Colour.named("yellow") ?: error("no yellow")
         check(lookOf(leavesOf("red", "yellow")).foliage?.colours == listOf(red, yellow)) { "`red and yellow leaves` lost a colour" }
+        check(lookOf(grassOf("yellow", "red")).grass == lookOf(leavesOf("red", "yellow")).foliage) { "Red groves do not stand on red grass" }
         val oaks = options(Features.COLOUR.name to listOf("red[for=minecraft:oak]", "yellow[for=minecraft:oak]", "purple[for=minecraft:birch]"))
         val painted = Features.leafColoursIn(oaks, seed) { if ("oak" in it) setOf(Blocks.OAK_LEAVES) else setOf(Blocks.BIRCH_LEAVES) }
         check(painted.mapValues { it.value.colours } == mapOf(oakLeaves to listOf(red, yellow), birchLeaves to listOf(purple))) {
@@ -84,7 +85,7 @@ class GroundColourCheck : FunSpec({
 
     test("both at once keep to themselves") {
         val look = lookOf(grassOf("purple"), leavesOf("red"))
-        check(look.grass == purple) { "The grass took the leaves' colour" }
+        check(look.grass?.colours == listOf(purple)) { "The grass took the leaves' colour" }
         check(look.foliage?.colours == listOf(red)) { "The leaves took the grass's colour" }
     }
 
@@ -99,7 +100,7 @@ class GroundColourCheck : FunSpec({
 
     test("a sited clause paints that corner and nowhere else") {
         val sited = grassOf("purple[in=minecraft:swamp]")
-        check(lookOf(sited, biome = swamp).grass == purple) { "The swamp's grass was not painted" }
+        check(lookOf(sited, biome = swamp).grass?.colours == listOf(purple)) { "The swamp's grass was not painted" }
         check(lookOf(sited).grass == null) { "A clause sited in one biome painted the whole world" }
         check(lookOf(sited, biome = jungle).grass == null) { "It painted a biome it was not sited in" }
     }
@@ -108,8 +109,8 @@ class GroundColourCheck : FunSpec({
         // The interesting sentence: purple everywhere, red in the swamp. The bare value is the floor and
         // the bracketed one wins where it says, which is `Options.of`'s own rule rather than anything here.
         val both = grassOf("purple", "red[in=minecraft:swamp]")
-        check(lookOf(both).grass == purple) { "The unsited colour did not hold everywhere else" }
-        check(lookOf(both, biome = swamp).grass == red) { "The sited colour did not win in its own corner" }
+        check(lookOf(both).grass?.colours == listOf(purple)) { "The unsited colour did not hold everywhere else" }
+        check(lookOf(both, biome = swamp).grass?.colours == listOf(red)) { "The sited colour did not win in its own corner" }
     }
 
     test("grass and leaves can be sited in different biomes") {
@@ -120,7 +121,7 @@ class GroundColourCheck : FunSpec({
         check(Atmosphere.cornersOf(parts).toSet() == setOf(swamp, jungle)) {
             "Both corners were not gathered: ${Atmosphere.cornersOf(parts)}"
         }
-        check(Atmosphere.lookIn(parts, seed, swamp).grass == purple) { "The swamp's grass was missed" }
+        check(Atmosphere.lookIn(parts, seed, swamp).grass?.colours == listOf(purple)) { "The swamp's grass was missed" }
         check(Atmosphere.lookIn(parts, seed, swamp).foliage == null) { "The swamp took the jungle's leaves" }
         check(Atmosphere.lookIn(parts, seed, jungle).foliage?.colours == listOf(red)) { "The jungle's leaves were missed" }
         check(Atmosphere.lookIn(parts, seed, jungle).grass == null) { "The jungle took the swamp's grass" }

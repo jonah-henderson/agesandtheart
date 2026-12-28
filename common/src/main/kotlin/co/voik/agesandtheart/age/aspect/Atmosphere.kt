@@ -355,6 +355,13 @@ object Atmosphere {
     }
 
     /**
+     * The patches the colours [named] lie in, laid by [seed]; null where none is a colour. In one order however they were
+     * written, so that everything painted the same colours agrees, a red grove standing on red grass.
+     */
+    fun patchesOf(named: List<String>, seed: Long): PatchedColours? =
+        named.sorted().mapNotNull(Colour::named).takeIf { it.isNotEmpty() }?.let { PatchedColours(it, seed) }
+
+    /**
      * What the *eye* sees, which the server cannot decide alone: `ClientLevel` builds its own attribute
      * system in its constructor from a private final field, so these cross on a payload and are installed
      * client-side. See [co.voik.ephemeris.sky.LevelLookPayload].
@@ -366,9 +373,7 @@ object Atmosphere {
         val water = parts.optionsFor(Aspect.WATERS)
         fun band(options: Options, parameter: Parameter) =
             options.steer(parameter, salt, biome)?.let(Span.NATURAL::fractionOf)?.toFloat()
-        // Several joined (`red and yellow leaves`) come grove by grove.
-        val leaves = parts.optionsFor(Aspect.LEAVES).allAt(LEAFCOLOUR, biome).mapNotNull(Colour::named)
-            .takeIf { it.isNotEmpty() }?.let { PatchedColours(it, salt) }
+        val leaves = patchesOf(parts.optionsFor(Aspect.LEAVES).allAt(LEAFCOLOUR, biome), salt)
         return Look(
             sky = colourOf(vault, SKY, biome),
             // The air's own colour, or the sky's carried towards white as vanilla's fog is (Jonah, walk 2026-10-06).
@@ -385,7 +390,7 @@ object Atmosphere {
             // The book's word on it first, then wherever the shape of the Age puts its clouds.
             ceiling = band(clouds, CEILING) ?: parts.cloudsAtY?.let { ceilingAt(it.toFloat()) },
             wander = Drift.writtenIn(vault, salt),
-            grass = colourOf(parts.optionsFor(Aspect.GRASS), GRASSCOLOUR, biome),
+            grass = patchesOf(parts.optionsFor(Aspect.GRASS).allAt(GRASSCOLOUR, biome), salt),
             // **One word for every leaf.** Litter and dead brush are leaves that have dried, and a world
             // with purple trees over green leaf litter is the same mistake as purple grass under green
             // leaves — one level further down.

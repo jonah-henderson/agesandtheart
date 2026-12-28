@@ -158,8 +158,7 @@ object Features {
      */
     fun leafColoursIn(options: Options, seed: Long, leavesOf: (String) -> Set<Block>): Map<Identifier, PatchedColours> {
         fun colouredLeavesOf(member: String): List<Pair<Identifier, PatchedColours>> {
-            val named = options.allAt(COLOUR, member = member).mapNotNull(Colour::named).ifEmpty { return emptyList() }
-            val colours = PatchedColours(named, seed)
+            val colours = Atmosphere.patchesOf(options.allAt(COLOUR, member = member), seed) ?: return emptyList()
             return leavesOf(member).filter(TreeKinds.TINTED_LEAVES::contains).map { BuiltInRegistries.BLOCK.getKey(it) to colours }
         }
         return options.holdersOfAny(COLOUR).only.filter { it != ALGAE }.flatMap(::colouredLeavesOf).toMap()
