@@ -3,6 +3,7 @@ package co.voik.agesandtheart.age.aspect
 import co.voik.agesandtheart.Constants
 import co.voik.agesandtheart.age.AgeComposition
 import co.voik.ephemeris.Rgba
+import co.voik.ephemeris.sky.PatchedColours
 import co.voik.agesandtheart.worldgen.feature.FeatureDensity
 import co.voik.agesandtheart.worldgen.feature.DeepLake
 import co.voik.agesandtheart.worldgen.feature.FallenTrees
@@ -152,13 +153,14 @@ object Features {
     }
 
     /**
-     * The colour each kind of tree's leaves were written, by leaf block, where [leavesOf] names the leaves a placed
-     * feature grows. Said of one kind it is that kind's alone; the whole Age's leaf colour is the leaves part's.
+     * The colours each kind of tree's leaves were written, by leaf block, where [leavesOf] names the leaves a placed
+     * feature grows. Several joined (`red and yellow trees`) come grove by grove, laid by [seed]. Said of one kind it is that kind's alone; the whole Age's leaf colour is the leaves part's.
      */
-    fun leafColoursIn(options: Options, leavesOf: (String) -> Set<Block>): Map<Identifier, Rgba> {
-        fun colouredLeavesOf(member: String): List<Pair<Identifier, Rgba>> {
-            val colour = Colour.named(options.of(COLOUR, member = member)) ?: return emptyList()
-            return leavesOf(member).filter(TreeKinds.TINTED_LEAVES::contains).map { BuiltInRegistries.BLOCK.getKey(it) to colour }
+    fun leafColoursIn(options: Options, seed: Long, leavesOf: (String) -> Set<Block>): Map<Identifier, PatchedColours> {
+        fun colouredLeavesOf(member: String): List<Pair<Identifier, PatchedColours>> {
+            val named = options.allAt(COLOUR, member = member).mapNotNull(Colour::named).ifEmpty { return emptyList() }
+            val colours = PatchedColours(named, seed)
+            return leavesOf(member).filter(TreeKinds.TINTED_LEAVES::contains).map { BuiltInRegistries.BLOCK.getKey(it) to colours }
         }
         return options.holdersOfAny(COLOUR).only.filter { it != ALGAE }.flatMap(::colouredLeavesOf).toMap()
     }

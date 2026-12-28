@@ -30,12 +30,24 @@ value class Options(val chosen: Map<String, List<String>> = emptyMap()) {
      * spellings for the same idea — and the aspects a dial may be confined on are the same four that may confine
      * a claim, since it is the same fact about vanilla that makes either meaningful.
      */
-    fun of(parameter: Parameter, biome: Identifier? = null, member: String? = null): String {
+    fun of(parameter: Parameter, biome: Identifier? = null, member: String? = null): String =
+        allAt(parameter, biome, member).firstOrNull() ?: parameter.default
+
+    /**
+     * Every value that stands where [of] is asked, for a dial several may share as `and` joins them (`red and yellow
+     * trees`): those said of the very members [member] was named among, or in [biome], or of the whole part. Empty where
+     * nothing was said.
+     */
+    fun allAt(parameter: Parameter, biome: Identifier? = null, member: String? = null): List<String> {
         val said = chosen[parameter.name].orEmpty().map(Claim::read).filter { parameter.accepts(it.value) }
-        val ofThisMember = member?.let { asked -> said.firstOrNull { asked in it.members } }
+        val amongMembers = member?.let { asked -> said.firstOrNull { asked in it.members } }?.members?.toSet()
         val ofEveryMember = said.filter { it.members.isEmpty() }
-        val here = ofEveryMember.firstOrNull { it.confinedTo != null && it.confinedTo == biome }
-        return (ofThisMember ?: here ?: ofEveryMember.firstOrNull { it.confinedTo == null })?.value ?: parameter.default
+        val standing = when {
+            amongMembers != null -> said.filter { it.members.toSet() == amongMembers }
+            else -> ofEveryMember.filter { it.confinedTo != null && it.confinedTo == biome }
+                .ifEmpty { ofEveryMember.filter { it.confinedTo == null } }
+        }
+        return standing.map { it.value }.distinct()
     }
 
     /**

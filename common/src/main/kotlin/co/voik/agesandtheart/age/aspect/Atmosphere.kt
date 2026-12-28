@@ -10,6 +10,7 @@ import net.minecraft.world.attribute.EnvironmentAttributes
 import co.voik.ephemeris.Rgba
 import co.voik.ephemeris.sky.LevelLook
 import co.voik.ephemeris.sky.Look
+import co.voik.ephemeris.sky.PatchedColours
 import co.voik.ephemeris.sky.RainLook
 import co.voik.ephemeris.sky.SkySpec
 import co.voik.ephemeris.sky.Wind
@@ -365,6 +366,9 @@ object Atmosphere {
         val water = parts.optionsFor(Aspect.WATERS)
         fun band(options: Options, parameter: Parameter) =
             options.steer(parameter, salt, biome)?.let(Span.NATURAL::fractionOf)?.toFloat()
+        // Several joined (`red and yellow leaves`) come grove by grove.
+        val leaves = parts.optionsFor(Aspect.LEAVES).allAt(LEAFCOLOUR, biome).mapNotNull(Colour::named)
+            .takeIf { it.isNotEmpty() }?.let { PatchedColours(it, salt) }
         return Look(
             sky = colourOf(vault, SKY, biome),
             // The air's own colour, or the sky's carried towards white as vanilla's fog is (Jonah, walk 2026-10-06).
@@ -385,8 +389,8 @@ object Atmosphere {
             // **One word for every leaf.** Litter and dead brush are leaves that have dried, and a world
             // with purple trees over green leaf litter is the same mistake as purple grass under green
             // leaves — one level further down.
-            foliage = colourOf(parts.optionsFor(Aspect.LEAVES), LEAFCOLOUR, biome),
-            dryFoliage = colourOf(parts.optionsFor(Aspect.LEAVES), LEAFCOLOUR, biome),
+            foliage = leaves,
+            dryFoliage = leaves,
         )
     }
 

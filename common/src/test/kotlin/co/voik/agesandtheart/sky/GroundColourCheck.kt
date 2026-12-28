@@ -4,10 +4,12 @@ import co.voik.agesandtheart.NEEDS_REGISTRIES
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Atmosphere
 import co.voik.agesandtheart.age.aspect.Colour
+import co.voik.agesandtheart.age.aspect.Features
 import co.voik.agesandtheart.age.aspect.Options
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 import net.minecraft.resources.Identifier
+import net.minecraft.world.level.block.Blocks
 
 /**
  * What a sentence about the grass turns into — the half that is arithmetic over options and needs no level.
@@ -37,6 +39,8 @@ class GroundColourCheck : FunSpec({
     fun lookOf(vararg parts: Pair<Aspect, Options>, biome: Identifier? = null) =
         Atmosphere.lookIn(described(*parts), seed, biome)
 
+    val oakLeaves = Identifier.withDefaultNamespace("oak_leaves")
+    val birchLeaves = Identifier.withDefaultNamespace("birch_leaves")
     val purple = Colour.named("purple") ?: error("no purple")
     val red = Colour.named("red") ?: error("no red")
 
@@ -63,15 +67,25 @@ class GroundColourCheck : FunSpec({
         // Litter and dead brush are leaves that have dried, so one word covers both — the same argument as
         // above, one level down: green litter under purple trees is the mistake, not the fix.
         val look = lookOf(leavesOf("red"))
-        check(look.foliage == red) { "`red leaves` did not reach the leaves" }
-        check(look.dryFoliage == red) { "`red leaves` left the litter behind" }
+        check(look.foliage?.colours == listOf(red)) { "`red leaves` did not reach the leaves" }
+        check(look.dryFoliage?.colours == listOf(red)) { "`red leaves` left the litter behind" }
         check(look.grass == null) { "`red leaves` turned the grass red" }
+    }
+
+    test("two colours joined both reach the leaves, of the whole Age and of one kind of tree") {
+        val yellow = Colour.named("yellow") ?: error("no yellow")
+        check(lookOf(leavesOf("red", "yellow")).foliage?.colours == listOf(red, yellow)) { "`red and yellow leaves` lost a colour" }
+        val oaks = options(Features.COLOUR.name to listOf("red[for=minecraft:oak]", "yellow[for=minecraft:oak]", "purple[for=minecraft:birch]"))
+        val painted = Features.leafColoursIn(oaks, seed) { if ("oak" in it) setOf(Blocks.OAK_LEAVES) else setOf(Blocks.BIRCH_LEAVES) }
+        check(painted.mapValues { it.value.colours } == mapOf(oakLeaves to listOf(red, yellow), birchLeaves to listOf(purple))) {
+            "`red and yellow oak trees` beside purple birches painted $painted"
+        }
     }
 
     test("both at once keep to themselves") {
         val look = lookOf(grassOf("purple"), leavesOf("red"))
         check(look.grass == purple) { "The grass took the leaves' colour" }
-        check(look.foliage == red) { "The leaves took the grass's colour" }
+        check(look.foliage?.colours == listOf(red)) { "The leaves took the grass's colour" }
     }
 
     test("a sited clause names the corner it paints") {
@@ -108,7 +122,7 @@ class GroundColourCheck : FunSpec({
         }
         check(Atmosphere.lookIn(parts, seed, swamp).grass == purple) { "The swamp's grass was missed" }
         check(Atmosphere.lookIn(parts, seed, swamp).foliage == null) { "The swamp took the jungle's leaves" }
-        check(Atmosphere.lookIn(parts, seed, jungle).foliage == red) { "The jungle's leaves were missed" }
+        check(Atmosphere.lookIn(parts, seed, jungle).foliage?.colours == listOf(red)) { "The jungle's leaves were missed" }
         check(Atmosphere.lookIn(parts, seed, jungle).grass == null) { "The jungle took the swamp's grass" }
     }
 })

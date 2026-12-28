@@ -12,6 +12,7 @@ import co.voik.agesandtheart.age.aspect.Prism
 import co.voik.agesandtheart.age.aspect.Spawns
 import co.voik.agesandtheart.age.aspect.SunLight
 import co.voik.ephemeris.RuntimeLevelEvents
+import co.voik.ephemeris.sky.PatchedColours
 import co.voik.ephemeris.sky.LevelAppearance
 import co.voik.ephemeris.sky.LevelLook
 import co.voik.agesandtheart.worldgen.feature.TreeKinds
@@ -101,8 +102,8 @@ object Skies {
             cycles = Prism.cyclesIn(parts, sky, recipe.seed),
             creatures = Spawns.coloursIn(parts.optionsFor(Aspect.SPAWNS)),
             blocks = Features.algaeColourIn(parts.optionsFor(Aspect.FEATURES))
-                ?.let { mapOf(Identifier.parse(Features.ALGAE) to it) }.orEmpty() +
-                Features.leafColoursIn(parts.optionsFor(Aspect.FEATURES), leavesOf),
+                ?.let { mapOf(Identifier.parse(Features.ALGAE) to PatchedColours(it)) }.orEmpty() +
+                Features.leafColoursIn(parts.optionsFor(Aspect.FEATURES), recipe.seed, leavesOf),
         )
     }
 }

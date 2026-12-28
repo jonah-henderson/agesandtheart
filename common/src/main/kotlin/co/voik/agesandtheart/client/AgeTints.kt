@@ -115,22 +115,22 @@ object AgeTints {
         else -> BlockTintSources.foliage()
     }
 
-    /** A kind of tree's leaves in the colour their Age wrote them (`red oak trees`), or as [vanilla] tints them. */
+    /** A kind of tree's leaves in the colour their Age wrote them (`red oak trees`), grove by grove where it wrote several, or as [vanilla] tints them. */
     private class WrittenLeaves(leaves: Block, private val vanilla: BlockTintSource) : BlockTintSource {
         private val id: Identifier = BuiltInRegistries.BLOCK.getKey(leaves)
 
-        private fun writtenIn(level: BlockAndTintGetter): Int? {
+        private fun writtenIn(level: BlockAndTintGetter, pos: BlockPos): Int? {
             val dimension = GroundTints.levelBehind(level)?.dimension() ?: return null
-            return LevelLooks.of(dimension)?.blockTint(id)?.packed()?.let(::opaque)
+            return LevelLooks.of(dimension)?.blockTint(id, pos.x, pos.z)?.packed()?.let(::opaque)
         }
 
         override fun color(state: BlockState): Int = vanilla.color(state)
 
         override fun colorInWorld(state: BlockState, level: BlockAndTintGetter, pos: BlockPos): Int =
-            writtenIn(level) ?: vanilla.colorInWorld(state, level, pos)
+            writtenIn(level, pos) ?: vanilla.colorInWorld(state, level, pos)
 
         override fun colorAsTerrainParticle(state: BlockState, level: BlockAndTintGetter, pos: BlockPos): Int =
-            writtenIn(level) ?: vanilla.colorAsTerrainParticle(state, level, pos)
+            writtenIn(level, pos) ?: vanilla.colorAsTerrainParticle(state, level, pos)
 
         override fun relevantProperties(): Set<Property<*>> = vanilla.relevantProperties()
     }
@@ -193,7 +193,7 @@ object AgeTints {
 
         override fun colorInWorld(state: BlockState, level: BlockAndTintGetter, pos: BlockPos): Int {
             val dimension = GroundTints.levelBehind(level)?.dimension() ?: return color(state)
-            return LevelLooks.of(dimension)?.blockTint(ALGAE)?.packed()?.let(::opaque) ?: color(state)
+            return LevelLooks.of(dimension)?.blockTint(ALGAE, pos.x, pos.z)?.packed()?.let(::opaque) ?: color(state)
         }
     }
 
