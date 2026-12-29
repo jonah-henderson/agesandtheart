@@ -32,7 +32,7 @@
     "",
     "`phenomena` lists the sights at nothing so that a missing entry reads as an oversight, and a written end too,",
     "which was asked for and pays nothing (Jonah, 2026-11-16). `phenomenon_dials`",
-    "scale a written phenomenon by how often and how hard it comes; an inflicted one scores by how far it was bought.",
+    "scale a written phenomenon by how often and how hard it comes and how big it is; an inflicted one scores by how far it was bought.",
     "",
     "`gravity`: a little while a block can still be jumped, and `unjumpable` from `unjumpable_from` times vanilla's.",
     "`wounds` is what a full reach of them is worth."
@@ -142,7 +142,8 @@
   "phenomenon_dials": {
     "frequency": { "raised": 1.31, "lowered": 0.31 },
     "constant": 2.0,
-    "strength": { "raised": 2.54, "lowered": 0.5 }
+    "strength": { "raised": 2.54, "lowered": 0.5 },
+    "size": { "raised": 1.7, "lowered": 0.7 }
   },
   "features": {
     "agesandtheart:volcano": 0.45,

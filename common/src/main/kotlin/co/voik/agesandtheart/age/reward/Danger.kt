@@ -261,7 +261,7 @@ data class Danger(
         }
 
         /**
-         * Each phenomenon the Age runs, written, inflicted or brought about: as written, by how often and how hard; as
+         * Each phenomenon the Age runs, written, inflicted or brought about: as written, by how often, how hard and how big; as
          * inflicted, by how far the budget bought it. Where more than one, the worst — it is one storm either way.
          */
         private fun phenomenaOf(
@@ -278,7 +278,8 @@ data class Danger(
                 val isConstant = phenomenon?.let { Phenomena.recurrenceOf(options, it, seed).isConstant } == true
                 val often = if (isConstant) dials.constant else dials.frequency.at(frequency)
                 val hard = dials.strength.at(phenomenon?.let { Phenomena.strengthOf(options, it, seed) })
-                return table.phenomenon(claim.value) * often * hard * confinement(claim, table)
+                val big = dials.size.at(phenomenon?.let { Phenomena.sizeOf(options, it, seed) })
+                return table.phenomenon(claim.value) * often * hard * big * confinement(claim, table)
             }
             val written = Happenings.claimsIn(composition).groupBy(Claim::value).mapValues { (_, claims) ->
                 claims.maxOf(::asWritten)

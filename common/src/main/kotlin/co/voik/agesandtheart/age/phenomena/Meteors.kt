@@ -94,7 +94,7 @@ object Meteors {
         val bearing = random.nextDouble() * FULL_TURN
         val away = roomFor(level) * (STRAY_NEAREST_SHARE + random.nextDouble() * (STRAY_FURTHEST_SHARE - STRAY_NEAREST_SHARE))
         val spot = BlockPos.containing(somebody.x + cos(bearing) * away, somebody.y, somebody.z + sin(bearing) * away)
-        dropAStray(level, spot, dials, straySize(random, rings))
+        dropAStray(level, spot, dials, straySize(random, rings, dials.size))
     }
 
     /**
@@ -127,12 +127,28 @@ object Meteors {
 
     /**
      * How big a stray is against a storm's body: **mostly small, and now and then far larger**, a long tail drawn
-     * thinner where the rings are a thin ribbon and fatter where they are a broad band.
+     * thinner where the rings are a thin ribbon and fatter where they are a broad band. What the book [written] of their
+     * size moves both ends of it.
      */
-    private fun straySize(random: RandomSource, rings: PlanetaryRings?): Float {
+    private fun straySize(random: RandomSource, rings: PlanetaryRings?, written: Double): Float {
         val breadth = rings?.let(PlanetaryRingsAspect::breadthOf) ?: ORDINARY_SHARE
         val skew = THINNEST_RINGS_SKEW + (BROADEST_RINGS_SKEW - THINNEST_RINGS_SKEW) * breadth
-        return (SMALLEST_STRAY + (LARGEST_STRAY - SMALLEST_STRAY) * random.nextDouble().pow(skew)).toFloat()
+        val sizes = straySizes(written)
+        return (sizes.start + (sizes.endInclusive - sizes.start) * random.nextDouble().pow(skew)).toFloat()
+    }
+
+    /** The smallest and largest a stray may be where the book wrote a size of [written], from -1 to 1. */
+    fun straySizes(written: Double): ClosedFloatingPointRange<Double> =
+        if (written >= 0.0) {
+            SMALLEST_STRAY * COLOSSAL_SMALLEST_TIMES.pow(written)..LARGEST_STRAY + (LARGEST_COLOSSAL_STRAY - LARGEST_STRAY) * written
+        } else {
+            SMALLEST_STRAY.toDouble()..LARGEST_STRAY * MINUSCULE_LARGEST_TIMES.pow(-written)
+        }
+
+    /** How big a storm's bodies are where the book wrote a size of [written], from -1 to 1. */
+    fun stormSize(written: Double): Float {
+        val times = if (written >= 0.0) COLOSSAL_STORM_TIMES.pow(written) else MINUSCULE_STORM_TIMES.pow(-written)
+        return (MeteorStorm.A_STORMS_SIZE * times).toFloat()
     }
 
     /**
@@ -291,6 +307,7 @@ object Meteors {
         val breakAway = if (slant == null) breakAwayIn(level) else null
         val storm = MeteorStorm.gatherAt(
             level, where, bodiesFor(falling), falling, dials.power, slant, reach, dials.pace, dials.colour, dials.cyclePeriod,
+            size = stormSize(dials.size),
             breakAway = breakAway,
         )
         PhenomenaCeiling.began(level, Phenomenon.METEORS, storm)
@@ -437,9 +454,18 @@ object Meteors {
     /** Where unsaid rings stand on a share, and where an Age with no rings is taken to. */
     private const val ORDINARY_SHARE = 0.5
 
-    /** A stray's size against a storm's body, at the least and the most. */
+    /** A stray's size against a storm's body where the book said nothing of it, at the least and the most. */
     const val SMALLEST_STRAY = 0.4f
-    const val LARGEST_STRAY = 3.0f
+    private const val LARGEST_STRAY = 3.0f
+
+    /** The largest a `colossal` stray may be, how many times larger its smallest is, and what a `minuscule` one's largest keeps. */
+    const val LARGEST_COLOSSAL_STRAY = 6.0f
+    private const val COLOSSAL_SMALLEST_TIMES = 5.0
+    private const val MINUSCULE_LARGEST_TIMES = 0.8 / 3.0
+
+    /** How many times its own size a storm's body is at `colossal` and at `minuscule`. */
+    private const val COLOSSAL_STORM_TIMES = 3.0
+    private const val MINUSCULE_STORM_TIMES = 0.4
 
     /**
      * The power a draw is raised to for a stray's size: higher keeps more of them small. Ordinary rings put half of

@@ -327,7 +327,7 @@ internal object PhenomenonInstruments {
         val stray = Commands.literal(STRAY_LITERAL)
             .executes { runStray(it, size = null) }
             .then(
-                Commands.argument(SIZE_ARGUMENT, FloatArgumentType.floatArg(Meteors.SMALLEST_STRAY, Meteors.LARGEST_STRAY))
+                Commands.argument(SIZE_ARGUMENT, FloatArgumentType.floatArg(Meteors.SMALLEST_STRAY, Meteors.LARGEST_COLOSSAL_STRAY))
                     .executes { runStray(it, FloatArgumentType.getFloat(it, SIZE_ARGUMENT)) },
             )
         meteors.then(stray)
@@ -351,6 +351,7 @@ internal object PhenomenonInstruments {
             pace = Happenings.paceIn(level, Phenomenon.METEORS),
             colour = Happenings.colourIn(level, Phenomenon.METEORS),
             cyclePeriod = Happenings.cyclePeriodIn(level, Phenomenon.METEORS),
+            size = Happenings.sizeIn(level, Phenomenon.METEORS),
         )
         val ahead = source.position.add(Vec3.directionFromRotation(source.rotation).scale(Meteors.gathersAway(level)))
         val spot = BlockPos.containing(ahead.x, source.position.y, ahead.z)
@@ -413,6 +414,7 @@ internal object PhenomenonInstruments {
             pace = Happenings.paceIn(level, Phenomenon.METEORS),
             colour = Happenings.colourIn(level, Phenomenon.METEORS),
             cyclePeriod = Happenings.cyclePeriodIn(level, Phenomenon.METEORS),
+            size = Happenings.sizeIn(level, Phenomenon.METEORS),
         )
         // toDouble FIRST: ALL_OF_A_DIAL is an Int, so dividing without it makes every power under a hundred nought.
         val dials = powerPercent?.let { bought.copy(power = it.toDouble() / ALL_OF_A_DIAL) } ?: bought
@@ -435,6 +437,7 @@ internal object PhenomenonInstruments {
             val drawnIn = drawn?.let { "drawn in by ${it.blocks} aloft, ${storm.reach.toInt()} wide" }
                 ?: "${storm.reach.toInt()} wide, nothing drawing it"
             "A storm gathers, $drawnIn, ${(dials.power * ALL_OF_A_DIAL).toInt()}% power at ${"%.2f".format(dials.pace)} times its pace, " +
+                "bodies ${"%.2f".format(storm.size)} times their size, " +
                 "${storm.bodies} bodies over ${storm.falling / TICKS_PER_SECOND}s. " +
                 "It falls in ${MeteorStorm.APPROACHING / TICKS_PER_SECOND}s."
         }

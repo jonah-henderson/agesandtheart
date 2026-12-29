@@ -87,16 +87,16 @@ object Phenomena {
     ).perMember()
 
     /**
-     * How wide a sandfall's columns stand — `size`, the name everything's size goes by, so `colossal` and `small`
-     * reach it. The sandfall's alone: a tornado takes a size as its strength (`tornado`'s `takes_as`).
+     * How wide a sandfall's columns stand, and how big a meteor is — `size`, the name everything's size goes by, so
+     * `colossal` and `small` reach it. A tornado takes a size as its strength (`tornado`'s `takes_as`).
      */
     val SIZE = Parameter.ranged(
         "size",
-        help = "How wide its columns stand, against an ordinary one.",
+        help = "How wide its columns stand, or how big its meteors are, against ordinary ones.",
         landmarks = listOf(
-            Parameter.Landmark(-1.0, "narrower than ordinary"),
+            Parameter.Landmark(-1.0, "smaller than ordinary"),
             Parameter.Landmark(0.0, "an ordinary one", isVanilla = true),
-            Parameter.Landmark(1.0, "as wide as its fury"),
+            Parameter.Landmark(1.0, "as big as they come"),
         ),
     ).perMember()
 

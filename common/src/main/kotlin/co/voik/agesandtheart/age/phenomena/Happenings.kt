@@ -160,6 +160,13 @@ object Happenings {
         return Phenomena.paceOf(composition.optionsFor(Aspect.PHENOMENA, 0), phenomenon, recipe.seed)
     }
 
+    /** How big this Age's book wrote [phenomenon], from -1 to 1 — nought where it said nothing, and anywhere else. */
+    fun sizeIn(level: ServerLevel, phenomenon: Phenomenon): Double {
+        val recipe = Ages.recipeOf(level) ?: return ORDINARY_SIZE
+        val composition = recipe.composition ?: return ORDINARY_SIZE
+        return Phenomena.sizeOf(composition.optionsFor(Aspect.PHENOMENA, 0), phenomenon, recipe.seed)
+    }
+
     /** What colour this Age's book wrote [phenomenon] to burn in — null for its own, and anywhere else. */
     fun colourIn(level: ServerLevel, phenomenon: Phenomenon): String? {
         val composition = Ages.recipeOf(level)?.composition ?: return null
@@ -253,6 +260,7 @@ object Happenings {
     }
 
     private const val NOTHING_INFLICTED = 0.0
+    private const val ORDINARY_SIZE = 0.0
 
     /** What the Age says befalls it, as claims — empty for one that says nothing. */
     fun claimsIn(composition: AgeComposition): List<Claim> {
@@ -334,7 +342,7 @@ object Happenings {
             Phenomenon.SANDFALL -> Sandfall.wander(level, befalling, SandfallDials.of(spending, befalling))
             Phenomenon.TECTONICS -> CaveIns.stir(level, recurrence.often, TectonicsDials.of(spending, written))
             Phenomenon.BLIZZARD -> Blizzard.blow(level, BlizzardDials.of(spending, written))
-            Phenomenon.METEORS -> Meteors.fall(level, recurrence, MeteorDials.of(spending, written, befalling.pace, befalling.colour, befalling.cyclePeriod), rings)
+            Phenomenon.METEORS -> Meteors.fall(level, recurrence, MeteorDials.of(spending, written, befalling.pace, befalling.colour, befalling.cyclePeriod, befalling.size), rings)
             // **The rise is not here**, and that is the one thing to know about this phenomenon's shape:
             // the sea's level is a counted number advanced in `AgeTick.tick`, where these two are the
             // near-player block work that makes it visible. See [Deluge].

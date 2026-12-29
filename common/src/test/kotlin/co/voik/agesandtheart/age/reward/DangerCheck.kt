@@ -224,6 +224,7 @@ class DangerCheck : FunSpec({
         check(inferno(Phenomena.FREQUENCY.name to "0.5..0.5") > INFERNO_WORTH) { "a frequent inferno was no worse" }
         check(inferno(Phenomena.FREQUENCY.name to "-0.5..-0.5") < INFERNO_WORTH) { "a rare inferno was no milder" }
         check(inferno(Phenomena.STRENGTH.name to "0.5..0.5") > INFERNO_WORTH) { "a strong inferno was no worse" }
+        check(inferno(Phenomena.SIZE.name to "0.5..0.5") > INFERNO_WORTH) { "a size made it no worse" }
     }
 
     test("a thick haze and constant thunder make an Age harder to be in, and a clear one does not") {
@@ -341,6 +342,7 @@ class DangerCheck : FunSpec({
                 frequency = DangerTable.Dial(raised = 1.3, lowered = 0.3),
                 constant = 2.0,
                 strength = DangerTable.Dial(raised = 2.5, lowered = 0.5),
+                size = DangerTable.Dial(raised = 1.7, lowered = 0.7),
             ),
             features = mapOf(VOLCANO to 0.45, LAVA_TUBES to 0.4),
             conditions = mapOf("haze" to 0.45, "thunder" to 0.1),

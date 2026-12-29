@@ -150,6 +150,20 @@ class FrequencySplitCheck : FunSpec({
         check(swift.depth > 0.0 && swift.size == 0.0) { "a swift sandfall buried ${swift.depth} and grew ${swift.size}" }
     }
 
+    test("a size said of meteors is the size of a storm's bodies and of the strays") {
+        val written = listOf("minuscule", "small", null, "large", "colossal").map { word ->
+            val options = ShippedCorpus.resolved(SEED, *listOfNotNull(word, "meteors").toTypedArray()).composition.optionsFor(Aspect.PHENOMENA, 0)
+            Phenomena.sizeOf(options, Phenomenon.METEORS, SEED)
+        }
+        check(written == listOf(-1.0, -0.5, 0.0, 0.5, 1.0)) { "the sizes wrote $written" }
+        val storms = written.map(Meteors::stormSize)
+        check(storms == storms.sorted() && storms[2] == MeteorStorm.A_STORMS_SIZE && storms.last() == 3.0f) { "storms' bodies came out $storms" }
+        val strays = written.map(Meteors::straySizes)
+        check(strays.map { it.endInclusive }.zipWithNext().all { (smaller, larger) -> smaller < larger }) { "strays came out $strays" }
+        val unsaid = strays[2]
+        check(strays.last().endInclusive == 2 * unsaid.endInclusive) { "a colossal stray is at most ${strays.last().endInclusive}" }
+    }
+
     test("an Age written while a rung meant how often comes as often as it did") {
         val happens = Options(mapOf(Phenomena.HAPPENS.name to listOf("tempest[amount=4]", "sandfall[amount=4]")))
         val composition = AgeComposition(

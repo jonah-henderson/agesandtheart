@@ -292,6 +292,7 @@ class MeteorStorm(type: EntityType<out MeteorStorm>, level: Level) : Entity(type
         // A blast's reach grows as the cube root of what it carries, and that as the square of the speed.
         body.blast = (blast * pace.toDouble().pow(BLAST_PER_PACE) * size).toFloat()
         body.size = size
+        body.isStray = isStray
         body.storm = uuid.leastSignificantBits
         body.setPos(from.x, from.y, from.z)
         body.setDeltaMovement(toTheGround.normalize().scale(speed * pace))

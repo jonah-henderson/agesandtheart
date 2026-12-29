@@ -8,7 +8,8 @@ import co.voik.agesandtheart.age.Spending
  * (design §5.2). Read off the [Spending] rather than passed as one fury, so each dial moves only what it
  * names: [often] how often a storm gathers, [long] how long it lasts, [power] how hard its bodies land. And
  * [pace], how fast the book wrote them to fall, as a multiple of their own; [colour], what it wrote them to
- * burn in, null for their own violet; and [cyclePeriod], how many ticks a turn of their colours takes where they turn.
+ * burn in, null for their own violet; [cyclePeriod], how many ticks a turn of their colours takes where they turn;
+ * and [size], how big it wrote them, from -1 to 1.
  */
 data class MeteorDials(
     val often: Double,
@@ -17,6 +18,7 @@ data class MeteorDials(
     val pace: Double = OWN_PACE,
     val colour: String? = null,
     val cyclePeriod: Int? = null,
+    val size: Double = UNSAID,
 ) {
     companion object {
         /** What an Age that bought nothing inflicts — a written storm as written. */
@@ -28,6 +30,7 @@ data class MeteorDials(
             pace: Double = OWN_PACE,
             colour: String? = null,
             cyclePeriod: Int? = null,
+            size: Double = UNSAID,
         ) = MeteorDials(
             often = spending.reach(Manifestation.METEORS, Manifestation.STORMS_OFTEN),
             long = spending.reach(Manifestation.METEORS, Manifestation.STORMS_LONG),
@@ -35,6 +38,7 @@ data class MeteorDials(
             pace = pace,
             colour = colour,
             cyclePeriod = cyclePeriod,
+            size = size,
         )
     }
 }

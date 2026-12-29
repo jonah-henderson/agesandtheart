@@ -180,7 +180,8 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
      */
     override fun hurtServer(level: ServerLevel, source: DamageSource, amount: Float): Boolean {
         if (shieldedFrom(source)) return false
-        toughness -= biteOf(source, amount)
+        // A body larger than a storm's takes as many times the blows.
+        toughness -= biteOf(source, amount) / size.coerceAtLeast(MeteorStorm.A_STORMS_SIZE)
         if (toughness > NOTHING_LEFT) {
             shaking.shakeFrom(source, amount)
             crumble(level, CRUMBS_A_BLOW)
@@ -241,7 +242,8 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
     private fun scatterOf(level: ServerLevel): Double = (level.random.nextDouble() - HALF) * SCATTERS_BY
 
     /**
-     * What a body is worth: **nought to two always, and up to three more the harder it lands.**
+     * What a body is worth: **nought to two for a storm's own size and as many times that as it is larger, and up to
+     * three more the harder it lands.**
      *
      * Without the second half a weak storm is *strictly* the better farm (Jonah): every body paid the
      * same whatever it hit like, while a gentle one leaves a hole you patch and a fierce one leaves a base
@@ -253,8 +255,7 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
      * dead. This way every degree of fury is worth something.
      */
     private fun worthBreaking(level: ServerLevel): Int {
-        // A body smaller than a storm's is worth less of the nought to two, and a larger one no more: it pays in blast.
-        val mostOfIt = (MOST_SHARDS * size.coerceAtMost(MeteorStorm.A_STORMS_SIZE)).roundToInt()
+        val mostOfIt = (MOST_SHARDS * size).roundToInt()
         var shards = level.random.nextInt(mostOfIt + ONE_MORE)
         val fierce = MeteorStorm.fiercenessOf(blast)
         repeat(MOST_BESIDES) { if (level.random.nextDouble() < fierce) shards++ }
@@ -457,15 +458,16 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
      * mining rig rather than a hole (design §7.1.2); the bulk of it is held to a few piles ([MeteorCarving.letFall]).
      */
     private fun shatter(level: ServerLevel) {
-        level.explode(this, x, y, z, blast, false, Level.ExplosionInteraction.NONE)
+        level.explode(this, null, ShortenedRays.of(blast), x, y, z, blast, false, Level.ExplosionInteraction.NONE)
         val middle = blockPosition()
-        val reach = (blast * CRATER_PER_BLAST).roundToInt().coerceIn(SMALLEST_CRATER, LARGEST_CRATER)
+        val reach = (blast * CRATER_PER_BLAST).roundToInt()
+            .coerceIn(SMALLEST_CRATER, if (isStray) LARGEST_CRATER else LARGEST_STORM_CRATER)
         val carving = MeteorCarving(level, blast, StormFootprints.of(level, storm))
-        val isALargeBody = size >= LARGE_BODY
-        if (isALargeBody) {
+        val isALargeStray = isStray && size >= LARGE_BODY
+        if (isALargeStray) {
             ImpactCrater.strike(level, level.random, middle, reach, A_LARGE_BODY_KEEPS, carving, mostShards = A_LARGE_BODY_KEEPS_AT_MOST)
         } else {
-            ImpactCrater.strike(level, level.random, middle, reach, KEEPS_A_SHARD, carving)
+            ImpactCrater.strike(level, level.random, middle, reach, KEEPS_A_SHARD * size.coerceAtLeast(MeteorStorm.A_STORMS_SIZE), carving)
         }
         val floor = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, middle)
         carving.letFall(floor)
@@ -619,6 +621,9 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
     /** How hard this one goes off, set by the storm that threw it. */
     var blast: Float = TWICE_TNT
 
+    /** Whether it fell alone rather than in a storm, which is what lets a large one leave a cluster in its crater. */
+    var isStray: Boolean = false
+
     /** The identity of the storm that threw it, whose craters its own digs into ([StormFootprints]). */
     var storm: Long = StormFootprints.NO_STORM
 
@@ -632,6 +637,7 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         output.putInt(CYCLE_KEY, cyclePeriod ?: MeteorStorm.HOLDS_STILL)
         output.putFloat(SIZE_KEY, size)
         output.putLong(STORM_KEY, storm)
+        output.putBoolean(STRAY_KEY, isStray)
     }
 
     override fun readAdditionalSaveData(input: net.minecraft.world.level.storage.ValueInput) {
@@ -644,6 +650,7 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
         cyclePeriod = input.getIntOr(CYCLE_KEY, MeteorStorm.HOLDS_STILL)
         size = input.getFloatOr(SIZE_KEY, MeteorStorm.A_STORMS_SIZE)
         storm = input.getLongOr(STORM_KEY, StormFootprints.NO_STORM)
+        isStray = input.getBooleanOr(STRAY_KEY, false)
     }
 
     companion object {
@@ -669,6 +676,7 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
             SynchedEntityData.defineId(Meteor::class.java, EntityDataSerializers.FLOAT)
         private const val SIZE_KEY = "size"
         private const val STORM_KEY = "storm"
+        private const val STRAY_KEY = "stray"
 
         /** What a body is drawn as, and what its crumbs are of. */
         val ROCK: Block = AgeContent.ASTRITE_BLOCK_BLOCK
@@ -751,7 +759,7 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
 
         /**
          * How many extra a body may be worth on top, one roll each against how hard it lands — so the
-         * most destructive meteor an Age can throw is worth **five** (Jonah).
+         * most destructive meteor of an ordinary size is worth **five** (Jonah).
          *
          * Worth knowing that this multiplies with something that already scales: a fierce Age throws
          * about two and a half times the bodies as well, so the top of the ladder is roughly ten times a
@@ -780,13 +788,16 @@ class Meteor(type: EntityType<out Meteor>, level: Level) : ThrowableProjectile(t
          */
         private const val CRATER_PER_BLAST = 1.2f
         private const val SMALLEST_CRATER = 3
-        private const val LARGEST_CRATER = 14
+        private const val LARGEST_CRATER = 24
 
-        /** One in this many craters keeps a shard on its floor: catching them is how astrite is got. */
+        /** The most for a storm's body, four of which may land in a second: past this, cutting one outlasts a tick. */
+        private const val LARGEST_STORM_CRATER = 18
+
+        /** How many craters of a storm's own size keep a shard on their floor: catching them is how astrite is got. */
         private const val KEEPS_A_SHARD = 1.0f / 128.0f
 
         /**
-         * A body at least this large against a storm's, which only a stray grows to, and how often its crater keeps a
+         * A stray at least this large against a storm's body, and how often its crater keeps a
          * cluster of astrite and how many shards at most: rarely, as the land's old craters keep theirs.
          */
         private const val LARGE_BODY = 2.0f

@@ -7,7 +7,7 @@ import co.voik.agesandtheart.age.aspect.Rung
  * How a phenomenon befalls an Age: [amount], the rung, counting it in space where it can be counted at all
  * (`Phenomenon.countsInSpace`); [recurrence], how often it comes; [strength], how hard it is while it
  * lasts, from -1 to 1; [pace], how fast it goes, as a multiple of its own, and [writtenPace] the same as the
- * book wrote it, from -1 to 1; and [size], how big, from -1 to 1, which only a sandfall is written with.
+ * book wrote it, from -1 to 1; and [size], how big, from -1 to 1, which only a sandfall and meteors are written with.
  */
 data class Befalling(
     val amount: Double,

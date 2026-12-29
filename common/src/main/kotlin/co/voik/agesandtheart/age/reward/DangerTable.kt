@@ -229,14 +229,15 @@ data class DangerTable(
         }
     }
 
-    /** How much more or less dangerous a phenomenon is for coming more or less often, never letting up, or hitting harder. */
-    data class PhenomenonDials(val frequency: Dial, val constant: Double, val strength: Dial) {
+    /** How much more or less dangerous a phenomenon is for coming more or less often, never letting up, hitting harder, or being bigger. */
+    data class PhenomenonDials(val frequency: Dial, val constant: Double, val strength: Dial, val size: Dial) {
         companion object {
             val CODEC: Codec<PhenomenonDials> = RecordCodecBuilder.create { instance ->
                 instance.group(
                     Dial.CODEC.fieldOf("frequency").forGetter(PhenomenonDials::frequency),
                     Codec.DOUBLE.fieldOf("constant").forGetter(PhenomenonDials::constant),
                     Dial.CODEC.fieldOf("strength").forGetter(PhenomenonDials::strength),
+                    Dial.CODEC.optionalFieldOf("size", UNCHANGED).forGetter(PhenomenonDials::size),
                 ).apply(instance, ::PhenomenonDials)
             }
         }
@@ -300,7 +301,7 @@ data class DangerTable(
                 UNCHANGED, UNCHANGED, UNCHANGED, AS_IT_IS, AS_IT_IS, AS_IT_IS, Disposition(AS_IT_IS, AS_IT_IS, AS_IT_IS, AS_IT_IS),
             ),
             phenomena = emptyMap(),
-            phenomenonDials = PhenomenonDials(UNCHANGED, AS_IT_IS, UNCHANGED),
+            phenomenonDials = PhenomenonDials(UNCHANGED, AS_IT_IS, UNCHANGED, UNCHANGED),
             features = emptyMap(),
             conditions = emptyMap(),
             gravity = GravityHazard(NOTHING, NOTHING, Double.MAX_VALUE),

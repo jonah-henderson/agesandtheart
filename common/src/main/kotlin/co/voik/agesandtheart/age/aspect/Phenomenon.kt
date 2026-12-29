@@ -308,7 +308,8 @@ enum class Phenomenon(
     override val parameters: List<Parameter>
         get() = when (this) {
             METEORS -> listOf(
-                Phenomena.FREQUENCY, Phenomena.STRENGTH, Phenomena.PACE, Phenomena.COLOUR, Prism.COLOURS_CYCLING, Prism.COLOUR_CYCLE_PACE,
+                Phenomena.FREQUENCY, Phenomena.STRENGTH, Phenomena.PACE, Phenomena.SIZE, Phenomena.COLOUR, Prism.COLOURS_CYCLING,
+                Prism.COLOUR_CYCLE_PACE,
             )
             SANDFALL -> listOf(Phenomena.FREQUENCY, Phenomena.STRENGTH, Phenomena.PACE, Phenomena.SIZE)
             TORNADO -> listOf(Phenomena.FREQUENCY, Phenomena.STRENGTH, Phenomena.PACE)
