@@ -102,7 +102,7 @@ object TrackLayingView {
     var layingFrom: BlockPos? = null
         private set
 
-    /** The track a straight course the next click would lay takes, a span each, and of which gauge; null outside straight mode. */
+    /** The track the next click would lay takes, a span each, and of which gauge; null where it lays one, outside straight mode. */
     var spansNeeded: Pair<Gauge, Int>? = null
         private set
 
@@ -217,7 +217,7 @@ object TrackLayingView {
             else -> null
         }
         ghost = preview?.let { ghostOf(it, level) } ?: stub?.ghost
-        spansNeeded = if (mode.isStraight && gauge != null && preview != null) gauge to preview.alsoPlaced.size + 1 else null
+        spansNeeded = if (gauge != null && preview != null && (mode.isStraight || preview.spansLaid > 1)) gauge to preview.spansLaid else null
         BogeyAimSeen.tick(player)
         pressKeys(player, level)
         sayWhatIsSeen(minecraft, preview, level)
@@ -312,7 +312,7 @@ object TrackLayingView {
     private fun ghostOf(preview: LayingPreview, level: Level): Ghost {
         val isNewAnchor = !TrackItem.isAnAnchor(level, preview.to)
         val spans = preview.spans.map { span ->
-            val isWrong = span.isWrong || (preview.refusal != null && span.link.touches(preview.to) && span.link.touches(preview.from))
+            val isWrong = span.isWrong || preview.courseProblem != null || (preview.refusal != null && span.link.touches(preview.to) && span.link.touches(preview.from))
             val hold = TrackItem.carThrough(LinesSeen.linesIn(level), preview.from) { bodyOf(it, level) }?.holding?.mounting?.hold
             GhostSpan(span.link.gauge, hold, TrackDrawing.piecesOf(span.track, level), TrackLook.of(isGhost = true, isWrong = isWrong))
         }

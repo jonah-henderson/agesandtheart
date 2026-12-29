@@ -56,7 +56,7 @@ object StraightCourses {
 
     /**
      * What laying a straight course would do: the anchor laid from turned level along it where it had no track, [startTurn];
-     * each span laid as [LayingPreview] says, one to each stop in turn, the last ending the course; or why it cannot be laid
+     * each leg laid as [LayingPreview] says, one to each stop in turn, the last ending the course; or why it cannot be laid
      * at all.
      */
     class Course(val startTurn: AnchorTurn?, val stops: List<Stop>, val legs: List<LayingPreview>, val planProblem: String?) {
@@ -64,6 +64,9 @@ object StraightCourses {
 
         /** The anchors the course passes through on its way, whose aims are left to their neighbours. */
         val onTheWay: Set<BlockPos> get() = stops.dropLast(1).mapTo(HashSet()) { it.at }
+
+        /** How many spans it lays, each a track item. */
+        val spansLaid: Int get() = legs.sumOf { it.spansLaid }
 
         /** Why it cannot be laid, as a message's key; null where it can. */
         val problem: String? get() = planProblem ?: legs.firstNotNullOfOrNull { it.problem }
@@ -75,8 +78,8 @@ object StraightCourses {
             network = legs.lastOrNull()?.network ?: network,
             refusal = legs.firstNotNullOfOrNull { it.refusal },
             spans = legs.flatMap { it.spans }.asReversed().distinctBy { it.link }.asReversed(),
-            alsoPlaced = stops.dropLast(1).map { it.at },
-            courseProblem = planProblem,
+            alsoPlaced = legs.flatMap { it.alsoPlaced } + stops.dropLast(1).map { it.at },
+            courseProblem = planProblem ?: legs.firstNotNullOfOrNull { it.courseProblem },
         )
     }
 

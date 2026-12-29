@@ -881,6 +881,9 @@ class TrackNetwork(
     fun withTurn(anchor: BlockPos, turn: AnchorTurn): TrackNetwork =
         with(turns = if (turn.isNone) turns - anchor else turns + (anchor to turn))
 
+    /** The network with [anchor] aimed along [aim], as laying past it holds it, on any axis it is not turned on. */
+    fun withAimHeld(anchor: BlockPos, aim: Vec3): TrackNetwork = with(heldAims = heldAims + (anchor to aim))
+
     /** The network with gravity track [link] made [gauge], open or closed, as it lies; supports gripping a rail it no longer has let go. */
     fun withSpanRegauged(link: Link, gauge: Gauge): TrackNetwork {
         val isBetweenGravityGauges = link.gauge.isGravity && gauge.isGravity && link.gauge != gauge

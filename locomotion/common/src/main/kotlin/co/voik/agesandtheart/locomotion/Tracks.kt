@@ -23,6 +23,7 @@ import net.minecraft.util.datafix.DataFixTypes
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.world.level.saveddata.SavedDataType
+import net.minecraft.world.phys.Vec3
 
 /** The track in a level, saved with it. Every change to it moves the cars on it to follow. */
 class Tracks private constructor(network: TrackNetwork) : SavedData() {
@@ -281,6 +282,9 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         revision++
         setDirty()
     }
+
+    /** Holds the anchor at [anchor] aimed along [aim], on any axis it is not turned on. */
+    fun holdAim(anchor: BlockPos, aim: Vec3, level: ServerLevel) = change(network.withAimHeld(anchor, aim), level)
 
     /**
      * Lays a span from [from] to [to] with rails at [gauge], or says why it cannot be laid; the track already at either
