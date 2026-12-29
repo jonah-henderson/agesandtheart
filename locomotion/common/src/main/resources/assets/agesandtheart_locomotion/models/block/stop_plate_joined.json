@@ -1,0 +1,61 @@
+{
+  "_comment": "What fills the gap between a stop plate and one to its north.",
+  "parent": "minecraft:block/thin_block",
+  "textures": {
+    "particle": "#texture",
+    "texture": "minecraft:block/iron_block"
+  },
+  "elements": [
+    {
+      "from": [
+        1,
+        0,
+        0
+      ],
+      "to": [
+        15,
+        1,
+        1
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            1,
+            1,
+            15,
+            2
+          ],
+          "texture": "#texture",
+          "cullface": "down"
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            15,
+            2
+          ],
+          "texture": "#texture"
+        },
+        "west": {
+          "uv": [
+            1,
+            15,
+            2,
+            16
+          ],
+          "texture": "#texture"
+        },
+        "east": {
+          "uv": [
+            1,
+            15,
+            2,
+            16
+          ],
+          "texture": "#texture"
+        }
+      }
+    }
+  ]
+}

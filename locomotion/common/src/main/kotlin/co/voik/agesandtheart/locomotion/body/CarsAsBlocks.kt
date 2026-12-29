@@ -186,7 +186,7 @@ object CarsAsBlocks {
         val unmovable = positions.firstOrNull { !mayMove(CarriedBlocks.stateAt(level, it), it, level) }
         if (unmovable != null) return Refused("does_not_move", unmovable)
         if (positions.size > MOST_BLOCKS) return Refused("too_many_blocks")
-        val blocks = positions.associate { squared.cellOf(it) to squared.inTheCar(CarriedBlocks.stateAt(level, it)) }
+        val blocks = StopPlateBlock.joinedWithin(positions.associate { squared.cellOf(it) to squared.inTheCar(CarriedBlocks.stateAt(level, it)) })
         val savedInTheWorld = positions.mapNotNull { position -> CarriedBlocks.dataAt(level, position)?.let { position to it } }.toMap()
         val blockEntities = JoinedBlockEntities.inTheCar(savedInTheWorld, squared).mapKeys { (position, _) -> squared.cellOf(position) }
         val panels = positions.mapNotNull { position ->

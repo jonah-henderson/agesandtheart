@@ -1,8 +1,45 @@
 {
-  "_comment": "Vanilla's heavy weighted pressure plate stands in until the model pass.",
-  "variants": {
-    "": {
-      "model": "minecraft:block/heavy_weighted_pressure_plate"
+  "_comment": "Vanilla's heavy weighted pressure plate stands in until the model pass, reaching the edge toward each plate beside it.",
+  "multipart": [
+    {
+      "apply": {
+        "model": "minecraft:block/heavy_weighted_pressure_plate"
+      }
+    },
+    {
+      "when": {
+        "north": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/stop_plate_joined"
+      }
+    },
+    {
+      "when": {
+        "east": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/stop_plate_joined",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "south": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/stop_plate_joined",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "west": "true"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/stop_plate_joined",
+        "y": 270
+      }
     }
-  }
+  ]
 }
