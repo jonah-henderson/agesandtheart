@@ -330,11 +330,11 @@ enum class Aspect(
             WEATHER -> listOf(Atmosphere.RAINFALL, Atmosphere.THUNDER, Atmosphere.RAINPACE)
             SUN -> listOf(
                 SkyBodies.ABSENT, SkyBodies.BODYSIZE, SkyBodies.SUNCOLOUR, SkyBodies.RISING, SkyBodies.SETTING, SkyBodies.PATH,
-                SkyBodies.STILL, SkyBodies.BODYPACE, SkyBodies.BODYLIGHT, Parameter.cast(), Prism.COLOURS_CYCLING, Prism.COLOUR_CYCLE_PACE,
+                SkyBodies.HORIZON, SkyBodies.STILL, SkyBodies.BODYPACE, SkyBodies.BODYLIGHT, Parameter.cast(), Prism.COLOURS_CYCLING, Prism.COLOUR_CYCLE_PACE,
             )
             MOON -> listOf(
                 SkyBodies.ABSENT, SkyBodies.BODYSIZE, SkyBodies.MOONCOLOUR, SkyBodies.RISING, SkyBodies.SETTING, SkyBodies.PATH, SkyBodies.PULL,
-                SkyBodies.STILL, SkyBodies.BODYPACE, SkyBodies.UNLIT, SkyBodies.BODYLIGHT, EclipsingMoons.FREQUENCY, Parameter.cast(),
+                SkyBodies.HORIZON, SkyBodies.STILL, SkyBodies.BODYPACE, SkyBodies.UNLIT, SkyBodies.BODYLIGHT, EclipsingMoons.FREQUENCY, Parameter.cast(),
                 Prism.COLOURS_CYCLING, Prism.COLOUR_CYCLE_PACE,
             )
             STARS -> listOf(

@@ -21,6 +21,7 @@ import java.util.Optional
  * { "concept": "colour", "value": "red" }
  * { "concept": "colour", "value": "dark_red", "for": "moon", "chance": 0.6 }
  * { "concept": "block", "value": "#red", "chance_from_whole_age": 0.1 }
+ * { "concept": "horizon", "value": "setting", "only_alone": true }
  * { "for": "underground", "means": [ { "admits": { "features": [ "agesandtheart:magma_chamber" ] } } ] }
  * ```
  */
@@ -32,6 +33,8 @@ data class Offer(
     /** Its chance where `age` hands it out, where it says one; null follows [chance]. */
     val ownChanceFromWholeAge: Double? = null,
     val reading: List<Effect> = emptyList(),
+    /** Whether it is offered only where the word took nothing said before it: `setting sun`, but not `west setting sun`. */
+    val onlyAlone: Boolean = false,
 ) {
     val chanceFromWholeAge: Double get() = ownChanceFromWholeAge ?: chance
 
@@ -55,8 +58,9 @@ data class Offer(
                 Audience.CODEC.optionalFieldOf("for", Audience.Anyone).forGetter(Offer::audience),
                 CHANCE.optionalFieldOf("chance_from_whole_age").forGetter { Optional.ofNullable(it.ownChanceFromWholeAge) },
                 Sense.FIXED_EFFECTS.optionalFieldOf("means", emptyList()).forGetter(Offer::reading),
-            ).apply(instance) { concept, value, chance, audience, fromWholeAge, reading ->
-                Offer(concept.orElse(CoreConcepts.READING), value.orElse(Value.None), chance, audience, fromWholeAge.orElse(null), reading)
+                Codec.BOOL.optionalFieldOf("only_alone", false).forGetter(Offer::onlyAlone),
+            ).apply(instance) { concept, value, chance, audience, fromWholeAge, reading, onlyAlone ->
+                Offer(concept.orElse(CoreConcepts.READING), value.orElse(Value.None), chance, audience, fromWholeAge.orElse(null), reading, onlyAlone)
             }
         }
 

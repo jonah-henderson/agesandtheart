@@ -103,7 +103,7 @@ object WordFile {
         "speech", "behaviour", "terminal", "part", "kind", "price", "means", "offers", "accepts", "consumes_whole_page", "default", "senses",
     )
 
-    private val OFFER_ORDER = listOf("concept", "value", "for", "chance", "chance_from_whole_age", "means")
+    private val OFFER_ORDER = listOf("concept", "value", "for", "chance", "chance_from_whole_age", "only_alone", "means")
 
     private val ACCEPTANCE_ORDER = listOf(
         "concept", "only", "becomes", "folds", "renames", "scales", "drops", "chance_from_whole_age", "can_resolve_dangling_offers",

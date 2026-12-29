@@ -46,10 +46,14 @@ class DirectionsCheck : FunSpec({
         check(set("west setting moon age", Aspect.MOON, "setting") == listOf("west")) { "the moon did not set in the west" }
     }
 
-    test("`rising sea` climbs; `rising sun` says nothing and charges nothing; `rising age` has nothing to rise") {
+    test("`rising sea` climbs; `rising sun` and `rising age` hold the sun where it rises, and none is charged") {
         check(set("rising sea age", Aspect.SEA, "climbing") == listOf("true")) { "rising sea did not climb" }
-        val sun = drawn("rising sun age")
-        check(sun.dangling.isEmpty() && sun.flaws.isEmpty()) { "rising sun was charged: ${sun.flaws}" }
-        check(drawn("rising age").dangling.any { it.written == "rising" }) { "rising age placed its climbing" }
+        for (book in listOf("rising sun age", "rising age")) {
+            check(set(book, Aspect.SUN, "horizon") == listOf("rising")) { "$book did not hold the sun" }
+            check(drawn(book).dangling.isEmpty() && drawn(book).flaws.isEmpty()) { "$book was charged: ${drawn(book).flaws}" }
+        }
+        val north = drawn("north rising age")
+        check(set("north rising age", Aspect.SUN, "horizon").isEmpty()) { "north rising age held the sun" }
+        check(north.dangling.isEmpty()) { "a word of north rising age dangled: ${north.dangling}" }
     }
 })

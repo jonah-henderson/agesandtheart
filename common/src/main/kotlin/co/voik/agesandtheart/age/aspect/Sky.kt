@@ -17,6 +17,11 @@ import net.minecraft.world.level.levelgen.XoroshiroRandomSource
  * it from there.
  */
 object Sky {
+    /** Whether [parts] hold any sun where it rises or sets for good, which no book the Art writes itself may ([SkyBodies.HORIZON]). */
+    fun hangsASunAtTheHorizon(parts: AgeParts): Boolean = (0..<parts.membersIn(Aspect.SUN).coerceAtLeast(1)).any { at ->
+        parts.optionsFor(Aspect.SUN, at).of(SkyBodies.HORIZON) != Parameter.DEFAULT
+    }
+
     /**
      * The sky [parts] are drawn into, from the Age's [seed], its still bodies standing where they were as its day [dayBegins].
      *

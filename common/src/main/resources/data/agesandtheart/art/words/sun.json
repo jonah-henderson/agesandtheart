@@ -49,6 +49,15 @@
       ]
     },
     {
+      "concept": "horizon",
+      "becomes": [
+        {
+          "sets": "horizon"
+        }
+      ],
+      "can_resolve_dangling_offers": false
+    },
+    {
       "concept": "path",
       "becomes": [
         {

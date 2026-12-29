@@ -42,6 +42,9 @@ object PaperTreeWindow {
      * Whether the sky's deciding sun is polar: **its whole circle within a few degrees of one height, and
      * that height twilight** — from a little under the horizon, where it glows, to a little over it.
      *
+     * A sun written to hang where it rises or sets is as good as one circling there, and nothing says so to a player: the
+     * clues point at `polar`, and `setting sun` is there to be worked out.
+     *
      * The deciding sun is the first, which is what `Daylight.PRIMARY_SUN` follows. A sky with no sun is not
      * polar: it has no twilight, only night.
      */

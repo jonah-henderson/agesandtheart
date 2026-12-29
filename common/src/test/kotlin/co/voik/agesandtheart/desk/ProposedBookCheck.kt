@@ -2,6 +2,7 @@ package co.voik.agesandtheart.desk
 
 import co.voik.agesandtheart.NEEDS_REGISTRIES
 import co.voik.agesandtheart.ShippedCorpus
+import co.voik.agesandtheart.age.aspect.Sky
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 import net.minecraft.core.RegistryAccess
@@ -67,6 +68,14 @@ class ProposedBookCheck : FunSpec({
         val proposed = seeds.flatMap { propose(it, ProposalTier.SECOND, 0, known) }
         check(proposed.isNotEmpty()) { "nothing was proposed from $known" }
         check(proposed.all { it in known }) { "proposed words the writer does not know: ${proposed - known.toSet()}" }
+    }
+
+    test("a sun is never proposed held at the horizon") {
+        val known = everyWord.filter { it.path in setOf("age", "setting", "rising", "sun", "moon", "west", "red") }
+        val proposed = seeds.map { seed -> seed to propose(seed, ProposalTier.THIRD, 0, known).map(Identifier::getPath) }
+        val held = proposed.filter { (seed, pages) -> pages.isNotEmpty() && Sky.hangsASunAtTheHorizon(vocabulary.written(pages, seed).resolution.composition) }
+        check(proposed.any { (_, pages) -> pages.isNotEmpty() }) { "nothing was proposed, so this checks nothing" }
+        check(held.isEmpty()) { "proposed a held sun: $held" }
     }
 
     test("a writer with no nucleus is proposed nothing") {

@@ -1,9 +1,17 @@
 {
   "_comment": [
     "Where a sun or a moon goes down, said by the point of the compass before it: `west setting sun`, `north rising east",
-    "setting moon`. It means nothing alone; a point speaks through it."
+    "setting moon`. Alone, it hangs the sun or the moon low where it goes down, for good, and said of the whole Age",
+    "the sun: dusk all day."
   ],
   "speech": "adjective",
+  "offers": [
+    {
+      "concept": "horizon",
+      "value": "setting",
+      "only_alone": true
+    }
+  ],
   "accepts": [
     {
       "concept": "direction",

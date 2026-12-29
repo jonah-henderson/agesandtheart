@@ -209,6 +209,17 @@ object SkyBodies {
     )
 
     /**
+     * Which horizon a sun or a moon hangs over for good, [HORIZON_HEIGHT] up on its own path: where it comes up, `rising
+     * sun`, or where it goes down, `setting moon`. Under a sun held so, the light, the colours and the hour everything
+     * keeps follow its height, as any [STILL] sun's.
+     */
+    val HORIZON = Parameter(
+        "horizon",
+        listOf(Parameter.DEFAULT, AT_ITS_RISING, AT_ITS_SETTING),
+        help = "Which end of its path this body hangs at for good: where it rises or where it sets.",
+    )
+
+    /**
      * **How hard a moon pulls the sea** — nothing where unsaid, so a moon raises no tide unless a word says
      * it does (design §7.1.2, `tidal`). Every pulling moon's pull adds to how far the tide reaches, and
      * where the moons stand sets how high it is (`Tide`).
@@ -329,7 +340,8 @@ object SkyBodies {
         }
         val length = own.steer(BODYPACE, seed)?.let(::lengthAt)
         val paced = length?.let(shaped::paced) ?: shaped
-        val path = if (own.isTrue(STILL)) Held(paced, dayBegins) else paced
+        val heldAt = heldAtTheHorizon(paced, own.of(HORIZON)) ?: dayBegins.takeIf { own.isTrue(STILL) }
+        val path = heldAt?.let { Held(paced, it) } ?: paced
         // A moon's month goes at its pace too, so a swift moon waxes and wanes as quickly as it crosses.
         fun pacedMonth(cycle: PhaseCycle) = length?.let { cycle.copy(periodTicks = (cycle.periodTicks * it).roundToInt().coerceAtLeast(1)) } ?: cycle
         val unlit = isAMoon && own.isTrue(UNLIT)
@@ -339,6 +351,19 @@ object SkyBodies {
         val dimming = light?.let(::dimmingAt) ?: body.dimming
         val glare = light?.let(::glareAt) ?: body.glare
         return body.copy(appearance = shown, path = path, phase = phase, dimming = dimming, glare = glare)
+    }
+
+    /**
+     * The tick at which [path] stands [HORIZON_HEIGHT] up on the way [named] says, or null where nothing is said or the path
+     * never crosses that height, as a polar one does not.
+     */
+    private fun heldAtTheHorizon(path: CelestialPath, named: String): Long? {
+        if (named != AT_ITS_RISING && named != AT_ITS_SETTING) return null
+        fun isAbove(tick: Long) = path.altitudeAt(tick) >= HORIZON_HEIGHT
+        return (0L until path.periodTicks step HORIZON_SEARCH_STEP).firstOrNull { tick ->
+            val isTheOtherSideBelow = !isAbove(if (named == AT_ITS_RISING) tick - HORIZON_SEARCH_STEP else tick + HORIZON_SEARCH_STEP)
+            isAbove(tick) && isTheOtherSideBelow
+        }
     }
 
     /** [appearance] showing only a new moon's shape, so a phase of one step holds it there. */
@@ -384,6 +409,18 @@ object SkyBodies {
      * (`LevelDaylight`'s ramp), dim and steady, and never night.
      */
     private const val POLAR_LIFT = 2.0f
+
+    private const val AT_ITS_RISING = "rising"
+    private const val AT_ITS_SETTING = "setting"
+
+    /**
+     * How high a body hangs at the horizon, in degrees: a polar sun's own height, so the light is the fourteen of fifteen
+     * the paper tree grows in and no monster spawns in the open.
+     */
+    private const val HORIZON_HEIGHT = POLAR_LIFT
+
+    /** How finely the moment a body stands at the horizon is looked for, in ticks: a third of a degree of a day's turn. */
+    private const val HORIZON_SEARCH_STEP = 20L
 
     private const val DENSEST_STARS = 3
 

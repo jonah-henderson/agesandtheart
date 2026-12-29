@@ -5,6 +5,7 @@ import co.voik.agesandtheart.ShippedCorpus.vocabulary
 import co.voik.agesandtheart.age.Spending
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Phenomena
+import co.voik.agesandtheart.age.aspect.Sky
 import co.voik.agesandtheart.age.reading.WorldMembership
 import co.voik.agesandtheart.age.reading.Writing
 import co.voik.agesandtheart.age.reward.EarlyGameRareMaterial
@@ -56,6 +57,13 @@ class LootBookCheck : FunSpec({
             }
             check(missed.isEmpty()) { "${missed.size} of $SEEDS did not grow it, the first:\n  ${missed.take(5).joinToString("\n  ")}" }
         }
+    }
+
+    test("no found book holds a sun at the horizon") {
+        val held = vocabulary.generation.grammar(FoundBookKind.ADVANCED.grammar).let { listOfNotNull(grammar, it) }.flatMap { written ->
+            (1L..SEEDS).map { seed -> written.expand(Random(seed)) to seed }
+        }.filter { (pages, seed) -> Sky.hangsASunAtTheHorizon(writing.resolve(pages, seed).composition) }
+        check(held.isEmpty()) { "found books that hold the sun: ${held.take(5)}" }
     }
 
     test("no curiosity grows a rare material") {

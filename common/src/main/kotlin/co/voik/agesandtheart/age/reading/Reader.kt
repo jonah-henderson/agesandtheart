@@ -153,9 +153,11 @@ private class Pass(
         val onward = mutableListOf<Travelling>()
         for ((at, sense) in describing) {
             val folded = mutableListOf<Travelling>()
+            var tookSomething = false
             for (reaching in travelling) {
                 val acceptance = matching.acceptanceFor(sense, reaching.offer) ?: continue
                 if (!matching.valueFits(sense, acceptance, reaching.offer)) continue
+                tookSomething = true
                 untaken = untaken - reaching
                 // What is folded or offered on is placed only where what carries it lands.
                 if (acceptance.outcome is Outcome.Becomes || acceptance.outcome == Outcome.Drops) placed += reaching.page
@@ -170,7 +172,7 @@ private class Pass(
                 }
                 if (sense.consumesWholePage) untaken = untaken.filter { it.page != reaching.page }
             }
-            onward += offersOf(at, sense, term).map { it.copy(carrying = folded) }
+            onward += offersOf(at, sense, term).filterNot { it.offer.onlyAlone && tookSomething }.map { it.copy(carrying = folded) }
         }
         travelling = untaken + onward
     }
@@ -257,7 +259,7 @@ private class Pass(
         }
         val kept = withoutWhatAnAimedOfferReplaces(toParts)
         handedOut += kept
-        placed += kept.map(Placement::from)
+        placed += kept.flatMap { listOf(it.from) + it.carrying }
         travelling = emptyList()
     }
 

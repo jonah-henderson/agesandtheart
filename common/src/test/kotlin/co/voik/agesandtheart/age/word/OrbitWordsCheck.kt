@@ -12,13 +12,14 @@ import co.voik.agesandtheart.age.aspect.Sky
 import co.voik.agesandtheart.age.aspect.SkyBodies
 import co.voik.agesandtheart.age.phenomena.Deluge
 import co.voik.ephemeris.sky.Ellipse
+import co.voik.ephemeris.sky.Held
 import co.voik.ephemeris.sky.Orbit
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 
 /**
  * A point of the compass before `rising` or `setting` says which horizon a sun or a moon comes up over or goes down
- * under, and nothing else; `rising` alone before a body says nothing, and before the sea it climbs.
+ * under, and nothing else; either alone holds a sun at that end of its path, and `rising` before the sea it climbs.
  */
 @Tags(NEEDS_REGISTRIES)
 class OrbitWordsCheck : FunSpec({
@@ -62,7 +63,25 @@ class OrbitWordsCheck : FunSpec({
         check(moon is Ellipse && moon.risingDegrees == NORTH && moon.settingDegrees == EAST) { "the eclipsing moon took $moon" }
     }
 
-    test("rising alone before a body says nothing, and the sea does not climb") {
+    test("rising or setting alone holds a sun or a moon low where it rises or sets, and a point before it does not") {
+        fun bodyOf(composition: AgeComposition, isAMoon: Boolean) =
+            Sky.specFor(composition, SEED).bodies.first { (it.phase != null) == isAMoon }.path
+        fun sunOf(composition: AgeComposition) = bodyOf(composition, isAMoon = false)
+        fun moonOf(composition: AgeComposition) = bodyOf(composition, isAMoon = true)
+        for ((word, bearings) in mapOf("rising" to 0.0f..180.0f, "setting" to 180.0f..360.0f)) {
+            val ofTheAge = ShippedCorpus.resolved(SEED, word, "age").composition
+            for (path in listOf(sunOf(composed(word, "sun")), sunOf(ofTheAge), moonOf(composed(word, "moon")))) {
+                check(path is Held) { "'$word' left a body moving on $path" }
+                check(path.altitudeAt(0) in JUST_UP) { "'$word' held a body ${path.altitudeAt(0)} up" }
+                check(path.bearingAt(0) in bearings) { "'$word' held a body at bearing ${path.bearingAt(0)}" }
+            }
+            check(moonOf(ofTheAge) !is Held) { "'$word age' stopped the moon" }
+            check(sunOf(composed("north", word, "sun")) !is Held) { "'north $word sun' stopped the sun" }
+            check(sunOf(composed(word, "moon")) !is Held) { "'$word moon' stopped the sun" }
+        }
+    }
+
+    test("rising before a sun does not raise the sea") {
         val composition = composed("rising", "sun")
         check(composition.body(Aspect.SUN, SkyBodies.RISING) == "default") { "'rising sun' aimed the sun" }
         check(!composition.anyMemberSays(Aspect.SEA, Sea.CLIMBING)) { "'rising sun' raised the sea" }
@@ -81,3 +100,4 @@ class OrbitWordsCheck : FunSpec({
 private const val SEED = 20261111L
 private const val EAST = 90.0f
 private const val NORTH = 0.0f
+private val JUST_UP = 2.0f..2.5f
