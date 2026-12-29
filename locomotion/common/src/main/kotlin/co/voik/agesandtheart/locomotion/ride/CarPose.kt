@@ -159,6 +159,20 @@ data class CarPose(val heldAt: Vec3, val facing: Vec3, val turned: Quaterniond, 
         }
 
         /**
+         * How a car held as [holding] says stands [along] [track] at that one place alone, neither swinging nor shaken: along the
+         * track the way nearer [facing], or beside it, facing as [besideFacing] says.
+         */
+        fun rigidAt(track: Track, along: Double, holding: Holding, facing: Vec3, besideFacing: Direction?): CarPose {
+            val at = track.pointAt(along)
+            val toward = track.towardAt(along)
+            if (holding.mounting.isBeside) return besideOf(track, along, holding, at, toward, besideFacing)
+            val sense = if (facing.dot(toward) < 0) -1.0 else 1.0
+            val alongIt = toward.scale(sense)
+            val right = Track.perpendicularTo(toward, track.rightAt(along)).scale(sense)
+            return CarPose(at, alongIt, turnedTo(alongIt, right, rollOf(track, along, alongIt)), holding.floor)
+        }
+
+        /**
          * What a rough ride adds to a car's pose at a moment: a [lean] to its right, out on a bend where it does not swing and
          * shaking as it goes, and a [lift] off its track as it shakes. Nothing at all on a perfectly smooth one, or at rest.
          */

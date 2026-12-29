@@ -1,6 +1,15 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "agesandtheart_locomotion:block/narrow_bogey"
+    "type": "minecraft:composite",
+    "models": [
+      {
+        "type": "minecraft:model",
+        "model": "agesandtheart_locomotion:block/narrow_bogey_plate"
+      },
+      {
+        "type": "minecraft:model",
+        "model": "agesandtheart_locomotion:block/narrow_bogey_wheels"
+      }
+    ]
   }
 }

@@ -37,6 +37,9 @@ class CarInTheWorld(val body: CarBody, val floorAt: Vec3, val turned: Quaternion
         return BlockPos.containing(unturned.x + middle.x, unturned.y + middle.y, unturned.z + middle.z)
     }
 
+    /** It with what is turned as [turn] says apart from the car, for the shades on that. */
+    fun turnedBy(turn: Quaternionf): CarInTheWorld = CarInTheWorld(body, floorAt, Quaternionf(turned).mul(turn))
+
     /** The world's shades for each face, each of the car's directions shaded by where it points in the world now. */
     fun shades(world: CardinalLighting): CardinalLighting {
         fun shadeOf(direction: Direction): Float {

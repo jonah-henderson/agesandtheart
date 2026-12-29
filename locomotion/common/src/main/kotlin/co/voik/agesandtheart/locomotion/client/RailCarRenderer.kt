@@ -2,9 +2,12 @@ package co.voik.agesandtheart.locomotion.client
 
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailCar
+import co.voik.agesandtheart.locomotion.body.BogeyBlock
+import co.voik.agesandtheart.locomotion.body.BogeyPart
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
 import co.voik.agesandtheart.locomotion.ride.CarFrame
 import co.voik.agesandtheart.locomotion.ride.CarPose
+import co.voik.agesandtheart.locomotion.ride.WheelStance
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -62,7 +65,10 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         }
         val standing = CarInTheWorld(body, Vec3(state.x, state.y, state.z), turned)
         val lit = CarLit(standing, CarLight.of(entity, standing, level), level)
-        state.cells = cellsOf(lit, standing.shades(level.cardinalLighting()))
+        val clock = LinesSeen.clock
+        val wheelsBefore = line.wheelsAt(body, before ?: return, clock.before)
+        val wheels = line.wheelsAt(body, now ?: return, clock.time).mapValues { (cell, stance) -> wheelsBefore[cell]?.toward(stance, partialTicks.toDouble()) ?: stance }
+        state.cells = cellsOf(lit, level.cardinalLighting(), wheels)
         val isRiddenHere = Minecraft.getInstance().player?.let { it.vehicle === entity || CarFrame.carOf(it) === entity } == true
         val aimed = CarControlsView.pointedAt.takeIf { isRiddenHere }
         fun pointedAtOn(panel: BlockPos) = aimed?.takeIf { it.cell == panel }?.let { line.panelAt(panel).at(it.press.column, it.press.row) }
@@ -76,19 +82,30 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
 
     /**
      * Every cell of [body] anything can see, each a block state of its own: `submitMovingBlock` keeps it by reference until
-     * the frame is drawn, so none can be shared or kept.
+     * the frame is drawn, so none can be shared or kept. A bogey among [wheels] is drawn as its plate and, apart, its wheels as
+     * they stand.
      */
-    private fun cellsOf(lit: CarLit, shades: CardinalLighting): List<Drawn> {
+    private fun cellsOf(lit: CarLit, world: CardinalLighting, wheels: Map<BlockPos, WheelStance>): List<Drawn> {
         val body = lit.standing.body
         val biome = lit.level.getBiome(BlockPos.containing(lit.standing.floorAt))
-        return body.seen.map { cell ->
-            val drawn = CellView(lit)
+        val shades = lit.standing.shades(world)
+        fun viewOf(cell: BlockPos, blockState: BlockState, shadedAs: CardinalLighting) = CellView(lit).also { drawn ->
             drawn.blockPos = cell
             drawn.randomSeedPos = cell
-            drawn.blockState = body.blocks.getValue(cell)
+            drawn.blockState = blockState
             drawn.biome = biome
-            drawn.cardinalLighting = shades
-            Drawn(body.fromFloor(cell), drawn)
+            drawn.cardinalLighting = shadedAs
+        }
+        return body.seen.flatMap { cell ->
+            val blockState = body.blocks.getValue(cell)
+            val corner = body.fromFloor(cell)
+            val stance = wheels[cell] ?: return@flatMap listOf(Drawn(corner, viewOf(cell, blockState, shades)))
+            val turned = Quaternionf(stance.turned)
+            val wheelShades = lit.standing.turnedBy(turned).shades(world)
+            listOf(
+                Drawn(corner, viewOf(cell, blockState.setValue(BogeyBlock.PART, BogeyPart.PLATE), shades)),
+                Drawn(corner, viewOf(cell, blockState.setValue(BogeyBlock.PART, BogeyPart.WHEELS), wheelShades), Turned(body.bogeyMiddle(cell), turned, stance.shifted)),
+            )
         }
     }
 
@@ -101,6 +118,11 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         poseStack.rotate(turned)
         for (drawn in state.cells) {
             poseStack.pushPose()
+            drawn.turned?.let { apart ->
+                poseStack.translate(apart.about.x + apart.shifted.x, apart.about.y + apart.shifted.y, apart.about.z + apart.shifted.z)
+                poseStack.rotate(apart.turned)
+                poseStack.translate(-apart.about.x, -apart.about.y, -apart.about.z)
+            }
             poseStack.translate(drawn.fromFloor.x, drawn.fromFloor.y, drawn.fromFloor.z)
             collector.submitMovingBlock(poseStack, drawn.block, NO_OUTLINE)
             poseStack.popPose()
@@ -110,8 +132,11 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         super.submit(state, poseStack, collector, camera)
     }
 
-    /** One cell of a body: where its corner is from the middle of the floor, and the block drawn there. */
-    class Drawn(val fromFloor: Vec3, val block: MovingBlockRenderState)
+    /** One cell of a body: where its corner is from the middle of the floor, the block drawn there, and how it is [turned] apart from the car, if it is. */
+    class Drawn(val fromFloor: Vec3, val block: MovingBlockRenderState, val turned: Turned? = null)
+
+    /** Turned as [turned] says [about] a point, from the middle of the floor, and [shifted] from there. */
+    class Turned(val about: Vec3, val turned: Quaternionf, val shifted: Vec3)
 
     /** A body standing in the world and lit as it stands: by its own light within its grid, and the world's beyond. */
     private class CarLit(val standing: CarInTheWorld, val light: CarLight, val level: ClientLevel) {

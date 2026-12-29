@@ -36,8 +36,9 @@ object TrackSweep {
     fun poses(line: RailLine, body: CarBody, network: TrackNetwork, time: Double): Sequence<CarPose> = sequence {
         val here = line.car.distanceAt(line.track, time)
         val ridden = HashSet<SpanRidden>()
-        for (way in Routes.everyWay(network, LineRoutes.settingsOf(line, network, here), LineRoutes.riderOf(body))) {
-            val laid = LineRoutes.goingBy(line, way, network, here) ?: continue
+        val rider = LineRoutes.riderOf(body)
+        for (way in Routes.everyWay(network, LineRoutes.settingsOf(line, network, here), rider)) {
+            val laid = LineRoutes.goingBy(line, way, network, here, rider) ?: continue
             val lock = line.lockNow(time)?.carriedOnto(line.car, laid.car, time)
             yieldAll(posesAlong(laid, lock, way.last().chain.anchors.last(), body, network, ridden))
         }

@@ -61,6 +61,16 @@ class Track(val points: List<TrackPoint>) {
         return spanAt(within).let { spans[it].towardAt(within - starts[it]) }
     }
 
+    /** Whether it bends anywhere. */
+    val bends: Boolean by lazy { bendsBetween(0.0, length) }
+
+    /** Whether it bends between [from] and [to] along it. */
+    fun bendsBetween(from: Double, to: Double): Boolean {
+        val setsOff = towardAt(from)
+        val samples = ceil(abs(to - from) / LOOKED_AT_EVERY).toInt().coerceAtLeast(1)
+        return (1..samples).any { towardAt(from + (to - from) * it / samples).dot(setsOff) < STRAIGHT_WITHIN }
+    }
+
     /** How far it is rolled to the right at [distance], in radians; as at either end past it. */
     fun rollAt(distance: Double): Double {
         val within = distance.coerceIn(0.0, length)
@@ -114,6 +124,10 @@ class Track(val points: List<TrackPoint>) {
         /** How far off upright the way on is, as its level part, where right begins to be level, and where it is wholly. */
         private const val LEVEL_BEGINS = 0.02
         private const val LEVEL_WHOLLY = 0.2
+
+        /** How often it is looked at for a bend, in blocks, and the cosine of the most it may turn aside and be straight: about a degree. */
+        private const val LOOKED_AT_EVERY = 0.5
+        private const val STRAIGHT_WITHIN = 0.9998
 
         private val UPRIGHT = Vec3(0.0, 1.0, 0.0)
         private val EAST = Vec3(1.0, 0.0, 0.0)

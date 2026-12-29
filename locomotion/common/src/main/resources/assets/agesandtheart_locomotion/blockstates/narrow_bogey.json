@@ -1,81 +1,410 @@
 {
-  "variants": {
-    "along=x,rail=down": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey",
-      "y": 90
+  "multipart": [
+    {
+      "when": {
+        "along": "x",
+        "rail": "down",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_plate",
+        "y": 90
+      }
     },
-    "along=y,rail=down": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey"
+    {
+      "when": {
+        "along": "x",
+        "rail": "down",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_wheels",
+        "y": 90
+      }
     },
-    "along=z,rail=down": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey"
+    {
+      "when": {
+        "along": "y",
+        "rail": "down",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_plate"
+      }
     },
-    "along=x,rail=up": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_hanging",
-      "y": 90
+    {
+      "when": {
+        "along": "y",
+        "rail": "down",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_wheels"
+      }
     },
-    "along=y,rail=up": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_hanging"
+    {
+      "when": {
+        "along": "z",
+        "rail": "down",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_plate"
+      }
     },
-    "along=z,rail=up": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_hanging"
+    {
+      "when": {
+        "along": "z",
+        "rail": "down",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_wheels"
+      }
     },
-    "along=x,rail=north": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_beside",
-      "x": 90,
-      "y": 180
+    {
+      "when": {
+        "along": "x",
+        "rail": "up",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_hanging_plate",
+        "y": 90
+      }
     },
-    "along=y,rail=north": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_beside",
-      "x": 90,
-      "y": 180
+    {
+      "when": {
+        "along": "x",
+        "rail": "up",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_hanging_wheels",
+        "y": 90
+      }
     },
-    "along=z,rail=north": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_beside",
-      "x": 90,
-      "y": 180
+    {
+      "when": {
+        "along": "y",
+        "rail": "up",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_hanging_plate"
+      }
     },
-    "along=x,rail=south": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_beside",
-      "x": 90
+    {
+      "when": {
+        "along": "y",
+        "rail": "up",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_hanging_wheels"
+      }
     },
-    "along=y,rail=south": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_beside",
-      "x": 90
+    {
+      "when": {
+        "along": "z",
+        "rail": "up",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_hanging_plate"
+      }
     },
-    "along=z,rail=south": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_beside",
-      "x": 90
+    {
+      "when": {
+        "along": "z",
+        "rail": "up",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_hanging_wheels"
+      }
     },
-    "along=x,rail=west": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_beside",
-      "x": 90,
-      "y": 90
+    {
+      "when": {
+        "along": "x",
+        "rail": "north",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_plate",
+        "x": 90,
+        "y": 180
+      }
     },
-    "along=y,rail=west": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_beside",
-      "x": 90,
-      "y": 90
+    {
+      "when": {
+        "along": "x",
+        "rail": "north",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_wheels",
+        "x": 90,
+        "y": 180
+      }
     },
-    "along=z,rail=west": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_beside",
-      "x": 90,
-      "y": 90
+    {
+      "when": {
+        "along": "y",
+        "rail": "north",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_plate",
+        "x": 90,
+        "y": 180
+      }
     },
-    "along=x,rail=east": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_beside",
-      "x": 90,
-      "y": 270
+    {
+      "when": {
+        "along": "y",
+        "rail": "north",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_wheels",
+        "x": 90,
+        "y": 180
+      }
     },
-    "along=y,rail=east": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_beside",
-      "x": 90,
-      "y": 270
+    {
+      "when": {
+        "along": "z",
+        "rail": "north",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_plate",
+        "x": 90,
+        "y": 180
+      }
     },
-    "along=z,rail=east": {
-      "model": "agesandtheart_locomotion:block/narrow_bogey_beside",
-      "x": 90,
-      "y": 270
+    {
+      "when": {
+        "along": "z",
+        "rail": "north",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_wheels",
+        "x": 90,
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "along": "x",
+        "rail": "south",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_plate",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "along": "x",
+        "rail": "south",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_wheels",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "along": "y",
+        "rail": "south",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_plate",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "along": "y",
+        "rail": "south",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_wheels",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "along": "z",
+        "rail": "south",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_plate",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "along": "z",
+        "rail": "south",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_wheels",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "along": "x",
+        "rail": "west",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_plate",
+        "x": 90,
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "along": "x",
+        "rail": "west",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_wheels",
+        "x": 90,
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "along": "y",
+        "rail": "west",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_plate",
+        "x": 90,
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "along": "y",
+        "rail": "west",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_wheels",
+        "x": 90,
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "along": "z",
+        "rail": "west",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_plate",
+        "x": 90,
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "along": "z",
+        "rail": "west",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_wheels",
+        "x": 90,
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "along": "x",
+        "rail": "east",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_plate",
+        "x": 90,
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "along": "x",
+        "rail": "east",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_wheels",
+        "x": 90,
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "along": "y",
+        "rail": "east",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_plate",
+        "x": 90,
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "along": "y",
+        "rail": "east",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_wheels",
+        "x": 90,
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "along": "z",
+        "rail": "east",
+        "part": "whole|plate"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_plate",
+        "x": 90,
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "along": "z",
+        "rail": "east",
+        "part": "whole|wheels"
+      },
+      "apply": {
+        "model": "agesandtheart_locomotion:block/narrow_bogey_beside_wheels",
+        "x": 90,
+        "y": 270
+      }
     }
-  }
+  ]
 }

@@ -52,6 +52,23 @@ class OneWayCheck : FunSpec({
         check(!reachesTheEastEnd(against))
     }
 
+    test("track that bends is closed to a car that takes no bends, and straight track, even climbing, is not") {
+        val stiff = object : RouteRider by rider {
+            override fun takesBends(held: Held): Boolean = false
+        }
+        fun laidTo(end: BlockPos): TrackNetwork = listOf(west to middle, middle to end).fold(TrackNetwork(setOf(west, middle, end), emptyList())) { network, (from, to) ->
+            (network.linked(from, to, gauge) as TrackNetwork.Result.Done).value
+        }
+        fun reaches(end: BlockPos, network: TrackNetwork, rider: RouteRider) = end in Routes.reachable(network, listOf(headingEast(network)), rider)
+        check(reaches(east, line, stiff)) { "straight track is closed" }
+        val aside = BlockPos(14, 64, 8)
+        val bent = laidTo(aside)
+        check(reaches(aside, bent, rider) && !reaches(aside, bent, stiff)) { "a bend is open" }
+        val top = BlockPos(0, 76, 0)
+        val shaft = (TrackNetwork(setOf(west, top), emptyList()).linked(west, top, gauge) as TrackNetwork.Result.Done).value
+        check(!shaft.spanTrackOf(shaft.links.single()).bends) { "a lift's track bends" }
+    }
+
     test("one-way spans are saved, and let go of with their span") {
         val oneWay = line.withOneWay(spanBetween(line, middle, east), toward = east)
         val saved = TrackNetwork.CODEC.encodeStart(JsonOps.INSTANCE, oneWay).getOrThrow()

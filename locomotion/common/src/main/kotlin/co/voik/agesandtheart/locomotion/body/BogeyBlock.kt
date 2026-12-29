@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.track.Mounting
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.util.RandomSource
+import net.minecraft.util.StringRepresentable
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
@@ -25,6 +26,16 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty
 import net.minecraft.world.level.block.state.properties.EnumProperty
 import net.minecraft.world.phys.BlockHitResult
 
+/** What of a bogey a state of it draws: all of it, as it stands in the world, or on a moving car its plate and its wheels each apart. */
+enum class BogeyPart(private val key: String) : StringRepresentable {
+    WHOLE("whole"),
+    PLATE("plate"),
+    WHEELS("wheels"),
+    ;
+
+    override fun getSerializedName(): String = key
+}
+
 /**
  * The wheels that hold a car to track of one [gauge], a block of the car's own. One put on track is [MOUNTED]: it stands in
  * the track's own cell, its wheels toward [RAIL] on the rails, the track running along [ALONG]. One put anywhere else is only
@@ -33,11 +44,11 @@ import net.minecraft.world.phys.BlockHitResult
 open class BogeyBlock(val gauge: Gauge, properties: Properties) : Block(properties) {
 
     init {
-        registerDefaultState(stateDefinition.any().setValue(RAIL, Direction.DOWN).setValue(ALONG, Direction.Axis.Z).setValue(MOUNTED, false))
+        registerDefaultState(stateDefinition.any().setValue(RAIL, Direction.DOWN).setValue(ALONG, Direction.Axis.Z).setValue(MOUNTED, false).setValue(PART, BogeyPart.WHOLE))
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(RAIL, ALONG, MOUNTED)
+        builder.add(RAIL, ALONG, MOUNTED, PART)
     }
 
     /** Wheels toward the face it was put against, or away from it where the player sneaks, running the way they face, or up a wall. */
@@ -72,6 +83,7 @@ open class BogeyBlock(val gauge: Gauge, properties: Properties) : Block(properti
         val RAIL: EnumProperty<Direction> = EnumProperty.create("rail", Direction::class.java)
         val ALONG: EnumProperty<Direction.Axis> = EnumProperty.create("along", Direction.Axis::class.java)
         val MOUNTED: BooleanProperty = BooleanProperty.create("mounted")
+        val PART: EnumProperty<BogeyPart> = EnumProperty.create("part", BogeyPart::class.java)
 
         private fun otherHorizontal(axis: Direction.Axis) = if (axis == Direction.Axis.X) Direction.Axis.Z else Direction.Axis.X
 

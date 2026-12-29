@@ -1,4 +1,5 @@
-"""Writes the placeholder bogey models into the locomotion assets: for each gauge one standing on its rails, one beside them and one hanging from them.
+"""Writes the placeholder bogey models into the locomotion assets: for each gauge one standing on its rails, one beside them and one hanging from them, each in
+two parts: the plate fixed to the car, and the wheels and all they carry, which turn under it to follow the track.
 
 Model space: 16 to a block, the track's line through the middle of the cell (x = 8) running along z, except wide track whose
 line runs along the cell's east edge (x = 16), its partner beyond. Standing: the car is above (+y), rails' tops at y = 8.
@@ -54,10 +55,8 @@ def two_rail(gauge, top, hanging):
     if hanging:
         # From the axles down between the rails to the plate the car hangs from.
         elements.append(box((frame_from, 2, 2), (frame_to, wheel_bottom + 3, 14), "frame"))
-        elements.append(box((0, 0, 0), (16, 2, 16), "frame"))
     else:
         elements.append(box((frame_from, wheel_bottom + 3, 2), (frame_to, 14, 14), "frame"))
-        elements.append(box((0, 14, 0), (16, 16, 16), "frame"))
     return elements
 
 def one_rail(top, hanging):
@@ -73,25 +72,28 @@ def one_rail(top, hanging):
         elements.append(box((3, top + 3, 2), (13, 15, 14), "frame"))
         for arm_from, arm_to in ((3, left - 1.2), (right + 1.2, 13)):
             elements.append(box((arm_from, 2, 3), (arm_to, top + 3, 13), "frame"))
-        elements.append(box((0, 0, 0), (16, 2, 16), "frame"))
     else:
         for arm_from, arm_to in ((left - 2.2, left - 1.2), (right + 1.2, right + 2.2)):
             for z in AXLES_AT:
                 elements.append(box((arm_from, beam_far + 0.8, z - 1), (arm_to, top + 3, z + 1), "frame"))
         elements.append(box((3, top + 3, 2), (13, 14, 14), "frame"))
-        elements.append(box((0, 14, 0), (16, 16, 16), "frame"))
     return elements
 
-def model(gauge, kind):
+def plate(hanging):
+    """The solid plate the car is fixed to."""
+    return [box((0, 0, 0), (16, 2, 16), "frame") if hanging else box((0, 14, 0), (16, 16, 16), "frame")]
+
+def model(gauge, kind, part):
     thickness = MONORAIL if gauge == 'one_rail' else RAIL
     if kind == 'standing':
         top = 8.0
     else:
         top = 8.0 + thickness / 2          # beside: the face of rails centred on the line; hanging: their top
     hanging = kind == 'hanging'
-    elements = one_rail(top, hanging) if gauge == 'one_rail' else two_rail(gauge, top, hanging)
+    wheels = one_rail(top, hanging) if gauge == 'one_rail' else two_rail(gauge, top, hanging)
+    elements = plate(hanging) if part == 'plate' else wheels
     return {
-        "_comment": f"A placeholder {gauge.replace('_', ' ')} bogey {kind} {'from' if hanging else 'on' if kind == 'standing' else 'beside'} its rails, in the track's own cell; written by scripts/locomotion/bogey-models.py.",
+        "_comment": f"The {part} of a placeholder {gauge.replace('_', ' ')} bogey {kind} {'from' if hanging else 'on' if kind == 'standing' else 'beside'} its rails, in the track's own cell; written by scripts/locomotion/bogey-models.py.",
         "textures": {"particle": "minecraft:block/iron_block", "frame": "minecraft:block/polished_blackstone", "wheel": "minecraft:block/iron_block"},
         "elements": elements,
     }
@@ -101,5 +103,6 @@ out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
     ROOT, "locomotion/common/src/main/resources/assets/agesandtheart_locomotion/models/block")
 for gauge in ('one_rail', 'narrow', 'standard', 'wide'):
     for kind, suffix in (('standing', ''), ('beside', '_beside'), ('hanging', '_hanging')):
-        with open(os.path.join(out, f"{gauge}_bogey{suffix}.json"), 'w') as f:
-            f.write(json.dumps(model(gauge, kind), indent=2) + "\n")
+        for part in ('plate', 'wheels'):
+            with open(os.path.join(out, f"{gauge}_bogey{suffix}_{part}.json"), 'w') as f:
+                f.write(json.dumps(model(gauge, kind, part), indent=2) + "\n")

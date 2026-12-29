@@ -36,9 +36,10 @@ object LineRoutes {
      * What a route asks of a car built of [body]: across a transfer, it is held beyond by its bogeys on the side of it that
      * track is, where it has bogeys mounted so and no part of it moves further than [MOST_MOTION_ACROSS] crossing; or else
      * turned as [TurningAcross] says; and it fits on a turntable's deck where its ends, held at the pivot, stand within the
-     * deck.
+     * deck. Track that bends is closed to it where it has too many bogeys to keep them all on that, unless it is taken to
+     * bend [whateverItsBogeys].
      */
-    fun riderOf(body: CarBody): RouteRider {
+    fun riderOf(body: CarBody, whateverItsBogeys: Boolean = false): RouteRider {
         val box = body.box
         val corners = listOf(box.minX(), box.maxX() + 1).flatMap { x ->
             listOf(box.minY(), box.maxY() + 1).flatMap { y -> listOf(box.minZ(), box.maxZ() + 1).map { z -> body.fromFloor(BlockPos(x, y, z)) } }
@@ -64,6 +65,8 @@ object LineRoutes {
             private fun mostMovedBetween(before: CarPose, after: CarPose): Double = corners.maxOf { corner ->
                 before.placeFromFloor(corner).distanceTo(after.placeFromFloor(corner))
             }
+
+            override fun takesBends(held: Held): Boolean = whateverItsBogeys || !body.hasTooManyBogeysToBend(held.mounting)
 
             override fun fitsOnADeck(held: Held, reach: Double): Boolean {
                 val holding = body.holdingFor(held.mounting) ?: return false
@@ -127,7 +130,7 @@ object LineRoutes {
         val throughThem = if (roundThem == null && (mayGoThrough || !isAvoidingAny)) Routes.shortest(network, settings, rider, isGoal = isGoal) else null
         val runs = roundThem ?: throughThem ?: return null
         val reached = runs.last().chain.anchors.last()
-        return goingBy(line, runs, network, here)?.let { it to reached }
+        return goingBy(line, runs, network, here, rider)?.let { it to reached }
     }
 
     /**
@@ -165,6 +168,13 @@ object LineRoutes {
         return Routes.shortest(network, clear, rider, ::isPassable, isGoal)
     }
 
+    /** Whether only its having too many bogeys to bend keeps the car on [line], built of [body] and standing [here], from [anchor]. */
+    fun isKeptByABendFrom(anchor: BlockPos, line: RailLine, network: TrackNetwork, body: CarBody, here: Double): Boolean {
+        val settings = settingsOf(line, network, here)
+        val couldReach = Routes.reachable(network, settings, riderOf(body, whateverItsBogeys = true))
+        return anchor in couldReach && anchor !in Routes.reachable(network, settings, riderOf(body))
+    }
+
     /** Where [anchor] is along [line], on the last of its legs that runs through it. */
     fun boundAt(line: RailLine, anchor: BlockPos): Bound? {
         val legIndex = line.legs.indexOfLast { anchor in it.route }.takeIf { it >= 0 } ?: return null
@@ -175,9 +185,9 @@ object LineRoutes {
     /**
      * [line] laid along [runs], the first beginning with the anchor behind its car on the span it stands on [here], and the
      * line's own track behind that kept before it: its car standing where it did and facing as it did, on the first of them,
-     * and held on each as the run says.
+     * and held on each as the run says. The last is carried on past its end as far as [rider] could go.
      */
-    fun goingBy(line: RailLine, runs: List<RouteRun>, network: TrackNetwork, here: Double): RailLine? {
+    fun goingBy(line: RailLine, runs: List<RouteRun>, network: TrackNetwork, here: Double, rider: RouteRider): RailLine? {
         val first = runs.firstOrNull()?.chain ?: return null
         val behind = first.anchors.firstOrNull() ?: return null
         val behindIndex = line.route.indexOf(behind).takeIf { it >= 0 } ?: return null
@@ -187,7 +197,7 @@ object LineRoutes {
         val spanned = withWhatIsBehind.mapNotNull { run -> atLeastASpan(run.chain, network)?.let { run.copy(chain = it) } }
         if (spanned.isEmpty()) return null
         val last = spanned.last()
-        val laidRuns = spanned.dropLast(1) + last.copy(chain = Routes.carriedOnPastItsEnd(network, last.chain))
+        val laidRuns = spanned.dropLast(1) + last.copy(chain = Routes.carriedOnPastItsEnd(network, last.chain) { Routes.takesTheBendsOf(it, network, last.held, rider) })
         val legs = laidRuns.map { run -> Leg(run.chain.anchors, network.trackOf(run.chain), run.held.mounting, run.held.besideFacing, run.turn) }
         val firstLeg = legs.first()
         val standingAt = firstLeg.track.distanceToPoint(stillBehind.size) + abs(here - line.track.distanceToPoint(behindIndex))

@@ -56,6 +56,7 @@
   "call.agesandtheart_locomotion.car_busy": "The car is busy",
   "call.agesandtheart_locomotion.car_cannot_leave": "Cannot leave station",
   "call.agesandtheart_locomotion.car_cannot_reach": "No bogey suitable for that track",
+  "call.agesandtheart_locomotion.cannot_bend": "Can't turn with more than 2 bogeys",
   "call.agesandtheart_locomotion.cannot_turn": "Only cars with single bogeys can rotate",
   "call.agesandtheart_locomotion.car_held": "The car is held at its station",
   "call.agesandtheart_locomotion.car_made": "Created car",

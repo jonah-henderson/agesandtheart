@@ -22,6 +22,7 @@ import co.voik.agesandtheart.locomotion.panel.LinePanel
 import co.voik.agesandtheart.locomotion.panel.PanelAbilities
 import co.voik.agesandtheart.locomotion.panel.PanelFacing
 import co.voik.agesandtheart.locomotion.panel.PanelLayout
+import co.voik.agesandtheart.locomotion.ride.BogeyWheels
 import co.voik.agesandtheart.locomotion.ride.CarOnTrack
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarRoom
@@ -32,6 +33,7 @@ import co.voik.agesandtheart.locomotion.ride.Lock
 import co.voik.agesandtheart.locomotion.ride.LockAlong
 import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.ride.Pace
+import co.voik.agesandtheart.locomotion.ride.WheelStance
 import co.voik.agesandtheart.locomotion.track.BuildingSide
 import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Chain
@@ -411,6 +413,21 @@ data class RailLine(
         return lockNow(time)?.applyTo(onTrack, car, time) ?: onTrack
     }
 
+    /**
+     * How the wheels of the bogeys the car rides on at [time], built of [body] and standing as [pose], stand under their plates,
+     * by cell. While it crosses to another leg they go from how they stood on the one to how they will on the other.
+     */
+    fun wheelsAt(body: CarBody, pose: CarPose, time: Double): Map<BlockPos, WheelStance> {
+        val crossing = crossing ?: return BogeyWheels.of(body, track, holdingFor(mounting), car.distanceAt(track, time), pose, leg.besideFacing)
+        val arrived = arrivedAcross(crossing)
+        val leaving = copy(crossing = null).wheelsAt(body, poseOnTrackAt(time), time)
+        val reaching = arrived.wheelsAt(body, arrived.poseAt(time), time)
+        val crossed = crossedAt(crossing, time)
+        return (leaving.keys + reaching.keys).associateWith { cell ->
+            (leaving[cell] ?: WheelStance.AS_BUILT).toward(reaching[cell] ?: WheelStance.AS_BUILT, crossed)
+        }
+    }
+
     /** The car's orientation lock where it is at [time], if it is locked. */
     fun lockNow(time: Double): Lock? = lockAlong.lockAt(car.distanceAt(track, time))
 
@@ -605,8 +622,8 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     /** What was last told of a car cut short on its way to a dock, by that dock. */
     private val cutShortOnTheWayTo = HashMap<BlockPos, ToldCutShort>()
 
-    /** A car's journey ended short of where it was bound, by a block where it [isObstructed] and otherwise by the end of the world; and the [dock] it was bound for, if one. */
-    private class CutShort(val isObstructed: Boolean, val dock: BlockPos?)
+    /** A car's journey ended short of where it was bound: [why], as a message's key, and the [dock] it was bound for, if one. */
+    private class CutShort(val why: String, val dock: BlockPos?)
 
     /** [why] a car was cut short, as the players near it were told at tick [at]. */
     private class ToldCutShort(val why: Component, val at: Long)
@@ -859,11 +876,17 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val line = byId[id] ?: return false
         val time = level.gameTime
         if (!line.isAtRest(time.toDouble()) || isHeld(line, level)) return false
-        val routed = goingOnward(line, level, isBackwards) ?: return false
+        val isStoppedByABend = isStoppedByABend(line, level, isBackwards)
+        val routed = goingOnward(line, level, isBackwards)
+        if (routed == null) {
+            if (isStoppedByABend) tellNear(line, level, CANNOT_BEND_KEY)
+            return false
+        }
         if (isBookedByAnother(routed, level) || !hasItsCushionsLoaded(line, level)) return waitToGo(line, Waiting(isBackwards = isBackwards))
         val departure = departing(routed, level) ?: return false
         val headed = headedFor(routed, level, departure)
         if (!isUnderWay(headed, line)) return false
+        if (isStoppedByABend) cutShort.putIfAbsent(id, CutShort(CANNOT_BEND_KEY, dock = null))
         setOff(departure, headed, level)
         return true
     }
@@ -964,18 +987,48 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val here = line.car.distanceAt(line.track, time)
         val body = bodyOf(line, level)
         val setting = LineRoutes.facingSetting(line, network, here, isBackwards) ?: return null
-        val spanned = RestingPlaces.endsAlongTheTrack(line, body, line.onLeg, here)
-        fun isUnderIt(index: Int) = line.track.distanceToPoint(index) in (spanned.start - PAST_A_STOP)..(spanned.endInclusive + PAST_A_STOP)
-        val standingAt = line.route.indices.filter(::isUnderIt).map(line.route::get).toSet() + listOfNotNull(dockStoodAt(line, level))
-        fun isStop(anchor: BlockPos) = (network.isADock(anchor) || network.isATurntable(anchor)) && anchor !in standingAt
-        val runs = Routes.onward(network, setting, line.steering, LineRoutes.riderOf(body), ::isStop)
-        val routed = LineRoutes.goingBy(line, runs, network, here) ?: return null
+        val standingAt = stopsUnder(line, body, here, level)
+        fun isStop(anchor: BlockPos) = isAStop(anchor, network) && anchor !in standingAt
+        val rider = LineRoutes.riderOf(body)
+        val runs = Routes.onward(network, setting, line.steering, rider, ::isStop)
+        val routed = LineRoutes.goingBy(line, runs, network, here, rider) ?: return null
         val lastLeg = routed.legs.lastIndex
         val reached = runs.last().chain.anchors.last()
         val end = LineRoutes.boundAt(routed, reached)?.takeIf { isStop(reached) } ?: Bound(lastLeg, routed.legs[lastLeg].track.length)
         val stop = if (network.isATurntable(reached)) end else restingPlaceAt(routed, end, level, isOnward = true)
         val isThereAlready = stop.leg == routed.onLeg && abs(routed.car.distanceAt(routed.track, time) - stop.at) < AT_A_DOCK
         return if (isThereAlready) null else routed.copy(bound = stop)
+    }
+
+    private fun isAStop(anchor: BlockPos, network: TrackNetwork): Boolean = network.isADock(anchor) || network.isATurntable(anchor)
+
+    /** The anchors the car on [line], built of [body], stands over [here], which are no stops for it as it goes on. */
+    private fun stopsUnder(line: RailLine, body: CarBody, here: Double, level: ServerLevel): Set<BlockPos> {
+        val spanned = RestingPlaces.endsAlongTheTrack(line, body, line.onLeg, here)
+        fun isUnderIt(index: Int) = line.track.distanceToPoint(index) in (spanned.start - PAST_A_STOP)..(spanned.endInclusive + PAST_A_STOP)
+        return line.route.indices.filter(::isUnderIt).map(line.route::get).toSet() + listOfNotNull(dockStoodAt(line, level))
+    }
+
+    /** Whether the car on [line], going on as [goingOnward] says, goes only as far as a bend it has too many bogeys to take. */
+    private fun isStoppedByABend(line: RailLine, level: ServerLevel, isBackwards: Boolean): Boolean {
+        val body = bodyOf(line, level)
+        if (!body.hasTooManyBogeysToBend(line.mounting)) return false
+        val network = Tracks.of(level).network
+        val here = line.car.distanceAt(line.track, level.gameTime.toDouble())
+        val setting = LineRoutes.facingSetting(line, network, here, isBackwards) ?: return false
+        val standingAt = stopsUnder(line, body, here, level)
+        fun isStop(anchor: BlockPos) = isAStop(anchor, network) && anchor !in standingAt
+        val runs = Routes.onward(network, setting, line.steering, LineRoutes.riderOf(body), ::isStop)
+        val asIfItCouldBend = Routes.onward(network, setting, line.steering, LineRoutes.riderOf(body, whateverItsBogeys = true), ::isStop)
+        return runs.sumOf { it.chain.anchors.size } < asIfItCouldBend.sumOf { it.chain.anchors.size }
+    }
+
+    /** Why no car reaches [dock] along track that one of [lines] is on: a bend one has too many bogeys to take, or a bogey wanting. */
+    private fun whyNoneReaches(dock: BlockPos, lines: Collection<RailLine>, level: ServerLevel): Called {
+        val network = Tracks.of(level).network
+        val time = level.gameTime.toDouble()
+        fun isKeptByABend(line: RailLine) = LineRoutes.isKeptByABendFrom(dock, line, network, bodyOf(line, level), line.car.distanceAt(line.track, time))
+        return if (lines.any(::isKeptByABend)) Called.CANNOT_BEND else Called.CANNOT_REACH
     }
 
     /** How a call to [dock] went, and what its caller is told of it, by key; nothing where the call button shows it. */
@@ -988,6 +1041,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         HELD(HELD_KEY),
         CANNOT_LEAVE("car_cannot_leave"),
         CANNOT_REACH("car_cannot_reach"),
+        CANNOT_BEND(CANNOT_BEND_KEY),
         NO_CAR("no_car"),
     }
 
@@ -1002,7 +1056,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         fun lengthOf(route: RailLine) = route.legs.sumOf { it.track.length }
         fun isFree(route: RailLine) = route.isAtRest(time) && route.waiting == null
         val routed = routes.filter(::isFree).minByOrNull(::lengthOf) ?: routes.minByOrNull(::lengthOf)
-            ?: return if (lineReaching(dock, level) != null) Called.CANNOT_REACH else Called.NO_CAR
+            ?: return if (lineReaching(dock, level) != null) whyNoneReaches(dock, all, level) else Called.NO_CAR
         letTheHigherGoFirst(routed.id, level)
         return sendTo(routed, dock, level)
     }
@@ -1011,7 +1065,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     fun sendToDock(id: Int, dock: BlockPos, level: ServerLevel): Called {
         letTheHigherGoFirst(id, level)
         val line = byId[id] ?: return Called.NO_CAR
-        val routed = routedTo(line, dock, Tracks.of(level).network, level, level.gameTime.toDouble()) ?: return Called.CANNOT_REACH
+        val routed = routedTo(line, dock, Tracks.of(level).network, level, level.gameTime.toDouble()) ?: return whyNoneReaches(dock, listOf(line), level)
         return sendTo(routed, dock, level)
     }
 
@@ -1020,7 +1074,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         letTheHigherGoFirst(id, level)
         val line = byId[id] ?: return Called.NO_CAR
         val stop = stopsOn(line, level).getOrNull(number - 1) ?: return null
-        val routed = routedTo(line, stop.dock, Tracks.of(level).network, level, level.gameTime.toDouble()) ?: return Called.CANNOT_REACH
+        val routed = routedTo(line, stop.dock, Tracks.of(level).network, level, level.gameTime.toDouble()) ?: return whyNoneReaches(stop.dock, listOf(line), level)
         return sendTo(routed, stop.dock, level)
     }
 
@@ -1918,19 +1972,21 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val blocked = CarRoom.firstBlocked(line.track, car, world, journey.from, journey.to, level::isLoaded, lockAlong)
             ?: return moved
         val body = departure?.body ?: bodyOf(line, level)
-        cutShort[line.id] = CutShort(isObstructed(body, blocked, world, level), dockBoundFor(line, level))
+        cutShort[line.id] = CutShort(whatCutItShort(body, blocked, world, level), dockBoundFor(line, level))
         val lastClear = blocked.lastClear ?: return null
         val stopAt = squareShortOf(line.copy(lockAlong = lockAlong), body, journey.from, lastClear, level) ?: lastClear
         if (abs(stopAt - journey.from) <= NOT_WORTH_SETTING_OFF) return null
         return moved.copy(journey = journey.copy(to = stopAt))
     }
 
-    /** Whether a car built of [body] is [blocked] by blocks of [world], rather than by the end of it. */
-    private fun isObstructed(body: CarBody, blocked: CarRoom.Blocked, world: BlockGetter, level: ServerLevel): Boolean =
-        CarRoom.blocksInTheWay(body, blocked.pose, CarRoom.BlockProbe(world, level::isLoaded)).isNotEmpty()
+    /** What a car built of [body] is told of where it is [blocked]: blocks of [world], or the end of it. */
+    private fun whatCutItShort(body: CarBody, blocked: CarRoom.Blocked, world: BlockGetter, level: ServerLevel): String {
+        val isObstructed = CarRoom.blocksInTheWay(body, blocked.pose, CarRoom.BlockProbe(world, level::isLoaded)).isNotEmpty()
+        return if (isObstructed) "cut_short.block" else "cut_short.world_ends"
+    }
 
     /**
-     * Tells the players near the car on [line], where blocks have cut its journey short and it has come to rest there with
+     * Tells the players near the car on [line], where something has cut its journey short and it has come to rest there with
      * nothing left to wait for, what stopped it.
      */
     private fun tellWhereCutShort(line: RailLine, level: ServerLevel) {
@@ -1938,7 +1994,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val mayGoOn = line.bound != null || line.crossing != null || line.waiting != null
         if (mayGoOn || !line.isAtRest(level.gameTime.toDouble())) return
         cutShort.remove(line.id)
-        val why = CallButtonBlock.message(if (cut.isObstructed) "cut_short.block" else "cut_short.world_ends")
+        val why = CallButtonBlock.message(cut.why)
         cut.dock?.let { cutShortOnTheWayTo[it] = ToldCutShort(why, level.gameTime) }
         playersNear(line.poseAt(level.gameTime.toDouble()).placeFromFloor(), level).forEach { it.sendOverlayMessage(why) }
     }
@@ -2132,7 +2188,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
             return null
         }
         val boundFor = cutShort[line.id]?.dock ?: dockBoundFor(line, level)
-        cutShort[line.id] = CutShort(isObstructed(car.body, blocked, level, level), boundFor)
+        cutShort[line.id] = CutShort(whatCutItShort(car.body, blocked, level, level), boundFor)
         val lastClear = blocked.lastClear ?: here
         val stopAt = squareShortOf(line, bodyOf(line, level), here, lastClear, level) ?: lastClear
         return line.copy(car = line.car.stoppedShort(time, line.track, line.pace, stopAt))
@@ -2650,6 +2706,9 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
 
         /** What a rider is told of a car held at its dock. */
         const val HELD_KEY = "car_held"
+
+        /** What is told of a car with too many bogeys for a bend, by key. */
+        private const val CANNOT_BEND_KEY = "cannot_bend"
         private const val NOTCH_CLICK_VOLUME = 0.3f
         private const val NOTCH_CLICK_PITCH = 0.9f
 

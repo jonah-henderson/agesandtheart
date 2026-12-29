@@ -108,6 +108,17 @@ class CarBody(
         blocks.mapNotNull { (cell, state) -> BogeyBlock.mountingOf(state)?.let { cell to it } }.toMap()
     }
 
+    /** The middle of the bogey in [cell], on its track's line, from the middle of its floor: between the two blocks of a wide one. */
+    fun bogeyMiddle(cell: BlockPos): Vec3 {
+        val middle = fromFloor(cell).add(HALF_A_BLOCK, HALF_A_BLOCK, HALF_A_BLOCK)
+        val partner = blocks[cell]?.getOptionalValue(WideBogeyBlock.PARTNER)?.orElse(null) ?: return middle
+        return middle.add(partner.unitVec3.scale(HALF_A_BLOCK))
+    }
+
+    /** Whether it has more bogeys along track it is held on as [mounting] says than stay on that track round a bend: two. */
+    fun hasTooManyBogeysToBend(mounting: Mounting): Boolean =
+        bogeys.filterValues { it == mounting }.keys.distinctBy { it.get(mounting.trackAxis) }.size > MOST_BOGEYS_ROUND_A_BEND
+
     /** Whether a single bogey holds it on track it is held on as [mounting] says: one block, or one wide pair. */
     fun isOnASingleBogey(mounting: Mounting): Boolean {
         return isASingleBogey(bogeys.values.count { it == mounting }, mounting.gauge)
@@ -269,6 +280,8 @@ class CarBody(
     }
 
     companion object {
+        private const val MOST_BOGEYS_ROUND_A_BEND = 2
+
         /** How many blocks one wide bogey is: a pair, side by side. */
         private const val WIDE_BOGEY_BLOCKS = 2
 
