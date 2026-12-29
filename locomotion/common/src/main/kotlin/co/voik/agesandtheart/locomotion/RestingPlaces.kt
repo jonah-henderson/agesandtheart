@@ -25,18 +25,36 @@ object RestingPlaces {
 
     /**
      * Where the car on [line], built of [body], comes to rest at [stop], arriving onward along the line where [isOnward]: with
-     * the cell there that [CarBody.stopsAhead] says, the same whichever way it comes. So it stands square at a dock squared to
-     * the world. Never so near an end of the line that a bogey would leave the track; and where it would stand partly past the
+     * the cell there that [CarBody.stopsAhead] says; or for a car with stop plates, where [platform], the plates by that dock,
+     * holds any, with that cell level with the foremost of them the way it comes. So it stands square at a dock squared to the
+     * world. Never so near an end of the line that a bogey would leave the track; and where it would stand partly past the
      * top or bottom of [world], back the way it came by as many whole blocks as it takes to stand inside, still at the stop;
      * or, where no such place is at the stop, as though the world had no end, for the way there to stop it short.
      */
-    fun at(line: RailLine, body: CarBody, stop: Bound, isOnward: Boolean, world: LevelHeightAccessor): Bound {
+    fun at(line: RailLine, body: CarBody, stop: Bound, isOnward: Boolean, world: LevelHeightAccessor, platform: Collection<BlockPos> = emptyList()): Bound {
         val leg = line.legs.getOrNull(stop.leg) ?: return stop
         val holding = line.holdingFor(leg.mounting)
         val ahead = aheadAlongTheTrack(leg, stop.at, line.facesOnwardOn(stop.leg))
-        val heldAt = stop.at - ahead * body.stopsAhead(holding, wasMadeOnAShaft = line.body?.wasMadeOnAShaft == true)
+        val meetsAt = if (body.stopPlates.isEmpty()) stop.at else foremostOf(platform, leg, stop.at, isOnward) ?: stop.at
+        val comesAhead = isOnward == ahead > 0
+        val heldAt = meetsAt - ahead * body.stopsAhead(holding, wasMadeOnAShaft = line.body?.wasMadeOnAShaft == true, comesAhead)
         val resting = withItsBogeysOnTheTrack(line, body, stop.leg, heldAt)
-        return stop.copy(at = nearestInside(line, body, stop, resting, isOnward, world) ?: resting)
+        return stop.copy(at = nearestInside(line, body, stop.copy(at = meetsAt), resting, isOnward, world) ?: resting)
+    }
+
+    /**
+     * Where along [leg] the foremost of [platform] lies, going onward where [isOnward], level with the track by the dock at
+     * [dockAt]; null where there are none, or the track there is not square to the world.
+     */
+    private fun foremostOf(platform: Collection<BlockPos>, leg: Leg, dockAt: Double, isOnward: Boolean): Double? {
+        if (platform.isEmpty()) return null
+        val toward = leg.track.towardAt(dockAt)
+        val axis = Direction.getApproximateNearest(toward).axis
+        val isSquare = abs(toward.get(axis)) > 1 - OFF_AN_AXIS
+        if (!isSquare) return null
+        val dock = leg.track.pointAt(dockAt).get(axis)
+        val along = platform.map { dockAt + (it.get(axis) + HALF_A_BLOCK - dock) * sign(toward.get(axis)) }
+        return if (isOnward) along.max() else along.min()
     }
 
     /** The nearest place to [resting], back the way the car came, that it stands inside [world] and is still at [stop]; null where there is none. */

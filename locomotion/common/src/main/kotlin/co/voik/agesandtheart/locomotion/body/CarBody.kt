@@ -136,19 +136,19 @@ class CarBody(
         return (heldFromTheFloor - (bounds.max(axis) - HALF_A_BLOCK))..(heldFromTheFloor - (bounds.min(axis) + HALF_A_BLOCK))
     }
 
-    /** Its stop plates' cells: one at most, in a car that can be made. */
+    /** Its stop plates' cells. */
     val stopPlates: List<BlockPos> by lazy { blocks.filterValues { it.block is StopPlateBlock }.keys.toList() }
 
     /**
      * What of it stands in a dock's cell along the track where it comes to rest, held as [holding] says: how far that is before
-     * where it is held, as [endsAhead] counts. Its stop plate, where it has one; or else what was over the dock it was made
-     * at, which is the origin of its cells, where any of it is there still. Its height counts only where [wasMadeOnAShaft],
+     * where it is held, as [endsAhead] counts. Its foremost stop plate, the way it comes, front first where it [comesAhead];
+     * or where it has none, what was over the dock it was made at, which is the origin of its cells, where any of it is there still. Its height counts only where [wasMadeOnAShaft],
      * and one made on level track lines up in a shaft by the cells over its floor. Failing all, its bogey nearest its middle.
      */
-    fun stopsAhead(holding: Holding, wasMadeOnAShaft: Boolean): Double {
+    fun stopsAhead(holding: Holding, wasMadeOnAShaft: Boolean, comesAhead: Boolean): Double {
         val axis = holding.mounting.trackAxis
         fun ahead(cell: BlockPos) = -holding.floor.get(axis) - (fromFloor(cell).get(axis) + HALF_A_BLOCK)
-        stopPlates.singleOrNull()?.let { return ahead(it) }
+        if (stopPlates.isNotEmpty()) return stopPlates.map(::ahead).let { if (comesAhead) it.max() else it.min() }
         val wasMadeOnSuchTrack = holding.mounting.isBeside == wasMadeOnAShaft
         val isStillThere = blocks.keys.any { it.get(axis) == BlockPos.ZERO.get(axis) }
         if (wasMadeOnSuchTrack && isStillThere) return ahead(BlockPos.ZERO)

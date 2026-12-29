@@ -74,8 +74,6 @@ object MakingACar {
         val found = detected.found ?: return facingTheWayPlanned(detected.blocks, detected.problems + planProblems)
         if (planProblems.isNotEmpty()) return facingTheWayPlanned(detected.blocks, planProblems)
         val body = found.body
-        val plates = body.stopPlates
-        if (plates.size > 1) return facingTheWayPlanned(detected.blocks, plates.map { CarsAsBlocks.Refused("two_stop_plates", squared.worldOf(it)) })
         val holding = body.holdingFor(dockLeg.mounting) ?: return facingTheWayPlanned(detected.blocks, listOf(CarsAsBlocks.Refused("no_bogey_for", gauge = dockLeg.gauge)))
         val chain = legs.chains[legs.startedFrom]
         val track = network.trackOf(chain)

@@ -7,6 +7,7 @@ import co.voik.agesandtheart.Constants
 import co.voik.agesandtheart.locomotion.body.BodyCushion
 import co.voik.agesandtheart.locomotion.body.BodyPanel
 import co.voik.agesandtheart.locomotion.body.CarBodies
+import co.voik.agesandtheart.locomotion.body.PlatformPlates
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarsTakenApart
 import co.voik.agesandtheart.locomotion.body.CarDoors
@@ -31,6 +32,7 @@ import co.voik.agesandtheart.locomotion.ride.Lock
 import co.voik.agesandtheart.locomotion.ride.LockAlong
 import co.voik.agesandtheart.locomotion.ride.OrientationMode
 import co.voik.agesandtheart.locomotion.ride.Pace
+import co.voik.agesandtheart.locomotion.track.BuildingSide
 import co.voik.agesandtheart.locomotion.track.Link
 import co.voik.agesandtheart.locomotion.track.Chain
 import co.voik.agesandtheart.locomotion.track.DoorSide
@@ -958,7 +960,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val lastLeg = routed.legs.lastIndex
         val reached = runs.last().chain.anchors.last()
         val end = LineRoutes.boundAt(routed, reached)?.takeIf { isStop(reached) } ?: Bound(lastLeg, routed.legs[lastLeg].track.length)
-        val stop = if (network.isATurntable(reached)) end else RestingPlaces.at(routed, body, end, isOnward = true, world = level)
+        val stop = if (network.isATurntable(reached)) end else restingPlaceAt(routed, end, level, isOnward = true)
         val isThereAlready = stop.leg == routed.onLeg && abs(routed.car.distanceAt(routed.track, time) - stop.at) < AT_A_DOCK
         return if (isThereAlready) null else routed.copy(bound = stop)
     }
@@ -1053,7 +1055,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         if (!line.isAtRest(time)) return Called.BUSY
         val at = LineRoutes.boundAt(line, dock) ?: return Called.NO_CAR
         val stop = restingPlaceAt(line, at, level, isOnward = true)
-        val isThereAlready = stop.leg == line.onLeg && abs(line.car.distanceAt(line.track, time) - stop.at) < AT_A_DOCK
+        val isThereAlready = at.leg == line.onLeg && standsAsItStops(line, line.car.distanceAt(line.track, time), at, level)
         if (isThereAlready) return Called.THERE_ALREADY
         if (isHeld(line, level)) return Called.HELD
         val inTheWay = inTheWayOf(line.copy(bound = stop), level)
@@ -1082,8 +1084,17 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     }
 
     /** Where the car on [line] comes to rest at [stop], as [RestingPlaces.at] has it, arriving onward along the line where [isOnward]. */
-    private fun restingPlaceAt(line: RailLine, stop: Bound, level: ServerLevel, isOnward: Boolean): Bound =
-        RestingPlaces.at(line, bodyOf(line, level), stop, isOnward, level)
+    private fun restingPlaceAt(line: RailLine, stop: Bound, level: ServerLevel, isOnward: Boolean): Bound {
+        val body = bodyOf(line, level)
+        val leg = line.legs.getOrNull(stop.leg)
+        val dock = leg?.takeIf { body.stopPlates.isNotEmpty() }?.route?.withIndex()
+            ?.firstOrNull { (index, _) -> abs(leg.track.distanceToPoint(index) - stop.at) < AT_A_DOCK }?.value
+        return RestingPlaces.at(line, body, stop, isOnward, level, dock?.let { PlatformPlates.of(level).at(it, level) }.orEmpty())
+    }
+
+    /** Whether the car on [line] stands [here] on the leg of [dock], which is at [dock], as it does coming there from one way or the other. */
+    private fun standsAsItStops(line: RailLine, here: Double, dock: Bound, level: ServerLevel): Boolean =
+        listOf(true, false).any { abs(restingPlaceAt(line, dock, level, isOnward = it).at - here) < AT_A_DOCK }
 
     /**
      * A car about to leave: [line] as it leaves, built of [body]; and, where it stood as blocks, what was found of it to take
@@ -1939,6 +1950,15 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         fun isUnderTheCar(index: Int): Boolean {
             val fromWhereItIsHeld = leg.track.distanceToPoint(index) - at
             return fromWhereItIsHeld in (ends.start - HALF_A_BLOCK)..(ends.endInclusive + HALF_A_BLOCK)
+        }
+        fun linesUpWithItsPlatform(index: Int, anchor: BlockPos): Boolean {
+            val dockAt = leg.track.distanceToPoint(index)
+            val isWithinReach = abs(dockAt - at) < (ends.endInclusive - ends.start) + BuildingSide.REACH
+            return isWithinReach && isADock(anchor) && PlatformPlates.of(level).at(anchor, level).isNotEmpty() &&
+                standsAsItStops(line, at, Bound(legIndex, dockAt), level)
+        }
+        if (bodyOf(line, level).stopPlates.isNotEmpty()) {
+            leg.route.withIndex().firstOrNull { (index, anchor) -> linesUpWithItsPlatform(index, anchor) }?.let { return it.value }
         }
         return leg.route.withIndex().firstOrNull { (index, anchor) -> isUnderTheCar(index) && isADock(anchor) }?.value
     }

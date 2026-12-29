@@ -12,7 +12,10 @@ import co.voik.agesandtheart.locomotion.RestingPlaces
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
 import co.voik.agesandtheart.locomotion.body.CarsAsBlocks
+import co.voik.agesandtheart.locomotion.body.PlatformPlates
 import co.voik.agesandtheart.locomotion.body.Squared
+import co.voik.agesandtheart.locomotion.body.StopPlateBlock
+import co.voik.agesandtheart.locomotion.track.BuildingSide
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import co.voik.agesandtheart.locomotion.ride.CarRoom
 import co.voik.agesandtheart.locomotion.ride.CarState
@@ -33,7 +36,8 @@ import kotlin.math.abs
 /**
  * What a dock or an anchor shows of the car loaded into it: the car on line [lineId], the whole of it or only what is wrong,
  * where it lacks bogeys for the track beyond a transfer, and what is in its way. It stands [towardTheNext] of the way on to
- * the next anchor along its line, or where negative, back to the one before.
+ * the next anchor along its line, or where negative, back to the one before. It is shown facing as it would come there, or the
+ * other way where [isTurnedRound], and at a dock come from where it is, or from the other side where [comesFromTheOtherSide].
  */
 data class CarHint(
     val lineId: Int,
@@ -41,6 +45,8 @@ data class CarHint(
     val showsMissingBogeys: Boolean = true,
     val showsWhatIsInTheWay: Boolean = true,
     val towardTheNext: Double = 0.0,
+    val isTurnedRound: Boolean = false,
+    val comesFromTheOtherSide: Boolean = false,
 )
 
 /**
@@ -117,16 +123,34 @@ object CarHints {
     /** Whether a car on track that reaches [dock] would stop there over a rail support, and so stay a car. */
     fun wouldStopOverASupport(level: Level, dock: BlockPos): Boolean = carsThrough(level, dock).any { line ->
         val body = CarBodyOf.line(level, line)
-        val squared = stoodAt(dock, towardTheNext = 0.0, line, body, level)?.let { Squared.of(it.pose, body) }
+        val squared = stoodAt(dock, CarHint(line.id), line, body, level)?.let { Squared.of(it.pose, body) }
         squared != null && CarsAsBlocks.overlapsASupport(body, squared, level)
+    }
+
+    /** The stop plates of the platform at [dock], as this client sees them. */
+    private fun platformSeenAt(dock: BlockPos, level: Level): List<BlockPos> {
+        val time = LinesSeen.clock.time
+        val reach = BuildingSide.reachAbout(dock)
+        val plates = BlockPos.betweenClosed(reach.minX(), reach.minY(), reach.minZ(), reach.maxX(), reach.maxY(), reach.maxZ())
+            .filter { level.getBlockState(it).block is StopPlateBlock }.map(BlockPos::immutable)
+        if (plates.isEmpty()) return emptyList()
+        val standing = LinesSeen.linesIn(level).mapNotNull { line ->
+            val body = CarBodyOf.line(level, line)
+            Squared.of(line.poseAt(time), body)?.takeIf { StandingSeen.isStanding(level, line, body) }?.let { it to body }
+        }
+        return PlatformPlates.ofThePlatform(dock, plates, LinesSeen.networkIn(level)) { plate ->
+            standing.any { (squared, body) -> PlatformPlates.isACars(plate, squared, body) }
+        }
     }
 
     /** A car stood as [pose], held on leg [legIndex] of [line]. */
     private class Stood(val line: RailLine, val legIndex: Int, val pose: CarPose)
 
-    /** Where the car on [seen], built of [body], would stand at [anchor], or [towardTheNext] of the way on from it. */
-    private fun stoodAt(anchor: BlockPos, towardTheNext: Double, seen: RailLine, body: CarBody, level: Level): Stood? {
-        val line = throughAnchor(seen, anchor, body, level) ?: return null
+    /** Where the car on [seen], built of [body], would stand at [anchor] as [hint] says, or as far on from it as that says. */
+    private fun stoodAt(anchor: BlockPos, hint: CarHint, seen: RailLine, body: CarBody, level: Level): Stood? {
+        val towardTheNext = hint.towardTheNext
+        val laid = throughAnchor(seen, anchor, body, level) ?: return null
+        val line = if (hint.isTurnedRound) laid.copy(car = laid.car.copy(facesOnward = !laid.car.facesOnward)) else laid
         val legIndex = line.legs.indexOfFirst { anchor in it.route }.takeIf { it >= 0 } ?: return null
         val leg = line.legs[legIndex]
         val index = leg.route.indexOf(anchor)
@@ -136,7 +160,9 @@ object CarHints {
         val standsHereAt = if (isADock) {
             val here = line.car.distanceAt(line.track, time)
             val dock = Bound(legIndex, anchorAt)
-            RestingPlaces.at(line, body, dock, RestingPlaces.isHeadedOnward(line, dock, here), level).at
+            val isOnward = RestingPlaces.isHeadedOnward(laid, dock, here) != hint.comesFromTheOtherSide
+            val platform = if (body.stopPlates.isEmpty()) emptyList() else platformSeenAt(anchor, level)
+            RestingPlaces.at(line, body, dock, isOnward, level, platform).at
         } else {
             anchorAt
         }
@@ -150,7 +176,7 @@ object CarHints {
     }
 
     private fun workedOut(anchor: BlockPos, hint: CarHint, seen: RailLine, body: CarBody, level: Level): Shown? {
-        val stood = stoodAt(anchor, hint.towardTheNext, seen, body, level) ?: return null
+        val stood = stoodAt(anchor, hint, seen, body, level) ?: return null
         val line = stood.line
         val pose = stood.pose
         val (cells, world) = if (hint.showsWhatIsInTheWay) inTheWay(line, body, pose, level) else emptySet<BlockPos>() to emptySet()

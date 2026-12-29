@@ -23,6 +23,7 @@ import net.minecraft.server.Bootstrap
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.world.level.LevelHeightAccessor
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockBehaviour
 import net.minecraft.world.level.block.state.BlockState
@@ -165,12 +166,15 @@ private const val WORLD_FROM = -64
 private const val WORLD_HEIGHT = 384
 
 /** A bogey of [gauge] in no registry: a block may be made only while its registry is open, as it is not once the game has begun. */
-internal fun unregisteredBogey(gauge: Gauge): BogeyBlock {
+internal fun unregisteredBogey(gauge: Gauge): BogeyBlock = unregistered("bogey_for_a_check") { BogeyBlock(gauge, it) }
+
+/** A block [made] of its properties, named [name], outside the registry. */
+internal fun <B : Block> unregistered(name: String, made: (BlockBehaviour.Properties) -> B): B {
     fun open(field: String, value: Any) = MappedRegistry::class.java.getDeclaredField(field).apply { isAccessible = true }.set(BuiltInRegistries.BLOCK, value)
     open("frozen", false)
     open("unregisteredIntrusiveHolders", IdentityHashMap<Any, Any>())
-    val key = ResourceKey.create(Registries.BLOCK, Locomotion.id("bogey_for_a_check"))
-    return BogeyBlock(gauge, BlockBehaviour.Properties.of().setId(key)).also { open("frozen", true) }
+    val key = ResourceKey.create(Registries.BLOCK, Locomotion.id(name))
+    return made(BlockBehaviour.Properties.of().setId(key)).also { open("frozen", true) }
 }
 
 /** A level of [blocks] and nothing else. */

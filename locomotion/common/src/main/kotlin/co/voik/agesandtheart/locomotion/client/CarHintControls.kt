@@ -53,6 +53,11 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos) {
         val name = StringWidget(PREVIEW_WIDE + 2 * (PAGE_BUTTON + LINE_GAP), font.lineHeight, carLabel(), font)
         labels += { name.message = carLabel() }
         column.addChild(name)
+        if (cars.isEmpty()) return column
+        val flip = toggle("faces_the_other_way", "faces_as_it_does", { it.isTurnedRound }, ::mayTurnRound) { it.copy(isTurnedRound = !it.isTurnedRound) }
+        column.addChild(flip)
+        val isADock = LinesSeen.networkIn(level).isADock(anchor)
+        if (isADock) column.addChild(toggle("arrives_from_the_other_side", "arrives_from_here", { it.comesFromTheOtherSide }) { it.copy(comesFromTheOtherSide = !it.comesFromTheOtherSide) })
         return column
     }
 
@@ -75,11 +80,25 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos) {
         return made
     }
 
-    /** A button that turns one of a hint's choices on and off, said as [onKey] or [offKey]; idle while no car is shown. */
-    private fun toggle(onKey: String, offKey: String, isOn: (CarHint) -> Boolean, toggled: (CarHint) -> CarHint): Button {
+    /** Whether the car of [hint] may stand here either way round: not where it is held beside its track, facing its platform. */
+    private fun mayTurnRound(hint: CarHint): Boolean {
+        val line = cars.firstOrNull { it.id == hint.lineId } ?: return false
+        val leg = line.legs.firstOrNull { anchor in it.route } ?: line.leg
+        return !leg.mounting.isBeside
+    }
+
+    /** A button that turns one of a hint's choices on and off, said as [onKey] or [offKey]; idle while no car is shown, or one that may not [mayBeChosen]. */
+    private fun toggle(
+        onKey: String,
+        offKey: String,
+        isOn: (CarHint) -> Boolean,
+        mayBeChosen: (CarHint) -> Boolean = { true },
+        toggled: (CarHint) -> CarHint,
+    ): Button {
         val made = button({ hint?.let { text(if (isOn(it)) onKey else offKey) } ?: text(onKey) }) { hint?.let { setHint(toggled(it)) } }
-        labels += { made.active = hint != null }
-        made.active = hint != null
+        fun mayBePressed() = hint?.let(mayBeChosen) == true
+        labels += { made.active = mayBePressed() }
+        made.active = mayBePressed()
         return made
     }
 
