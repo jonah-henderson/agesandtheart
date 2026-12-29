@@ -14,7 +14,6 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style
 import net.neoforged.neoforge.common.ModConfigSpec
-import java.util.Optional
 
 /**
  * Whether Cloth Config is installed, under either loader's name for it — **apart from [ClothSettings]**, so asking never
@@ -113,13 +112,17 @@ object ClothSettings {
 
     /**
      * The entry [setting] is changed with, chosen by what its spec holds — a toggle, a choice of its values, a slider
-     * across its range, a field for a number with none — or null for a kind no setting of ours holds.
+     * across its range, a field for a number with none, the block scores as entries of their own — or null for a kind no setting of ours holds.
      */
     private fun entryFor(entries: ConfigEntryBuilder, setting: Setting, locked: Component?, changed: () -> Unit): AbstractConfigListEntry<*>? {
         val tooltip = (wrapped(setting.description) + listOfNotNull(locked).flatMap(::wrapped)).toTypedArray()
         fun <T> saving(chosen: T) {
             setting.set(chosen as Any)
             changed()
+        }
+        if (setting.value === AgeConfig.richnessScores) {
+            val requirement = if (locked != null) NEVER else null
+            return BlockScoresEntry.of(entries, setting, AgeConfig.richnessScores.get(), tooltip, requirement, ::saving)
         }
         val range = setting.value.spec.getRange<Comparable<Any>>()
         val built: FieldBuilder<*, *, *>? = when (val now = setting.current()) {
@@ -137,12 +140,6 @@ object ClothSettings {
                 .setMin((range?.min as? Double) ?: Double.NEGATIVE_INFINITY)
                 .setMax((range?.max as? Double) ?: Double.POSITIVE_INFINITY)
                 .setDefaultValue(setting.default() as Double).setTooltip(*tooltip).setSaveConsumer(::saving)
-            is List<*> -> entries.startStrList(setting.name, now.filterIsInstance<String>())
-                .setDefaultValue((setting.default() as List<*>).filterIsInstance<String>()).setTooltip(*tooltip).setSaveConsumer(::saving)
-                .setCellErrorSupplier { line ->
-                    val problem = if (setting.value.spec.test(listOf(line))) null else NOT_READABLE
-                    Optional.ofNullable(problem)
-                }
             else -> null
         }
         if (locked != null) built?.setRequirement(NEVER)
@@ -176,7 +173,6 @@ object ClothSettings {
     private val NEVER = Requirement { false }
 
     private val TITLE: Component = Component.translatable("config.${Constants.MOD_ID}.title")
-    private val NOT_READABLE: Component = Component.translatable("config.${Constants.MOD_ID}.not_readable")
     private val OPEN_A_WORLD: Component = Component.translatable("config.${Constants.MOD_ID}.open_a_world")
     private val SET_BY_THE_SERVER: Component = Component.translatable("config.${Constants.MOD_ID}.set_by_the_server")
 }

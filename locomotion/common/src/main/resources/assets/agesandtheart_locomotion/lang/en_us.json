@@ -49,7 +49,7 @@
   "call.agesandtheart_locomotion.car_going_back": "Returning to departure station",
   "call.agesandtheart_locomotion.car_going_to_the_nearest_dock": "Going to nearest free station",
   "call.agesandtheart_locomotion.car_nowhere_free": "No available stations",
-  "call.agesandtheart_locomotion.car_too_far": "[AI] Too far from the car",
+  "call.agesandtheart_locomotion.car_too_far": "Too far from car",
   "call.agesandtheart_locomotion.car_busy": "The car is busy",
   "call.agesandtheart_locomotion.car_cannot_leave": "Cannot leave station",
   "call.agesandtheart_locomotion.car_cannot_reach": "No bogey suitable for that track",

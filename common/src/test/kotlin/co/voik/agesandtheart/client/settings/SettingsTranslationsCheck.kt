@@ -49,7 +49,7 @@ class SettingsTranslationsCheck : FunSpec({
 
     test("and so is everything the screen says itself") {
         val pages = ClothSettings.Page.entries.map { "page.${it.name.lowercase()}" }
-        val said = (listOf("title", "open_a_world", "set_by_the_server", "not_readable") + pages)
+        val said = (listOf("title", "open_a_world", "set_by_the_server", "richness_scores.block", "richness_scores.score", "richness_scores.not_a_block") + pages)
             .map { "config.${Constants.MOD_ID}.$it" }
         val missing = said.filterNot(english::contains)
         check(missing.isEmpty()) { "named nowhere in en_us.json: $missing" }

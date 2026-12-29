@@ -42,10 +42,16 @@ class BlockWorths(
         }
 
         /**
-         * What [lines] score, by what each names. A material may be spelled as a block of vanilla's that does not exist
-         * (`minecraft:iron`), which [table]'s material of that name is.
+         * What [lines] score, by what each names: a material of [table]'s by its name, a tag as written, and a block by its
+         * whole id, so `iron_block` is `minecraft:iron_block`.
          */
         fun read(lines: List<String>, table: RichnessTable): Map<String, Double> = lines.mapNotNull(::readLine).toMap()
-            .mapKeys { (named, _) -> named.removePrefix("minecraft:").takeIf { it in table.materials } ?: named }
+            .mapKeys { (named, _) -> materialNamed(named, table) ?: if (named.startsWith(TAG_MARK)) named else Identifier.parse(named).toString() }
+
+        /**
+         * The material of [table]'s that [named] is, or null where it is none. One may be spelled as a block of vanilla's that
+         * does not exist (`minecraft:iron`).
+         */
+        fun materialNamed(named: String, table: RichnessTable): String? = named.removePrefix("minecraft:").takeIf { it in table.materials }
     }
 }

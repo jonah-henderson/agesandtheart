@@ -69,6 +69,12 @@ class RichnessCheck : FunSpec({
         }
     }
 
+    test("a configured block is the same with its namespace or without, and a material goes by its name") {
+        val lines = listOf("iron_block = 2", "minecraft:gold = 3", "#c:ores/tin = 4")
+        val read = BlockWorths.read(lines, table)
+        check(read == mapOf("minecraft:iron_block" to 2.0, "gold" to 3.0, "#c:ores/tin" to 4.0)) { "read as $read" }
+    }
+
     test("short of collapse riches buy up to everything else, and at collapse the whole of it") {
         val ladders = Manifestation.entries.associateWith(Ladder::ordinaryFor)
         val whole = SpendingSetting(emptyMap(), Showing.entries.toSet())

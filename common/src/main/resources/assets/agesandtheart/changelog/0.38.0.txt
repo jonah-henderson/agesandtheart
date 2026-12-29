@@ -1,0 +1,25 @@
+[feature] Various vocabulary enhancements to make sensible sentences work like they should
+[feature] `in <biome>` works more reliably
+[feature] new `all` word that asks for all variants of something, like flowers, trees, phenomena...
+[feature] `all <material> age` makes everything possible out of that material
+[feature] `bare landmass` removes the entire surface layer, starting right at bare rock
+[feature] `setting` and `rising` now hold celestial bodies in place
+[feature] meteors can now take size modifiers
+[feature] `no snow` also stops snowfall and blizzards, `no snowfall` stops snowy weather, and `no ice` stops water freezing
+[feature] leaves and grass now properly accept multiple colours
+[feature] amounts now work on auroras, rainbows, caves, and sea life
+[feature] `<speed> phenomena` and `<colour> phenomena` picks from phenomena that can match the modifier
+[feature] added copy and paste functionality to rail car control panels
+[feature] rail car controls can now be relative to the way the panel faces in the car
+[bugfix] control panels can now be edited on rail cars that have not reverted to blocks
+[bugfix] `rich ores` now properly makes every ore more common, in bigger patches
+[bugfix] `no oak trees`, `no red trees` and `no large trees` remove only those trees
+[bugfix] fixed rail car collisions when not reverted to blocks
+[bugfix] improved swinging animation for hanging rail cars on gentle bends
+[bugfix] fixed Unstuck and Deconstruct buttons on rail cars
+[bugfix] fixed `no` not properly ruling out landforms, undergrounds, or seas
+[bugfix] `frozen` and `cratered` now properly work on the surface, underground and weather, and a `frozen sea` is always ice
+[bugfix] loot Age books now generated with their name and title pregenerated, instead of waiting for a click
+[bugfix] improved astrite mirror compatibility with Create's renderer
+[balance] danger rating now takes into account phenomena size where available, like with meteors and sandfalls
+[performance] Ages should now open faster
