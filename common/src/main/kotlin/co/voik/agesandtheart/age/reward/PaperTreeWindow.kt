@@ -1,6 +1,8 @@
 package co.voik.agesandtheart.age.reward
 
+import co.voik.agesandtheart.age.AgeComposition
 import co.voik.agesandtheart.age.AgeRecipe
+import co.voik.agesandtheart.age.aspect.Sky
 import co.voik.agesandtheart.age.phenomena.Tide
 import co.voik.agesandtheart.worldgen.feature.PaperTreeGrove
 import co.voik.ephemeris.sky.SkySpec
@@ -34,9 +36,14 @@ object PaperTreeWindow {
     /** The window in [recipe], whose sky is [sky] — `AgeGeneration.skySpec`, handed in from above. */
     fun read(recipe: AgeRecipe, sky: SkySpec): Reading {
         val composition = recipe.composition
-        val tidal = composition != null && Tide.isTidal(Tide.pullsIn(composition, recipe.seed))
-        return Reading(isPolar(sky), tidal)
+        return Reading(isPolar(sky), composition != null && isTidal(composition, recipe.seed))
     }
+
+    /** Whether an Age of [composition] would meet the window, asked before there is a recipe to read. */
+    fun wouldBeMetBy(composition: AgeComposition, seed: Long): Boolean =
+        isTidal(composition, seed) && isPolar(Sky.specFor(composition, seed))
+
+    private fun isTidal(composition: AgeComposition, seed: Long): Boolean = Tide.isTidal(Tide.pullsIn(composition, seed))
 
     /**
      * Whether the sky's deciding sun is polar: **its whole circle within a few degrees of one height, and

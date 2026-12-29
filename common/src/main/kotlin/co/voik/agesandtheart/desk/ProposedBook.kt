@@ -1,11 +1,13 @@
 package co.voik.agesandtheart.desk
 
+import co.voik.agesandtheart.age.AgeComposition
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Sky
 import co.voik.agesandtheart.age.words.Word
 import co.voik.agesandtheart.age.resolution.Resolution
 import co.voik.agesandtheart.age.word.InkTier
 import co.voik.agesandtheart.age.word.Vocabulary
+import co.voik.agesandtheart.age.reward.PaperTreeWindow
 import net.minecraft.core.RegistryAccess
 import net.minecraft.resources.Identifier
 import kotlin.random.Random
@@ -69,8 +71,8 @@ data class InterferenceBand(val least: Int, val most: Int, val mustCollapse: Boo
  * as it would be bound, and a clause that would take the draft past the band's instability is not laid; short of
  * the band, the clause of a few tried that unsettles it most is. What is proposed reads as laid, is within the
  * tier's pages and inks, and resolves to exactly the instability asked for; where no draft gets there, nothing is
- * proposed. **None ever holds a sun at the horizon** ([Sky.hangsASunAtTheHorizon]): that it opens the paper tree's window
- * is for a writer to work out. A band that must collapse asks only that it does (Jonah): any words the writer knows, read or not.
+ * proposed. **None ever grows paper trees** ([PaperTreeWindow]) **or holds a sun at the horizon**
+ * ([Sky.hangsASunAtTheHorizon]), half of the way there: both are for a writer to work out. A band that must collapse asks only that it does (Jonah): any words the writer knows, read or not.
  */
 object ProposedBook {
 
@@ -191,9 +193,12 @@ object ProposedBook {
             if (grown.size > tier.mostPages) return null
             val written = vocabulary.written(grown, seed).takeIf { it.reading.readsAsLaid || band.mustCollapse } ?: return null
             val resolution = written.resolution
-            if (Sky.hangsASunAtTheHorizon(resolution.composition)) return null
+            if (givesThePaperTreeAway(resolution.composition)) return null
             return Grown(grown, resolution).takeIf { resolution.instability.index <= band.most }
         }
+
+        private fun givesThePaperTreeAway(composition: AgeComposition): Boolean =
+            Sky.hangsASunAtTheHorizon(composition) || PaperTreeWindow.wouldBeMetBy(composition, seed)
 
         private fun clause(): List<String>? {
             if (band.mustCollapse) return listOfNotNull(words.every.randomOrNull(random))
