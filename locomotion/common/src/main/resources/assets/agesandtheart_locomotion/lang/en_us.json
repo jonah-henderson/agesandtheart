@@ -155,7 +155,7 @@
   "gauge.agesandtheart_locomotion.standard": "standard gauge",
   "gauge.agesandtheart_locomotion.wide": "wide gauge",
   "hint.agesandtheart_locomotion.anchor_title": "Anchor",
-  "hint.agesandtheart_locomotion.arrives_from_here": "Arrives: current travel direction",
+  "hint.agesandtheart_locomotion.arrives_from_here": "Arrives: current direction",
   "hint.agesandtheart_locomotion.arrives_from_the_other_side": "Arrives: other side",
   "hint.agesandtheart_locomotion.car_number": "Car %s",
   "hint.agesandtheart_locomotion.faces_as_it_does": "Facing: current direction",

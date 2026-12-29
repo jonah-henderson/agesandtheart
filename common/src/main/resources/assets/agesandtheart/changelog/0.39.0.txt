@@ -1,0 +1,14 @@
+[feature] bogeys can now be placed on any track aligned with the world grid. they can also be rotated or sneak placed to place against blocks
+[feature] reworked stop plates to be more intuitive, the furthest edge on the car will try to line up with the furthest edge on the platform, in the direction of travel
+[feature] stop plates join together when placed next to each other
+[feature] station previews can now show cars rotated and arriving from the other side
+[feature] added more sizes for the next stop panel display
+[feature] call buttons stay pressed until the car arrives
+[feature] added error messages when a car can't reach its destination
+[feature] track can now be laid multiple segments at a time, provided you have the materials
+[feature] added hints for changing track laying mode
+[feature] rail supports connect to guy wire hooks
+[balance] cars with more than 2 bogeys can only travel on straight tracks
+[bugfix] fixed cars not making it all the way into stations in some circumstances: cars try to stop at stations matching how they were built instead of stopping at their frontmost block
+[bugfix] fixed stations sometimes getting confused about which side of the track a car should be on
+[bugfix] fixed stations not being able to find cars that were placed before the station was made
