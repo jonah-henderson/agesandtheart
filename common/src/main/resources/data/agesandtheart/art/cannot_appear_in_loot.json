@@ -2,7 +2,17 @@
   "_comment": [
     "Authored words no found page or found notebook may carry, by name. A word naming a block, biome,",
     "creature or feature is kept out by `#agesandtheart:cannot_appear_in_loot` on the thing instead.",
-    "Books and writer stock are separate channels and still carry these."
+    "Books and writer stock are separate channels and still carry these.",
+    "The grammar words are here because the advanced books teach them, in use (design 4.5; Jonah, 2026-12-29)."
   ],
-  "words": []
+  "words": [
+    "all",
+    "and",
+    "everywhere",
+    "in",
+    "link",
+    "no",
+    "of",
+    "only"
+  ]
 }

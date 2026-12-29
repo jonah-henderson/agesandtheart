@@ -1,7 +1,7 @@
 {
   "_comment": [
-    "A page from somewhere found early: mostly the words the world is made of, with some staples and some",
-    "critical words -- which the critical bucket picks from what the finder lacks while any are left. Always on",
+    "A page from somewhere found early: staples above all, since nothing else teaches them, then the words the",
+    "world is made of and some critical words -- which the critical bucket picks from what the finder lacks while any are left. Always on",
     "here: only the late pages make their critical entry wait on the finder lacking one (finder_lacks).",
     "One to four, each drawn on its own, and a fifth of the derived ones a filled notebook instead. Which",
     "containers and how often is PageLoot's business (and the NeoForge loot modifiers')."
@@ -18,7 +18,7 @@
         {
           "type": "minecraft:item",
           "name": "agesandtheart:page",
-          "weight": 40,
+          "weight": 27,
           "modifier": [
             {
               "rarity": [
@@ -36,7 +36,7 @@
         {
           "type": "minecraft:item",
           "name": "agesandtheart:page",
-          "weight": 25,
+          "weight": 38,
           "modifier": [
             {
               "rarity": [
