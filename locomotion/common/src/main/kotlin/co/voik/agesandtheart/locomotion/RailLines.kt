@@ -67,6 +67,7 @@ import net.minecraft.sounds.SoundSource
 import net.minecraft.util.datafix.DataFixTypes
 import net.minecraft.world.entity.EntitySpawnReason
 import net.minecraft.world.level.BlockGetter
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
@@ -599,6 +600,18 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     /** The track each car at rest stands on, for routes round it. */
     private val standingBodies = HashMap<Int, StandingBody>()
 
+    /** Each car whose journey blocks have cut short, until it has come to rest and the players near are told. */
+    private val cutShort = HashMap<Int, CutShort>()
+
+    /** What was last told of a car cut short on its way to a dock, by that dock. */
+    private val cutShortOnTheWayTo = HashMap<BlockPos, ToldCutShort>()
+
+    /** A car's journey ended short of where it was bound by a block [inTheWay], or by the end of the world where none is; and the [dock] it was bound for, if one. */
+    private class CutShort(val inTheWay: Block?, val dock: BlockPos?)
+
+    /** [why] a car was cut short, as the players near it were told at tick [at]. */
+    private class ToldCutShort(val why: Component, val at: Long)
+
     /** The way ahead each moving car last found clear of blocks. */
     private val clearAhead = HashMap<Int, ClearAhead>()
 
@@ -866,6 +879,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     /** Halts the car on line [id] as [stop] does; where it is not [isToStay], wherever it comes to rest. */
     private fun halt(id: Int, level: ServerLevel, isToStay: Boolean): Boolean {
         val line = byId[id] ?: return false
+        cutShort.remove(id)
         if (line.crossing != null) {
             keep(line.copy(bound = null, waiting = null, throttle = 0))
             return true
@@ -1150,10 +1164,13 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     }
 
     private fun tellNear(line: RailLine, level: ServerLevel, key: String, vararg about: Any) {
-        val near = line.poseAt(level.gameTime.toDouble()).placeFromFloor()
         val message = CallButtonBlock.message(key, *about)
-        for (player in level.players()) if (player.position().distanceToSqr(near) < TOLD_WITHIN * TOLD_WITHIN) player.sendOverlayMessage(message)
+        playersNear(line.poseAt(level.gameTime.toDouble()).placeFromFloor(), level).forEach { it.sendOverlayMessage(message) }
     }
+
+    /** The players near enough to [place] to be told of what a car there does. */
+    private fun playersNear(place: Vec3, level: ServerLevel): List<ServerPlayer> =
+        level.players().filter { it.position().distanceToSqr(place) < TOLD_WITHIN * TOLD_WITHIN }
 
     /**
      * Sets [headed] off, built as [departure] found it: taken up out of the world first where it stood as blocks. Each
@@ -1620,7 +1637,10 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         if (isBookedByAnother(bound, level) || !hasItsCushionsLoaded(line, level)) return false
         val departure = departing(bound, level) ?: return false
         val headed = headedFor(bound, level, departure)
-        if (!isUnderWay(headed, line)) return false
+        if (!isUnderWay(headed, line)) {
+            cutShort.remove(line.id)
+            return false
+        }
         setOff(departure, headed, level)
         byId[line.id]?.let { moved -> keep(moved.copy(waiting = carriesOnTo?.let { Waiting(dock = it) })) }
         planCosts.waysMade++
@@ -1891,17 +1911,47 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
 
     /** [moved], its journey ended where the car last has room, square to the world where it can be; null where it has none to set off into. */
     private fun asFarAsItHasRoom(line: RailLine, moved: CarState?, level: ServerLevel, departure: Departure? = null): CarState? {
+        cutShort.remove(line.id)
         val journey = moved?.journey ?: return null
         val car = departure?.onTrack ?: onTrack(line, level)
         val world = departure?.found?.let { WithoutBlocks(level, it.blocks) } ?: level
         val lockAlong = withLockPlanned(line.copy(car = moved)).lockAlong
         val blocked = CarRoom.firstBlocked(line.track, car, world, journey.from, journey.to, level::isLoaded, lockAlong)
             ?: return moved
-        val lastClear = blocked.lastClear ?: return null
         val body = departure?.body ?: bodyOf(line, level)
+        cutShort[line.id] = CutShort(blockInTheWay(body, blocked, world, level), dockBoundFor(line, level))
+        val lastClear = blocked.lastClear ?: return null
         val stopAt = squareShortOf(line.copy(lockAlong = lockAlong), body, journey.from, lastClear, level) ?: lastClear
         if (abs(stopAt - journey.from) <= NOT_WORTH_SETTING_OFF) return null
         return moved.copy(journey = journey.copy(to = stopAt))
+    }
+
+    /** The block of [world] in the way of a car built of [body] where it is [blocked], the nearest its middle; null where the world ends there. */
+    private fun blockInTheWay(body: CarBody, blocked: CarRoom.Blocked, world: BlockGetter, level: ServerLevel): Block? {
+        val middle = blocked.pose.placeFromFloor()
+        return CarRoom.blocksInTheWay(body, blocked.pose, CarRoom.BlockProbe(world, level::isLoaded))
+            .minByOrNull { it.distToCenterSqr(middle) }
+            ?.let { world.getBlockState(it).block }
+    }
+
+    /**
+     * Tells the players near the car on [line], where blocks have cut its journey short and it has come to rest there with
+     * nothing left to wait for, what stopped it.
+     */
+    private fun tellWhereCutShort(line: RailLine, level: ServerLevel) {
+        val cut = cutShort[line.id] ?: return
+        val mayGoOn = line.bound != null || line.crossing != null || line.waiting != null
+        if (mayGoOn || !line.isAtRest(level.gameTime.toDouble())) return
+        cutShort.remove(line.id)
+        val why = cut.inTheWay?.let { CallButtonBlock.message("cut_short.block", it.name) } ?: CallButtonBlock.message("cut_short.world_ends")
+        cut.dock?.let { cutShortOnTheWayTo[it] = ToldCutShort(why, level.gameTime) }
+        playersNear(line.poseAt(level.gameTime.toDouble()).placeFromFloor(), level).forEach { it.sendOverlayMessage(why) }
+    }
+
+    /** Tells the players near [place] why a car on its way to [dock] was lately cut short, if one was. */
+    fun tellWhyNotComing(dock: BlockPos, place: BlockPos, level: ServerLevel) {
+        val told = cutShortOnTheWayTo[dock]?.takeIf { level.gameTime - it.at <= CUT_SHORT_KEPT_FOR } ?: return
+        playersNear(Vec3.atCenterOf(place), level).forEach { it.sendOverlayMessage(told.why) }
     }
 
     /** The last place from [from] to [to] along its leg, no more than a block short of [to], where the car on [line], built of [body], stands square to the world. */
@@ -1933,11 +1983,18 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         return turned.dock.takeIf { isWhereItTurned }
     }
 
-    /** The dock the car on [line] will come to rest at where it is bound, if any: the first its body will span. */
-    /** Whether a car is coming to [dock], or waiting to. */
+    /** Whether a car is coming to [dock], or waiting to, until it has come to rest there or can come no nearer. */
     fun isACarComingTo(dock: BlockPos, level: ServerLevel): Boolean =
-        all.any { line -> line.waiting?.dock == dock || (!line.isAtRest(level.gameTime.toDouble()) && dockComingToRestAt(line, level) == dock) }
+        all.any { line -> line.waiting?.dock == dock || cutShort[line.id]?.dock == dock || dockBoundFor(line, level) == dock }
 
+    /** The dock the car on [line] is on its way to, or will go on to once its way is clear, if any. */
+    private fun dockBoundFor(line: RailLine, level: ServerLevel): BlockPos? {
+        val goingTo = line.bound ?: line.waiting?.carryingOnTo
+        if (goingTo != null) return dockUnder(line, goingTo.leg, goingTo.at, level, Tracks.of(level).network::isADock)
+        return if (line.isAtRest(level.gameTime.toDouble())) null else dockComingToRestAt(line, level)
+    }
+
+    /** The dock the car on [line] will come to rest at where it is bound, if any: the first its body will span. */
     private fun dockComingToRestAt(line: RailLine, level: ServerLevel): BlockPos? {
         val resting = linePlanOf(line, level).restingPlace() ?: return null
         return dockUnder(line, resting.leg, resting.from, level, Tracks.of(level).network::isADock)
@@ -2079,6 +2136,8 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
             if (!probe.metUnloaded) clearAhead[line.id] = ClearAhead.of(journey, line.track, car, line.lockAlong, kept, here, scanFrom, lookedTo, probe, time)
             return null
         }
+        val boundFor = cutShort[line.id]?.dock ?: dockBoundFor(line, level)
+        cutShort[line.id] = CutShort(blockInTheWay(car.body, blocked, level, level), boundFor)
         val lastClear = blocked.lastClear ?: here
         val stopAt = squareShortOf(line, bodyOf(line, level), here, lastClear, level) ?: lastClear
         return line.copy(car = line.car.stoppedShort(time, line.track, line.pace, stopAt))
@@ -2438,6 +2497,8 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         if (level.gameTime % WAITING_TRIED_EVERY == 0L) {
             linePlans.keys.retainAll(byId.keys)
             clearAhead.keys.retainAll(byId.keys)
+            cutShort.keys.retainAll(byId.keys)
+            cutShortOnTheWayTo.values.removeIf { level.gameTime - it.at > CUT_SHORT_KEPT_FOR }
             standingBodies.keys.retainAll(byId.keys)
             tryTheWaiting(level)
         }
@@ -2465,6 +2526,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
             if (body != null) moveBody(body, pose, level)
             noteSeated(line, bodies[line.id], pose, level)
             setDownWhereSquare(line, pose, level)
+            tellWhereCutShort(line, level)
         }
         haltWhereCarsWouldTouch(level)
         bodies.filterKeys { it !in byId }.values.forEach(RailCar::discard)
@@ -2628,6 +2690,9 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
 
         /** How near a car that cannot leave a player must be to be told why, in blocks. */
         private const val TOLD_WITHIN = 24.0
+
+        /** How long what stopped a car on its way to a dock is kept for the buttons that called it, in ticks. */
+        private const val CUT_SHORT_KEPT_FOR = 40L
 
         /** How near where it turned round at a dock a car must still stand to be standing at that dock, in blocks. */
         private const val STILL_WHERE_IT_TURNED = 1.0e-3

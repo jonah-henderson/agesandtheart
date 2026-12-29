@@ -48,6 +48,8 @@
   "call.agesandtheart_locomotion.cannot_mark_scenery.scenery_has_a_bogey": "Stray bogey at %s %s %s, is there a station too close to this one on the same line?",
   "call.agesandtheart_locomotion.cannot_make.car_going_through": "Another car is in the station",
   "call.agesandtheart_locomotion.car_blocked": "Something is in the way",
+  "call.agesandtheart_locomotion.cut_short.block": "[AI] Car stopped: %s in the way",
+  "call.agesandtheart_locomotion.cut_short.world_ends": "[AI] Car stopped: the world ends here",
   "call.agesandtheart_locomotion.car_going_back": "Returning to departure station",
   "call.agesandtheart_locomotion.car_going_to_the_nearest_dock": "Going to nearest free station",
   "call.agesandtheart_locomotion.car_nowhere_free": "No available stations",

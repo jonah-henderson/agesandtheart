@@ -34,7 +34,7 @@ import java.util.function.Consumer
 
 /**
  * A button that calls the car to a dock, pressed or powered: the dock it was paired with, or else the nearest within reach.
- * It is still a button, and powers what it is on as one does; it also stands pressed in while the car it called is coming.
+ * It is still a button, and powers what it is on as one does; it also stands pressed in until the car it called has come.
  */
 class CallButtonBlock(properties: Properties) : ButtonBlock(BlockSetType.POLISHED_BLACKSTONE, PRESSED_TICKS, properties), EntityBlock {
 
@@ -56,7 +56,9 @@ class CallButtonBlock(properties: Properties) : ButtonBlock(BlockSetType.POLISHE
             if (tickedIn !is ServerLevel || tickedIn.gameTime % CALL_LOOKED_AT_EVERY != 0L) return@BlockEntityTicker
             val dock = (entity as? CallButtonBlockEntity)?.calledDock
             val isStillComing = dock != null && RailLines.of(tickedIn).isACarComingTo(dock, tickedIn)
-            if (!isStillComing) tickedIn.setBlock(pos, ticked.setValue(CALLING, false), UPDATE_CLIENTS)
+            if (isStillComing) return@BlockEntityTicker
+            tickedIn.setBlock(pos, ticked.setValue(CALLING, false), UPDATE_CLIENTS)
+            dock?.let { RailLines.of(tickedIn).tellWhyNotComing(it, pos, tickedIn) }
         }
     }
 
@@ -84,9 +86,8 @@ class CallButtonBlock(properties: Properties) : ButtonBlock(BlockSetType.POLISHE
         } ?: return presser?.sendOverlayMessage(message("no_dock")) ?: Unit
         val called = RailLines.of(level).callTo(dock, level)
         called.key?.let { presser?.sendOverlayMessage(message(it)) }
-        val isComing = called == RailLines.Called.COMING || called == RailLines.Called.WAITING
         val button = level.getBlockEntity(pos) as? CallButtonBlockEntity ?: return
-        if (!isComing) return
+        if (called !in HELD_IN_FOR) return
         button.calledDock = dock
         level.setBlock(pos, level.getBlockState(pos).setValue(CALLING, true), UPDATE_CLIENTS)
     }
@@ -99,6 +100,9 @@ class CallButtonBlock(properties: Properties) : ButtonBlock(BlockSetType.POLISHE
     companion object {
         val TRIGGERED: BooleanProperty = BlockStateProperties.TRIGGERED
         val CALLING: BooleanProperty = BooleanProperty.create("calling")
+
+        /** The calls a button stands pressed in for; one blocked, only until those near it have been told by what. */
+        private val HELD_IN_FOR = setOf(RailLines.Called.COMING, RailLines.Called.WAITING, RailLines.Called.BLOCKED)
 
         /** How often a button stood pressed in for a car looks whether it is still coming, in ticks. */
         private const val CALL_LOOKED_AT_EVERY = 10L
@@ -118,8 +122,12 @@ class CallButtonBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loco
     var pairedDock: GlobalPos? = null
         private set
 
-    /** The dock it last called a car to, while it stands pressed in for it; forgotten with the level, which lets it go. */
+    /** The dock it last called a car to, for which it stands pressed in. */
     var calledDock: BlockPos? = null
+        set(value) {
+            field = value
+            setChanged()
+        }
 
     override fun applyImplicitComponents(components: DataComponentGetter) {
         super.applyImplicitComponents(components)
@@ -134,15 +142,18 @@ class CallButtonBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loco
     override fun saveAdditional(output: ValueOutput) {
         super.saveAdditional(output)
         output.storeNullable(PAIRED_DOCK_KEY, GlobalPos.CODEC, pairedDock)
+        output.storeNullable(CALLED_DOCK_KEY, BlockPos.CODEC, calledDock)
     }
 
     override fun loadAdditional(input: ValueInput) {
         super.loadAdditional(input)
         pairedDock = input.read(PAIRED_DOCK_KEY, GlobalPos.CODEC).orElse(null)
+        calledDock = input.read(CALLED_DOCK_KEY, BlockPos.CODEC).orElse(null)
     }
 
     private companion object {
         const val PAIRED_DOCK_KEY = "paired_dock"
+        const val CALLED_DOCK_KEY = "called_dock"
     }
 }
 
