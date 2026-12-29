@@ -68,7 +68,6 @@ class BogeyItem(lookedLike: BogeyBlock, properties: Properties) : BlockItem(look
     override fun appendHoverText(stack: ItemStack, context: Item.TooltipContext, display: TooltipDisplay, lines: Consumer<Component>, flag: TooltipFlag) {
         super.appendHoverText(stack, context, display, lines, flag)
         lines.accept(Component.translatable("bogey.${Locomotion.MOD_ID}.tooltip", Component.keybind(TrackWrench.NEXT_MODE_KEY)).withStyle(ChatFormatting.GRAY))
-        lines.accept(Component.translatable("bogey.${Locomotion.MOD_ID}.tooltip_sneaking").withStyle(ChatFormatting.GRAY))
     }
 
     private fun networkIn(level: Level): TrackNetwork = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)

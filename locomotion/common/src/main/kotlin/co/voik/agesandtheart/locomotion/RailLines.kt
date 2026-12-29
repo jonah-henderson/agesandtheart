@@ -67,7 +67,6 @@ import net.minecraft.sounds.SoundSource
 import net.minecraft.util.datafix.DataFixTypes
 import net.minecraft.world.entity.EntitySpawnReason
 import net.minecraft.world.level.BlockGetter
-import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
@@ -606,8 +605,8 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     /** What was last told of a car cut short on its way to a dock, by that dock. */
     private val cutShortOnTheWayTo = HashMap<BlockPos, ToldCutShort>()
 
-    /** A car's journey ended short of where it was bound by a block [inTheWay], or by the end of the world where none is; and the [dock] it was bound for, if one. */
-    private class CutShort(val inTheWay: Block?, val dock: BlockPos?)
+    /** A car's journey ended short of where it was bound, by a block where it [isObstructed] and otherwise by the end of the world; and the [dock] it was bound for, if one. */
+    private class CutShort(val isObstructed: Boolean, val dock: BlockPos?)
 
     /** [why] a car was cut short, as the players near it were told at tick [at]. */
     private class ToldCutShort(val why: Component, val at: Long)
@@ -1919,20 +1918,16 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val blocked = CarRoom.firstBlocked(line.track, car, world, journey.from, journey.to, level::isLoaded, lockAlong)
             ?: return moved
         val body = departure?.body ?: bodyOf(line, level)
-        cutShort[line.id] = CutShort(blockInTheWay(body, blocked, world, level), dockBoundFor(line, level))
+        cutShort[line.id] = CutShort(isObstructed(body, blocked, world, level), dockBoundFor(line, level))
         val lastClear = blocked.lastClear ?: return null
         val stopAt = squareShortOf(line.copy(lockAlong = lockAlong), body, journey.from, lastClear, level) ?: lastClear
         if (abs(stopAt - journey.from) <= NOT_WORTH_SETTING_OFF) return null
         return moved.copy(journey = journey.copy(to = stopAt))
     }
 
-    /** The block of [world] in the way of a car built of [body] where it is [blocked], the nearest its middle; null where the world ends there. */
-    private fun blockInTheWay(body: CarBody, blocked: CarRoom.Blocked, world: BlockGetter, level: ServerLevel): Block? {
-        val middle = blocked.pose.placeFromFloor()
-        return CarRoom.blocksInTheWay(body, blocked.pose, CarRoom.BlockProbe(world, level::isLoaded))
-            .minByOrNull { it.distToCenterSqr(middle) }
-            ?.let { world.getBlockState(it).block }
-    }
+    /** Whether a car built of [body] is [blocked] by blocks of [world], rather than by the end of it. */
+    private fun isObstructed(body: CarBody, blocked: CarRoom.Blocked, world: BlockGetter, level: ServerLevel): Boolean =
+        CarRoom.blocksInTheWay(body, blocked.pose, CarRoom.BlockProbe(world, level::isLoaded)).isNotEmpty()
 
     /**
      * Tells the players near the car on [line], where blocks have cut its journey short and it has come to rest there with
@@ -1943,7 +1938,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val mayGoOn = line.bound != null || line.crossing != null || line.waiting != null
         if (mayGoOn || !line.isAtRest(level.gameTime.toDouble())) return
         cutShort.remove(line.id)
-        val why = cut.inTheWay?.let { CallButtonBlock.message("cut_short.block", it.name) } ?: CallButtonBlock.message("cut_short.world_ends")
+        val why = CallButtonBlock.message(if (cut.isObstructed) "cut_short.block" else "cut_short.world_ends")
         cut.dock?.let { cutShortOnTheWayTo[it] = ToldCutShort(why, level.gameTime) }
         playersNear(line.poseAt(level.gameTime.toDouble()).placeFromFloor(), level).forEach { it.sendOverlayMessage(why) }
     }
@@ -2137,7 +2132,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
             return null
         }
         val boundFor = cutShort[line.id]?.dock ?: dockBoundFor(line, level)
-        cutShort[line.id] = CutShort(blockInTheWay(car.body, blocked, level, level), boundFor)
+        cutShort[line.id] = CutShort(isObstructed(car.body, blocked, level, level), boundFor)
         val lastClear = blocked.lastClear ?: here
         val stopAt = squareShortOf(line, bodyOf(line, level), here, lastClear, level) ?: lastClear
         return line.copy(car = line.car.stoppedShort(time, line.track, line.pace, stopAt))
