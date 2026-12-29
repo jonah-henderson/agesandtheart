@@ -198,7 +198,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.carriedByItsRenderer = (level as? ClientLevel)?.let { DetachedBlockEntities.carriedBy(anchor, it) }
             ?.let { DetachedBlockEntities.extracted(it, state.lightCoords, partialTicks) }
         extractDeck(anchor.blockPos, state, level, LinesSeen.clock.timeAt(partialTicks))
-        extractBogeyGhosts(anchor, state, isShown || isBuildingACar(), level)
+        extractBogeyGhosts(anchor, state, isBuildingACar(), level)
         state.ghost = TrackLayingView.ghost?.takeIf { it.from == anchor.blockPos }
         val marker = TrackLayingView.turningMarker(level)
         val drawsTheMarker = marker != null && (marker.anchor == anchor.blockPos || state.ghost?.newAnchor == marker.anchor)
@@ -275,7 +275,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
     }
 
     /**
-     * Where [isShown], the ghosts of the bogeys a dock's car still wants. With no bogey on its line yet there are none, since
+     * Where [isShown], the ghosts of the bogeys a dock's car still wants. With no bogey on its track yet there are none, since
      * which side the car is built on is for the first to say.
      */
     private fun extractBogeyGhosts(anchor: TrackAnchorBlockEntity, state: TrackAnchorRenderState, isShown: Boolean, level: Level) {

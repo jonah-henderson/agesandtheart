@@ -106,14 +106,7 @@ class BogeyItem(lookedLike: BogeyBlock, properties: Properties) : BlockItem(look
         val sound = first.value.soundType
         level.playSound(null, first.key, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch * PITCHED)
         player.getItemInHand(hand).consume(1, player)
-        placing.emptyDock?.let { buildOnItsSide(it, level) }
         return InteractionResult.SUCCESS
-    }
-
-    /** [plan]'s dock set to build its car on the side its first bogey went on, as [plan] has it. */
-    private fun buildOnItsSide(plan: DockPlan, level: ServerLevel) {
-        val stop = Tracks.of(level).network.stopAt(plan.dock)
-        if (stop.building.side != plan.side) Docks.setStop(level, plan.dock, stop.copy(building = BuildingSide(plan.side)))
     }
 
     companion object {

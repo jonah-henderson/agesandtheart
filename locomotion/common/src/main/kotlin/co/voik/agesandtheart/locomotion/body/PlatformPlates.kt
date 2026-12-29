@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.track.BuildingSide
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import com.mojang.serialization.Codec
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.util.datafix.DataFixTypes
 import net.minecraft.world.level.saveddata.SavedData
@@ -55,6 +56,13 @@ class PlatformPlates private constructor(saved: List<BlockPos>) : SavedData() {
                 return network.stops.keys.any { it.distSqr(plate) < fromHere }
             }
             return plates.filter { reach.isInside(it) && !isNearerAnother(it) && !isACars(it) }
+        }
+
+        /** Whether a car whose plates are [cars] stands with its foremost level along [along] with the foremost of [platform], coming one way or the other. */
+        fun linesUp(cars: Collection<BlockPos>, platform: Collection<BlockPos>, along: Direction.Axis): Boolean {
+            if (cars.isEmpty() || platform.isEmpty()) return false
+            fun at(plate: BlockPos) = plate.get(along)
+            return cars.maxOf(::at) == platform.maxOf(::at) || cars.minOf(::at) == platform.minOf(::at)
         }
 
         /** Whether the plate at [plate] is part of the car built of [body], standing as [squared] puts it, or lies on it. */

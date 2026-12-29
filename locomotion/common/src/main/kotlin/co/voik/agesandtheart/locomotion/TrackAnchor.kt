@@ -396,7 +396,7 @@ class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loc
     override fun applyImplicitComponents(components: DataComponentGetter) {
         super.applyImplicitComponents(components)
         val name = components.get(DataComponents.CUSTOM_NAME)?.string
-        stop = StopSettings(name, components.get(LocomotionContent.STOP_DOORS) ?: StopSettings.ALL_DOORS, stop.building)
+        stop = StopSettings(name, components.get(LocomotionContent.STOP_DOORS) ?: StopSettings.ALL_DOORS)
     }
 
     override fun collectImplicitComponents(components: DataComponentMap.Builder) {

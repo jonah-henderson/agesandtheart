@@ -9,7 +9,6 @@ import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import co.voik.agesandtheart.locomotion.MakeCarPayload
 import co.voik.agesandtheart.locomotion.MarkSceneryPayload
 import co.voik.agesandtheart.locomotion.SetStopPayload
-import co.voik.agesandtheart.locomotion.track.BuildingSide
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.StopSettings
 import net.minecraft.ChatFormatting
@@ -44,7 +43,6 @@ import net.minecraft.network.chat.Component
  */
 class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title")) {
     private var doors: Set<DoorSide> = stop.doors
-    private val building: BuildingSide = stop.building
     private val name = EditBox(Minecraft.getInstance().font, NAME_WIDTH, Button.DEFAULT_HEIGHT, text("name"))
     private val hints: CarHintControls? = Minecraft.getInstance().level?.let { CarHintControls(it, dock) }
     private var frame = HeaderAndFooterLayout(this)
@@ -187,7 +185,7 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
     private fun outcome(detected: CarDetections.Detected): LinearLayout {
         val layout = LinearLayout.vertical().spacing(LINE_GAP)
         fun line(message: Component) {
-            layout.addChild(StringWidget(message, font).setMaxWidth(WHOLE_ROW))
+            layout.addChild(MultiLineTextWidget(message, font).setMaxWidth(WHOLE_ROW))
         }
         when {
             detected.problems.isNotEmpty() -> {
@@ -210,7 +208,7 @@ class DockScreen(val dock: BlockPos, stop: StopSettings) : Screen(text("title"))
         return Component.translatable("call.${Locomotion.MOD_ID}.cannot_make.${problem.reason}", *about)
     }
 
-    private val settings: StopSettings get() = StopSettings(name.value, doors, building)
+    private val settings: StopSettings get() = StopSettings(name.value, doors)
 
     /** What was detected made a car, its settings as set here first. */
     private fun makeACar() {

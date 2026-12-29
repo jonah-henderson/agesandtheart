@@ -127,6 +127,17 @@ class TurningAcrossCheck : FunSpec({
         check(nearestSquare(climbing, climbing.track.length / 2) == null) { "it would stand square on a slope" }
     }
 
+    test("a dock's car is on the side its nearest bogey holds it on, wherever along the track that is") {
+        val along = network.pointOf(start).let { BlockPos.containing(it.add(0.0, 0.0, 3.0)) }
+        fun planWith(rail: Direction) = checkNotNull(
+            DockPlans.of(start, network, blocksOf(mapOf(along to bogeyBlock.mountedState(rail, Direction.Axis.Z, null))), bogeyFor = { bogeyBlock }),
+        )
+        for (rail in listOf(Direction.UP, Direction.DOWN)) {
+            val plan = planWith(rail)
+            check(plan.side == rail.opposite && plan.dockLeg.isPlaced && plan.dockLeg.bogeys.keys == setOf(along)) { "on ${plan.side}, by ${plan.dockLeg.bogeys}" }
+        }
+    }
+
     test("a dock shows a bogey wanted on each side of the car, past a junction too, and one put on any takes it up without moving it") {
         val junction = BlockPos(0, 80, 4)
         val withASiding = TrackNetwork(network.anchors + junction + BlockPos(6, 80, 12), emptyList())

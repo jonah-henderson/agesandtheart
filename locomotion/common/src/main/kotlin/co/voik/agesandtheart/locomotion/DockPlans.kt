@@ -31,7 +31,7 @@ import kotlin.math.ceil
  * Where the bogeys of a car made at a dock go for one leg of its line: the [gauge] of the leg's track, the way its line lies
  * from them in the car ([rail]), and the way the car faces where they hold it beside the track. [bogeys] are where they
  * stand on the line, each with the side its partner is on where it is wide; or, where none stands there yet, where one
- * should, drawn as a ghost.
+ * would.
  */
 data class LegPlan(
     val gauge: Gauge,
@@ -135,12 +135,11 @@ class DockPlan(
     val facing: Direction,
     bogeysWanted: () -> List<LegPlan>,
 ) {
-    /** The bogeys still to be put in place, once one is, everywhere each would do: the first goes on the track where the player puts it. */
+    /** The bogeys still to be put in place, once one is on the dock's own track, everywhere each would do: that one goes where the player puts it. */
     val ghosts: List<LegPlan> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         when {
-            !hasABogey -> emptyList()
-            !dockLeg.isPlaced -> listOf(dockLeg)
-            else -> bogeysWanted()
+            dockLeg.isPlaced -> bogeysWanted()
+            else -> emptyList()
         }
     }
 }
@@ -160,7 +159,8 @@ object DockPlans {
     private const val BOGEYS_WITHIN = 8.0
 
     /**
-     * The plan for a car at [dock], built on [onSide] of the track where given, of the blocks [carCells] where it has been
+     * The plan for a car at [dock], built on [onSide] of the track where given, or else on the side the bogey on that
+     * track nearest the dock holds a car on, of the blocks [carCells] where it has been
      * detected, facing the way along the track nearer [facing] where given and otherwise onward, or the other way where
      * [isFlipped]; or null where no track runs square through it. A car on upright track faces its platform.
      */
@@ -182,9 +182,16 @@ object DockPlans {
         val runs = Direction.getApproximateNearest(onward)
         if (onward.dot(runs.unitVec3) < 1 - TURNED_OFF) return null
         val platform = DockBlock.exitSideOf(level.getBlockState(dock))
-        val kept = network.stopAt(dock).building
-        val building = if (onSide != null && BuildingSide.mayLie(onSide, runs.axis)) BuildingSide(onSide) else kept
-        val side = building.sideAbout(runs.axis, platform)
+        val reach = BuildingSide.reachAbout(dock)
+        val line = LineOfTheDock(legs.chains, network, reach)
+        val bogeysAbout = bogeysIn(reach, level)
+        val placed = bogeysAbout.filterKeys(line::holdsABogeyIn)
+
+        /** The side of the dock's track that a bogey, standing as [state], holds a car on; null for one of other track. */
+        fun sideHeldOn(state: BlockState): Direction? =
+            state.getValue(BogeyBlock.RAIL).opposite.takeIf { (state.block as? BogeyBlock)?.gauge == chain.gauge && BuildingSide.mayLie(it, runs.axis) }
+        val sideOfTheNearest = placed.entries.sortedBy { it.key.distSqr(dock) }.firstNotNullOfOrNull { sideHeldOn(it.value) }
+        val side = onSide?.takeIf { BuildingSide.mayLie(it, runs.axis) } ?: sideOfTheNearest ?: BuildingSide.beforeAnyBogey(runs.axis, platform)
         val facesOnwardUnflipped = facing == null || facing.dot(onward) >= 0
         val facesOnward = runs.axis.isVertical || facesOnwardUnflipped != isFlipped
         val carFacing = when {
@@ -193,13 +200,7 @@ object DockPlans {
             else -> runs.opposite
         }
         val squared = Squared(dock, Squared.rotationFacing(carFacing))
-        val reach = BuildingSide.reachAbout(dock)
-        val line = LineOfTheDock(legs.chains, network, reach)
-        val bogeysAbout = bogeysIn(reach, level)
-        val placed = bogeysAbout.filterKeys(line::holdsABogeyIn)
-
-        fun isTheDocks(state: BlockState) = (state.block as? BogeyBlock)?.gauge == chain.gauge && state.getValue(BogeyBlock.RAIL) == side.opposite
-        val standing = placed.filterValues(::isTheDocks).mapValues { (_, state) -> state.getOptionalValue(PARTNER).orElse(null) }
+        val standing = placed.filterValues { sideHeldOn(it) == side }.mapValues { (_, state) -> state.getOptionalValue(PARTNER).orElse(null) }
         val whereOneGoes = cellsAround(track.pointAt(dockAt), thirdAxis(runs.axis, side.axis), chain.gauge)
         val besideFacing = carFacing.takeIf { runs.axis.isVertical }
         val dockLeg = LegPlan(

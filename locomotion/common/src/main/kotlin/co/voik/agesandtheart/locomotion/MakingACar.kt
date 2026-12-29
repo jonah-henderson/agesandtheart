@@ -5,6 +5,7 @@ import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import co.voik.agesandtheart.locomotion.body.CarsAsBlocks
 import co.voik.agesandtheart.locomotion.body.GroundAtDocks
+import co.voik.agesandtheart.locomotion.body.PlatformPlates
 import co.voik.agesandtheart.locomotion.body.Squared
 import co.voik.agesandtheart.locomotion.body.StandingCar
 import co.voik.agesandtheart.locomotion.body.StandingCars
@@ -19,6 +20,7 @@ import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.block.state.BlockState
 import java.util.Objects
 
 /**
@@ -64,7 +66,7 @@ object MakingACar {
         val squared = plan.squared
         val ownCells = replacing?.let { line -> lines.bodyOf(line, level).blocks.keys.map(squared::worldOf).toSet() }.orEmpty()
         val otherCars = lines.cellsStandingAsBlocks(level, except = replacing?.id)
-        val scenery = GroundAtDocks.of(level)[dock]?.heldWithin(plan.reach).orEmpty()
+        val scenery = sceneryAt(plan, level)
         fun isAnotherLines(position: BlockPos) = plan.line.isAnotherLines(position, level)
         val detected = CarsAsBlocks.detect(squared, plan.reach, scenery, ownCells, otherCars, level, ::isAnotherLines, plan.line::holdsABogeyIn)
         val dockLeg = plan.dockLeg
@@ -75,7 +77,10 @@ object MakingACar {
         if (planProblems.isNotEmpty()) return facingTheWayPlanned(detected.blocks, planProblems)
         val body = found.body
         val reachesTheDock = body.blocks.keys.any { it.get(dockLeg.mounting.trackAxis) == squared.cellOf(dock).get(dockLeg.mounting.trackAxis) }
-        if (!reachesTheDock && replacing == null) return facingTheWayPlanned(detected.blocks, listOf(CarsAsBlocks.Refused("not_at_the_dock")))
+        val itsPlates = body.stopPlates.map(squared::worldOf)
+        val isAtItsPlatform = !reachesTheDock && itsPlates.isNotEmpty() &&
+            PlatformPlates.linesUp(itsPlates, PlatformPlates.of(level).at(dock, level) - found.blocks, dockLeg.worldAlong)
+        if (!reachesTheDock && !isAtItsPlatform && replacing == null) return facingTheWayPlanned(detected.blocks, listOf(CarsAsBlocks.Refused("not_at_the_dock")))
         val holding = body.holdingFor(dockLeg.mounting) ?: return facingTheWayPlanned(detected.blocks, listOf(CarsAsBlocks.Refused("no_bogey_for", gauge = dockLeg.gauge)))
         val chain = legs.chains[legs.startedFrom]
         val track = network.trackOf(chain)
@@ -160,6 +165,16 @@ object MakingACar {
         if (strayBogey != null) return CarsAsBlocks.Refused("scenery_has_a_bogey", strayBogey.immutable())
         GroundAtDocks.of(level).remember(dock, level, except = carCells)
         return null
+    }
+
+    /**
+     * What is scenery at the dock of [plan], and so never its car's: nothing where a bogey on its line stood there as it was
+     * remembered, as where a dock is placed by a car already built, which would be scenery with it.
+     */
+    private fun sceneryAt(plan: DockPlan, level: ServerLevel): Map<BlockPos, BlockState> {
+        val remembered = GroundAtDocks.of(level)[plan.dock]?.heldWithin(plan.reach).orEmpty()
+        val holdsACar = remembered.any { (position, state) -> state.block is BogeyBlock && plan.line.holdsABogeyIn(position) }
+        return if (holdsACar) emptyMap() else remembered
     }
 
     /** Whether the car on [line] stands as blocks at [dock]. */

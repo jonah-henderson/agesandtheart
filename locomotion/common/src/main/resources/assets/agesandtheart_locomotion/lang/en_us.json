@@ -37,7 +37,7 @@
   "call.agesandtheart_locomotion.cannot_make.bogeys_off_the_track": "Bogeys misaligned",
   "call.agesandtheart_locomotion.cannot_make.does_not_move": "The block at %s %s %s is immovable",
   "call.agesandtheart_locomotion.cannot_make.no_bogey": "No bogey",
-  "call.agesandtheart_locomotion.cannot_make.no_bogey_for": "No bogey for %s: place one on the displayed ghost",
+  "call.agesandtheart_locomotion.cannot_make.no_bogey_for": "No bogey for %s",
   "call.agesandtheart_locomotion.cannot_make.no_track": "No track through this station",
   "call.agesandtheart_locomotion.cannot_make.not_square": "Track bends too near station, car would be misaligned",
   "call.agesandtheart_locomotion.cannot_make.not_at_the_dock": "Car is not level with station",

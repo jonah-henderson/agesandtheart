@@ -10,6 +10,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
@@ -17,12 +18,24 @@ import kotlin.math.ceil
 
 /**
  * The companion's development instruments, added to `/locomotion` only in a development run: `plans`, what planning cars'
- * ways has cost, and `stress`, parallel lines of track filled with cars kept running.
+ * ways has cost, `stress`, parallel lines of track filled with cars kept running, and `make`, a car made at a dock.
  */
 object LocomotionInstruments {
     fun addTo(root: LiteralArgumentBuilder<CommandSourceStack>) {
-        root.then(plansSubcommand()).then(stressSubcommand())
+        root.then(plansSubcommand()).then(stressSubcommand()).then(makeSubcommand())
     }
+
+    /** `make <dock>`: the car built at the dock detected and made, as its screen does; or what is wrong with it. */
+    private fun makeSubcommand(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("make").then(
+        Commands.argument(DOCK, BlockPosArgument.blockPos()).executes { context ->
+            val level = context.source.level
+            val dock = BlockPosArgument.getBlockPos(context, DOCK)
+            val detected = MakingACar.detect(dock, level)
+            val refused = MakingACar.make(dock, detected.stamp, level)
+            val problems = refused?.problems.orEmpty().joinToString { "${it.reason} ${it.at?.toShortString() ?: it.gauge?.serializedName.orEmpty()}" }
+            say(context.source, if (refused == null) "Made a car of ${detected.blocks.size} blocks" else "Not made, of ${refused.blocks.size} blocks: $problems")
+        },
+    )
 
     /** `plans`, what planning has cost since the last `plans reset`; `plans efficient <on>` turns windows and kept plans on or off, `plans reroute <on>` routing round booked track. */
     private fun plansSubcommand(): LiteralArgumentBuilder<CommandSourceStack> = Commands.literal("plans")
@@ -187,6 +200,7 @@ object LocomotionInstruments {
     }
 
     private const val ON = "on"
+    private const val DOCK = "dock"
     private const val LINES = "lines"
     private const val CARS = "cars"
     private const val MOST_LINES = 64
