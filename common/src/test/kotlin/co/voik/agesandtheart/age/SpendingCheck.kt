@@ -15,9 +15,9 @@ class SpendingCheck : FunSpec({
     /** Enough seeds that a rule holding for all of them is not a property of one draw. */
     val seeds = (0L..<40L).map { it * 7_919L + 13L }
 
-    val cold = SpendingSetting(mapOf("temperature" to -0.8, "humidity" to 0.0), emptySet())
-    val hot = SpendingSetting(mapOf("temperature" to 0.8, "humidity" to -0.4), emptySet())
-    val divided = SpendingSetting(emptyMap(), setOf(Showing.REGIONS))
+    val cold = SpendingSetting(mapOf("temperature" to -0.8, "humidity" to 0.0), setOf(Showing.SNOWFALL))
+    val hot = SpendingSetting(mapOf("temperature" to 0.8, "humidity" to -0.4), setOf(Showing.SNOWFALL))
+    val divided = SpendingSetting(emptyMap(), setOf(Showing.REGIONS, Showing.SNOWFALL))
     val everythingShows = Showing.entries.toSet()
 
     fun spent(flaws: Int, seed: Long, setting: SpendingSetting = SpendingSetting.UNKNOWN, pages: Int = LONG_BOOK) =
@@ -168,9 +168,10 @@ class SpendingCheck : FunSpec({
 
     test("nothing is bought where the Age has nothing for it to show on") {
         val needing = SHIPPED_LADDERS.filterValues { it.needs.isNotEmpty() }
+        val withNothing = SpendingSetting(emptyMap(), emptySet())
         for (seed in seeds) {
             for (flaws in listOf(1, 3, 12)) {
-                val bought = spent(flaws, seed)
+                val bought = spent(flaws, seed, withNothing)
                 val shownOnNothing = needing.keys.filter { bought.bought(it) > 0 }
                 check(shownOnNothing.isEmpty()) { "an Age with nothing to show on bought $shownOnNothing under seed $seed" }
             }
@@ -293,6 +294,7 @@ internal val SHIPPED_LADDERS = mapOf(
         ),
         leans = mapOf("temperature" to -1.0),
         excludes = setOf(Manifestation.INFERNO),
+        needs = setOf(Showing.SNOWFALL),
     ),
     Manifestation.METEORS to Ladder(
         mapOf(

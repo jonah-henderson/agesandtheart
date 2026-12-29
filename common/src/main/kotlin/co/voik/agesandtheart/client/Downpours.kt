@@ -6,6 +6,7 @@ import co.voik.agesandtheart.client.sound.Carrying
 import co.voik.agesandtheart.client.sound.Listener
 import co.voik.agesandtheart.client.sound.SkySounds
 import co.voik.ephemeris.Rgba
+import co.voik.ephemeris.client.LevelRain
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -45,12 +46,15 @@ object Downpours {
 
     /**
      * What falls at a place whose biome answers [biomes]: rain, under a deluge, where the biome would have none,
-     * so a deluge rains on a savanna and a desert — a sign that something is wrong. Snow stays snow. Asked by
+     * so a deluge rains on a savanna and a desert — a sign that something is wrong. Snow stays snow, but where the Age
+     * lets none fall, which is as dry as a desert. Asked by
      * `ClientLevelRainMixin`.
      */
     @JvmStatic
     fun precipitationUnder(level: ClientLevel, biomes: Biome.Precipitation): Biome.Precipitation {
-        val isDryButDrowning = biomes == Biome.Precipitation.NONE && heavinessIn(level) != null
+        val isBannedSnow = biomes == Biome.Precipitation.SNOW && !LevelRain.of(level).snows
+        val isDry = biomes == Biome.Precipitation.NONE || isBannedSnow
+        val isDryButDrowning = isDry && heavinessIn(level) != null
         return if (isDryButDrowning) Biome.Precipitation.RAIN else biomes
     }
 

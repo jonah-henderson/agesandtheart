@@ -138,7 +138,8 @@ class Arranging internal constructor(val pages: List<String>, private val words:
 
     /**
      * A plain word, as a term of its own, taking any polarity waiting for it: a thing takes it, and a word offering only
-     * blocks takes `no` as a ban (`no snow`). A describing word lets it pass on to the thing it describes: `no red trees`.
+     * blocks takes `no` as a ban (`no snow`), as does one with a ban of its own (`no snowfall`). A describing word
+     * lets it pass on to the thing it describes: `no red trees`.
      * A waiting `all` is taken by the next thing alike, beside any polarity, or by a block what follows can be all of.
      */
     fun addWord(at: Int) {
@@ -146,10 +147,11 @@ class Arranging internal constructor(val pages: List<String>, private val words:
         val waiting = pendingPolarity
         val isAThing = sense?.endsAPhrase == true
         val offersOnlyBlocks = sense != null && sense.offers.isNotEmpty() && sense.offers.all { it.concept == CoreConcepts.BLOCK }
-        val isABannedBlock = waiting?.second == Polarity.EXCEPT && offersOnlyBlocks
-        val takesIt = waiting != null && (isAThing || isABannedBlock)
+        val offersABan = sense?.offers.orEmpty().any { it.concept == CoreConcepts.BAN }
+        val isBanned = waiting?.second == Polarity.EXCEPT && (offersOnlyBlocks || offersABan)
+        val takesIt = waiting != null && (isAThing || isBanned)
         if (takesIt) pendingPolarity = null
-        if (isABannedBlock) pendingEveryKind = null
+        if (isBanned) pendingEveryKind = null
         if (pendingEveryKind != null && isABlockOfAll(at)) {
             pendingEveryKind = null
             terms += Term(listOf(at), everyKind = true)

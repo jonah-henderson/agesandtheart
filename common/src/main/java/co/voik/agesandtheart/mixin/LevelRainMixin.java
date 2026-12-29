@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.mixin;
 
+import co.voik.agesandtheart.age.phenomena.BannedWeather;
 import co.voik.agesandtheart.age.phenomena.Deluge;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -11,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 /**
  * A deluge's rain falling on biomes that never see rain, on the server: what {@code isRainingAt} answers, so
  * the rain puts out fires, fills cauldrons and soaks whoever stands in it there too ({@link Deluge#precipitationIn}).
+ * And no snow where a book let none fall ({@link BannedWeather#fallingIn}).
  *
  * <p>Precipitation is a fixed property of each biome and neither loader has an event for it. Redirecting the
  * biome's own answer inside {@code precipitationAt} keeps vanilla's earlier refusals — not raining, no sky, under
@@ -27,6 +29,7 @@ public abstract class LevelRainMixin {
         )
     )
     private Biome.Precipitation agesandtheart$rainInADeluge(Biome biome, BlockPos at, int seaLevel) {
-        return Deluge.precipitationIn((Level) (Object) this, biome.getPrecipitationAt(at, seaLevel));
+        Level level = (Level) (Object) this;
+        return Deluge.precipitationIn(level, BannedWeather.fallingIn(level, biome.getPrecipitationAt(at, seaLevel)));
     }
 }

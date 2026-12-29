@@ -97,7 +97,7 @@ object Skies {
                 it.identifier() != AgeGeneration.dimensionType(recipe)
             },
             filters = (Atmosphere.filtersIn(parts) + StrangeSky.filtersFor(spending)).distinct(),
-            rain = Atmosphere.rainIn(parts, recipe.seed) ?: StrangeSky.rainFor(spending),
+            rain = (Atmosphere.rainIn(parts, recipe.seed) ?: StrangeSky.rainFor(spending)).copy(snows = parts.letsSnowFall),
             wind = Atmosphere.windIn(parts, recipe.seed),
             cycles = Prism.cyclesIn(parts, sky, recipe.seed),
             creatures = Spawns.coloursIn(parts.optionsFor(Aspect.SPAWNS)),

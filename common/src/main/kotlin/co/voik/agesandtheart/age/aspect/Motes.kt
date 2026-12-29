@@ -51,7 +51,7 @@ object Motes {
         "white_ash" to { ParticleTypes.WHITE_ASH },
         "grit" to { BlockParticleOption(ParticleTypes.FALLING_DUST, Blocks.SAND.defaultBlockState()) },
         "smoke" to { ParticleTypes.LARGE_SMOKE },
-        "snow" to { ParticleTypes.SNOWFLAKE },
+        SNOW to { ParticleTypes.SNOWFLAKE },
         // What grows in it.
         "warped_spore" to { ParticleTypes.WARPED_SPORE },
         "crimson_spore" to { ParticleTypes.CRIMSON_SPORE },
@@ -80,6 +80,9 @@ object Motes {
      * how they move drawn from its seed (`UncannyMotes`). The one mote that is not a vanilla particle.
      */
     const val UNCANNY = "uncanny"
+
+    /** Drifting snowflakes, which no air holds where the Age lets no snow fall. */
+    const val SNOW = "snow"
 
     /** Every mote a writer may hang in the air, in the order they read. */
     val ALL: List<String> = NAMED.keys.toList() + UNCANNY

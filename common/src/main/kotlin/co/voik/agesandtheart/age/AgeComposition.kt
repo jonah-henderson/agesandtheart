@@ -63,6 +63,8 @@ data class AgeComposition(
     /** What a link into the Age arrives at, where the book said — `link in jungle` — and where it did not, nothing. */
     val linkIn: LinkAnchor? = null,
 ) : AgeParts {
+    override val letsSnowFall: Boolean get() = WeatherBans.letSnowFall(banned)
+
     /**
      * The coordinates its biomes are looked up at, one per territory. Never empty.
      *

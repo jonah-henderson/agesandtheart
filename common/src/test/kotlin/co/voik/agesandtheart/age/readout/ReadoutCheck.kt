@@ -85,6 +85,7 @@ class ReadoutCheck : FunSpec({
             "age herds of warden" to "An Age. Herds of wardens dwell in it.",
             "age no zombie" to "An Age. No zombies dwell in it.",
             "no snow age insular landmass" to "An Age without snow. Its landmass is insular.",
+            "age no snowfall" to "An Age without snowfall.",
             "homely age gentle landmass" to "A homely Age. Its landmass is gentle.",
             "no oak trees age" to "An Age. Its features include no oak trees.",
             "no red trees age" to "An Age. Its features include no red trees.",

@@ -16,5 +16,6 @@
     "frostbite": {"tier": 2, "most": 4}
   },
   "leans": {"temperature": -1.0},
+  "needs": ["snowfall"],
   "excludes": ["inferno"]
 }

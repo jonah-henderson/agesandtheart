@@ -265,6 +265,7 @@ object Happenings {
     /** What the Age says befalls it, as claims — empty for one that says nothing. */
     fun claimsIn(composition: AgeComposition): List<Claim> {
         val written = Phenomena.claimsIn(composition.optionsFor(Aspect.PHENOMENA, 0))
+            .filterNot { it.value == Phenomenon.BLIZZARD.key && !composition.letsSnowFall }
         if (Sea.areWater(composition.seas)) return written
         // A deluge raises a sea of water, and nothing else yet — see [Sea.areWater].
         return written.filterNot { it.value == Phenomenon.DELUGE.key }

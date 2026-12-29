@@ -1,0 +1,22 @@
+{
+  "_comment": [
+    "Snow coming down. `no snowfall` lets none fall and no blizzard blow, and leaves the snow the Age is generated with,",
+    "where `no snow` takes that too. Said of an Age it is one cold enough to snow, and often snowing."
+  ],
+  "speech": "mass",
+  "offers": [
+    {
+      "concept": "ban",
+      "value": "agesandtheart:snowfall"
+    },
+    {
+      "concept": "temperature",
+      "value": "-1.0..-0.5"
+    },
+    {
+      "concept": "frequency",
+      "value": "0.4..1.0",
+      "for": "weather"
+    }
+  ]
+}

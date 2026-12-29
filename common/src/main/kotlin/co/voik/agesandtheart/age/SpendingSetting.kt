@@ -48,6 +48,9 @@ enum class Showing(private val key: String) : StringRepresentable {
 
     /** A sky over the land rather than a roof: what a gale blows under. */
     OPEN_SKY("open_sky"),
+
+    /** Snow that falls where it is cold: what a blizzard blows, and what `no snow` and `no snowfall` keep away. */
+    SNOWFALL("snowfall"),
     ;
 
     override fun getSerializedName(): String = key
@@ -68,8 +71,8 @@ data class SpendingSetting(
     val written: Set<String> = emptySet(),
 ) {
     companion object {
-        /** An Age nothing is known about: vanilla's whole climate, and nothing promised to show on. */
-        val UNKNOWN = SpendingSetting(emptyMap(), emptySet())
+        /** An Age nothing is known about: vanilla's whole climate, and nothing promised to show on but its weather. */
+        val UNKNOWN = SpendingSetting(emptyMap(), setOf(Showing.SNOWFALL))
 
         /** The axes a ladder may lean on, as the climate parameters are named. */
         val AXES = listOf("temperature", "humidity")
@@ -86,6 +89,7 @@ data class SpendingSetting(
                 if (!Spawns.nothingLives(composition.optionsFor(Aspect.SPAWNS, 0))) add(Showing.CREATURES)
                 if (Sea.areWater(composition.seas)) add(Showing.WATER_SEA)
                 if (!composition.optionsFor(Aspect.SKY, 0).isTrue(Sky.SEALED)) add(Showing.OPEN_SKY)
+                if (composition.letsSnowFall) add(Showing.SNOWFALL)
             }
             return SpendingSetting(climate, has, writtenIn(composition))
         }

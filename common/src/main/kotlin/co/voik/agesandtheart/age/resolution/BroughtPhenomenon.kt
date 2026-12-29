@@ -19,7 +19,8 @@ import co.voik.agesandtheart.math.mix64
  * `phenomena` alone any. A lean said beside tilts which.
  *
  * None is brought where the book named one or said how many, nor where one already there answers what was said. One the
- * Age could not show is never drawn: struck out, kept from broad words, under a roof, or a deluge with no sea of water.
+ * Age could not show is never drawn: struck out, kept from broad words, under a roof, a deluge with no sea of water,
+ * or a blizzard with no snow falling.
  */
 internal fun Resolving.phenomenonBroughtTo(composition: AgeComposition): Phenomenon? {
     val speaking = speakingTo(Aspect.PHENOMENA)
@@ -41,7 +42,8 @@ internal fun Resolving.phenomenonBroughtTo(composition: AgeComposition): Phenome
         val isStruck = phenomenon.key in asked.struck
         val isShutOut = isRoofed && phenomenon.needsOpenSky
         val hasNoSea = phenomenon == Phenomenon.DELUGE && !hasASeaToRaise
-        return !isStruck && !isShutOut && !hasNoSea
+        val hasNoSnow = phenomenon == Phenomenon.BLIZZARD && !composition.letsSnowFall
+        return !isStruck && !isShutOut && !hasNoSea && !hasNoSnow
     }
     val possible = world.availableToBroadWordsIn(Aspect.PHENOMENA).filterIsInstance<Phenomenon>().filter(::couldBeShown)
     val mostAnswered = possible.maxOfOrNull { it.answers(dials) } ?: return null

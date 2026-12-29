@@ -47,6 +47,9 @@ interface AgeParts {
     /** Whether the **shape** of this Age brings the Spire's own sky — see [Terrain.bringsTheSpiresSky]. */
     val underTheSpiresSky: Boolean get() = false
 
+    /** Whether snow falls where it is cold enough: not where the book said `no snow` or `no snowfall`. */
+    val letsSnowFall: Boolean get() = true
+
     companion object {
         /**
          * An Age with no parts to ask about — what a **bespoke** world is, being a whole generator with a

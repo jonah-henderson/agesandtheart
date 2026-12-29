@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.age.resolution
 
+import co.voik.agesandtheart.age.WeatherBans
 import co.voik.agesandtheart.age.Flaw
 import co.voik.agesandtheart.age.Register
 import co.voik.agesandtheart.age.aspect.Aspect
@@ -182,7 +183,8 @@ private fun canBothHold(mine: String, theirs: String): Boolean {
 }
 
 /**
- * Every word asking for a block another word banned — `snow_block landmass no snow_block` — one flaw per pair of words.
+ * Every word asking for a block another word banned — `snow_block landmass no snow_block`, or a blizzard under `no snow` —
+ * one flaw per pair of words. A blizzard a word only might bring, as `stormy` does, is left out and not charged.
  * Charged and not refused (Jonah, 2026-10-21): the ban stands, and a writer who bans what their Age is made of has an
  * Age they cannot stand on.
  */
@@ -191,7 +193,7 @@ internal fun bannedButAskedFor(possible: List<Landing>): List<Flaw> {
     fun asksFor(landing: Landing, block: String) = landing.effects.any { effect ->
         when (effect) {
             is Effect.Sets -> effect.value == block
-            is Effect.Chooses -> effect.member == block
+            is Effect.Chooses -> effect.member == block || (landing.chance >= CERTAIN && WeatherBans.rulesOut(block, effect.member))
             is Effect.MadeOf -> effect.substance == block
             is Effect.Wholly -> effect.block == block
             is Effect.Mints -> effect.unstated == block

@@ -4,6 +4,8 @@ import co.voik.agesandtheart.NEEDS_REGISTRIES
 import co.voik.agesandtheart.age.AgeTemplate
 import co.voik.agesandtheart.age.CompositionSpelling
 import co.voik.agesandtheart.age.Register
+import co.voik.agesandtheart.age.Showing
+import co.voik.agesandtheart.age.SpendingSetting
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Features
 import co.voik.agesandtheart.age.aspect.Phenomena
@@ -16,6 +18,7 @@ import co.voik.agesandtheart.age.aspect.Spawns
 import co.voik.agesandtheart.age.aspect.Structures
 import co.voik.agesandtheart.age.aspect.Terrain
 import co.voik.agesandtheart.age.aspect.Underground
+import co.voik.agesandtheart.age.phenomena.Happenings
 import co.voik.agesandtheart.age.reading.ShippedBooks
 import co.voik.agesandtheart.age.reading.ShippedBooks.resolved
 import io.kotest.core.annotation.Tags
@@ -117,6 +120,22 @@ class ResolutionCheck : FunSpec({
             check(setOf("subterranean", weather) !in divided) { "$weather over rock that roofs only part of the Age was charged" }
         }
         check(resolved("age sunless sun tempest").incoherentPairs().isEmpty()) { "a tempest in an Age with no sun was charged" }
+    }
+
+    test("no blizzard blows where no snow falls, and only a word sure to bring one is charged") {
+        for (ban in listOf("snow", "snowfall")) {
+            for (seed in 1L..8L) {
+                val asked = resolved("blizzard age no $ban", seed)
+                check(Happenings.claimsIn(asked.composition).isEmpty()) { "no $ban left a blizzard at seed $seed" }
+                check(asked.incoherentPairs() == setOf(setOf("blizzard", ban))) { "no $ban charged ${asked.incoherentPairs()}" }
+                val mightHave = resolved("stormy age no $ban", seed)
+                check(Happenings.claimsIn(mightHave.composition).none { it.value == Phenomenon.BLIZZARD.key }) { "stormy brought one past no $ban" }
+                check(mightHave.instability.isCoherent) { "stormy under no $ban was charged at seed $seed" }
+            }
+        }
+        check(resolved("snowfall age").composition.letsSnowFall) { "snowfall kept itself from falling" }
+        val setting = SpendingSetting.of(resolved("no snowfall age").composition)
+        check(Showing.SNOWFALL !in setting.has) { "instability could still buy a blizzard" }
     }
 
     test("words that never share a place never clash, and `and` waives what they would") {

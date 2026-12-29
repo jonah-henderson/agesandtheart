@@ -58,6 +58,7 @@
     "RubbleLandingMixin",
     "ServerGamePacketListenerImplMixin",
     "ServerLevelMixin",
+    "SettlingWeatherMixin",
     "ServerPlayerMixin",
     "SkaterHungerMixin",
     "SpawnCapsMixin",

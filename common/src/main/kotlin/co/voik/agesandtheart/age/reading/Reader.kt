@@ -349,9 +349,9 @@ private class Pass(
 
     /**
      * What the page at [at] offers in [sense]: a block made a ban for the Age where `no` stood before it, and all of what
-     * takes it where `all` did.
+     * takes it where `all` did. A word with a ban of its own (`snowfall`) offers that alone after `no`, and never otherwise.
      */
-    private fun offersOf(at: Int, sense: Sense, term: Term): List<Travelling> = sense.offers.map { offer ->
+    private fun offersOf(at: Int, sense: Sense, term: Term): List<Travelling> = offersSaidAs(sense, term.polarity).map { offer ->
         val isABlock = !sense.endsAPhrase && offer.concept == CoreConcepts.BLOCK
         val offered = when {
             isABlock && term.polarity == Polarity.EXCEPT -> offer.copy(concept = CoreConcepts.BAN, audience = Audience.TheAge)
@@ -359,6 +359,11 @@ private class Pass(
             else -> offer
         }
         Travelling(at, offered, joined = term.joined)
+    }
+
+    private fun offersSaidAs(sense: Sense, polarity: Polarity): List<Offer> {
+        val (bans, others) = sense.offers.partition { it.concept == CoreConcepts.BAN }
+        return if (polarity == Polarity.EXCEPT && bans.isNotEmpty()) bans else others
     }
 
     /**
