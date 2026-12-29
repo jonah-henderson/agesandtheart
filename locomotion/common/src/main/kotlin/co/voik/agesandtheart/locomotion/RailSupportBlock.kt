@@ -40,8 +40,8 @@ import net.minecraft.world.phys.shapes.VoxelShape
 
 /**
  * A rail support's squared part: a cap against the side of its cell the rail it grips is on, with arms out to what is beside
- * it and a leg to what is beyond it, away from the rail: whatever a fence, a wall or a pane would join, and the supports
- * gripping the same way. Its bracket and spars are drawn with the span, and its arms on to a post in the next cell. It is
+ * it and a leg to what is beyond it, away from the rail: whatever a fence, a wall or a pane would join, the guy wire
+ * hooks hung on it, and the supports gripping the same way. Its bracket and spars are drawn with the span, and its arms on to a post in the next cell. It is
  * kept by the track, and pops off when its span goes or moves off it.
  */
 class RailSupportBlock(properties: Properties) : Block(properties) {
@@ -105,8 +105,12 @@ class RailSupportBlock(properties: Properties) : Block(properties) {
             val neighbour = level.getBlockState(neighbourCell)
             if (neighbour.block is RailSupportBlock) return direction == grip.away || neighbour.getValue(GRIPS) == grip
             val hasAFaceToMeet = !isExceptionForConnection(neighbour) && neighbour.isFaceSturdy(level, neighbourCell, direction.opposite, supportWanted(direction))
-            return hasAFaceToMeet || isAPostToward(neighbour, direction)
+            return hasAFaceToMeet || isAPostToward(neighbour, direction) || isAHookHungOnIt(neighbour, direction)
         }
+
+        /** Whether [neighbour], toward [direction] from a support, is a guy wire hook hanging on that support. */
+        private fun isAHookHungOnIt(neighbour: BlockState, direction: Direction): Boolean =
+            neighbour.block is GuyWireHookBlock && neighbour.getValue(GuyWireHookBlock.FACING) == direction
 
         /** What is above or below need only hold up a post, as a fence's top does; what is beside must be a whole face, as fences ask. */
         private fun supportWanted(direction: Direction): SupportType = if (direction.axis.isVertical) SupportType.CENTER else SupportType.FULL
