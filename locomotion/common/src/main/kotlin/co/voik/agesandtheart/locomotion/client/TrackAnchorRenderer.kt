@@ -16,6 +16,7 @@ import co.voik.agesandtheart.locomotion.TrackView
 import co.voik.agesandtheart.locomotion.TrackAnchorBlockEntity
 import co.voik.agesandtheart.locomotion.body.BogeyBlock
 import co.voik.agesandtheart.locomotion.body.BogeyItem
+import co.voik.agesandtheart.locomotion.body.BogeyPlacing
 import co.voik.agesandtheart.locomotion.track.Axis
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.SpanFault
@@ -274,33 +275,20 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
     }
 
     /**
-     * Where [isShown], the ghosts of the bogeys a dock's car still wants. With no bogey on its line yet, only the first
-     * bogey's ghost, at the dock, while the player aims one at its track, since which side the car is built on is for that
-     * bogey to say.
+     * Where [isShown], the ghosts of the bogeys a dock's car still wants. With no bogey on its line yet there are none, since
+     * which side the car is built on is for the first to say.
      */
     private fun extractBogeyGhosts(anchor: TrackAnchorBlockEntity, state: TrackAnchorRenderState, isShown: Boolean, level: Level) {
         val isADock = anchor.blockState.block is DockBlock
         state.bogeyGhosts = emptyList()
         if (!isADock || !isShown) return
         val plan = planOf(anchor.blockPos, level) ?: return
-        if (!plan.hasABogey) {
-            state.bogeyGhosts = firstBogeyAimedAt(anchor.blockPos, state, level)
-            return
-        }
         state.bogeyGhosts = plan.ghosts.flatMap { leg ->
             val bogey = bogeyShownFor(leg.gauge) ?: return@flatMap emptyList()
             leg.ghostOf(bogey).map { (cell, bogey) ->
-                val isWrong = !level.getBlockState(cell).canBeReplaced()
+                val isWrong = !BogeyPlacing.hasRoomAt(cell, level)
                 GhostBlock(Vec3.atLowerCornerOf(cell).subtract(state.origin), bogey, isWrong)
             }
-        }
-    }
-
-    /** The ghost of the bogey the player aims at the track through the empty [dock], where it would go. */
-    private fun firstBogeyAimedAt(dock: BlockPos, state: TrackAnchorRenderState, level: Level): List<GhostBlock> {
-        val placing = BogeyAimSeen.placingIn(level)?.takeIf { it.emptyDock?.dock == dock } ?: return emptyList()
-        return placing.states.map { (cell, bogey) ->
-            GhostBlock(Vec3.atLowerCornerOf(cell).subtract(state.origin), bogey, !level.getBlockState(cell).canBeReplaced())
         }
     }
 

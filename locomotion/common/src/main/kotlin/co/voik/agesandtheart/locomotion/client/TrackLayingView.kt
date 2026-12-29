@@ -18,6 +18,7 @@ import co.voik.agesandtheart.locomotion.TrackView
 import co.voik.agesandtheart.locomotion.TurnAnchorPayload
 import co.voik.agesandtheart.locomotion.RailLine
 import co.voik.agesandtheart.locomotion.body.Aim
+import co.voik.agesandtheart.locomotion.body.BogeyTurns
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
@@ -184,6 +185,7 @@ object TrackLayingView {
         aimedDeckEnd = null
         mode = LayingMode.SMOOTH
         wasSquaring = false
+        BogeyAimSeen.forget()
     }
 
     fun tick(minecraft: Minecraft) {
@@ -212,6 +214,7 @@ object TrackLayingView {
         }
         ghost = preview?.let { ghostOf(it, level) } ?: stub?.ghost
         spansNeeded = if (mode.isStraight && gauge != null && preview != null) gauge to preview.alsoPlaced.size + 1 else null
+        BogeyAimSeen.tick(player)
         pressKeys(player, level)
         sayWhatIsSeen(minecraft, preview, level)
     }
@@ -319,7 +322,11 @@ object TrackLayingView {
 
     private fun pressKeys(player: LocalPlayer, level: Level) {
         while (TrackKeys.NEXT_AXIS.consumeClick()) {
-            if (TrackWrench.heldBy(player) != null) sendToServer(NextWrenchModePayload) else workAxis(isMoving = false)
+            when {
+                TrackWrench.heldBy(player) != null -> sendToServer(NextWrenchModePayload)
+                BogeyTurns.holdsABogey(player) -> BogeyAimSeen.turn(player, level)
+                else -> workAxis(isMoving = false)
+            }
         }
         while (TrackKeys.NEXT_NUDGE.consumeClick()) workAxis(isMoving = true)
         while (TrackKeys.STEP_SIZE.consumeClick()) {

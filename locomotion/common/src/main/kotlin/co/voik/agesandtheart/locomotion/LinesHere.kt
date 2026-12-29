@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion
 
+import co.voik.agesandtheart.locomotion.body.TurnBogeyPayload
 import co.voik.agesandtheart.locomotion.cargo.CargoStationsPayload
 import co.voik.agesandtheart.locomotion.cargo.SetCargoStationPayload
 import co.voik.agesandtheart.Payloads
@@ -47,6 +48,7 @@ object LocomotionPayloads {
         Payloads.Serverbound(LayingModePayload.TYPE, LayingModePayload.STREAM_CODEC, LayingModePayload::handle),
         Payloads.Serverbound(SquaringPayload.TYPE, SquaringPayload.STREAM_CODEC, SquaringPayload::handle),
         Payloads.Serverbound(MineSpanPayload.TYPE, MineSpanPayload.STREAM_CODEC, MineSpanPayload::handle),
+        Payloads.Serverbound(TurnBogeyPayload.TYPE, TurnBogeyPayload.STREAM_CODEC, TurnBogeyPayload::handle),
         Payloads.Serverbound(NextWrenchModePayload.TYPE, NextWrenchModePayload.STREAM_CODEC, NextWrenchModePayload::handle),
         Payloads.Serverbound(WorkPanelPayload.TYPE, WorkPanelPayload.STREAM_CODEC, WorkPanelPayload::handle),
         Payloads.Clientbound(ChooseStopPayload.TYPE, ChooseStopPayload.STREAM_CODEC),

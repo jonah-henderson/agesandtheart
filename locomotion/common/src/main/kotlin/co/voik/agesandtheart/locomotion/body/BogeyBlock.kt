@@ -40,9 +40,9 @@ open class BogeyBlock(val gauge: Gauge, properties: Properties) : Block(properti
         builder.add(RAIL, ALONG, MOUNTED)
     }
 
-    /** Wheels toward the face it was put against, running the way the player faces, or up a wall. */
+    /** Wheels toward the face it was put against, or away from it where the player sneaks, running the way they face, or up a wall. */
     override fun getStateForPlacement(context: BlockPlaceContext): BlockState? {
-        val rail = context.clickedFace.opposite
+        val rail = if (context.isSecondaryUseActive) context.clickedFace else context.clickedFace.opposite
         val along = if (rail.axis.isVertical) context.horizontalDirection.axis else Direction.Axis.Y
         return defaultBlockState().setValue(RAIL, rail).setValue(ALONG, along)
     }

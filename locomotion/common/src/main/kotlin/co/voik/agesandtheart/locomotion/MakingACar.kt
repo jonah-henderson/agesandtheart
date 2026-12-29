@@ -74,6 +74,8 @@ object MakingACar {
         val found = detected.found ?: return facingTheWayPlanned(detected.blocks, detected.problems + planProblems)
         if (planProblems.isNotEmpty()) return facingTheWayPlanned(detected.blocks, planProblems)
         val body = found.body
+        val reachesTheDock = body.blocks.keys.any { it.get(dockLeg.mounting.trackAxis) == squared.cellOf(dock).get(dockLeg.mounting.trackAxis) }
+        if (!reachesTheDock && replacing == null) return facingTheWayPlanned(detected.blocks, listOf(CarsAsBlocks.Refused("not_at_the_dock")))
         val holding = body.holdingFor(dockLeg.mounting) ?: return facingTheWayPlanned(detected.blocks, listOf(CarsAsBlocks.Refused("no_bogey_for", gauge = dockLeg.gauge)))
         val chain = legs.chains[legs.startedFrom]
         val track = network.trackOf(chain)
