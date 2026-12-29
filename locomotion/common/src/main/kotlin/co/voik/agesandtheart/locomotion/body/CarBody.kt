@@ -12,6 +12,7 @@ import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import java.util.Optional
 import java.util.stream.IntStream
+import kotlin.math.abs
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.nbt.CompoundTag
@@ -138,15 +139,24 @@ class CarBody(
     /** Its stop plates' cells: one at most, in a car that can be made. */
     val stopPlates: List<BlockPos> by lazy { blocks.filterValues { it.block is StopPlateBlock }.keys.toList() }
 
-    /** How far before where [holding] holds it, toward its front along its track, its stop plate's middle stands, if it has one. */
-    fun stopPlateAhead(holding: Holding): Double? {
-        val plate = stopPlates.singleOrNull() ?: return null
+    /**
+     * What of it stands in a dock's cell along the track where it comes to rest, held as [holding] says: how far that is before
+     * where it is held, as [endsAhead] counts. Its stop plate, where it has one; or else what was over the dock it was made
+     * at, which is the origin of its cells, where any of it is there still. Its height counts only where [wasMadeOnAShaft],
+     * and one made on level track lines up in a shaft by the cells over its floor. Failing all, its bogey nearest its middle.
+     */
+    fun stopsAhead(holding: Holding, wasMadeOnAShaft: Boolean): Double {
         val axis = holding.mounting.trackAxis
-        return -holding.floor.get(axis) - (fromFloor(plate).get(axis) + HALF_A_BLOCK)
+        fun ahead(cell: BlockPos) = -holding.floor.get(axis) - (fromFloor(cell).get(axis) + HALF_A_BLOCK)
+        stopPlates.singleOrNull()?.let { return ahead(it) }
+        val wasMadeOnSuchTrack = holding.mounting.isBeside == wasMadeOnAShaft
+        val isStillThere = blocks.keys.any { it.get(axis) == BlockPos.ZERO.get(axis) }
+        if (wasMadeOnSuchTrack && isStillThere) return ahead(BlockPos.ZERO)
+        if (holding.mounting.isBeside) return -holding.floor.get(axis) - HALF_A_BLOCK
+        val nearestItsMiddle = bogeys.filterValues { it == holding.mounting }.keys
+            .minWithOrNull(compareBy({ abs(it.get(axis) + HALF_A_BLOCK - boxMiddle.get(axis)) }, { it.get(axis) }))
+        return nearestItsMiddle?.let(::ahead) ?: 0.0
     }
-
-    /** How far below where [holding] holds it beside its track the middle of the cells over its floor stands, as [endsAhead] counts. */
-    fun floorAhead(holding: Holding): Double = -holding.floor.get(holding.mounting.trackAxis) - HALF_A_BLOCK
 
     /** [endsAhead] for its bogeys that hold it as [holding] does; where it has none, where it is held. */
     fun bogeysAhead(holding: Holding): ClosedFloatingPointRange<Double> {

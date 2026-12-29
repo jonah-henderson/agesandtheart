@@ -25,9 +25,8 @@ object RestingPlaces {
 
     /**
      * Where the car on [line], built of [body], comes to rest at [stop], arriving onward along the line where [isOnward]: with
-     * its stop plate's cell there; where it has none, its leading end's, the end toward the way it goes, or for a car held
-     * beside its track the cell over its floor, as though a plate lay there. So it stands square at a dock squared to the
-     * world. Never so near an end of the line that a bogey would leave the track; and where it would stand partly past the
+     * the cell there that [CarBody.stopsAhead] says, the same whichever way it comes. So it stands square at a dock squared to
+     * the world. Never so near an end of the line that a bogey would leave the track; and where it would stand partly past the
      * top or bottom of [world], back the way it came by as many whole blocks as it takes to stand inside, still at the stop;
      * or, where no such place is at the stop, as though the world had no end, for the way there to stop it short.
      */
@@ -35,8 +34,7 @@ object RestingPlaces {
         val leg = line.legs.getOrNull(stop.leg) ?: return stop
         val holding = line.holdingFor(leg.mounting)
         val ahead = aheadAlongTheTrack(leg, stop.at, line.facesOnwardOn(stop.leg))
-        val linedUp = body.stopPlateAhead(holding) ?: body.floorAhead(holding).takeIf { leg.mounting.isBeside }
-        val heldAt = if (linedUp != null) stop.at - ahead * linedUp else stop.at - leadingEnd(alongTheTrack(body.endsAhead(holding), ahead), isOnward)
+        val heldAt = stop.at - ahead * body.stopsAhead(holding, wasMadeOnAShaft = line.body?.wasMadeOnAShaft == true)
         val resting = withItsBogeysOnTheTrack(line, body, stop.leg, heldAt)
         return stop.copy(at = nearestInside(line, body, stop, resting, isOnward, world) ?: resting)
     }
@@ -130,7 +128,4 @@ object RestingPlaces {
     /** [ahead], counted as [CarBody.endsAhead] counts, as distances along the track from where a car is held, [onward] saying which way is ahead. */
     private fun alongTheTrack(ahead: ClosedFloatingPointRange<Double>, onward: Double): ClosedFloatingPointRange<Double> =
         if (onward > 0) ahead else -ahead.endInclusive..-ahead.start
-
-    /** Of [ends], distances along the track from where a car is held, its leading end's, as it goes onward where [isOnward]. */
-    private fun leadingEnd(ends: ClosedFloatingPointRange<Double>, isOnward: Boolean): Double = if (isOnward) ends.endInclusive else ends.start
 }

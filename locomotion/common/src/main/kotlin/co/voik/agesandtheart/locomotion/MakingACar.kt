@@ -134,6 +134,7 @@ object MakingACar {
         val pace = replacing?.pace ?: Pace.SMOOTH
         val line = lines.place(
             legs, network, held.map { it.mounting }, dock, pace, ready.found.body, level, ready.along, ready.found.panels, held.map { it.besideFacing }, plan.facesOnward,
+            isMadeOnAShaft = plan.dockLeg.mounting.isBeside,
         )
             ?: return refused("no_track")
         if (replacing != null) lines.takeOverSettings(line.id, replacing, level)

@@ -167,7 +167,7 @@ data class Stop(val dock: BlockPos, val name: String?, val isReachable: Boolean 
 
 /**
  * The body numbered [id] a line's car is built of; how it is held by each way it is mounted, there being bogeys for it;
- * and what each of its panels carries.
+ * what each of its panels carries; and whether it was made at a dock on track running up.
  */
 data class LineBody(
     val id: Int,
@@ -175,6 +175,7 @@ data class LineBody(
     val panels: List<LinePanel>,
     val changed: Map<BlockPos, BlockState> = emptyMap(),
     val opensDoorsAtDocks: Boolean = true,
+    val wasMadeOnAShaft: Boolean = false,
 ) {
     companion object {
         private val CHANGED_CODEC: Codec<Map<BlockPos, BlockState>> = ChangedBlock.CODEC.listOf().xmap(
@@ -189,6 +190,7 @@ data class LineBody(
                 LinePanel.CODEC.listOf().optionalFieldOf("panels", emptyList()).forGetter(LineBody::panels),
                 CHANGED_CODEC.optionalFieldOf("changed", emptyMap()).forGetter(LineBody::changed),
                 Codec.BOOL.optionalFieldOf("opens_doors_at_docks", true).forGetter(LineBody::opensDoorsAtDocks),
+                Codec.BOOL.optionalFieldOf("made_on_a_shaft", false).forGetter(LineBody::wasMadeOnAShaft),
             ).apply(instance, ::LineBody)
         }
     }
@@ -641,6 +643,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         layouts: Map<BlockPos, PanelLayout> = emptyMap(),
         besideFacings: List<Direction?> = emptyList(),
         facesOnward: Boolean = true,
+        isMadeOnAShaft: Boolean = false,
     ): RailLine? {
         val laid = legs.chains.zip(mountings).mapIndexed { index, (chain, mounting) ->
             Leg(chain.anchors, network.trackOf(chain), mounting, besideFacings.getOrNull(index))
@@ -653,7 +656,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
             pace = pace,
             car = CarState(facesOnward = facesOnward, standingAt = standingAt),
             onLeg = legs.startedFrom,
-            body = kept(body, level, RailLine.abilitiesOf(laid).withBody(body), layouts),
+            body = kept(body, level, RailLine.abilitiesOf(laid).withBody(body), layouts).copy(wasMadeOnAShaft = isMadeOnAShaft),
         )
         keep(line)
         return line
@@ -1676,7 +1679,10 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val abilities = line.panelAbilities.withBody(found.body)
         val panels = found.body.panels.map { LinePanel(it.cell, (found.panels[it.cell] ?: line.panelAt(it.cell)).tidied(abilities)) }
         if (found.stillOpen.isNotEmpty()) doorsDue[line.id] = DoorsDue(found.stillOpen.keys, opens = false, level.gameTime + DOORS_SHUT_AFTER)
-        return LineBody(id, found.body.holdings, panels, changed = found.stillOpen, opensDoorsAtDocks = before?.opensDoorsAtDocks ?: true)
+        return LineBody(
+            id, found.body.holdings, panels, changed = found.stillOpen, opensDoorsAtDocks = before?.opensDoorsAtDocks ?: true,
+            wasMadeOnAShaft = before?.wasMadeOnAShaft == true,
+        )
     }
 
     /** Seats in line [id]'s car whoever sat on each of its cushions as it stood as blocks, each on that cushion. */
