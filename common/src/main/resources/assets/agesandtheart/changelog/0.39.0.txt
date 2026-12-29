@@ -8,6 +8,7 @@
 [feature] track can now be laid multiple segments at a time, provided you have the materials
 [feature] added hints for changing track laying mode
 [feature] rail supports connect to guy wire hooks
+[feature] bogey wheels now turn with the track
 [balance] cars with more than 2 bogeys can only travel on straight tracks
 [bugfix] fixed cars not making it all the way into stations in some circumstances: cars try to stop at stations matching how they were built instead of stopping at their frontmost block
 [bugfix] fixed stations sometimes getting confused about which side of the track a car should be on
