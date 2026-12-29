@@ -101,7 +101,9 @@ private class CarCommands(
         PanelControl.SPEED_LIMIT -> offerSpeedLimit()
         PanelControl.DOORS_AT_DOCKS -> toggleDoorsAtDocks()
         PanelControl.DOOR_BUTTONS -> workDoors(button)
-        PanelControl.NEXT_STOP, PanelControl.SPEED_GAUGE, PanelControl.CONTROL_DIRECTION,
+        PanelControl.NEXT_STOP, PanelControl.NEXT_STOP_3X1, PanelControl.NEXT_STOP_4X1, PanelControl.NEXT_STOP_6X1, PanelControl.NEXT_STOP_2X2,
+        PanelControl.NEXT_STOP_3X2, PanelControl.NEXT_STOP_4X2, PanelControl.NEXT_STOP_6X2,
+        PanelControl.SPEED_GAUGE, PanelControl.CONTROL_DIRECTION,
         PanelControl.RED_LAMP, PanelControl.ORANGE_LAMP, PanelControl.YELLOW_LAMP, PanelControl.GREEN_LAMP,
         PanelControl.CYAN_LAMP, PanelControl.BLUE_LAMP, PanelControl.MAGENTA_LAMP, PanelControl.WHITE_LAMP,
         -> null

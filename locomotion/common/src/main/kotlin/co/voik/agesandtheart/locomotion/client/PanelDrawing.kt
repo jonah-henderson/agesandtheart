@@ -53,31 +53,39 @@ object PanelDrawing {
         poseStack.popPose()
     }
 
-    /** How much of a screen's depth its writing stands, and the font's line height in its own pixels. */
-    private const val TEXT_SHARE_OF_SCREEN = 0.55
+    /** How far words going by may run past their room, into the screen's own margin, in cells. */
+    private const val MARGIN = 0.08
+
+    /** The font's line height in its own pixels. */
     private const val FONT_LINE = 9f
+
+    /** How far past their room words may measure and still be said to fit, in the font's pixels: what the scale's rounding comes to. */
+    private const val ROUNDED_BY = 0.01f
     private const val NO_BACKGROUND = 0
     private const val NO_OUTLINE = 0
 
     /** Lying flat on the face, reading from the user's left toward their right, its lines running toward them. */
     private val LYING_ON_THE_FACE = Quaternionf(0f, sqrt(0.5f), sqrt(0.5f), 0f)
 
-    /** [text] written on its screen of the control placed at [placed], centred and cut to fit. */
+    /** [text] written on its screen of the control placed at [placed]: centred where it fits, and otherwise going by. */
     private fun submitText(placed: PlacedControl, text: ControlText, poseStack: PoseStack, collector: SubmitNodeCollector) {
         if (text.text.isEmpty()) return
         val font = Minecraft.getInstance().font
-        val scale = (PanelFace.depthOf(text.bottom - text.top) * TEXT_SHARE_OF_SCREEN / FONT_LINE).toFloat()
-        val roomInPixels = (PanelFace.widthOf(text.right - text.left) / scale).toInt()
-        val fitted = font.plainSubstrByWidth(text.text, roomInPixels)
+        val room = PanelFace.widthOf(text.right - text.left)
+        val width = font.width(text.text)
+        fun scaleOf(line: Double) = PanelFace.depthOf(line) / FONT_LINE
+        val scale = (room / width).coerceIn(scaleOf(text.least), scaleOf(text.largest)).toFloat()
+        val roomInPixels = (room / scale).toFloat()
+        val fits = width <= roomInPixels + ROUNDED_BY
+        val seen = if (fits) listOf(WordsGoingBy.Seen(text.text, (roomInPixels - width) / 2))
+        else WordsGoingBy.on(text.text, roomInPixels, (PanelFace.widthOf(MARGIN) / scale).toFloat(), font)
         val start = PanelFace.pointOf(placed, text.left, (text.top + text.bottom) / 2, text.high)
         poseStack.pushPose()
         poseStack.translate(start.x, start.y, start.z)
         poseStack.rotate(LYING_ON_THE_FACE)
         poseStack.scale(scale, -scale, scale)
-        val x = (roomInPixels - font.width(fitted)) / 2f
         val y = -FONT_LINE / 2 + 1
-        val sequence = Component.literal(fitted).visualOrderText
-        collector.submitText(poseStack, x, y, sequence, false, Font.DisplayMode.POLYGON_OFFSET, LightCoordsUtil.FULL_BRIGHT, text.colour, NO_BACKGROUND, NO_OUTLINE)
+        for (words in seen) collector.submitText(poseStack, words.at, y, Component.literal(words.words).visualOrderText, false, Font.DisplayMode.POLYGON_OFFSET, LightCoordsUtil.FULL_BRIGHT, text.colour, NO_BACKGROUND, NO_OUTLINE)
         poseStack.popPose()
     }
 

@@ -44,8 +44,26 @@ data class ControlPart(
 /** A point on a control, [across] cells from its left and [down] from its far edge. */
 data class CellPoint(val across: Double, val down: Double)
 
-/** Words a display shows, fitted between [left] and [right] and centred between [top] and [bottom], in cells, [high] off the face. */
-data class ControlText(val left: Double, val top: Double, val right: Double, val bottom: Double, val high: Double, val text: String, val colour: Int)
+/**
+ * Words a display shows between [left] and [right], centred between [top] and [bottom], in cells, [high] off the face: as large
+ * as fit, a line of them no deeper than [largest] nor less than [least], and going by where they do not fit even so.
+ */
+data class ControlText(
+    val left: Double,
+    val top: Double,
+    val right: Double,
+    val bottom: Double,
+    val high: Double,
+    val text: String,
+    val colour: Int,
+    val largest: Double = (bottom - top) * SHARE_OF_ITS_SCREEN,
+    val least: Double = largest,
+) {
+    private companion object {
+        /** How much of its screen's depth a line of writing takes, unless told. */
+        const val SHARE_OF_ITS_SCREEN = 0.55
+    }
+}
 
 /**
  * A control a panel may carry, [columns] cells across and [rows] deep, drawn as its [parts]. Every one is free to place:
@@ -76,7 +94,14 @@ enum class PanelControl(
     CONTROL_DIRECTION("control_direction", PanelCategory.CONFIGURATION, 1, 1, ControlLooks.controlDirection(ControlsFollow.PANEL)),
     DOORS_AT_DOCKS("doors_at_docks", PanelCategory.CONFIGURATION, 1, 1, ControlLooks.toggle(ControlLooks.WHITE, guarded = false)),
     DOOR_BUTTONS("door_buttons", PanelCategory.CONTROLS, 2, 2, ControlLooks.doorButtons()),
-    NEXT_STOP("next_stop", PanelCategory.INFORMATION, 2, 1, ControlLooks.nextStop()),
+    NEXT_STOP("next_stop", PanelCategory.INFORMATION, 2, 1, ControlLooks.nextStop(2, 1)),
+    NEXT_STOP_3X1("next_stop_3x1", PanelCategory.INFORMATION, 3, 1, ControlLooks.nextStop(3, 1)),
+    NEXT_STOP_4X1("next_stop_4x1", PanelCategory.INFORMATION, 4, 1, ControlLooks.nextStop(4, 1)),
+    NEXT_STOP_6X1("next_stop_6x1", PanelCategory.INFORMATION, 6, 1, ControlLooks.nextStop(6, 1)),
+    NEXT_STOP_2X2("next_stop_2x2", PanelCategory.INFORMATION, 2, 2, ControlLooks.nextStop(2, 2)),
+    NEXT_STOP_3X2("next_stop_3x2", PanelCategory.INFORMATION, 3, 2, ControlLooks.nextStop(3, 2)),
+    NEXT_STOP_4X2("next_stop_4x2", PanelCategory.INFORMATION, 4, 2, ControlLooks.nextStop(4, 2)),
+    NEXT_STOP_6X2("next_stop_6x2", PanelCategory.INFORMATION, 6, 2, ControlLooks.nextStop(6, 2)),
     SPEED_GAUGE("speed_gauge", PanelCategory.INFORMATION, 1, 1, ControlLooks.speedGauge()),
     RED_LAMP(RimeColour.RED),
     ORANGE_LAMP(RimeColour.ORANGE),
@@ -110,6 +135,7 @@ enum class PanelControl(
         TURN_ROUND -> abilities.canTurnRound
         SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE, STATION_SELECTOR, LIFT_BUTTONS, LIFT_KEYPAD, GO, STOP, STEERING,
         PRIORITY, LOCK_ORIENTATION, COMPENSATION, SPEED_LIMIT, CONTROL_DIRECTION, DOORS_AT_DOCKS, DOOR_BUTTONS, NEXT_STOP, SPEED_GAUGE,
+        NEXT_STOP_3X1, NEXT_STOP_4X1, NEXT_STOP_6X1, NEXT_STOP_2X2, NEXT_STOP_3X2, NEXT_STOP_4X2, NEXT_STOP_6X2,
         RED_LAMP, ORANGE_LAMP, YELLOW_LAMP, GREEN_LAMP, CYAN_LAMP, BLUE_LAMP, MAGENTA_LAMP, WHITE_LAMP,
         -> true
     }
@@ -142,6 +168,9 @@ enum class PanelControl(
 
         private fun byFormerKey(key: String): DataResult<PanelControl> =
             FORMER_KEYS[key]?.let { DataResult.success(it) } ?: DataResult.error { "No panel control is called $key" }
+
+        /** The displays of where the car is bound, each a size of the same. */
+        val NEXT_STOPS = setOf(NEXT_STOP, NEXT_STOP_3X1, NEXT_STOP_4X1, NEXT_STOP_6X1, NEXT_STOP_2X2, NEXT_STOP_3X2, NEXT_STOP_4X2, NEXT_STOP_6X2)
 
         private val THROTTLES = setOf(SINGLE_STICK_THROTTLE, TWIN_STICK_THROTTLE)
     }
@@ -349,14 +378,32 @@ internal object ControlLooks {
         listOf(0.2 to 0.3, 0.5 to 0.16, 0.8 to 0.3).map { (x, y) -> square(x, y, 0.04, PLATE_HIGH, 0.4, WHITE) } +
         listOf(square(0.5, 0.58, 0.26, PLATE_HIGH, 1.4, SILVER), ControlPart(0.47, 0.34, 0.53, 0.58, 1.4, 1.6, SLOT, turned = turned, pivot = CellPoint(0.5, 0.58)))
 
+    /** How far a next stop's screen is from the sides of its cells, and from their far and near edges, and its writing from its sides. */
+    private const val SCREEN_FROM_THE_SIDES = 0.2
+    private const val SCREEN_FROM_THE_EDGES = 0.22
+    private const val WRITING_FROM_THE_SIDES = 0.3
+
+    /** How deep a line on a next stop two rows deep is at the largest and the least, in cells. */
+    private const val LARGE_WRITING = 0.75
+    private const val LEAST_LARGE_WRITING = 0.46
+
     /** An amber screen; its writing bars where it shows nothing yet. */
-    fun nextStop(isLive: Boolean = false) = listOf(
-        plate(2, 1),
-        ControlPart(0.2, 0.22, 1.8, 0.78, PLATE_HIGH, 0.45, AMBER_SCREEN, glows = true),
-    ) + if (isLive) {
-        emptyList()
-    } else {
-        listOf(ControlPart(0.32, 0.42, 1.4, 0.58, 0.45, 0.5, AMBER, glows = true), ControlPart(1.5, 0.42, 1.68, 0.58, 0.45, 0.5, AMBER, glows = true))
+    fun nextStop(columns: Int, rows: Int, isLive: Boolean = false): List<ControlPart> {
+        val screen = ControlPart(
+            SCREEN_FROM_THE_SIDES, SCREEN_FROM_THE_EDGES, columns - SCREEN_FROM_THE_SIDES, rows - SCREEN_FROM_THE_EDGES,
+            PLATE_HIGH, 0.45, AMBER_SCREEN, glows = true,
+        )
+        if (isLive) return listOf(plate(columns, rows), screen)
+        fun bar(left: Double, right: Double) = ControlPart(left, rows * 0.42, right, rows * 0.58, 0.45, 0.5, AMBER, glows = true)
+        return listOf(plate(columns, rows), screen, bar(0.32, columns - 0.6), bar(columns - 0.5, columns - 0.32))
+    }
+
+    /** [name] on the screen of a next stop of [columns] and [rows]. */
+    private fun nextStopWriting(columns: Int, rows: Int, name: String): ControlText {
+        val oneRow = ControlText(
+            WRITING_FROM_THE_SIDES, SCREEN_FROM_THE_EDGES, columns - WRITING_FROM_THE_SIDES, rows - SCREEN_FROM_THE_EDGES, 0.46, name, AMBER,
+        )
+        return if (rows == 1) oneRow else oneRow.copy(largest = LARGE_WRITING, least = LEAST_LARGE_WRITING)
     }
 
     /** A gauge, its needle turned [turned] from pointing left, at nothing. */
@@ -409,17 +456,19 @@ internal object ControlLooks {
         PanelControl.COMPENSATION -> dial(turned = -DIAL_REACH + 2 * DIAL_REACH * readings.compensation)
         PanelControl.SPEED_LIMIT -> rotaryKnob(YELLOW, turned = -KNOB_REACH + 2 * KNOB_REACH * readings.speedLimitShare)
         PanelControl.DOORS_AT_DOCKS -> toggle(WHITE, guarded = false, isOn = readings.opensDoorsAtDocks)
-        PanelControl.NEXT_STOP -> nextStop(isLive = true)
+        in PanelControl.NEXT_STOPS -> nextStop(control.columns, control.rows, isLive = true)
         PanelControl.SPEED_GAUGE -> speedGauge(turned = GAUGE_SWEEP * readings.speedShare)
         PanelControl.STATION_SELECTOR, PanelControl.GO, PanelControl.STOP, PanelControl.DOOR_BUTTONS, PanelControl.CONTROL_DIRECTION,
         PanelControl.RED_LAMP, PanelControl.ORANGE_LAMP, PanelControl.YELLOW_LAMP, PanelControl.GREEN_LAMP,
         PanelControl.CYAN_LAMP, PanelControl.BLUE_LAMP, PanelControl.MAGENTA_LAMP, PanelControl.WHITE_LAMP,
+        PanelControl.NEXT_STOP, PanelControl.NEXT_STOP_3X1, PanelControl.NEXT_STOP_4X1, PanelControl.NEXT_STOP_6X1, PanelControl.NEXT_STOP_2X2,
+        PanelControl.NEXT_STOP_3X2, PanelControl.NEXT_STOP_4X2, PanelControl.NEXT_STOP_6X2,
         -> control.parts
     }
 
     /** What [control] writes on its screen showing [readings]. */
     fun writing(control: PanelControl, readings: PanelReadings): List<ControlText> = when (control) {
-        PanelControl.NEXT_STOP -> listOf(ControlText(0.3, 0.22, 1.7, 0.78, 0.46, readings.nextStop ?: "", AMBER))
+        in PanelControl.NEXT_STOPS -> listOf(nextStopWriting(control.columns, control.rows, readings.nextStop ?: ""))
         PanelControl.PRIORITY -> listOf(ControlText(0.22, 0.18, 0.78, 0.46, 0.46, readings.priorityNumber.toString(), AMBER))
         else -> emptyList()
     }

@@ -330,7 +330,7 @@ class ControlCatalogue(private val editing: PanelEditing, width: Int, height: In
 
     private companion object {
         const val ICON_CELL = 8
-        const val ICON_COLUMN = 3 * ICON_CELL + 6
+        const val ICON_COLUMN = PanelLayout.COLUMNS * ICON_CELL + 6
         const val INSET = 3
         const val LINE_HEIGHT = 9
         const val HEADING_HEIGHT = 16
