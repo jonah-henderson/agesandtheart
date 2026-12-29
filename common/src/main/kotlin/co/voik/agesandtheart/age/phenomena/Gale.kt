@@ -2,6 +2,7 @@ package co.voik.agesandtheart.age.phenomena
 
 import co.voik.agesandtheart.book.panel.PanelViews
 import co.voik.agesandtheart.AgeConfig
+import co.voik.agesandtheart.age.Manifestation
 import co.voik.agesandtheart.age.aspect.Recurrence
 import co.voik.agesandtheart.location
 import co.voik.agesandtheart.platform.Services
@@ -138,7 +139,9 @@ object Gale {
         val spending = escalation.at(level.gameTime)
         val own = gale?.let {
             val dials = GaleDials.of(spending, it.strength)
-            blowingAt(level.seed, level.gameTime, it.recurrence, dials, written) { time -> GaleDials.of(escalation.at(time)).often }
+            val blowing = blowingAt(level.seed, level.gameTime, it.recurrence, dials, written) { time -> GaleDials.of(escalation.at(time)).often }
+            val arrived = escalation.arrivedAt(Manifestation.GALE, level.gameTime)
+            blowing?.copy(lying = blowing.lying * Mth.smoothstep(arrived.toFloat()))
         }
         val storm = blizzard?.let { Blizzard.windIn(level, BlizzardDials.of(spending, it.strength)) }
         return together(own, storm)

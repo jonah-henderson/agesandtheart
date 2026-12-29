@@ -2,6 +2,7 @@ package co.voik.agesandtheart.age.phenomena
 
 import co.voik.agesandtheart.age.aspect.Parameter
 import co.voik.agesandtheart.age.aspect.Atmosphere
+import co.voik.agesandtheart.age.aspect.ORDINARY_SHARE
 import co.voik.agesandtheart.age.aspect.ORDINARY_SPELL
 import co.voik.agesandtheart.age.aspect.WeatherConditions
 import co.voik.agesandtheart.age.AgeComposition
@@ -50,8 +51,8 @@ object Happenings {
         // whole axis is how much of the time it is blowing, and an *inflicted* one is absent from the
         // written claims — so asking the weather from those alone left instability unable to drive the
         // one register it buys.
-        val befalls = befallingNow(level, composition, happening, spending, seed)
-        AgeWeather.steer(level, wanted(composition, befalls, spending))
+        val befalls = befallingNow(level, composition, happening, escalation, seed)
+        AgeWeather.steer(level, wanted(composition, befalls, spending, escalation.broughtBy(level.gameTime)))
         Deluge.pours(level, Phenomenon.DELUGE in befalls)
         PhenomenaCeiling.holdTheWeather(level, befalls.keys)
         val rings = PlanetaryRingsAspect.ringsIn(composition, seed)
@@ -77,7 +78,7 @@ object Happenings {
     fun tellThePanels(level: ServerLevel, composition: AgeComposition, happening: List<Claim>, escalation: Escalation, seed: Long) {
         if (level.server.tickCount % TELLING_THE_CLIENT != 0) return
         val spending = escalation.at(level.gameTime)
-        val befalls = befallingNow(level, composition, happening, spending, seed)
+        val befalls = befallingNow(level, composition, happening, escalation, seed)
         val gale = befalls[Phenomenon.GALE]
         val blowing = Gale.blowingOver(level, gale, befalls[Phenomenon.BLIZZARD], escalation)
         tellTheClients(level, befalls, escalation, blowing, Gale.gustsOver(level, gale, escalation))
@@ -88,9 +89,15 @@ object Happenings {
         level: ServerLevel,
         composition: AgeComposition,
         happening: List<Claim>,
-        spending: Spending,
+        escalation: Escalation,
         seed: Long,
-    ): Map<Phenomenon, Befalling> = befalling(happening, spending, asWrittenIn(composition, seed), emergentIn(composition, seed, spending)).toMutableMap().apply {
+    ): Map<Phenomenon, Befalling> = buildMap {
+        val spending = escalation.at(level.gameTime)
+        val brought = escalation.broughtBy(level.gameTime)
+        for ((phenomenon, befalling) in befalling(happening, spending, asWrittenIn(composition, seed), emergentIn(composition, seed, spending))) {
+            // What a collapse brings has only the end of it to be met in, so it never lets up.
+            put(phenomenon, if (phenomenon.inflictedBy in brought) befalling.copy(recurrence = NEVER_LETTING_UP) else befalling)
+        }
         // A blizzard somebody asked for by hand happens here whether or not the book wrote one —
         // see [Blizzard.force]. Without this, `/age weather blizzard 3` in an ordinary Age sets a
         // fierceness nothing reads.
@@ -275,18 +282,34 @@ object Happenings {
      *
      * **A floor and never a setting**, so the two can be written together without one silently erasing the
      * other — a tempest in an Age already written as drenched is exactly as wet as the wetter of the two.
+     *
+     * What climbs with a collapse closes the weather it needs in as it does, until it never breaks, and what a collapse
+     * has [brought] has it at once.
      */
     private fun wanted(
         composition: AgeComposition,
         befalls: Map<Phenomenon, Befalling>,
         spending: Spending,
+        brought: Set<Manifestation>,
     ): WeatherConditions {
         val air = composition.optionsFor(Aspect.WEATHER, 0)
         fun asked(parameter: Parameter) = Atmosphere.weatherAsked(air, parameter)
         val dialled = WeatherConditions(asked(Atmosphere.RAINFALL), asked(Atmosphere.THUNDER))
         return befalls.entries.fold(dialled) { wants, (phenomenon, befalling) ->
-            wants.atLeast(phenomenon.insistsAt(befalling, spending))
+            val inflictedBy = phenomenon.inflictedBy
+            val closing = when (inflictedBy) {
+                null -> NOTHING_INFLICTED
+                in brought -> WHOLLY
+                else -> spending.climbOf(inflictedBy)
+            }
+            wants.atLeast(phenomenon.insistsAt(befalling, spending).closingIn(closing))
         }
+    }
+
+    /** This, the wet and the thunder it insists on brought [share] of the way to never breaking. */
+    private fun WeatherConditions.closingIn(share: Double): WeatherConditions {
+        fun closed(wants: Double) = if (wants <= ORDINARY_SHARE) wants else wants + (ALWAYS - wants) * share
+        return copy(rainfall = closed(rainfall), thunder = closed(thunder))
     }
 
     /**
@@ -369,6 +392,8 @@ object Happenings {
     /** A storm that never breaks: rain and thunder at the top of their dials, which [AgeWeather] keeps up. */
     private val NEVER_BREAKING = WeatherConditions(rainfall = ALWAYS, thunder = ALWAYS)
     private const val ALWAYS = 1.0
+    private const val WHOLLY = 1.0
+    private val NEVER_LETTING_UP = Recurrence.ORDINARY.copy(isConstant = true)
     private const val OWN_PACE = 1.0
 
     /** How often a client is reminded what the weather here is, in ticks. */

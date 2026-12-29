@@ -219,6 +219,11 @@ internal object ConsequenceInstruments {
         if (escalation.course != null) {
             val climb = escalation.climbAt(server.overworld().gameTime)
             report.fact("climb", climb) { "  collapsing: its phenomena are %.0f%% of the way to their strongest".format(climb * PER_CENT) }
+            val hasCome = escalation.broughtBy(server.overworld().gameTime).isNotEmpty()
+            report.fact("brings", escalation.brought.map { it.key }) {
+                val brought = escalation.brought.joinToString { it.key }.ifEmpty { "nothing" }
+                if (hasCome) "  and have brought $brought" else "  and will bring $brought"
+            }
         }
         level?.let { sayWhereTheSeaStands(it, recipe, spending, report) }
         report.finish()

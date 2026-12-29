@@ -1,0 +1,19 @@
+{
+  "_comment": [
+    "What a collapsing Age's phenomena bring once they can get no worse (design 5.3 \"The climb\").",
+    "",
+    "`brings` is by manifestation, in order: half way through the collapse, each one the Age rolled brings the",
+    "first on its list that the Age does not have already and could show (its ladder's `needs` and `excludes`).",
+    "What is brought comes at once, does not let up, and climbs to its strongest as the collapse ends. It brings",
+    "nothing itself.",
+    "",
+    "Every collapse comes with cave-ins, so nothing need bring those. No deluge, which costs too much beside the",
+    "rest (Jonah, 2026-12-29)."
+  ],
+  "brings": {
+    "fog": ["gale"],
+    "blizzard": ["gale"],
+    "gale": ["tornado"],
+    "tempest": ["tornado"]
+  }
+}

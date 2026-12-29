@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.age.phenomena
 
 import co.voik.agesandtheart.book.panel.PanelViews
+import co.voik.agesandtheart.age.Manifestation
 import co.voik.agesandtheart.age.aspect.Recurrence
 import co.voik.agesandtheart.age.aspect.Rung
 import co.voik.agesandtheart.location
@@ -40,7 +41,8 @@ object Fog {
         val now = bankIn(spell)
         val next = bankIn(spell + 1)
         val turning = ((intoIt - (SPELL_TICKS - ROLLING_TICKS)).toDouble() / ROLLING_TICKS).coerceIn(NONE, WHOLLY)
-        return Mth.lerp(Mth.smoothstep(turning.toFloat()).toDouble(), now, next)
+        val arrived = escalation.arrivedAt(Manifestation.FOG, level.gameTime)
+        return Mth.lerp(Mth.smoothstep(turning.toFloat()).toDouble(), now, next) * Mth.smoothstep(arrived.toFloat())
     }
 
     /**

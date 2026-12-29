@@ -597,9 +597,8 @@ data class Spending(
     fun reach(manifestation: Manifestation): Double =
         manifestation.dials.sumOf { reach(manifestation, it) } / manifestation.dials.size
 
-    /** This with each of [manifestations] raised [climb] of the way to its strongest. What was bought stays as it was. */
-    fun raised(manifestations: Set<Manifestation>, climb: Double): Spending =
-        if (climb <= 0.0) this else copy(climbs = manifestations.associateWith { climb })
+    /** This with each manifestation raised as far toward its strongest as [climbs] says. What was bought stays as it was. */
+    fun raised(climbs: Map<Manifestation, Double>): Spending = copy(climbs = climbs)
 
     /**
      * This with each of [overrides] set by hand: every dial of the manifestation at that many steps, or as many

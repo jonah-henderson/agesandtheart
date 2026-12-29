@@ -1,12 +1,19 @@
 package co.voik.agesandtheart.age.phenomena
 
+import co.voik.agesandtheart.MinecraftRegistries
+import co.voik.agesandtheart.NEEDS_REGISTRIES
 import co.voik.agesandtheart.age.Manifestation
+import co.voik.agesandtheart.age.SHIPPED_LADDERS
+import co.voik.agesandtheart.age.Showing
 import co.voik.agesandtheart.age.Spending
+import co.voik.agesandtheart.age.SpendingSetting
 import co.voik.agesandtheart.age.aspect.Recurrence
+import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 import kotlin.math.abs
 
-/** What a collapsing Age rolled climbs to its strongest, and nothing it did not roll comes of it. */
+/** What a collapsing Age rolled climbs to its strongest, then brings its kin, and nothing else comes of it. */
+@Tags(NEEDS_REGISTRIES)
 class EscalationCheck : FunSpec({
 
     val ceilings = Manifestation.entries.associateWith { manifestation -> manifestation.dials.associateWith { 2 } }
@@ -36,6 +43,32 @@ class EscalationCheck : FunSpec({
             check(climbed.reach(manifestation) == bought.reach(manifestation)) { "${manifestation.key} climbed" }
         }
         check(climbed.bought(Manifestation.GALE) == bought.bought(Manifestation.GALE)) { "the climb was counted as bought" }
+    }
+
+    test("what is brought comes half way through, and climbs to its strongest as the collapse ends") {
+        val brings = collapsing.copy(brought = setOf(Manifestation.TORNADO))
+        val halfWay = (BEGINS + ENDS) / 2
+        fun tornadoAt(time: Long) = brings.at(time).reach(Manifestation.TORNADO)
+        check(tornadoAt(halfWay) == 0.0) { "a tornado came by half way, at ${tornadoAt(halfWay)}" }
+        check(tornadoAt(halfWay + 1) > 0.0) { "no tornado came past half way" }
+        check(tornadoAt(ENDS) == 1.0) { "a tornado was at ${tornadoAt(ENDS)} as the collapse ended" }
+        check(brings.arrivedAt(Manifestation.TORNADO, halfWay) == 0.0) { "a tornado was in before it came" }
+        check(brings.arrivedAt(Manifestation.GALE, halfWay) == 1.0) { "what was rolled had to arrive" }
+    }
+
+    test("the table that ships brings what is not there and could show, and nothing else") {
+        val shipped = CollapseTable.load(MinecraftRegistries.shippedData())
+        val underTheSky = SpendingSetting(emptyMap(), setOf(Showing.OPEN_SKY))
+        fun brought(vararg rolled: Manifestation, already: Set<Manifestation> = emptySet(), setting: SpendingSetting = underTheSky) =
+            shipped.broughtBy(rolled.toSet(), rolled.toSet() + already, setting, SHIPPED_LADDERS)
+        val gale = setOf(Manifestation.GALE)
+        val tornado = setOf(Manifestation.TORNADO)
+        check(brought(Manifestation.FOG) == gale) { "a fog brought ${brought(Manifestation.FOG)}" }
+        check(brought(Manifestation.FOG, Manifestation.BLIZZARD) == gale) { "a fog and a blizzard brought two things" }
+        check(brought(Manifestation.TEMPEST) == tornado) { "a tempest brought ${brought(Manifestation.TEMPEST)}" }
+        check(brought(Manifestation.FOG, Manifestation.GALE) == tornado) { "a gale already blowing was brought again" }
+        check(brought(Manifestation.FOG, already = gale).isEmpty()) { "a gale the book wrote was brought" }
+        check(brought(Manifestation.FOG, setting = SpendingSetting(emptyMap(), emptySet())).isEmpty()) { "a gale came under a roof" }
     }
 
     /** Spells are drawn at a share that rises with the climb, so one must not be blown up part-way through. */
