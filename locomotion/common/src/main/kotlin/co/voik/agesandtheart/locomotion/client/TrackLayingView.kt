@@ -146,6 +146,9 @@ object TrackLayingView {
     private var said: Component? = null
     private var saidAt = 0L
 
+    /** When the laying mode was last named above the hotbar, where nothing else is said for a while; null where it has not been. */
+    private var modeSaidAt: Long? = null
+
     private data class PreviewKey(
         val network: TrackNetwork,
         val from: BlockPos,
@@ -184,6 +187,7 @@ object TrackLayingView {
         nextAnchorNetwork = null
         aimedDeckEnd = null
         mode = LayingMode.SMOOTH
+        modeSaidAt = null
         wasSquaring = false
         BogeyAimSeen.forget()
     }
@@ -345,10 +349,15 @@ object TrackLayingView {
         while (TrackKeys.TRACK_VIEW.consumeClick()) {
             TrackView.isToggledOn = !TrackView.isToggledOn
         }
-        while (TrackKeys.LAYING_MODE.consumeClick()) {
-            mode = mode.next
-            sendToServer(LayingModePayload(mode))
-        }
+        while (TrackKeys.LAYING_MODE.consumeClick()) if (TrackItem.gaugeHeldBy(player) != null) changeMode(player, level)
+    }
+
+    /** Goes on to the next way of laying, and names it above the hotbar. */
+    private fun changeMode(player: LocalPlayer, level: Level) {
+        mode = mode.next
+        sendToServer(LayingModePayload(mode))
+        player.sendOverlayMessage(TrackItem.message("mode.${mode.serializedName}"))
+        modeSaidAt = level.gameTime
     }
 
     /**
@@ -492,6 +501,8 @@ object TrackLayingView {
             said = null
             return
         }
+        val isNamingTheMode = modeSaidAt?.let { level.gameTime - it in 0..<SAID_AGAIN_EVERY } == true
+        if (isNamingTheMode) return
         val isStale = level.gameTime - saidAt !in 0..<SAID_AGAIN_EVERY
         if (line == said && !isStale) return
         minecraft.player?.sendOverlayMessage(line)

@@ -75,6 +75,7 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
     ) {
         super.appendHoverText(stack, context, display, lines, flag)
         lines.accept(message("tooltip", Component.keybind(NEXT_AXIS_KEY), Component.keybind(NEXT_NUDGE_KEY)).withStyle(ChatFormatting.GRAY))
+        lines.accept(message("tooltip_mode", Component.keybind(LAYING_MODE_KEY)).withStyle(ChatFormatting.GRAY))
     }
 
     /** Aimed at a turntable's free deck end, attaches track there; sneaking, stops laying. */
@@ -116,6 +117,7 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
         /** The names of the keys that turn the next anchor and move it, as `TrackKeys` maps them. */
         private const val NEXT_AXIS_KEY = "key.${Locomotion.MOD_ID}.next_axis"
         private const val NEXT_NUDGE_KEY = "key.${Locomotion.MOD_ID}.next_nudge"
+        private const val LAYING_MODE_KEY = "key.${Locomotion.MOD_ID}.laying_mode"
 
         fun message(what: String, vararg about: Any): MutableComponent = Component.translatable("track.${Locomotion.MOD_ID}.$what", *about)
 
