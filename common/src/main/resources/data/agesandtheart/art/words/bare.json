@@ -1,7 +1,8 @@
 {
   "_comment": [
     "Stripped: trees with no leaves at all, so no sapling ever falls; the ground dressed in nothing, the rock showing",
-    "wherever it would have worn grass or sand; the sky without its clouds. `bare rock` is the ground stripped to it."
+    "wherever it would have worn grass or sand; the sky without its clouds. `bare rock` is the ground stripped to it, and",
+    "`bare landmass` that with nothing growing on it, in whatever shape the land has; what grows in caves stays."
   ],
   "speech": "adjective",
   "offers": [
@@ -15,6 +16,32 @@
         {
           "sets": {
             "surface.bare": "true"
+          }
+        }
+      ]
+    },
+    {
+      "for": "landmass",
+      "chance_from_whole_age": 0.0,
+      "means": [
+        {
+          "sets": {
+            "surface.bare": "true"
+          }
+        },
+        {
+          "excludes": {
+            "features": [
+              "#grown",
+              "#wooded",
+              "#undergrowth",
+              "!#cavernous",
+              "!minecraft:classic_vines_cave_feature",
+              "!minecraft:lush_caves_ceiling_vegetation",
+              "!minecraft:lush_caves_clay",
+              "!minecraft:lush_caves_vegetation",
+              "!minecraft:rooted_sulfur_spring"
+            ]
           }
         }
       ]
