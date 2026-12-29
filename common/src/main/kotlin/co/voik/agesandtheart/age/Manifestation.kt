@@ -460,6 +460,11 @@ data class Ladder(
     /** What it can never share an Age with. Read both ways, so a pair need only be written on one side. */
     val excludes: Set<Manifestation> = emptySet(),
     /**
+     * What it gives way to: never bought once one of these is, and dropped if one is bought after it, its steps going
+     * to whatever else is on sale. Read one way, so it never keeps them out as [excludes] would.
+     */
+    val yieldsTo: Set<Manifestation> = emptySet(),
+    /**
      * What an Age must have for it to show at all — torn seams need territories to tear, barren trees need
      * trees. Never bought where one is missing, since a step there would show nothing (Jonah, 2026-10-12).
      */
@@ -490,11 +495,12 @@ data class Ladder(
                 Codec.unboundedMap(Codec.STRING, DialSteps.CODEC).fieldOf("dials").forGetter(Ladder::dials),
                 Codec.unboundedMap(Codec.STRING, Codec.DOUBLE).optionalFieldOf("leans", emptyMap()).forGetter(Ladder::leans),
                 Manifestation.CODEC.listOf().optionalFieldOf("excludes", emptyList()).forGetter { it.excludes.toList() },
+                Manifestation.CODEC.listOf().optionalFieldOf("yields_to", emptyList()).forGetter { it.yieldsTo.toList() },
                 Showing.CODEC.listOf().optionalFieldOf("needs", emptyList()).forGetter { it.needs.toList() },
                 Codec.STRING.listOf().optionalFieldOf("held_by", emptyList()).forGetter { it.heldBy.toList() },
                 Codec.DOUBLE.optionalFieldOf("weight", ORDINARY_WEIGHT).forGetter(Ladder::weight),
-            ).apply(instance) { dials, leans, excludes, needs, heldBy, weight ->
-                Ladder(dials, leans, excludes.toSet(), needs.toSet(), heldBy.toSet(), weight)
+            ).apply(instance) { dials, leans, excludes, yieldsTo, needs, heldBy, weight ->
+                Ladder(dials, leans, excludes.toSet(), yieldsTo.toSet(), needs.toSet(), heldBy.toSet(), weight)
             }
         }
 
@@ -722,6 +728,10 @@ data class Spending(
 
             fun nextStepOf(manifestation: Manifestation, dial: String): Int = bought[manifestation]?.get(dial) ?: 0
 
+            /** Whether something [manifestation] gives way to has been bought. */
+            fun mustYield(manifestation: Manifestation): Boolean =
+                setting.somethingYields && ladderOf(manifestation).yieldsTo.any { it in bought }
+
             fun isShutOut(manifestation: Manifestation): Boolean {
                 val ladder = ladderOf(manifestation)
                 val needsWhatIsNotThere = !setting.has.containsAll(ladder.needs)
@@ -729,7 +739,7 @@ data class Spending(
                     other in ladder.excludes || manifestation in ladderOf(other).excludes
                 }
                 val theBookAlreadySaid = ladder.heldBy.any { it in setting.written }
-                return needsWhatIsNotThere || barredByWhatCame || theBookAlreadySaid
+                return needsWhatIsNotThere || barredByWhatCame || theBookAlreadySaid || mustYield(manifestation)
             }
 
             fun dialsOpenAt(manifestation: Manifestation, tier: Int): List<String> =
@@ -782,6 +792,13 @@ data class Spending(
             }
             if (instability.collapsesFromRichness) {
                 bought[Manifestation.COLLAPSE] = ladderOf(Manifestation.COLLAPSE).dials.mapValues { it.value.most }.toMutableMap()
+            }
+
+            // What was bought before the thing it gives way to: its steps buy something else, no tier higher.
+            for (yielding in bought.keys.filter(::mustYield)) {
+                val stepsLeft = bought.remove(yielding).orEmpty()
+                val tiers = stepsLeft.flatMap { (dial, steps) -> ladderOf(yielding).dials.getValue(dial).tiers.take(steps) }
+                for (tier in tiers) buyOneAt(tier downTo STRANGE, soldForRichness)
             }
 
             // A collapse brings its companions, over what the flaws bought, wherever the Age has what they need.

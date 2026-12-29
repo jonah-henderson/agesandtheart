@@ -94,6 +94,27 @@ class SpendingCheck : FunSpec({
         }
     }
 
+    test("a deluge gives way to a collapse, its steps spent elsewhere, and never keeps one out") {
+        val wet = SpendingSetting(mapOf("humidity" to 1.0), everythingShows)
+        val asBefore = wet.copy(somethingYields = false)
+        var gaveWay = 0
+        for (seed in seeds) {
+            for (flaws in 7..30) {
+                val spending = spent(flaws, seed, wet)
+                val before = spent(flaws, seed, asBefore)
+                val collapses = spending.bought(Manifestation.COLLAPSE) > 0
+                check(!collapses || spending.bought(Manifestation.DELUGE) == 0) { "$flaws flaws under seed $seed drew both: $spending" }
+                val hadBoth = before.bought(Manifestation.COLLAPSE) > 0 && before.bought(Manifestation.DELUGE) > 0
+                if (!hadBoth) continue
+                gaveWay++
+                check(collapses) { "$flaws flaws under seed $seed lost their collapse: $before, now $spending" }
+                val spentNow = tiersBought(spending).size
+                check(spentNow >= flaws) { "$flaws flaws under seed $seed bought only $spentNow steps" }
+            }
+        }
+        check(gaveWay > 0) { "no draw had both, so nothing was tried" }
+    }
+
     test("a short book never buys a hazard, however wrong it is") {
         for (seed in seeds) {
             for (setting in listOf(SpendingSetting.UNKNOWN, divided)) {
@@ -326,6 +347,7 @@ internal val SHIPPED_LADDERS = mapOf(
             Manifestation.RISE_HEIGHT to tiers(2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3),
         ),
         leans = mapOf("humidity" to 1.0),
+        yieldsTo = setOf(Manifestation.COLLAPSE),
         needs = setOf(Showing.WATER_SEA),
     ),
     Manifestation.COLLAPSE to Ladder.flat(Manifestation.COLLAPSE, tier = 3, most = 3),

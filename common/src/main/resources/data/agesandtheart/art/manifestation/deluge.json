@@ -10,7 +10,10 @@
     "failing Age drowns to the build limit.",
     "",
     "Leans wet, and needs a sea of water to raise (Jonah, 2026-10-19): a deluge of lava wants rain of its own",
-    "first."
+    "first.",
+    "",
+    "Yields to a collapse: a collapsing Age never draws one (Jonah, 2026-12-29), a sea still rising being the",
+    "most expensive thing an Age can do while it comes apart."
   ],
   "dials": {
     "rate": {"tier": 2, "most": 10},
@@ -18,5 +21,6 @@
     "height": {"tiers": [2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3]}
   },
   "leans": {"humidity": 1.0},
+  "yields_to": ["collapse"],
   "needs": ["water_sea"]
 }
