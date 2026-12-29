@@ -26,13 +26,19 @@ import net.minecraft.world.level.levelgen.XoroshiroRandomSource
  */
 object Fog {
 
-    /** How much of a bank lies over [level] now, from none of one to all of it, for a fog this [recurrence] and [dials]. */
-    fun lyingAt(level: ServerLevel, recurrence: Recurrence, dials: FogDials): Double {
+    /**
+     * How much of a bank lies over [level] now, from none of one to all of it, for a fog this [recurrence]. How often
+     * one lies is taken from [escalation] as each spell begins, so a climbing fog never closes in part-way through one.
+     */
+    fun lyingAt(level: ServerLevel, recurrence: Recurrence, escalation: Escalation): Double {
         val spell = level.gameTime / SPELL_TICKS
         val intoIt = level.gameTime % SPELL_TICKS
-        val share = shareOfTheTime(recurrence, dials.often)
-        val now = if (isFoggy(level.seed, spell, share)) WHOLLY else NONE
-        val next = if (isFoggy(level.seed, spell + 1, share)) WHOLLY else NONE
+        fun bankIn(spell: Long): Double {
+            val often = FogDials.of(escalation.at(spell * SPELL_TICKS)).often
+            return if (isFoggy(level.seed, spell, shareOfTheTime(recurrence, often))) WHOLLY else NONE
+        }
+        val now = bankIn(spell)
+        val next = bankIn(spell + 1)
         val turning = ((intoIt - (SPELL_TICKS - ROLLING_TICKS)).toDouble() / ROLLING_TICKS).coerceIn(NONE, WHOLLY)
         return Mth.lerp(Mth.smoothstep(turning.toFloat()).toDouble(), now, next)
     }
@@ -55,12 +61,13 @@ object Fog {
      * Tell everyone in [level] how much fog lies over it, and how thick. Sent where there is none too, so a
      * client leaving a foggy Age for a clear one does not carry the bank with it.
      */
-    fun tellTheClients(level: ServerLevel, recurrence: Recurrence?, dials: FogDials) {
+    fun tellTheClients(level: ServerLevel, fog: Befalling?, escalation: Escalation) {
         val age = level.dimension().identifier()
-        val telling = if (recurrence == null) {
+        val telling = if (fog == null) {
             FogPayload.noneIn(age)
         } else {
-            FogPayload(age, lyingAt(level, recurrence, dials), thicknessAt(dials.thickness))
+            val dials = FogDials.of(escalation.at(level.gameTime), fog.strength)
+            FogPayload(age, lyingAt(level, fog.recurrence, escalation), thicknessAt(dials.thickness))
         }
         for (player in PanelViews.audienceOf(level)) Services.NETWORK.sendToPlayer(player, telling)
     }

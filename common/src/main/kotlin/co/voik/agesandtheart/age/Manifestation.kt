@@ -562,6 +562,8 @@ data class Spending(
     private val steps: Map<Manifestation, Map<String, Int>>,
     /** How many steps each dial sells, on the ladders this was bought from. */
     private val ceilings: Map<Manifestation, Map<String, Int>> = emptyMap(),
+    /** How far each manifestation is raised from what was bought toward its strongest, from nought to one. */
+    private val climbs: Map<Manifestation, Double> = emptyMap(),
 ) {
 
     /** How many steps of [manifestation]'s [dial] were bought. */
@@ -572,17 +574,26 @@ data class Spending(
 
     /**
      * How far into [manifestation]'s [dial] this Age went, from nothing to everything it sells — the number
-     * a phenomenon scales by, so a caller never has to know how a dial was laddered.
+     * a phenomenon scales by, so a caller never has to know how a dial was laddered. Raised by as much as the
+     * manifestation has climbed ([raised]).
      */
     fun reach(manifestation: Manifestation, dial: String): Double {
         val most = ceilings[manifestation]?.get(dial) ?: return 0.0
         if (most <= 0) return 0.0
-        return bought(manifestation, dial).toDouble() / most
+        val asBought = bought(manifestation, dial).toDouble() / most
+        return asBought + (1.0 - asBought) * climbOf(manifestation)
     }
+
+    /** How far [manifestation] is raised toward its strongest, from nought to one. */
+    fun climbOf(manifestation: Manifestation): Double = climbs[manifestation] ?: 0.0
 
     /** How far into [manifestation] this Age went, averaged over its dials — for one dial, that dial's reach. */
     fun reach(manifestation: Manifestation): Double =
         manifestation.dials.sumOf { reach(manifestation, it) } / manifestation.dials.size
+
+    /** This with each of [manifestations] raised [climb] of the way to its strongest. What was bought stays as it was. */
+    fun raised(manifestations: Set<Manifestation>, climb: Double): Spending =
+        if (climb <= 0.0) this else copy(climbs = manifestations.associateWith { climb })
 
     /**
      * This with each of [overrides] set by hand: every dial of the manifestation at that many steps, or as many

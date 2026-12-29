@@ -2,7 +2,6 @@ package co.voik.agesandtheart.age.phenomena
 
 import co.voik.agesandtheart.book.panel.PanelViews
 import co.voik.agesandtheart.AgeConfig
-import co.voik.agesandtheart.age.Spending
 import co.voik.agesandtheart.age.aspect.Recurrence
 import co.voik.agesandtheart.location
 import co.voik.agesandtheart.platform.Services
@@ -49,13 +48,25 @@ object Gale {
     /** A gale over an Age at one moment: how much of one is [lying] over it, which way it drives, and its [fury]. */
     data class Blowing(val lying: Double, val bearingDegrees: Double, val fury: Double)
 
-    /** The gale over an Age of [seed] at [gameTime], blowing this often and this hard, or null where none does. */
-    fun blowingAt(seed: Long, gameTime: Long, recurrence: Recurrence, dials: GaleDials, written: Double? = null): Blowing? {
+    /**
+     * The gale over an Age of [seed] at [gameTime], blowing this hard, or null where none does.
+     *
+     * [oftenAt] is how often one blowing at a given time is drawn. It is asked at the start of each spell, so one
+     * climbing with a collapse never turns a calm spell windy part-way through.
+     */
+    fun blowingAt(
+        seed: Long,
+        gameTime: Long,
+        recurrence: Recurrence,
+        dials: GaleDials,
+        written: Double? = null,
+        oftenAt: (Long) -> Double = { dials.often },
+    ): Blowing? {
         val spell = gameTime / SPELL_TICKS
         val intoIt = gameTime % SPELL_TICKS
-        val share = shareOfTheTime(recurrence, dials.often)
-        val blowsNow = isWindy(seed, spell, share)
-        val blowsNext = isWindy(seed, spell + 1, share)
+        fun blowsIn(spell: Long) = isWindy(seed, spell, shareOfTheTime(recurrence, oftenAt(spell * SPELL_TICKS)))
+        val blowsNow = blowsIn(spell)
+        val blowsNext = blowsIn(spell + 1)
         val intoTheTurn = ((intoIt - (SPELL_TICKS - ROLLING_TICKS)).toFloat() / ROLLING_TICKS).coerceIn(0.0f, 1.0f)
         val turning = Mth.smoothstep(intoTheTurn).toDouble()
         val lying = Mth.lerp(turning, if (blowsNow) WHOLLY else NONE, if (blowsNext) WHOLLY else NONE)
@@ -122,9 +133,13 @@ object Gale {
      * What blows over [level] now: its own [gale], the wind of its [blizzard], or both as one. Where both blow, the
      * storm's bearing holds, since its drifts are laid along it, and the gale adds half its fury to the storm's.
      */
-    fun blowingOver(level: ServerLevel, gale: Befalling?, blizzard: Befalling?, spending: Spending): Blowing? {
+    fun blowingOver(level: ServerLevel, gale: Befalling?, blizzard: Befalling?, escalation: Escalation): Blowing? {
         val written = PrevailingWind.writtenIn(level)
-        val own = gale?.let { blowingAt(level.seed, level.gameTime, it.recurrence, GaleDials.of(spending, it.strength), written) }
+        val spending = escalation.at(level.gameTime)
+        val own = gale?.let {
+            val dials = GaleDials.of(spending, it.strength)
+            blowingAt(level.seed, level.gameTime, it.recurrence, dials, written) { time -> GaleDials.of(escalation.at(time)).often }
+        }
         val storm = blizzard?.let { Blizzard.windIn(level, BlizzardDials.of(spending, it.strength)) }
         return together(own, storm)
     }
@@ -140,9 +155,14 @@ object Gale {
         )
     }
 
-    /** When whatever blows over an Age gusts: as its own gale's dials say, at the mild end where it has none. */
-    fun gustsOver(level: ServerLevel, gale: Befalling?, spending: Spending): Gusts =
-        Gusts.of(level.seed, GaleDials.of(spending, gale?.strength ?: UNSAID))
+    /**
+     * When whatever blows over an Age gusts: as its own gale's dials say, at the mild end where it has none, and as
+     * they stood when the slot of time a gust is drawn in began, so none changes while it blows.
+     */
+    fun gustsOver(level: ServerLevel, gale: Befalling?, escalation: Escalation): Gusts {
+        val slotBegan = level.gameTime - level.gameTime % Gusts.SLOT_TICKS
+        return Gusts.of(level.seed, GaleDials.of(escalation.at(slotBegan), gale?.strength ?: UNSAID))
+    }
 
     /** One tick of [blowing] over [level], gusting as [gusts] say, or a lull where nothing blows. */
     fun blow(level: ServerLevel, blowing: Blowing?, gusts: Gusts) {

@@ -2,7 +2,6 @@ package co.voik.agesandtheart
 
 import co.voik.agesandtheart.book.panel.PanelViews
 import co.voik.agesandtheart.age.AgeSavedData
-import co.voik.agesandtheart.age.Spending
 import co.voik.agesandtheart.age.cataclysm.Cataclysms
 import co.voik.agesandtheart.age.consequence.Hostility
 import co.voik.agesandtheart.age.consequence.StrangeGravity
@@ -10,6 +9,7 @@ import co.voik.agesandtheart.age.consequence.TornSky
 import co.voik.agesandtheart.age.consequence.UncannyMotes
 import co.voik.agesandtheart.age.consequence.Worsening
 import co.voik.agesandtheart.age.phenomena.Deluge
+import co.voik.agesandtheart.age.phenomena.Escalation
 import co.voik.agesandtheart.age.phenomena.Happenings
 import co.voik.agesandtheart.age.phenomena.PhenomenaCeiling
 import co.voik.agesandtheart.age.phenomena.Sampling
@@ -49,9 +49,10 @@ object AgeTick {
             val composition = recipe.composition ?: continue
             val happening = Happenings.claimsIn(composition)
             // What the Age could not hold, and what that bought. Derived rather than stored, so it comes
-            // out the same on every open — see [Spending]. Worked out here rather than inside
-            // [Happenings.befallAll] because the sea and the tearing below read it too.
-            val spending = Spending.of(server, recipe)
+            // out the same on every open — see [Spending]. Only what befalls the Age climbs as it collapses;
+            // the sea and the tearing below go by what was bought.
+            val escalation = Escalation.of(server, recipe)
+            val spending = escalation.bought
             // **The sea's level is settled before the emptiness check, and the counter after it.** Where
             // the sea *stands* has to be right whenever a chunk is made, and a chunk can be made in an Age
             // nobody is in — a forceload, a teleport arriving, a neighbouring player's view. How far it has
@@ -64,11 +65,11 @@ object AgeTick {
             Wardens.keepAboveGround(level)
             if (Sampling.watchers(level).isEmpty()) {
                 // Nobody here, but somebody may be looking in on a panel: tell them what is showing, and do nothing.
-                if (PanelViews.isWatched(level)) Happenings.tellThePanels(level, composition, happening, spending, recipe.seed)
+                if (PanelViews.isWatched(level)) Happenings.tellThePanels(level, composition, happening, escalation, recipe.seed)
                 continue
             }
             if (rising != null && (level.isRaining || !rising.onlyInTheRain)) saved.spendATickIn(age)
-            Happenings.befallAll(level, composition, happening, spending, recipe.seed)
+            Happenings.befallAll(level, composition, happening, escalation, recipe.seed)
             // A sea rising with no deluge to raise it: the deluge's block work, without its rain pooling.
             if (rising?.onlyInTheRain == false) Deluge.raise(level)
             // Not a phenomenon: motes no air should hold, which the clients draw — see [UncannyMotes].

@@ -7,6 +7,7 @@ import co.voik.agesandtheart.age.aspect.WeatherConditions
 import co.voik.agesandtheart.age.AgeComposition
 import co.voik.agesandtheart.age.cataclysm.Blast
 import co.voik.agesandtheart.generation.Ages
+import co.voik.agesandtheart.age.Manifestation
 import co.voik.agesandtheart.age.Spending
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Claim
@@ -35,17 +36,16 @@ object Happenings {
     /**
      * Everything that befalls [level] this tick, and the weather they insist on.
      *
-     * Called from `AgeTick.tick`, which owns the walk and the gate on who is watching. [spending] is handed
-     * in rather than worked out here because the tearing done beside this reads it too, and it is one
-     * answer for the whole Age.
+     * Called from `AgeTick.tick`, which owns the walk and the gate on who is watching.
      */
     fun befallAll(
         level: ServerLevel,
         composition: AgeComposition,
         happening: List<Claim>,
-        spending: Spending,
+        escalation: Escalation,
         seed: Long,
     ) {
+        val spending = escalation.at(level.gameTime)
         // **Before the weather, because a phenomenon may now scale what it asks of it.** A blizzard's
         // whole axis is how much of the time it is blowing, and an *inflicted* one is absent from the
         // written claims — so asking the weather from those alone left instability unable to drive the
@@ -60,26 +60,27 @@ object Happenings {
         }
         // One wind for the gale and the blizzard both, which is how a blizzard is built on a gale.
         val gale = befalls[Phenomenon.GALE]
-        val blowing = Gale.blowingOver(level, gale, befalls[Phenomenon.BLIZZARD], spending)
-        val gusts = Gale.gustsOver(level, gale, spending)
+        val blowing = Gale.blowingOver(level, gale, befalls[Phenomenon.BLIZZARD], escalation)
+        val gusts = Gale.gustsOver(level, gale, escalation)
         // An end's blast over it, which each client lays over what it is told from the schedule itself.
         Gale.blow(level, Blast.over(level, blowing), gusts)
         // What the client cannot work out for itself — see [BlizzardPayload]. Sent on a slow beat
         // rather than on change, because "changed" would need a memory per player and the message is
         // a dozen bytes.
-        if (level.server.tickCount % TELLING_THE_CLIENT == 0) tellTheClients(level, befalls, spending, blowing, gusts)
+        if (level.server.tickCount % TELLING_THE_CLIENT == 0) tellTheClients(level, befalls, escalation, blowing, gusts)
     }
 
     /**
      * What is showing over [level] told to whoever watches it on a panel, where nobody stands in it: the same
      * messages, on the same beat, and nothing befalls it.
      */
-    fun tellThePanels(level: ServerLevel, composition: AgeComposition, happening: List<Claim>, spending: Spending, seed: Long) {
+    fun tellThePanels(level: ServerLevel, composition: AgeComposition, happening: List<Claim>, escalation: Escalation, seed: Long) {
         if (level.server.tickCount % TELLING_THE_CLIENT != 0) return
+        val spending = escalation.at(level.gameTime)
         val befalls = befallingNow(level, composition, happening, spending, seed)
         val gale = befalls[Phenomenon.GALE]
-        val blowing = Gale.blowingOver(level, gale, befalls[Phenomenon.BLIZZARD], spending)
-        tellTheClients(level, befalls, spending, blowing, Gale.gustsOver(level, gale, spending))
+        val blowing = Gale.blowingOver(level, gale, befalls[Phenomenon.BLIZZARD], escalation)
+        tellTheClients(level, befalls, escalation, blowing, Gale.gustsOver(level, gale, escalation))
     }
 
     /** What befalls [level] now: what was written and what instability inflicts, and what was forced by hand. */
@@ -101,14 +102,14 @@ object Happenings {
     private fun tellTheClients(
         level: ServerLevel,
         befalls: Map<Phenomenon, Befalling>,
-        spending: Spending,
+        escalation: Escalation,
         blowing: Gale.Blowing?,
         gusts: Gusts,
     ) {
+        val spending = escalation.at(level.gameTime)
         Blizzard.tellTheClients(level, befalls, spending)
         Deluge.tellTheClients(level, befalls[Phenomenon.DELUGE]?.let { Deluge.risingOf(it.recurrence, spending, it.strength) })
-        val fog = befalls[Phenomenon.FOG]
-        Fog.tellTheClients(level, fog?.recurrence, FogDials.of(spending, fog?.strength ?: UNSAID_STRENGTH))
+        Fog.tellTheClients(level, befalls[Phenomenon.FOG], escalation)
         Gale.tellTheClients(level, blowing, gusts)
     }
 
@@ -142,16 +143,14 @@ object Happenings {
     }
 
     /**
-     * What this Age's own instability bought — and nothing, for anywhere that is not an Age.
+     * What this Age's phenomena go by now: what its own instability bought, climbing where it is collapsing
+     * ([Escalation]) — and nothing, for anywhere that is not an Age.
      *
      * The same answer `AgeTick.tick` works out for itself, offered to anything that wants to *imitate* what an Age
      * would do rather than wait for it. A debug command that raised storms at a fierceness the Age had
      * never bought was showing something the game does not contain.
      */
-    fun spendingIn(level: ServerLevel): Spending {
-        val recipe = Ages.recipeOf(level) ?: return Spending.NOTHING
-        return Spending.of(level.server, recipe)
-    }
+    fun spendingIn(level: ServerLevel): Spending = Escalation.over(level).at(level.gameTime)
 
     /** How fast this Age's book wrote [phenomenon] to go, as a multiple of its own pace — its own anywhere else. */
     fun paceIn(level: ServerLevel, phenomenon: Phenomenon): Double {
@@ -341,7 +340,11 @@ object Happenings {
             // something to arrange here. See [Phenomenon.RAINBOW].
             Phenomenon.RAINBOW -> Unit
             Phenomenon.SANDFALL -> Sandfall.wander(level, befalling, SandfallDials.of(spending, befalling))
-            Phenomenon.TECTONICS -> CaveIns.stir(level, recurrence.often, TectonicsDials.of(spending, written))
+            Phenomenon.TECTONICS -> {
+                // No dial buys how often the ground gives way, so the climb of the whole raises it.
+                val often = asIfTeeming(recurrence.often, spending.climbOf(Manifestation.TECTONICS))
+                CaveIns.stir(level, often, TectonicsDials.of(spending, written))
+            }
             Phenomenon.BLIZZARD -> Blizzard.blow(level, BlizzardDials.of(spending, written))
             Phenomenon.METEORS -> Meteors.fall(level, recurrence, MeteorDials.of(spending, written, befalling.pace, befalling.colour, befalling.cyclePeriod, befalling.size), rings)
             // **The rise is not here**, and that is the one thing to know about this phenomenon's shape:
@@ -366,7 +369,6 @@ object Happenings {
     /** A storm that never breaks: rain and thunder at the top of their dials, which [AgeWeather] keeps up. */
     private val NEVER_BREAKING = WeatherConditions(rainfall = ALWAYS, thunder = ALWAYS)
     private const val ALWAYS = 1.0
-    private const val UNSAID_STRENGTH = 0.0
     private const val OWN_PACE = 1.0
 
     /** How often a client is reminded what the weather here is, in ticks. */

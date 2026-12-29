@@ -26,8 +26,8 @@ import co.voik.agesandtheart.generation.AgeChunkGenerator
 import co.voik.agesandtheart.age.aspect.Phenomenon
 import co.voik.agesandtheart.age.aspect.Recurrence
 import co.voik.agesandtheart.age.aspect.Rung
+import co.voik.agesandtheart.age.phenomena.Escalation
 import co.voik.agesandtheart.age.phenomena.Fog
-import co.voik.agesandtheart.age.phenomena.FogDials
 import co.voik.agesandtheart.age.phenomena.Gale
 import co.voik.agesandtheart.age.phenomena.Befalling
 import co.voik.agesandtheart.age.phenomena.Happenings
@@ -187,7 +187,8 @@ internal object ConsequenceInstruments {
         val (id, recipe) = age
         val server = context.source.server
         val drawn = Spending.of(server, recipe.copy(forced = emptyMap(), forcedPull = null))
-        val spending = Spending.of(server, recipe)
+        val escalation = Escalation.of(server, recipe)
+        val spending = escalation.bought
         val setting = SpendingSetting.of(server, recipe.composition, recipe.template, recipe.seed, recipe.generatorVersion)
         val days = recipe.ageAt(server) / Tearing.TICKS_PER_DAY
 
@@ -212,8 +213,12 @@ internal object ConsequenceInstruments {
         val showing = Manifestation.entries.filter { spending.bought(it) > 0 }
         report.fact("showing", showing.map { it.key }) { if (showing.isEmpty()) "  shows nothing" else "  shows:" }
         for (manifestation in showing) {
-            val now = if (level == null) "not open, so nothing is happening" else nowIn(level, recipe, spending, manifestation)
+            val now = if (level == null) "not open, so nothing is happening" else nowIn(level, recipe, escalation, manifestation)
             report.say { "    ${manifestation.key} ${stepsOf(spending, manifestation)}: $now" }
+        }
+        if (escalation.course != null) {
+            val climb = escalation.climbAt(server.overworld().gameTime)
+            report.fact("climb", climb) { "  collapsing: its phenomena are %.0f%% of the way to their strongest".format(climb * PER_CENT) }
         }
         level?.let { sayWhereTheSeaStands(it, recipe, spending, report) }
         report.finish()
@@ -244,7 +249,8 @@ internal object ConsequenceInstruments {
         else manifestation.dials.joinToString(prefix = "(", postfix = ")") { "$it×${spending.bought(manifestation, it)}" }
 
     /** What [manifestation] is doing in [level] at this moment, in a few words. */
-    private fun nowIn(level: ServerLevel, recipe: AgeRecipe, spending: Spending, manifestation: Manifestation): String {
+    private fun nowIn(level: ServerLevel, recipe: AgeRecipe, escalation: Escalation, manifestation: Manifestation): String {
+        val spending = escalation.at(level.gameTime)
         val raining = if (level.isRaining) "raining now" else "not raining now"
         return when (manifestation) {
             Manifestation.TORN_SEAMS, Manifestation.FOREIGN_GROUND, Manifestation.OVERGROWN_GROUND, Manifestation.STAMPED_SHAPES, Manifestation.LEAFLESS_TREES,
@@ -265,7 +271,7 @@ internal object ConsequenceInstruments {
             Manifestation.FOG -> {
                 val composition = recipe.composition
                 val befalling = composition?.let { Happenings.befallingIn(it, recipe.seed, spending)[Phenomenon.FOG] }
-                val lying = Fog.lyingAt(level, befalling?.recurrence ?: Recurrence.ORDINARY, FogDials.of(spending))
+                val lying = Fog.lyingAt(level, befalling?.recurrence ?: Recurrence.ORDINARY, escalation)
                 if (lying <= 0.0) "no bank lying now" else "a bank %.0f%% in now".format(lying * PER_CENT)
             }
             Manifestation.GALE -> {
@@ -273,8 +279,8 @@ internal object ConsequenceInstruments {
                 val befalls = composition?.let { Happenings.befallingIn(it, recipe.seed, spending) }.orEmpty()
                 val gale = befalls[Phenomenon.GALE] ?: Befalling.ORDINARY
                 val blizzard = befalls[Phenomenon.BLIZZARD]
-                val blowing = Gale.blowingOver(level, gale, blizzard, spending)
-                val gusts = Gale.gustsOver(level, gale, spending)
+                val blowing = Gale.blowingOver(level, gale, blizzard, escalation)
+                val gusts = Gale.gustsOver(level, gale, escalation)
                 val wind = if (blizzard == null) "a gale" else "a gale and a blizzard's wind as one"
                 val gusting = if (!gusts.blowsAny) ", without gusts"
                 else ", gusting about every %.0f s at %.1f× the dial with %.1f s of warning".format(
