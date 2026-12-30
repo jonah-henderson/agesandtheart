@@ -1,11 +1,11 @@
 name = "Ages and the Art: Imaging"
-filename = "agesandtheart_imaging-fabric-26.3-0.39.0+26.3.jar"
+filename = "agesandtheart_imaging-fabric-26.3-0.40.0+26.3.jar"
 side = "both"
 
 [download]
-url = "https://github.com/jonah-henderson/agesandtheart/releases/download/v0.39.0-mc26.3/agesandtheart_imaging-fabric-26.3-0.39.0-26.3.jar"
+url = "https://github.com/jonah-henderson/agesandtheart/releases/download/v0.40.0-mc26.3/agesandtheart_imaging-fabric-26.3-0.40.0-26.3.jar"
 hash-format = "sha512"
-hash = "1b9a731d5555d21c0dd848024813b03fadf68fcc7cbc93c871cc80d38681f7323787521b5fd39a948cdb917b2fde385f1e085a22b648b2d99c26035d5db139bf"
+hash = "d91b25fe78fedd55a725c05e291d3902e5db59e88244c8230639722902eddb9ea5cc9a7c25e4573681df241dc16bf1e285dff52df8e90d452e6ff009f660dcee"
 
 [option]
 optional = true
