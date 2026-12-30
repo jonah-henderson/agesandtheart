@@ -2,7 +2,7 @@
   "_comment": [
     "Words the way through the game needs: what writes an Age each early rare material grows in",
     "(phasmium, rime crystal, temperstone, astrite, arc crystal), and the aiming page each is said to (Jonah,",
-    "2026-10-05). As often as the staples, and a bucket of their own so a loot table or a structure can ask",
+    "2026-10-05), and `age`, which no book is written without. A bucket of their own so a loot table or a structure can ask",
     "for them by name -- the lost library's shelf page is drawn from here. The window's words and the city's",
     "are not here: those come from structures and the survey reports.",
     "item_rarity: Yellow, vanilla's uncommon.",
@@ -16,28 +16,30 @@
     "farmed would hand out (Jonah, 2026-10-21)."
   ],
   "weight": 20,
+  "odds": 4.0,
   "prefers_the_unknown": true,
   "once_all_known": [
     "uncommon"
   ],
   "item_rarity": "uncommon",
   "words": [
+    "age",
     "aurora",
     "blizzard",
+    "bright",
     "climate",
     "deep",
     "deluge",
     "features",
-    "frozen",
-    "bright",
-    "phenomena",
     "frequent",
+    "frozen",
+    "gravity",
+    "high",
+    "phenomena",
+    "planetary_rings",
     "scorching",
     "sea",
     "tempest",
-    "volcanic",
-    "gravity",
-    "high",
-    "planetary_rings"
+    "volcanic"
   ]
 }

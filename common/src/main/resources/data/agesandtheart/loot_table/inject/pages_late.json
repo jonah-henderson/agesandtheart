@@ -1,49 +1,31 @@
 {
   "_comment": [
-    "A page from somewhere found later: staple, uncommon and rare words, and a critical word only while the",
-    "finder still lacks one. By the time a player is opening these, the early finds should usually have",
-    "filled the critical set, so this entry mostly steps aside rather than retreading it. Two to six pages,",
-    "each drawn on its own, and one or two staple pages besides, since the staple bucket holds every authored",
-    "word nothing else teaches and they should go on turning up late: about two in three of the rest, the",
-    "uncommon and rare buckets being mostly what a device reads off the world (Jonah, 2026-12-29). The rare share is half what it was (9 in",
-    "109, from 20 in 120; Jonah, 2026-10-21), since a page stands in for writing its word."
+    "Pages from somewhere found later: three to seven, each drawn on its own. The weights are shares of a hundred:",
+    "seventy-five of our words, twenty of those critical while the finder still lacks one and like the rest once they do",
+    "not; and twenty-five of the generated, never a common one. No page is promised to be a good one (Jonah, 2026-12-29)."
   ],
   "type": "minecraft:chest",
   "pools": [
     {
       "rolls": {
         "type": "minecraft:uniform",
-        "min": 2,
-        "max": 6
+        "min": 3,
+        "max": 7
       },
       "entries": [
-        {
-          "type": "minecraft:item",
-          "name": "agesandtheart:page",
-          "weight": 25,
-          "modifier": [
-            {
-              "rarity": [
-                "critical"
-              ],
-              "type": "agesandtheart:roll_page_word"
-            }
-          ],
-          "condition": {
-            "rarity": "critical",
-            "type": "agesandtheart:finder_lacks"
-          }
-        },
         {
           "type": "minecraft:item",
           "name": "agesandtheart:page",
           "weight": 55,
           "modifier": [
             {
+              "type": "agesandtheart:roll_page_word",
+              "from": "ours",
               "rarity": [
-                "staple"
-              ],
-              "type": "agesandtheart:roll_page_word"
+                "common",
+                "uncommon",
+                "rare"
+              ]
             }
           ]
         },
@@ -53,44 +35,53 @@
           "weight": 20,
           "modifier": [
             {
+              "type": "agesandtheart:roll_page_word",
+              "from": "ours",
               "rarity": [
-                "uncommon"
-              ],
-              "type": "agesandtheart:roll_page_word"
+                "critical"
+              ]
             }
-          ]
+          ],
+          "condition": {
+            "type": "agesandtheart:finder_lacks",
+            "rarity": "critical"
+          }
         },
         {
           "type": "minecraft:item",
           "name": "agesandtheart:page",
-          "weight": 9,
+          "weight": 20,
           "modifier": [
             {
+              "type": "agesandtheart:roll_page_word",
+              "from": "ours",
               "rarity": [
+                "common",
+                "uncommon",
                 "rare"
-              ],
-              "type": "agesandtheart:roll_page_word"
+              ]
             }
-          ]
-        }
-      ]
-    },
-    {
-      "rolls": {
-        "type": "minecraft:uniform",
-        "min": 1,
-        "max": 2
-      },
-      "entries": [
+          ],
+          "condition": {
+            "type": "minecraft:inverted",
+            "term": {
+              "type": "agesandtheart:finder_lacks",
+              "rarity": "critical"
+            }
+          }
+        },
         {
           "type": "minecraft:item",
           "name": "agesandtheart:page",
+          "weight": 25,
           "modifier": [
             {
+              "type": "agesandtheart:roll_page_word",
+              "from": "generated",
               "rarity": [
-                "staple"
-              ],
-              "type": "agesandtheart:roll_page_word"
+                "uncommon",
+                "rare"
+              ]
             }
           ]
         }

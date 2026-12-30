@@ -30,11 +30,11 @@ object PageLoot {
     val PAGES: ResourceKey<LootTable> =
         ResourceKey.create(Registries.LOOT_TABLE, "inject/pages".location())
 
-    /** A page from somewhere found early: staples above all, then common and critical words. */
+    /** A page from somewhere found early: our words above all, the critical among them, and some filler. */
     val EARLY_PAGES: ResourceKey<LootTable> =
         ResourceKey.create(Registries.LOOT_TABLE, "inject/pages_early".location())
 
-    /** A page from somewhere found later: mostly staples, to rare, and critical only while the finder lacks one. */
+    /** A page from somewhere found later: more pages, fewer of them filler, and critical only while the finder lacks one. */
     val LATE_PAGES: ResourceKey<LootTable> =
         ResourceKey.create(Registries.LOOT_TABLE, "inject/pages_late".location())
 

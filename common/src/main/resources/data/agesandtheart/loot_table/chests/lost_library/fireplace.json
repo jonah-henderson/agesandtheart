@@ -1,7 +1,7 @@
 {
   "_comment": [
-    "The chest hidden in a lost library's fireplace: more of everything and rarer words, and now and then",
-    "a way home. Never a survey report; those are the reading room's (design 7.6)."
+    "The chest hidden in a lost library's fireplace: more of everything, the pages of somewhere found later, and now and",
+    "then a way home. Never a survey report; those are the reading room's (design 7.6)."
   ],
   "type": "minecraft:chest",
   "pools": [
@@ -30,7 +30,7 @@
       "entries": [
         {
           "type": "minecraft:loot_table",
-          "value": "agesandtheart:chests/lost_library/uncommon_pages",
+          "value": "agesandtheart:inject/pages_late",
           "weight": 3
         },
         {
@@ -78,15 +78,16 @@
       ]
     },
     {
-      "rolls": {
-        "type": "minecraft:uniform",
-        "min": 0,
-        "max": 2
-      },
+      "rolls": 1,
       "entries": [
         {
           "type": "minecraft:loot_table",
-          "value": "agesandtheart:inject/notebook"
+          "value": "agesandtheart:inject/notebook",
+          "weight": 1
+        },
+        {
+          "type": "minecraft:empty",
+          "weight": 3
         }
       ]
     },

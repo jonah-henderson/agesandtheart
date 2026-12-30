@@ -14,7 +14,7 @@ class PageLootOnServerCheck : FunSpec({
 
     val server = DrivenServer.shared
 
-    test("every page container holds writing, several pages at a time, early ones now and then a notebook") {
+    test("every page container holds writing, several pages at a time") {
         val opened = server.ask("loot", "$TIMES $FINDS").getAsJsonArray("containers").map { it.asJsonObject }
         check(opened.size == PageLoot.TARGETS.count { it.injected in PageLoot.PAGE_TABLES }) {
             "opened ${opened.size} containers"
@@ -25,8 +25,6 @@ class PageLootOnServerCheck : FunSpec({
         }
         val perFind = opened.sumOf { it["pages"].asDouble } / opened.sumOf { it["found"].asInt }
         check(perFind > 1.5) { "a container held only $perFind pages a time" }
-        val early = opened.filter { container -> PageLoot.TARGETS.any { "${it.table.identifier()}" == container["table"].asString && it.injected == PageLoot.EARLY_PAGES } }
-        check(early.sumOf { it["notebooks"].asInt } > 0) { "no early container ever held a notebook in place of a page" }
     }
 }) {
     private companion object {

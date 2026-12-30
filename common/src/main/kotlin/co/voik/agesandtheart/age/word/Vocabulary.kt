@@ -109,8 +109,8 @@ data class Vocabulary(
     /** Every word once. */
     val allWords: List<Word> get() = words.all
 
-    /** [allWords] by the rarity bucket each is found in, worked out once: a found page asks for it on every draw. */
-    val wordsByBucket: Map<RarityBucket?, List<Word>> by lazy { allWords.groupBy(::bucketOf) }
+    /** [allWords] by the pool and the rarity bucket each is found in, worked out once: a found page asks for it on every draw. */
+    val wordsByBucket: Map<Pair<WordPool, RarityBucket?>, List<Word>> by lazy { allWords.groupBy { poolOf(it) to bucketOf(it) } }
 
     /** What [word] costs to write. */
     fun priceOf(word: Word): Int = words.priceOf(word)
@@ -123,6 +123,12 @@ data class Vocabulary(
 
     /** Every word's ink, worked out once: a referent's tags are a registry walk, and a draw asks of every word. */
     private val inks: Map<Identifier, InkTier> by lazy { allWords.associate { it.id to ink.tierFor(it, registries) } }
+
+    /** The pool a found page draws [word] from. A landform's word is derived too, but from a design of ours, and is ours. */
+    fun poolOf(word: Word): WordPool {
+        val isReadOffTheGame = isDerived(word) && DerivedWords.referentRegistriesOf(word).isNotEmpty()
+        return if (isReadOffTheGame) WordPool.GENERATED else WordPool.OURS
+    }
 
     /** The rarity bucket [word] is found in. */
     fun bucketOf(word: Word): RarityBucket? = rarity.bucketOf(word, inkFor(word))
@@ -172,8 +178,8 @@ data class Vocabulary(
      * Whether this word was read off a block, biome or structure rather than authored (§8.1).
      *
      * What it buys is proportion: derived words outnumber authored ones by better than twenty to one, so
-     * anything drawing a word uniformly draws content vocabulary essentially always. [WordRarity] treats
-     * the whole derived corpus as one weighted entry because of this.
+     * anything drawing a word uniformly draws content vocabulary essentially always. [WordRarity] draws the
+     * two from [pools][WordPool] of their own because of this.
      */
     fun isDerived(word: Word): Boolean = word.id in words.derived
 

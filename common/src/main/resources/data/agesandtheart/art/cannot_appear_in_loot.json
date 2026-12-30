@@ -3,16 +3,25 @@
     "Authored words no found page or found notebook may carry, by name. A word naming a block, biome,",
     "creature or feature is kept out by `#agesandtheart:cannot_appear_in_loot` on the thing instead.",
     "Books and writer stock are separate channels and still carry these.",
-    "The grammar words are here because the advanced books teach them, in use (design 4.5; Jonah, 2026-12-29)."
+    "The grammar words are here because the advanced books teach them, in use (design 4.5; Jonah, 2026-12-29).",
+    "`subterranean` and `chambered` are the survey reports' to teach. `polar` and `tidal` are the paper tree's window, and",
+    "`asteroid_impact` and `star_fissure` are capstones: each is for a way of being found that is still to be built",
+    "(Jonah, 2026-12-29)."
   ],
   "words": [
     "all",
     "and",
+    "asteroid_impact",
+    "chambered",
     "everywhere",
     "in",
     "link",
     "no",
     "of",
-    "only"
+    "only",
+    "polar",
+    "star_fissure",
+    "subterranean",
+    "tidal"
   ]
 }

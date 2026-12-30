@@ -1,17 +1,23 @@
 {
   "_comment": [
-    "Found pages roll a bucket by weight, then a word within it uniformly, so `weight` is this bucket's share",
-    "of pages whatever it lists. `default`: every word no bucket lists is common, which is meant to be the",
-    "derived words alone -- every authored word is listed in another bucket. The five weights are 36/30/20/12/2:",
-    "one page in three is filler, nearly one in three a staple, one in five critical, one in eight uncommon and one in",
-    "fifty rare. A loot table may narrow the roll with `\"rarity\": \"rare\"` or a list, on `roll_page_word` and",
-    "`fill_notebook` alike.",
-    "An unlisted word needing a better ink is found in the bucket taking that ink instead (`ink`), so the words",
-    "listed here are the ones that need fine ink and are common all the same."
+    "A found page is drawn from one of two pools: ours, every word a pack wrote, or the generated, every word read off a",
+    "block, biome, creature or feature, which is filler. A loot table names the pool (`from`: `ours` or `generated`) and may",
+    "narrow the roll with `rarity`, one bucket or a list; naming no pool is ours three times in four.",
+    "",
+    "odds: how often one of our words comes up against one in another bucket: common 4, uncommon 2, rare 1 (Jonah,",
+    "2026-12-29). It is for each word, so listing more here makes none of them rarer.",
+    "weight: this bucket's share of the generated pages, however many words it holds.",
+    "",
+    "default: every word no bucket lists is common. An unlisted word needing a better ink is found in the bucket taking",
+    "that ink instead (`ink`), so the words listed here are the ones that need fine ink and are common all the same.",
+    "our_item_rarity: Yellow, vanilla's uncommon, so a page of ours is told from filler."
   ],
   "weight": 36,
+  "odds": 4.0,
   "default": true,
+  "our_item_rarity": "uncommon",
   "words": [
+    "constant",
     "minecraft:copper_block",
     "minecraft:exposed_copper",
     "minecraft:exposed_copper_golem_statue",
@@ -32,6 +38,9 @@
     "minecraft:waxed_weathered_copper",
     "minecraft:waxed_weathered_copper_golem_statue",
     "minecraft:weathered_copper",
-    "minecraft:weathered_copper_golem_statue"
+    "minecraft:weathered_copper_golem_statue",
+    "scarce",
+    "slow",
+    "sporadic"
   ]
 }

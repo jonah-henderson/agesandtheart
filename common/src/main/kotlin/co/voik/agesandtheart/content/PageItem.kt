@@ -3,6 +3,7 @@ package co.voik.agesandtheart.content
 import co.voik.agesandtheart.page.StockedItems
 
 import co.voik.agesandtheart.age.word.Vocabulary
+import co.voik.agesandtheart.age.word.WordPool
 import co.voik.agesandtheart.age.words.Word
 import net.minecraft.core.component.DataComponents
 import co.voik.agesandtheart.age.word.WordNames
@@ -97,7 +98,7 @@ class PageItem(properties: Properties) : Item(properties) {
             // already in a writer's hands.
             if (vocabulary.isAStructureWord(word)) return
             val bucket = vocabulary.bucketOf(word) ?: return
-            stack.set(DataComponents.RARITY, bucket.itemRarity)
+            stack.set(DataComponents.RARITY, if (vocabulary.poolOf(word) == WordPool.OURS) bucket.ourItemRarity else bucket.itemRarity)
         }
     }
 }

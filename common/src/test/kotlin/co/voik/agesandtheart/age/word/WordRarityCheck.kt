@@ -15,7 +15,7 @@ import net.minecraft.world.item.Rarity
 import java.io.File
 
 /**
- * How hard a page is to find: a bucket is rolled by weight, then a word within it, and every word is in
+ * How hard a page is to find: a pool is drawn from, then a bucket, then a word within it, and every word is in
  * exactly one bucket — the one listing it, or the default. A different axis from tier, which is what a
  * word costs to write.
  */
@@ -57,12 +57,13 @@ class WordRarityCheck : FunSpec({
         val coloured = vocabulary.rarity.buckets.associate { it.name to it.itemRarity }
         val wanted = mapOf(
             "common" to Rarity.COMMON,
-            "staple" to Rarity.UNCOMMON,
             "critical" to Rarity.UNCOMMON,
             "uncommon" to Rarity.RARE,
             "rare" to Rarity.EPIC,
         )
         check(coloured == wanted) { "the buckets colour their pages $coloured" }
+        val ours = vocabulary.rarity.buckets.first { it.isDefault }.ourItemRarity
+        check(ours == Rarity.UNCOMMON) { "a common page of ours is coloured $ours, as filler is" }
     }
 
     /** Authored and derived alike: nothing about where a word came from decides its rarity. */
@@ -106,18 +107,37 @@ class WordRarityCheck : FunSpec({
     }
 
     /**
-     * **A bucket's share is its weight, whatever it lists.** The default holds nearly the whole corpus
+     * **A bucket's share of the generated pages is its weight, whatever it lists.** The default holds nearly the whole corpus
      * and the rare bucket one word, and each still comes up by weight alone.
      */
-    test("a bucket's share of pages does not depend on how many words it lists") {
+    test("a bucket's share of the generated pages does not depend on how many words it lists") {
         val rarity = commonAndRare(rare = setOf(ore.name), rareWeight = RARE_WEIGHT)
         val random = RandomSource.create(SEED)
-        val rare = (1..DRAWS).count { rarity.draw(vocabulary, random) == ore }
+        val rare = (1..DRAWS).count { rarity.draw(vocabulary, random, from = WordPool.GENERATED) == ore }
         val share = rare.toDouble() / DRAWS
         val expected = RARE_WEIGHT / (1.0 + RARE_WEIGHT)
         check(share in (expected - TOLERANCE)..(expected + TOLERANCE)) {
             "one rare word at weight $RARE_WEIGHT against the whole corpus came up $share of the time, not ~$expected"
         }
+    }
+
+    /** Our words are weighed one by one, so a long list makes none of its words rarer. */
+    test("one of our words comes up by its own odds, however many share its bucket") {
+        val ours = vocabulary.allWords.filter { vocabulary.poolOf(it) == WordPool.OURS }
+        check(ours.any { it.name == "gentle" }) { "a landform's word is not one of ours" }
+        val listed = ours.take(RARE_COUNT)
+        val rarity = WordRarity(
+            listOf(
+                RarityBucket("common", 1.0, emptySet(), isDefault = true, odds = COMMON_ODDS),
+                RarityBucket("rare", 1.0, listed.map { it.id.toString() }.toSet(), isDefault = false),
+            ),
+        )
+        val random = RandomSource.create(SEED)
+        val drawn = (1..DRAWS).mapNotNull { rarity.draw(vocabulary, random, from = WordPool.OURS) }
+        check(drawn.size == DRAWS && drawn.all { vocabulary.poolOf(it) == WordPool.OURS }) { "a draw of our words gave filler, or nothing" }
+        val share = drawn.count { it in listed }.toDouble() / DRAWS
+        val expected = RARE_COUNT / (RARE_COUNT + COMMON_ODDS * (ours.size - RARE_COUNT))
+        check(share in (expected - TOLERANCE)..(expected + TOLERANCE)) { "$RARE_COUNT rare words came up $share of the time, not ~$expected" }
     }
 
     /** How a secret room asks for its rare pages. */
@@ -230,6 +250,7 @@ class WordRarityCheck : FunSpec({
         const val SEED = 1L
         const val DRAWS = 4000
         const val RARE_WEIGHT = 0.25
+        const val COMMON_ODDS = 0.1
         const val TOLERANCE = 0.03
         const val RARE_COUNT = 5
         const val TAG_REFERENCE = "#"

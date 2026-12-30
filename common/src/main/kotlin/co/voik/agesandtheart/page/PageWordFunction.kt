@@ -20,6 +20,7 @@ import java.util.Optional
 import co.voik.agesandtheart.age.word.Vocabulary
 import co.voik.agesandtheart.age.word.CannotAppearInLoot
 import co.voik.agesandtheart.age.word.Withheld
+import co.voik.agesandtheart.age.word.WordPool
 import co.voik.agesandtheart.age.word.WordRarity
 import co.voik.agesandtheart.age.words.Word
 import co.voik.agesandtheart.age.word.WriterStock
@@ -34,12 +35,12 @@ import co.voik.agesandtheart.age.word.WriterStock
  *
  * `pool` names a [WriterStock] pool by its tag id, and the draw is **uniform** within it: a curated pool
  * is already a statement about what should turn up, and weighting it again would say the same thing
- * twice. Without one the whole corpus is drawn by rarity, which is what a found page does, and `rarity`
- * narrows that roll to the buckets named — a secret room's rare pages.
+ * twice. Without one the whole corpus is drawn by rarity, which is what a found page does; `from` names the
+ * [half of it][WordPool] to draw, our words or the generated ones, and `rarity` narrows the roll to the buckets named.
  *
  * ```json
  * { "function": "agesandtheart:roll_page_word" }
- * { "function": "agesandtheart:roll_page_word", "rarity": ["uncommon", "rare"] }
+ * { "function": "agesandtheart:roll_page_word", "from": "ours", "rarity": ["uncommon", "rare"] }
  * { "function": "agesandtheart:roll_page_word", "pool": "agesandtheart:writer_stock/master" }
  * ```
  */
@@ -48,6 +49,8 @@ class PageWordFunction(
     val pool: Identifier?,
     /** The rarity buckets to roll among, or null for all of them. Ignored with a [pool]. */
     val rarity: Set<String>?,
+    /** The half of the corpus to draw from, or null for either. Ignored with a [pool]. */
+    val from: WordPool?,
 ) : LootItemConditionalFunction(predicate) {
 
     override fun codec(): MapCodec<out LootItemConditionalFunction> = MAP_CODEC
@@ -57,7 +60,7 @@ class PageWordFunction(
         val registries = context.level.registryAccess()
         val word = if (pool == null) {
             val finder = context.getOptional(LootContextParams.THIS_ENTITY) as? ServerPlayer
-            drawFoundWord(vocabulary, registries, context.random, rarity, finder)
+            drawFoundWord(vocabulary, registries, context.random, rarity, finder, from)
         } else {
             drawFromStock(vocabulary, registries, context)
         }
@@ -86,9 +89,10 @@ class PageWordFunction(
             random: RandomSource,
             rarity: Set<String>?,
             finder: ServerPlayer? = null,
+            from: WordPool? = null,
         ): Word? {
             val isNew: ((Word) -> Boolean)? = finder?.let { player -> { word -> !player.learnedWords.knows(word.id) } }
-            return vocabulary.rarity.draw(vocabulary, random, rarity, isNew) { word -> canBeFound(word, vocabulary, registries) }
+            return vocabulary.rarity.draw(vocabulary, random, rarity, isNew, from) { word -> canBeFound(word, vocabulary, registries) }
         }
 
         /** Whether [word] may be written on a found page at all. */
@@ -125,8 +129,12 @@ class PageWordFunction(
                     WordRarity.BUCKET_NAMES_CODEC.optionalFieldOf("rarity")
                         .forGetter { Optional.ofNullable(it.rarity) },
                 )
-                .apply(instance) { predicate, pool, rarity ->
-                    PageWordFunction(predicate, pool.orElse(null), rarity.orElse(null))
+                .and(
+                    WordPool.CODEC.optionalFieldOf("from")
+                        .forGetter { Optional.ofNullable(it.from) },
+                )
+                .apply(instance) { predicate, pool, rarity, from ->
+                    PageWordFunction(predicate, pool.orElse(null), rarity.orElse(null), from.orElse(null))
                 }
         }
     }

@@ -6,7 +6,6 @@
   "full": 200,
   "pages": {
     "common": 1,
-    "staple": 1,
     "critical": 1,
     "uncommon": 3,
     "rare": 8
@@ -18,7 +17,7 @@
   },
   "trades": {
     "common": {
-      "buckets": ["common", "staple", "critical"],
+      "buckets": ["common", "critical"],
       "price": 20,
       "paid_in": "common",
       "seconds": 120,

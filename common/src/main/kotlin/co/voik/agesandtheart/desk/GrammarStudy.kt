@@ -57,7 +57,7 @@ data class GrammarStudy(
         /** What a server with no file, or a broken one, trades by. */
         private val ORDINARY_TRADES = mapOf(
             StudyTier.COMMON to GrammarTrade(
-                setOf(COMMON, "staple", "critical"), COMMON_PRICE, StudyTier.COMMON, COMMON_SECONDS, GrammarTrade.Experience(0, 2),
+                setOf(COMMON, "critical"), COMMON_PRICE, StudyTier.COMMON, COMMON_SECONDS, GrammarTrade.Experience(0, 2),
             ),
             StudyTier.UNCOMMON to GrammarTrade(
                 setOf("uncommon"), UNCOMMON_PRICE, StudyTier.COMMON, UNCOMMON_SECONDS, GrammarTrade.Experience(2, 5),

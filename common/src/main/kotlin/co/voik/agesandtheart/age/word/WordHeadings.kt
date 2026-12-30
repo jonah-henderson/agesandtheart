@@ -9,8 +9,8 @@ import co.voik.agesandtheart.age.words.Word
 object WordHeadings {
 
     /**
-     * The rarities a player is shown, rarest first. The staple and critical buckets are set apart only so a loot table
-     * or a structure can ask for them by name, and are shown as common (Jonah).
+     * The rarities a player is shown, rarest first. The critical bucket is set apart only so a loot table or a
+     * structure can ask for it by name, and is shown as common (Jonah).
      */
     enum class Rarity(val key: String) { RARE("rare"), UNCOMMON("uncommon"), COMMON("common") }
 

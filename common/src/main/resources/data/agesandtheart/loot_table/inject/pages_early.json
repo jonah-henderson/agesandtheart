@@ -1,63 +1,77 @@
 {
   "_comment": [
-    "A page from somewhere found early: staples above all, since nothing else teaches them, then the words the",
-    "world is made of and some critical words -- which the critical bucket picks from what the finder lacks while any are left. Always on",
-    "here: only the late pages make their critical entry wait on the finder lacking one (finder_lacks).",
-    "One to four, each drawn on its own, and a fifth of the derived ones a filled notebook instead. Which",
-    "containers and how often is PageLoot's business (and the NeoForge loot modifiers')."
+    "Pages from somewhere found early: two to four, each drawn on its own. The weights are shares of a hundred: seventy of",
+    "our words, twenty of those the critical ones, which are drawn from what the finder lacks while any are left; and",
+    "thirty of the generated, only the common ones. No page is promised to be a good one (Jonah, 2026-12-29).",
+    "Someone's filled notebook besides, in one of these in twenty. Which containers and how often is PageLoot's business",
+    "(and the NeoForge loot modifiers')."
   ],
   "type": "minecraft:chest",
   "pools": [
     {
       "rolls": {
         "type": "minecraft:uniform",
-        "min": 1,
+        "min": 2,
         "max": 4
       },
       "entries": [
         {
           "type": "minecraft:item",
           "name": "agesandtheart:page",
-          "weight": 27,
+          "weight": 50,
           "modifier": [
             {
+              "type": "agesandtheart:roll_page_word",
+              "from": "ours",
               "rarity": [
-                "common"
-              ],
-              "type": "agesandtheart:roll_page_word"
+                "common",
+                "uncommon",
+                "rare"
+              ]
             }
           ]
         },
+        {
+          "type": "minecraft:item",
+          "name": "agesandtheart:page",
+          "weight": 20,
+          "modifier": [
+            {
+              "type": "agesandtheart:roll_page_word",
+              "from": "ours",
+              "rarity": [
+                "critical"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "agesandtheart:page",
+          "weight": 30,
+          "modifier": [
+            {
+              "type": "agesandtheart:roll_page_word",
+              "from": "generated",
+              "rarity": [
+                "common"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:random_chance",
+        "chance": 0.05
+      },
+      "entries": [
         {
           "type": "minecraft:loot_table",
           "value": "agesandtheart:inject/notebook",
-          "weight": 10
-        },
-        {
-          "type": "minecraft:item",
-          "name": "agesandtheart:page",
-          "weight": 38,
-          "modifier": [
-            {
-              "rarity": [
-                "staple"
-              ],
-              "type": "agesandtheart:roll_page_word"
-            }
-          ]
-        },
-        {
-          "type": "minecraft:item",
-          "name": "agesandtheart:page",
-          "weight": 25,
-          "modifier": [
-            {
-              "rarity": [
-                "critical"
-              ],
-              "type": "agesandtheart:roll_page_word"
-            }
-          ]
+          "weight": 1
         }
       ]
     }

@@ -8,6 +8,21 @@ import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.server.packs.resources.ResourceManager
 import net.minecraft.util.ExtraCodecs
 import net.minecraft.util.RandomSource
+import net.minecraft.util.StringRepresentable
+import java.util.Optional
+
+/** Which words a page is drawn from: the ones a pack wrote, or the ones read off the game's content, which are filler. */
+enum class WordPool(private val key: String) : StringRepresentable {
+    OURS("ours"),
+    GENERATED("generated"),
+    ;
+
+    override fun getSerializedName(): String = key
+
+    companion object {
+        val CODEC: Codec<WordPool> = StringRepresentable.fromEnum(WordPool::values)
+    }
+}
 
 /**
  * One rarity of word, which is one `art/rarity/<name>.json`.
@@ -18,7 +33,7 @@ import net.minecraft.util.RandomSource
 data class RarityBucket(
     /** The file's name. */
     val name: String,
-    /** This bucket's share of found pages, against its siblings'. */
+    /** This bucket's share of the generated words' pages, against its siblings', however many words it holds. */
     val weight: Double,
     /** Words listed here, by name or — for a derived word — by full id. */
     val words: Set<String>,
@@ -32,6 +47,10 @@ data class RarityBucket(
     val onceAllKnown: Set<String> = emptySet(),
     /** The inks whose words no bucket lists are found here rather than in the default. */
     val inks: Set<InkTier> = emptySet(),
+    /** How often any one of our words here comes up, against one in another bucket. */
+    val odds: Double = 1.0,
+    /** What colours the page of one of our words here, where it is not [itemRarity]. */
+    val ourItemRarity: Rarity = itemRarity,
 ) {
     /** This bucket with [later] laid over it — a higher-priority pack retuning it. */
     fun mergedWith(later: RarityBucket): RarityBucket = RarityBucket(
@@ -43,6 +62,8 @@ data class RarityBucket(
         prefersTheUnknown = later.prefersTheUnknown,
         onceAllKnown = later.onceAllKnown,
         inks = inks + later.inks,
+        odds = later.odds,
+        ourItemRarity = later.ourItemRarity,
     )
 
     fun lists(word: Word): Boolean = word.name in words || word.id.toString() in words
@@ -58,16 +79,22 @@ data class RarityBucket(
                 Codec.BOOL.optionalFieldOf("prefers_the_unknown", false).forGetter(RarityBucket::prefersTheUnknown),
                 Codec.STRING.listOf().optionalFieldOf("once_all_known", emptyList()).forGetter { it.onceAllKnown.toList() },
                 ExtraCodecs.compactListCodec(InkTier.CODEC).optionalFieldOf("ink", emptyList()).forGetter { it.inks.toList() },
-            ).apply(instance) { weight, words, isDefault, itemRarity, prefersTheUnknown, onceAllKnown, inks ->
-                RarityBucket(name, weight, words.toSet(), isDefault, itemRarity, prefersTheUnknown, onceAllKnown.toSet(), inks.toSet())
+                Codec.DOUBLE.optionalFieldOf("odds", 1.0).forGetter(RarityBucket::odds),
+                Rarity.CODEC.optionalFieldOf("our_item_rarity").forGetter { Optional.of(it.ourItemRarity) },
+            ).apply(instance) { weight, words, isDefault, itemRarity, prefersTheUnknown, onceAllKnown, inks, odds, ourItemRarity ->
+                RarityBucket(
+                    name, weight, words.toSet(), isDefault, itemRarity, prefersTheUnknown, onceAllKnown.toSet(), inks.toSet(),
+                    odds, ourItemRarity.orElse(itemRarity),
+                )
             }
         }
     }
 }
 
 /**
- * How likely each word is to turn up on a found page: a bucket is rolled by weight, then a word within it
- * uniformly. Every word is in exactly one bucket — the one listing it, else the one taking the ink it demands,
+ * How likely each word is to turn up on a found page: a [pool][WordPool] first, then a bucket, then a word within it
+ * uniformly. A bucket of generated words is rolled by its weight, and one of ours by its [odds][RarityBucket.odds] for
+ * each word it can offer, so that listing more words in it makes none of them rarer. Every word is in exactly one bucket — the one listing it, else the one taking the ink it demands,
  * else the default. The ink is what places a modded ore, which nobody here could list.
  *
  * A different axis from [Word.price]: price is what a word costs to write, rarity is how hard it is to come by.
@@ -87,7 +114,8 @@ data class WordRarity(
     /**
      * A word for a fresh page, or null if no bucket can offer one.
      *
-     * Bucket first, then within it, so a bucket's share of pages is its weight whatever it lists. [only]
+     * [from] names the pool, and with none named ours is tried [most of the time][OURS_SHARE] and the other where
+     * the first has nothing to give. [only]
      * narrows the roll to the buckets named, which is how a loot table asks for rare pages. [keep] is
      * asked only of the bucket rolled, and a bucket it empties is dropped and the roll made again.
      *
@@ -100,19 +128,31 @@ data class WordRarity(
         random: RandomSource,
         only: Set<String>? = null,
         isNew: ((Word) -> Boolean)? = null,
+        from: WordPool? = null,
         keep: (Word) -> Boolean = { true },
     ): Word? {
-        val byBucket = if (vocabulary.rarity === this) vocabulary.wordsByBucket else vocabulary.allWords.groupBy { bucketOf(it, vocabulary.inkFor(it)) }
+        if (from == null) {
+            val pools = if (random.nextDouble() < OURS_SHARE) WordPool.entries else WordPool.entries.reversed()
+            return pools.firstNotNullOfOrNull { draw(vocabulary, random, only, isNew, it, keep) }
+        }
         val offered = buckets.filter { only == null || it.name in only }.toMutableList()
+        val inPool = offered.associateWith { bucket ->
+            val words = wordsIn(bucket, from, vocabulary)
+            if (from == WordPool.OURS) words.filter(keep) else words
+        }
+        fun shareOf(bucket: RarityBucket) = when (from) {
+            WordPool.OURS -> bucket.odds * inPool.getValue(bucket).size
+            WordPool.GENERATED -> bucket.weight
+        }
         while (true) {
-            val bucket = pick(offered, random, RarityBucket::weight) ?: return null
-            val words = byBucket[bucket].orEmpty()
+            val bucket = pick(offered, random, ::shareOf) ?: return null
+            val words = inPool.getValue(bucket)
             val prefersUnlearned = bucket.prefersTheUnknown && isNew != null
             val unlearned = if (prefersUnlearned) uniformlyAmong(words, random) { keep(it) && isNew(it) } else null
             // A finder who knows every word here is given one from the buckets this one hands on to.
             val handedOn = bucket.onceAllKnown - bucket.name
             if (prefersUnlearned && unlearned == null && handedOn.isNotEmpty()) {
-                draw(vocabulary, random, handedOn, isNew, keep)?.let { return it }
+                draw(vocabulary, random, handedOn, isNew, from, keep)?.let { return it }
             }
             val drawn = unlearned ?: uniformlyAmong(words, random, keep)
             if (drawn != null) return drawn
@@ -135,10 +175,10 @@ data class WordRarity(
         return if (accepted.isEmpty()) null else accepted[random.nextInt(accepted.size)]
     }
 
-    /** What [bucket] can actually offer on this server. */
-    fun wordsIn(bucket: RarityBucket, vocabulary: Vocabulary): List<Word> =
-        if (vocabulary.rarity === this) vocabulary.wordsByBucket[bucket].orEmpty()
-        else vocabulary.allWords.filter { bucketOf(it, vocabulary.inkFor(it)) == bucket }
+    /** The words of [bucket] that are in [pool]. */
+    private fun wordsIn(bucket: RarityBucket, pool: WordPool, vocabulary: Vocabulary): List<Word> =
+        if (vocabulary.rarity === this) vocabulary.wordsByBucket[pool to bucket].orEmpty()
+        else vocabulary.allWords.filter { vocabulary.poolOf(it) == pool && bucketOf(it, vocabulary.inkFor(it)) == bucket }
 
     private fun <T> pick(from: List<T>, random: RandomSource, weight: (T) -> Double): T? {
         val total = from.sumOf(weight)
@@ -154,6 +194,9 @@ data class WordRarity(
     companion object {
         /** How many words a draw tries at random before filtering its bucket for one it may take. */
         private const val TRIES_BEFORE_FILTERING = 16
+
+        /** How often a draw naming no pool is of our words. */
+        private const val OURS_SHARE = 0.75
 
         /** Where a pack puts rarity buckets, one file per rarity. */
         const val RARITY_DIRECTORY = "art/rarity"

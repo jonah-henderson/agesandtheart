@@ -2,29 +2,18 @@
   "_comment": [
     "The chest beside the lectern in a lost library's secret room: a writer's everyday supplies, and",
     "sometimes a way back here from anywhere, and very rarely a way home. The survey reports live here: a player's first library holds",
-    "one (first_find), and a later one a quarter of the time."
+    "one (first_find), and a later one a quarter of the time.",
+    "Its pages, and now and then a notebook, are those of anywhere found early."
   ],
   "type": "minecraft:chest",
   "pools": [
     {
-      "rolls": {
-        "type": "minecraft:uniform",
-        "min": 2,
-        "max": 4
-      },
+      "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
-          "name": "agesandtheart:page",
-          "modifier": [
-            {
-              "type": "agesandtheart:roll_page_word",
-              "rarity": [
-                "staple",
-                "common"
-              ]
-            }
-          ]
+          "type": "minecraft:loot_table",
+          "value": "agesandtheart:inject/pages_early",
+          "weight": 1
         }
       ]
     },
@@ -63,20 +52,6 @@
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "rolls": 1,
-      "entries": [
-        {
-          "type": "minecraft:loot_table",
-          "value": "agesandtheart:inject/notebook",
-          "weight": 1
-        },
-        {
-          "type": "minecraft:empty",
-          "weight": 3
         }
       ]
     },

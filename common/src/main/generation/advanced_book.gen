@@ -21,7 +21,7 @@ terminals word
 # - Half the scarab's habitat each: `torchflower in jungle` in one book and `mud and sand pits in jungle` in
 #   another, never both in one book, and never the warmth a colony also needs.
 # Taught elsewhere, so not needed here: the city's words (the survey reports), `black sun` and `lava sea`
-# (item frames), `polar` and `tidal` (the greenhouse's chest), `plasma` (beside the compounder).
+# (item frames), `plasma` (beside the compounder). `polar` and `tidal` are kept out until something teaches them.
 
 # One lesson per kind of book, so a reader with two in hand can tell what each is showing them. The
 # dangerous Ages are a quarter of the shelf: they are the road out of the early game.
