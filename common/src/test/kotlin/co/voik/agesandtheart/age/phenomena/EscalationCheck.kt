@@ -66,6 +66,7 @@ class EscalationCheck : FunSpec({
         check(brought(Manifestation.FOG) == gale) { "a fog brought ${brought(Manifestation.FOG)}" }
         check(brought(Manifestation.FOG, Manifestation.BLIZZARD) == gale) { "a fog and a blizzard brought two things" }
         check(brought(Manifestation.TEMPEST) == tornado) { "a tempest brought ${brought(Manifestation.TEMPEST)}" }
+        check(brought(Manifestation.TECTONICS, Manifestation.INFERNO) == setOf(Manifestation.STEAMBURST)) { "cave-ins brought no steam" }
         check(brought(Manifestation.FOG, Manifestation.GALE) == tornado) { "a gale already blowing was brought again" }
         check(brought(Manifestation.FOG, already = gale).isEmpty()) { "a gale the book wrote was brought" }
         check(brought(Manifestation.FOG, setting = SpendingSetting(emptyMap(), emptySet())).isEmpty()) { "a gale came under a roof" }

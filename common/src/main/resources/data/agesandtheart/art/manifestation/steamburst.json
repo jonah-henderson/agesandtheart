@@ -1,0 +1,14 @@
+{
+  "_comment": [
+    "How steam bursts from the rock, dial by dial (design 5.2.2): `often` how often one opens near each player, `heat` how",
+    "hard it scalds, `long` how long it blows, and `size` how far it reaches. The three seconds it hisses for are on no",
+    "dial. Harmful throughout, and it breaks nothing. Leans warm."
+  ],
+  "dials": {
+    "often": {"tier": 2, "most": 4},
+    "heat": {"tier": 2, "most": 4},
+    "long": {"tier": 2, "most": 4},
+    "size": {"tier": 2, "most": 4}
+  },
+  "leans": {"temperature": 0.4}
+}

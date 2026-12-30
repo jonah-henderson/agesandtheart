@@ -281,6 +281,13 @@ enum class Phenomenon(
      * It befalls nothing as a phenomenon; the end runs on its own clock.
      */
     ASTEROID("asteroid"),
+
+    /**
+     * Steam that bursts from bare rock near whoever is about ([co.voik.agesandtheart.age.phenomena.SteamBursts]). It
+     * hisses for three seconds, then jets straight out of the face it opened in; a block over it ends it. What it
+     * denies is hiding from the rest in a cave. Insists on no weather.
+     */
+    STEAMBURST("steamburst", inflictedBy = Manifestation.STEAMBURST),
     ;
 
     override val aspect = Aspect.PHENOMENA
@@ -298,7 +305,7 @@ enum class Phenomenon(
     val needsWeather: Boolean get() = insistsOn != WeatherConditions.ORDINARY
 
     /** Whether a roof over the Age keeps it out: all but what happens in the ground, on it, or in the air anywhere. */
-    val needsOpenSky: Boolean get() = this != TECTONICS && this != OVERGROWTH && this != FOG
+    val needsOpenSky: Boolean get() = this != TECTONICS && this != OVERGROWTH && this != FOG && this != STEAMBURST
 
     /**
      * The dials this phenomenon has, said of it alone: how often it comes where it comes and goes, how hard it
@@ -312,6 +319,7 @@ enum class Phenomenon(
                 Prism.COLOUR_CYCLE_PACE,
             )
             SANDFALL -> listOf(Phenomena.FREQUENCY, Phenomena.STRENGTH, Phenomena.PACE, Phenomena.SIZE)
+            STEAMBURST -> listOf(Phenomena.FREQUENCY, Phenomena.STRENGTH, Phenomena.SIZE)
             TORNADO -> listOf(Phenomena.FREQUENCY, Phenomena.STRENGTH, Phenomena.PACE)
             TEMPEST, BLIZZARD, FOG, TECTONICS, DELUGE, GALE -> listOf(Phenomena.FREQUENCY, Phenomena.STRENGTH)
             // A colour said of the phenomena is laid on the curtain or the bow itself, which wear their own (`phenomenaColoured`).

@@ -1,0 +1,15 @@
+{
+  "_comment": "The natural rock steam may burst from (SteamBursts), beside whatever an Age's own rock is made of. Nothing that is only built with, so a walled room is a refuge.",
+  "values": [
+    "#minecraft:base_stone_overworld",
+    "#minecraft:base_stone_nether",
+    "#minecraft:terracotta",
+    "minecraft:sandstone",
+    "minecraft:red_sandstone",
+    "minecraft:calcite",
+    "minecraft:dripstone_block",
+    "minecraft:smooth_basalt",
+    "minecraft:end_stone",
+    "minecraft:magma_block"
+  ]
+}

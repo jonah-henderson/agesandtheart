@@ -254,16 +254,16 @@ class ResolutionCheck : FunSpec({
         check(Phenomena.colourOf(meteors, Phenomenon.METEORS) == "red") { "red meteors burned ${Phenomena.colourOf(meteors, Phenomenon.METEORS)}" }
     }
 
-    test("an amount said of all phenomena says how many come, any named among them: six to eight at plentiful") {
+    test("an amount said of all phenomena says how many come, any named among them: seven to nine at plentiful") {
         val seeds = 0L..<40L
         fun broughtBy(row: String) = seeds.map { seed ->
             Phenomena.claimsIn(resolved(row, seed).composition.optionsFor(Aspect.PHENOMENA)).map { it.value }
         }
         fun howManyIn(row: String) = broughtBy(row).map { it.size }.toSet()
         val plentiful = howManyIn("age plentiful phenomena")
-        check(plentiful == setOf(6, 7, 8)) { "plentiful phenomena brought $plentiful" }
+        check(plentiful == setOf(7, 8, 9)) { "plentiful phenomena brought $plentiful" }
         val teeming = howManyIn("age teeming phenomena")
-        check(teeming == setOf(8, 9, 10)) { "teeming phenomena brought $teeming" }
+        check(teeming == setOf(9, 10, 11)) { "teeming phenomena brought $teeming" }
         val few = howManyIn("age few phenomena")
         check(few == setOf(1, 2)) { "few phenomena brought $few" }
         check(howManyIn("age plentiful sandfall") == setOf(1)) { "plentiful sandfall brought more than its sandfall" }
@@ -272,7 +272,7 @@ class ResolutionCheck : FunSpec({
         val withInfernos = broughtBy("age plentiful inferno phenomena")
         check(withInfernos.all { Phenomenon.INFERNO.key in it }) { "plentiful inferno phenomena left the inferno out" }
         val howManyWithInfernos = withInfernos.map { it.size }.toSet()
-        check(howManyWithInfernos == setOf(6, 7, 8)) { "plentiful inferno phenomena brought $howManyWithInfernos" }
+        check(howManyWithInfernos == setOf(7, 8, 9)) { "plentiful inferno phenomena brought $howManyWithInfernos" }
         val inferno = resolved("age plentiful inferno phenomena").composition.optionsFor(Aspect.PHENOMENA)
         val burns = Phenomena.claimFor(inferno, Phenomenon.INFERNO)?.density
         check(burns == Rung.ORDINARY) { "plentiful inferno phenomena burned at $burns" }

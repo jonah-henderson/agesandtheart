@@ -1,0 +1,9 @@
+{
+  "_comment": [
+    "Being scalded by a burst of steam (design 5.2.2). Not fire, so fire resistance is no help. A whole deretheni suit",
+    "refuses it (#agesandtheart:withstood_by_suit)"
+  ],
+  "message_id": "steam",
+  "scaling": "when_caused_by_living_non_player",
+  "exhaustion": 0.1
+}

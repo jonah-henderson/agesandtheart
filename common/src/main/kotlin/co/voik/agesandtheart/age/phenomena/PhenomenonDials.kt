@@ -110,6 +110,34 @@ data class TornadoDials(val often: Double, val size: Double, val pace: Double = 
 }
 
 /**
+ * A steam burst's: [often] how often one opens, [heat] how hard it scalds, [long] how long it blows, and [size] how far
+ * it reaches. A size word counts in full, as a tornado's does.
+ */
+data class SteamDials(val often: Double, val heat: Double, val long: Double, val size: Double) {
+
+    /** How far a jet reaches, in blocks: four, eight at the furthest and three for a small one. */
+    val reach: Double
+        get() = ORDINARY_REACH + size * (if (size < 0.0) SMALLER_BY else SteamBursts.MOST_REACH - ORDINARY_REACH)
+
+    /** How long a jet blows, in seconds, before the draw moves it a little. */
+    val seconds: Double get() = ORDINARY_SECONDS + long * (SteamBursts.MOST_SECONDS - ORDINARY_SECONDS)
+
+    companion object {
+        fun of(spending: Spending, befalling: Befalling = Befalling.ORDINARY) = SteamDials(
+            often = spending.reach(Manifestation.STEAMBURST, Manifestation.BURSTS_OFTEN),
+            heat = harderBy(spending.reach(Manifestation.STEAMBURST, Manifestation.BURSTS_HEAT), befalling.strength),
+            long = spending.reach(Manifestation.STEAMBURST, Manifestation.BURSTS_LONG),
+            size = (spending.reach(Manifestation.STEAMBURST, Manifestation.BURSTS_SIZE) + befalling.size)
+                .coerceIn(GENTLEST_REACH, WHOLE_REACH),
+        )
+
+        private const val ORDINARY_REACH = 4.0
+        private const val SMALLER_BY = 2.0
+        private const val ORDINARY_SECONDS = 4.0
+    }
+}
+
+/**
  * A blizzard's: [often] how often a storm comes, [long] how long each lasts, [visibility] how close the
  * whiteout closes in and how hard the snow drifts, [frostbite] how fast the cold gets into you.
  */

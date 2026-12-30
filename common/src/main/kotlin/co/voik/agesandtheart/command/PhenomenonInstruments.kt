@@ -35,6 +35,8 @@ import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.AABB
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.EntitySpawnReason
+import co.voik.agesandtheart.age.phenomena.SteamBursts
+import co.voik.agesandtheart.age.phenomena.SteamDials
 import co.voik.agesandtheart.age.phenomena.Tornado
 
 internal object PhenomenonInstruments {
@@ -44,6 +46,7 @@ internal object PhenomenonInstruments {
         age.then(strikeSubcommand())
             .then(sandfallSubcommand())
             .then(tornadoSubcommand())
+            .then(steamSubcommand())
             .then(meteorsSubcommand())
             .then(weatherSubcommand())
             .then(tideSubcommand())
@@ -128,6 +131,7 @@ internal object PhenomenonInstruments {
     }
 
     private const val DISTANCE_ARGUMENT = "distance"
+    private const val HEAT_ARGUMENT = "heat"
 
     /** Far enough that `/age strike` does not land on the caster, near enough to watch it land. */
     private const val DEFAULT_STRIKE_DISTANCE = 12
@@ -520,6 +524,31 @@ internal object PhenomenonInstruments {
                             ),
                     ),
             )
+
+    /**
+     * `/age steam [<size>] [<heat>]` — a burst of steam from the rock being looked at, each dial that percent of the way
+     * to its most, blowing for as long as an ordinary one.
+     */
+    private fun steamSubcommand(): LiteralArgumentBuilder<CommandSourceStack> {
+        fun given(context: CommandContext<CommandSourceStack>, argument: String): Double =
+            runCatching { IntegerArgumentType.getInteger(context, argument) }.getOrDefault(NONE_OF_A_DIAL).toDouble() / ALL_OF_A_DIAL
+        fun run(context: CommandContext<CommandSourceStack>): Int {
+            val source = context.source
+            val from = source.player?.eyePosition ?: source.position
+            val dials = SteamDials(often = 0.0, heat = given(context, HEAT_ARGUMENT), long = 0.0, size = given(context, SIZE_ARGUMENT))
+            val burst = SteamBursts.openToward(source.level, from, Vec3.directionFromRotation(source.rotation), dials)
+            if (burst == null) {
+                source.sendFailure(Component.literal("No steam: no bare rock that way, within ten blocks"))
+                return FAILURE
+            }
+            source.sendSuccess({ Component.literal("Steam will burst at ${burst.blockX} ${burst.blockY} ${burst.blockZ}") }, true)
+            return SUCCESS
+        }
+        return Commands.literal("steam").executes(::run).then(
+            Commands.argument(SIZE_ARGUMENT, IntegerArgumentType.integer(0, ALL_OF_A_DIAL)).executes(::run)
+                .then(Commands.argument(HEAT_ARGUMENT, IntegerArgumentType.integer(0, ALL_OF_A_DIAL)).executes(::run)),
+        )
+    }
 
     /**
      * `/age tornado [<distance>] [<size>]` — a tornado reaching down [distance] blocks ahead, [size] percent of the way

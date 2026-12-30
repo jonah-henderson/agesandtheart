@@ -84,6 +84,16 @@ class SpendingCheck : FunSpec({
         }
     }
 
+    /** An older Age's draw must not move, and a manifestation that took part unsold would move it by its leaning alone. */
+    test("what is not sold yet is never bought, and is the last manifestation there is") {
+        val older = SpendingSetting.UNKNOWN.copy(notSoldYet = setOf(Manifestation.STEAMBURST))
+        check(Manifestation.entries.last() in older.notSoldYet) { "a later manifestation needs a generator version of its own" }
+        for (seed in seeds) for (flaws in 4..30) {
+            val bought = spent(flaws, seed, older)
+            check(bought.bought(Manifestation.STEAMBURST) == 0) { "$flaws flaws under seed $seed bought steam" }
+        }
+    }
+
     test("a collapse always comes with cave-ins and worsening wounds, where the Age can show them") {
         val collapsing = seeds.flatMap { seed -> (7..30).map { flaws -> spent(flaws, seed) } }
             .filter { it.bought(Manifestation.COLLAPSE) > 0 }
@@ -408,4 +418,5 @@ internal val SHIPPED_LADDERS = mapOf(
         leans = mapOf("humidity" to 0.6, "temperature" to 0.3),
         needs = setOf(Showing.OPEN_SKY),
     ),
+    Manifestation.STEAMBURST to Ladder.flat(Manifestation.STEAMBURST, tier = 2, most = 4).copy(leans = mapOf("temperature" to 0.4)),
 )

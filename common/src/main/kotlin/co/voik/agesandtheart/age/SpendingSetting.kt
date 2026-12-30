@@ -64,13 +64,15 @@ enum class Showing(private val key: String) : StringRepresentable {
  * What a finished Age is like, as far as choosing what its instability shows: its climate on each axis, from
  * −1 to 1, what it [has] for a manifestation to show on, and the parameters its book [written] a value for, as
  * `page.parameter`. And whether one manifestation gives way to another in it ([Ladder.yieldsTo]), as none did in an Age
- * written before [FIRST_GENERATOR_THAT_YIELDS].
+ * written before [FIRST_GENERATOR_THAT_YIELDS]. What is [notSoldYet] takes no part in its draw, which then comes out as it
+ * did before there was such a manifestation: it must be the last of [Manifestation]'s entries.
  */
 data class SpendingSetting(
     val climate: Map<String, Double>,
     val has: Set<Showing>,
     val written: Set<String> = emptySet(),
     val somethingYields: Boolean = true,
+    val notSoldYet: Set<Manifestation> = emptySet(),
 ) {
     companion object {
         /** An Age nothing is known about: vanilla's whole climate, and nothing promised to show on but its weather. */
@@ -121,7 +123,10 @@ data class SpendingSetting(
             seed: Long,
             generatorVersion: Int = AgeRecipe.CURRENT_GENERATOR_VERSION,
         ): SpendingSetting {
-            val read = of(composition).copy(somethingYields = generatorVersion >= FIRST_GENERATOR_THAT_YIELDS)
+            val read = of(composition).copy(
+                somethingYields = generatorVersion >= FIRST_GENERATOR_THAT_YIELDS,
+                notSoldYet = if (generatorVersion < FIRST_GENERATOR_OF_STEAM) setOf(Manifestation.STEAMBURST) else emptySet(),
+            )
             if (composition == null) return read
             val weighing = BiomeWeighing.ofGenerator(generatorVersion)
             val grown = alreadyRead.of(server).computeIfAbsent(Read(composition, template, seed, weighing)) {
@@ -131,6 +136,7 @@ data class SpendingSetting(
         }
 
         private const val FIRST_GENERATOR_THAT_YIELDS = 35
+        private const val FIRST_GENERATOR_OF_STEAM = 36
 
         private data class Read(val composition: AgeComposition, val template: AgeTemplate, val seed: Long, val weighing: BiomeWeighing)
 

@@ -132,6 +132,7 @@
     "tornado": 0.5,
     "overgrowth": 0.2,
     "fog": 0.2,
+    "steamburst": 0.25,
     "gale": 0.15,
     "tempest": 0.1,
     "deluge": 0.05,

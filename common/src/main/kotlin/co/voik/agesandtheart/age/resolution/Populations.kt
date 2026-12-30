@@ -347,8 +347,8 @@ internal fun amountSaidOfTheWhole(speaking: List<Landing>, pool: Pool): Double? 
 
 /**
  * How many of the [poolSize] members of a pool that starts empty [amount] said of the whole of it brings about. More
- * than ordinary, the share `amount / (amount + 1)` of it, give or take one: two thirds at `plentiful`, six to eight of
- * eleven phenomena, and four fifths at `teeming`. Less, one, and a second as likely as the amount: `few` is one or two.
+ * than ordinary, the share `amount / (amount + 1)` of it, give or take one: two thirds at `plentiful`, seven to nine of
+ * twelve phenomena, and four fifths at `teeming`. Less, one, and a second as likely as the amount: `few` is one or two.
  */
 private fun amountBringsAbout(amount: Double, poolSize: Int, seed: Long): Int {
     if (amount < Rung.ORDINARY) return if (unitDouble(seed) < amount) A_FEW else ONE

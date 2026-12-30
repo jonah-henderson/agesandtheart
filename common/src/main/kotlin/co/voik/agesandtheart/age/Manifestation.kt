@@ -73,6 +73,10 @@ private const val GALE_FORCE = "force"
 private const val GALE_SUDDEN = "sudden"
 private const val TORNADO_OFTEN = "often"
 private const val TORNADO_SIZE = "size"
+private const val STEAMBURST_OFTEN = "often"
+private const val STEAMBURST_HEAT = "heat"
+private const val STEAMBURST_LONG = "long"
+private const val STEAMBURST_SIZE = "size"
 
 /**
  * A way an Age shows what is wrong with it — **the things instability is spent on** (design §5.0).
@@ -262,6 +266,12 @@ enum class Manifestation(val key: String, vararg dials: String) : StringRepresen
      * its steps reach, never more than one at once. **Two dials**: how often one comes, and how wide and strong it is.
      */
     TORNADO("tornado", TORNADO_OFTEN, TORNADO_SIZE),
+
+    /**
+     * Steam bursts from bare rock near whoever is in the Age. **Four dials** (design §5.2.2): how often one opens, how
+     * hard it scalds, how long it blows, and how far it reaches.
+     */
+    STEAMBURST("steamburst", STEAMBURST_OFTEN, STEAMBURST_HEAT, STEAMBURST_LONG, STEAMBURST_SIZE),
     ;
 
     /** What this manifestation's ladder sells steps of, in the order its file is read. */
@@ -301,6 +311,18 @@ enum class Manifestation(val key: String, vararg dials: String) : StringRepresen
 
         /** How wide, and so how strong, a tornado is. */
         const val TWISTERS_SIZE = TORNADO_SIZE
+
+        /** How often a burst of steam opens. */
+        const val BURSTS_OFTEN = STEAMBURST_OFTEN
+
+        /** How hard a burst of steam scalds. */
+        const val BURSTS_HEAT = STEAMBURST_HEAT
+
+        /** How long a burst of steam blows. */
+        const val BURSTS_LONG = STEAMBURST_LONG
+
+        /** How far a burst of steam reaches. */
+        const val BURSTS_SIZE = STEAMBURST_SIZE
 
         /** How often a sand column comes, and how many may stand at once. */
         const val COLUMNS_OFTEN = SANDFALL_OFTEN
@@ -719,7 +741,8 @@ data class Spending(
             fun ladderOf(manifestation: Manifestation) = ladders[manifestation] ?: Ladder.ordinaryFor(manifestation)
 
             val random = XoroshiroRandomSource(seed xor DRAW_SALT)
-            val leanings = Manifestation.entries.associateWith { manifestation ->
+            val everySold = Manifestation.entries.filterNot { it in setting.notSoldYet }
+            val leanings = everySold.associateWith { manifestation ->
                 val ladder = ladderOf(manifestation)
                 leaningFrom(random.nextDouble()) * climateLean(ladder, setting) * ladder.weight
             }
@@ -753,7 +776,7 @@ data class Spending(
              * what is already bought** there, so an Age coming apart shows a few things strongly rather than every
              * one of them a little, and two collapsing Ages differ. [among] is every tier to try, in order.
              */
-            fun buyOneAt(among: Iterable<Int>, sold: List<Manifestation> = Manifestation.entries) {
+            fun buyOneAt(among: Iterable<Int>, sold: List<Manifestation> = everySold) {
                 for (trying in among) {
                     val open = sold.filterNot(::isShutOut)
                         .associateWith { dialsOpenAt(it, trying) }
@@ -782,7 +805,7 @@ data class Spending(
 
             // **Richness buys a share of what is on sale** (Jonah, 2026-12-26), so what a score brings holds however many
             // manifestations there are, and never the collapse, which it brings outright or not at all.
-            val soldForRichness = Manifestation.entries.filter { it != Manifestation.COLLAPSE }
+            val soldForRichness = everySold.filter { it != Manifestation.COLLAPSE }
             val onSale = soldForRichness.filter { setting.has.containsAll(ladderOf(it).needs) }
                 .sumOf { manifestation -> ladderOf(manifestation).dials.values.sumOf { it.most } }
             val richest = tierOfRichness(instability.richness)

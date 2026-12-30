@@ -125,6 +125,7 @@ object ClientRegistrations {
         // The storm is a clock standing in the sky and is drawn by the sky, not as an entity.
         RendererForEntity(AgeContent.METEOR_STORM) { NoopRenderer(it) },
         RendererForEntity(AgeContent.CAVE_IN) { NoopRenderer(it) },
+        RendererForEntity(AgeContent.STEAM_BURST) { NoopRenderer(it) },
         RendererForEntity(AgeContent.CRUMBLING_COLUMN) { NoopRenderer(it) },
         // Birch's boats until the asset pass: a boat's texture follows its model layer, which no tint reaches.
         RendererForEntity(PalmWood.BOAT) { BoatRenderer(it, ModelLayers.BIRCH_BOAT) },

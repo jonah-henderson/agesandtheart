@@ -372,8 +372,8 @@ When shared code needs something loader-specific, it goes through an interface, 
 - **`EmptyLevelTickersMixin`** — a level with nobody in it takes the block entities of unloaded chunks off its list, which
   vanilla only does as it ticks the rest. Anything that went on loading chunks there piled them up, and the next player to
   arrive met millions. Neither loader has an event for a level that is not ticking.
-- **`ServerGamePacketListenerImplMixin`** — a player a tornado holds up is not kicked for flying
-  (`TornadoWinds.isHeldUp`). Its orbit keeps a player off the ground as long as it pleases, past the eighty ticks a
+- **`ServerGamePacketListenerImplMixin`** — a player a tornado or a jet of steam holds up is not kicked for flying
+  (`TornadoWinds.isHeldUp`, `SteamBurst.isHeldUp`). Either keeps a player off the ground past the eighty ticks a
   server allows; `getMaximumFlyingTicks` is the one method that says how long anything may float, and neither loader
   has an event for it.
 - **`CanAttackMixin`** — a creature an Age wrote friendly attacks nothing, a passive one only what hit it, a tamable

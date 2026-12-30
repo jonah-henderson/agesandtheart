@@ -338,7 +338,7 @@ object Happenings {
             Phenomenon.TEMPEST -> if (recurrence.isConstant) NEVER_BREAKING else insistsOn
             Phenomenon.INFERNO, Phenomenon.AURORA, Phenomenon.RAINBOW,
             Phenomenon.SANDFALL, Phenomenon.METEORS, Phenomenon.TECTONICS, Phenomenon.FOG,
-            Phenomenon.OVERGROWTH, Phenomenon.GALE, Phenomenon.TORNADO, Phenomenon.ASTEROID -> insistsOn
+            Phenomenon.OVERGROWTH, Phenomenon.GALE, Phenomenon.TORNADO, Phenomenon.ASTEROID, Phenomenon.STEAMBURST -> insistsOn
         }
     }
 
@@ -386,6 +386,7 @@ object Happenings {
             Phenomenon.TORNADO -> TornadoStorms.gather(level, befalling, TornadoDials.of(spending, written, befalling.pace))
             // Nothing: an end runs on its own clock, from `AgeTick` — see [Cataclysms].
             Phenomenon.ASTEROID -> Unit
+            Phenomenon.STEAMBURST -> SteamBursts.stir(level, recurrence, SteamDials.of(spending, befalling))
         }
     }
 

@@ -1,0 +1,15 @@
+{
+  "_comment": [
+    "Steam that bursts out of bare rock, above ground and under it (design 5.2.2). `strong` is hotter and `colossal` reaches",
+    "further."
+  ],
+  "speech": "noun",
+  "kind": "phenomenon",
+  "means": [
+    {
+      "chooses": {
+        "phenomena": "steamburst"
+      }
+    }
+  ]
+}

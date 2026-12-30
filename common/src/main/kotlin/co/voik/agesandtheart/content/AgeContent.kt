@@ -17,6 +17,7 @@ import co.voik.agesandtheart.portal.LinkingPortalShape
 import co.voik.agesandtheart.age.phenomena.SandColumn
 import co.voik.agesandtheart.age.phenomena.Tornado
 import co.voik.agesandtheart.age.phenomena.CaveIn
+import co.voik.agesandtheart.age.phenomena.SteamBurst
 import co.voik.agesandtheart.age.cataclysm.Ejecta
 import co.voik.agesandtheart.age.cataclysm.ImpactSounds
 import co.voik.agesandtheart.age.phenomena.Meteor
@@ -1934,6 +1935,20 @@ object AgeContent {
         .clientTrackingRange(CAVE_IN_TRACKING_CHUNKS)
         .build(ResourceKey.create(Registries.ENTITY_TYPE, "cave_in".location()))
 
+    /**
+     * A burst of steam. See [SteamBurst]. Drawn only as the particles it throws, and never saved, since it is over in
+     * seconds.
+     */
+    val STEAM_BURST: EntityType<SteamBurst> = EntityType.Builder
+        .of({ type, level -> SteamBurst(type, level) }, MobCategory.MISC)
+        .sized(STEAM_BURST_SIZE, STEAM_BURST_SIZE)
+        .noSave()
+        .clientTrackingRange(STEAM_BURST_TRACKING_CHUNKS)
+        .build(ResourceKey.create(Registries.ENTITY_TYPE, "steam_burst".location()))
+
+    private const val STEAM_BURST_SIZE = 0.1f
+    private const val STEAM_BURST_TRACKING_CHUNKS = 4
+
     /** It has no body; the box is only what an entity must have. */
     private const val CAVE_IN_SIZE = 0.5f
     private const val CAVE_IN_TRACKING_CHUNKS = 6
@@ -2101,6 +2116,7 @@ object AgeContent {
         "descriptive_book".location() to BOOK_ENTITY,
         "sand_column".location() to SAND_COLUMN,
         "tornado".location() to TORNADO,
+        "steam_burst".location() to STEAM_BURST,
         "volcanic_bomb".location() to VOLCANIC_BOMB,
         FLASH_BOMB_ID to FLASH_BOMB_ENTITY,
         "lava_droplet".location() to LAVA_DROPLET,

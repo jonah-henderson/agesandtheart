@@ -74,6 +74,15 @@
       "cavernous": 0.5
     }
   },
+  "steamburst": {
+    "_comment": "Scalding water out of the rock: `hot` first, `stony` for where it comes from, and `hostile` a good way under the rest, since a step aside answers it.",
+    "tags": {
+      "hot": 0.8,
+      "stony": 0.6,
+      "hostile": 0.6,
+      "watery": 0.3
+    }
+  },
   "deluge": {
     "_comment": "The sea coming up under rain that will not stop, so `watery` is the whole of what it is made of and what it leaves -- the only phenomenon in the set to carry it at one. `hostile` a shade under the blizzard's: a deluge takes the ground rather than taking you, and a writer who builds up is simply not in danger from it. `dark` because a drowned Age is one whose caves and low ground have gone under, and `eroded` for what a risen sea leaves of a coastline.",
     "tags": {

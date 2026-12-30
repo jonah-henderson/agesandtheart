@@ -7,13 +7,15 @@
     "What is brought comes at once, does not let up, and climbs to its strongest as the collapse ends. It brings",
     "nothing itself.",
     "",
-    "Every collapse comes with cave-ins, so nothing need bring those. No deluge, which costs too much beside the",
+    "Every collapse comes with cave-ins, so nothing need bring those, and every one brings steam. No deluge, which costs too much beside the",
     "rest (Jonah, 2026-12-29)."
   ],
   "brings": {
     "fog": ["gale"],
     "blizzard": ["gale"],
     "gale": ["tornado"],
-    "tempest": ["tornado"]
+    "tempest": ["tornado"],
+    "inferno": ["steamburst"],
+    "tectonics": ["steamburst"]
   }
 }
