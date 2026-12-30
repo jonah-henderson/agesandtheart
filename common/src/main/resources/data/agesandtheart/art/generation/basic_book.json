@@ -4,332 +4,213 @@
   "terminals": "word",
   "rules": {
     "book": [
-      {"weight":5.0,"produce":["[curiosity_age]"]},
-      {"produce":["[rare_material_age]"]}
+      {"weight":4.0,"produce":["[formation_age]"]},
+      {"weight":4.0,"produce":["[creature_age]"]},
+      {"weight":4.0,"produce":["[phenomenon_age]"]},
+      {"weight":4.0,"produce":["[sky_age]"]},
+      {"weight":3.0,"produce":["[underground_age]"]},
+      {"weight":3.0,"produce":["[growing_age]"]},
+      {"weight":3.0,"produce":["[water_age]"]},
+      {"weight":3.0,"produce":["[mood_age]"]},
+      {"weight":3.0,"produce":["[country_age]"]},
+      {"weight":4.0,"produce":["[wonder_age]"]},
+      {"weight":6.0,"produce":["[half_answer]"]}
     ],
-    "rare_material_age": [
-      {"produce":["[arc_crystal_age]"]},
-      {"produce":["[phasmium_age]"]},
-      {"produce":["[rime_crystal_age]"]},
-      {"produce":["[temperstone_age]"]},
-      {"produce":["[astrite_age]"]}
+    "formation_age": [
+      {"produce":["[land]","age","[formation]","[sky]","[underground]"]},
+      {"produce":["[land]","age","[formation]","[sky]","[ground]"]},
+      {"produce":["[land]","age","[formation]","[air]","[life]"]},
+      {"produce":["[land]","age","[formation]","[curtain]","[ground]"]},
+      {"produce":["flat","age","[formation]","[other_formation]","[sky]"]}
     ],
-    "curiosity_age": [
-      {"produce":["[mood]","age","[open_curious_landmass]","[look_beside_a_mood]"]},
-      {"produce":["[mood]","age","[landmass_beside_a_mood]","[thing_beside_a_mood]"]},
-      {"weight":4.0,"produce":["age","[open_curious_landmass]","[look]","[thing]"]},
-      {"weight":2.0,"produce":["age","[open_curious_landmass]","[look]","[landed_thing]","[mild_climate]"]},
-      {"produce":["age","[open_curious_landmass]","[bare_look]","[bare_thing]","[barren_climate]"]},
-      {"produce":["age","[curious_landmass]","[thing_beside_a_sea]","[sea]"]},
-      {"produce":["[palm_beach_age]"]},
-      {"produce":["[windswept_age]"]},
-      {"produce":["[arboreal_age]"]},
-      {"produce":["[hazy_age]"]},
-      {"produce":["age","[open_landmass]","[landmass_manner]","landmass","[look]","[landed_thing]"]}
+    "formation": [
+      {"weight":3.0,"produce":["[stuff]","[shape]"]},
+      {"weight":3.0,"produce":["[layout]","[stuff]","[shape]"]},
+      {"weight":2.0,"produce":["[size]","[stuff]","[shape]"]},
+      {"produce":["[quantity]","[stuff]","[shape]"]},
+      {"produce":["fallen","[stuff]","obelisks"]},
+      {"produce":["ordered","megaliths"]},
+      {"produce":["monuments"]}
     ],
-    "windswept_age": [
-      {"weight":2.0,"produce":["age","windswept","landmass","[barren_climate]"]},
-      {"produce":["age","windswept","landmass","[bare_look]","[bare_thing]"]},
-      {"produce":["age","windswept","landmass","[sky]","[stone]","pedestals"]}
+    "other_formation": [
+      {"produce":["[stone]","pits"]},
+      {"produce":["[heap]","piles"]},
+      {"produce":["cactus","stalks"]},
+      {"produce":["[quantity]","boulders"]},
+      {"produce":["[stone]","deposits"]}
     ],
-    "hazy_age": [
-      {"produce":["[haze]","age","[curious_landmass]","[bare_thing]"]}
+    "shape": [
+      {"produce":["arches"]},
+      {"produce":["boulders"]},
+      {"produce":["obelisks"]},
+      {"produce":["pyramids"]},
+      {"produce":["rings"]},
+      {"produce":["spikes"]},
+      {"produce":["pedestals"]},
+      {"produce":["spires"]}
     ],
-    "haze": [
-      {"produce":["ashen"]},
-      {"produce":["dusty"]},
-      {"produce":["smothered"]}
+    "layout": [
+      {"produce":["concentric"]},
+      {"produce":["gridded"]},
+      {"produce":["clustered"]},
+      {"produce":["dense"]},
+      {"produce":["sparse"]},
+      {"produce":["scattered"]}
     ],
-    "arboreal_age": [
-      {"weight":2.0,"produce":["age","arboreal","landmass","[mild_climate]"]},
-      {"produce":["age","arboreal","landmass","[look_beside_leaves]","[colour]","leaves"]}
+    "stuff": [
+      {"weight":3.0,"produce":["[stone]"]},
+      {"weight":2.0,"produce":["[glass]"]},
+      {"weight":2.0,"produce":["[glowing]"]},
+      {"weight":2.0,"produce":["[painted]"]},
+      {"produce":["[built]"]}
     ],
-    "look_beside_leaves": [
-      {"weight":4.0,"produce":["[sky]"]},
-      {"weight":2.0,"produce":["[aurora]"]},
-      {"weight":2.0,"produce":["[rainbow]"]},
-      {"weight":2.0,"produce":["[colour]","grass"]},
-      {"produce":["[moon]"]},
-      {"produce":["[weather]"]}
+    "creature_age": [
+      {"produce":["[land]","age","[temper]","monsters","[sky]","[formation]"]},
+      {"produce":["[land]","age","[temper]","monsters","[night]","[ground]"]},
+      {"produce":["[land]","age","[temper]","monsters","[air]","[underground]"]},
+      {"produce":["[land]","age","[temper]","arthropods","[night]","[ground]"]},
+      {"produce":["[land]","age","[temper]","undead","[sky]","[formation]"]},
+      {"produce":["[land]","age","aggressive","[beast]","[sky]","[ground]"]},
+      {"produce":["[land]","age","savage","[beast]","[sky]","[formation]"]},
+      {"produce":["[land]","age","[quantity]","[beast]","[ground]","[sky]"]},
+      {"produce":["[land]","age","charged","creeper","[sky]","[formation]"]},
+      {"produce":["end","age","friendly","inhabitants","[colour]","stars"]},
+      {"produce":["nether","age","[temper]","monsters","[formation]"]}
     ],
-    "palm_beach_age": [
-      {"weight":2.0,"produce":["age","[palm_landmass]","palm_beach","biomes","[palm_climate]"]},
-      {"produce":["age","[palm_landmass]","[look]","palm_beach","biomes"]}
+    "temper": [
+      {"weight":3.0,"produce":["tamable"]},
+      {"weight":2.0,"produce":["friendly"]},
+      {"weight":2.0,"produce":["passive"]}
     ],
-    "palm_landmass": [
-      {"weight":3.0,"produce":["insular","landmass"]},
-      {"weight":3.0,"produce":["archipelagic","landmass"]},
-      {"produce":["[size]","insular","landmass"]}
+    "beast": [
+      {"produce":["herds"]},
+      {"produce":["beasts"]},
+      {"produce":["fliers"]}
     ],
-    "palm_climate": [
-      {"produce":["tropical","climate"]},
-      {"produce":["warm","climate"]}
+    "phenomenon_age": [
+      {"weight":2.0,"produce":["[land]","age","tornado","phenomena","[sky]","[formation]"]},
+      {"weight":2.0,"produce":["[land]","age","gale","phenomena","[compass]","wind","[formation]","[sky]"]},
+      {"weight":2.0,"produce":["[warm_land]","age","sandfall","phenomena","[warm_sky]","[dry_formation]"]},
+      {"weight":2.0,"produce":["[land]","age","tectonics","phenomena","[sky]","[formation]"]},
+      {"weight":2.0,"produce":["[land]","age","fog","phenomena","[formation]","[ground]"]},
+      {"weight":2.0,"produce":["[land]","age","overgrowth","phenomena","[colour]","flowers","[sky]"]},
+      {"produce":["[land]","age","inferno","phenomena","[warm_sky]","[dry_formation]"]},
+      {"produce":["ashen","age","inferno","phenomena","black","clouds","[dry_formation]"]},
+      {"produce":["snowfall","age","birch","trees","[sky]","[formation]"]},
+      {"produce":["[land]","age","[size]","rainbow","[sky]","[formation]"]}
     ],
-    "curious_landmass": [
-      {"weight":3.0,"produce":["[typical_landmass]","landmass"]},
-      {"weight":2.0,"produce":["[size]","[sized_landmass]","landmass"]},
-      {"produce":["[typical_landmass]","[stone]","landmass"]}
+    "sky_age": [
+      {"produce":["[land]","age","[colour]","sun","[colour]","sun","[formation]"]},
+      {"produce":["[land]","age","eclipsing","moon","[colour]","sun","[formation]"]},
+      {"produce":["[land]","age","[turned_sun]","[formation]","[ground]"]},
+      {"produce":["[land]","age","[compass]","rising","moon","[colour]","sky","[formation]"]},
+      {"produce":["[land]","age","prismatic","rainbow","[colour]","sky","[formation]"]},
+      {"produce":["[land]","age","unbroken","clouds","[glowing]","[shape]","[life]"]},
+      {"produce":["[land]","age","[cloud_shape]","[colour]","clouds","[colour]","sky","[formation]"]},
+      {"produce":["[land]","age","unfading","[colour]","sky","[formation]","[ground]"]},
+      {"produce":["[land]","age","high","clouds","[compass]","wind","[formation]","[ground]"]},
+      {"produce":["[land]","age","low","clouds","[colour]","sun","[formation]","[life]"]},
+      {"produce":["[land]","age","lightless","sky","[glowing]","[shape]","[ground]"]},
+      {"produce":["sunless","age","[glowing]","[shape]","[underground]"]},
+      {"produce":["[land]","age","[curtain]","bright","stars","[ground]"]},
+      {"produce":["[land]","age","charged","weather","[colour]","clouds","[formation]"]}
     ],
-    "landmass_beside_a_mood": [
-      {"weight":3.0,"produce":["[typical_landmass]","landmass"]},
-      {"weight":2.0,"produce":["[size]","[sized_landmass]","landmass"]}
+    "turned_sun": [
+      {"produce":["west","rising","sun","east","setting","sun"]},
+      {"produce":["north","rising","sun","south","setting","sun"]},
+      {"produce":["south","rising","sun","north","setting","sun"]}
     ],
-    "open_curious_landmass": [
-      {"weight":3.0,"produce":["[open_landmass]","landmass"]},
-      {"weight":2.0,"produce":["[size]","[open_sized_landmass]","landmass"]},
-      {"produce":["[open_landmass]","[stone]","landmass"]}
+    "underground_age": [
+      {"weight":3.0,"produce":["[land]","age","[underground]","[vein]","[sky]"]},
+      {"produce":["[land]","age","[underground]","geodes","[sky]"]},
+      {"produce":["[land]","age","rich","ores","[vein]","[sky]","[formation]"]},
+      {"produce":["[land]","age","[underground]","[glowing]","deposits","[ground]"]},
+      {"produce":["[size]","delved","age","[glowing]","veins"]},
+      {"produce":["cleft","age","[vein]","[air]","[formation]"]}
     ],
-    "landmass_manner": [
-      {"produce":["stepped"]},
-      {"produce":["ordered"]},
-      {"produce":["worn"]},
-      {"produce":["subdued"]},
-      {"produce":["low"]}
+    "vein": [
+      {"weight":2.0,"produce":["[ore]","veins"]},
+      {"produce":["[glowing]","veins"]},
+      {"produce":["[stone]","veins"]}
     ],
-    "look": [
-      {"weight":4.0,"produce":["[sky]"]},
-      {"weight":2.0,"produce":["[aurora]"]},
-      {"weight":2.0,"produce":["[rainbow]"]},
-      {"weight":2.0,"produce":["[ground]"]},
-      {"produce":["[moon]"]},
-      {"produce":["[weather]"]}
+    "growing_age": [
+      {"weight":3.0,"produce":["[plain_land]","age","[tree]","trees","[sky]","[ground_colour]"]},
+      {"produce":["[plain_land]","age","[tree]","trees","fallen","leaves","[air]"]},
+      {"produce":["[plain_land]","age","[quantity]","flowers","[petal]","patches","[sky]"]},
+      {"produce":["[plain_land]","age","[heap]","piles","[heap]","piles","[sky]"]},
+      {"produce":["[plain_land]","age","beds","piles","[sky]","[life]"]},
+      {"produce":["[plain_land]","age","moss","plentiful","plants","[air]","[underground]"]},
+      {"produce":["[plain_land]","age","plentiful","fungi","[air]","[underground]"]},
+      {"produce":["[plain_land]","age","[colour]","leaves","[colour]","grass","[colour]","sky"]},
+      {"produce":["arboreal","age","[sky]","[colour]","leaves"]},
+      {"produce":["arboreal","age","[sky]","[life]"]},
+      {"produce":["fallen","trees","age","[sky]","[formation]"]},
+      {"produce":["verdant","biomes","[plain_land]","age","[air]","[life]"]}
     ],
-    "look_beside_a_mood": [
-      {"weight":4.0,"produce":["[sky]"]},
-      {"weight":2.0,"produce":["[aurora]"]},
-      {"weight":2.0,"produce":["[rainbow]"]},
-      {"weight":2.0,"produce":["[ground_beside_a_mood]"]},
-      {"produce":["[weather]"]}
+    "tree": [
+      {"produce":["cherry"]},
+      {"produce":["pale_oak"]},
+      {"produce":["dark_oak"]},
+      {"produce":["mangrove"]},
+      {"produce":["birch"]}
     ],
-    "thing_beside_a_mood": [
-      {"weight":3.0,"produce":["[formation]"]},
-      {"weight":3.0,"produce":["[underground_beside_a_mood]"]}
+    "petal": [
+      {"produce":["pink_petals"]},
+      {"produce":["poppy"]},
+      {"produce":["allium"]},
+      {"produce":["cornflower"]},
+      {"produce":["wildflowers"]}
     ],
-    "thing": [
-      {"weight":4.0,"produce":["[landed_thing]"]},
-      {"produce":["[sea]"]}
+    "heap": [
+      {"produce":["hay_block"]},
+      {"produce":["pumpkin"]},
+      {"produce":["melon"]},
+      {"produce":["bone_block"]},
+      {"produce":["bookshelf"]}
     ],
-    "landed_thing": [
-      {"weight":3.0,"produce":["[formation]"]},
-      {"weight":3.0,"produce":["[underground]"]},
-      {"weight":2.0,"produce":["[life]"]}
+    "water_age": [
+      {"produce":["[island]","age","palm_beach","biomes","tropical","climate","[sky]","fliers"]},
+      {"produce":["[island]","age","reefs","fish","shallow","sea","[colour]","waters"]},
+      {"produce":["[island]","age","[cold_block]","icebergs","cold","climate","[sky]"]},
+      {"produce":["[wet_land]","age","flooded","sea","mangrove","trees","[air]"]},
+      {"produce":["[wet_land]","age","water","springs","clear","waters","[colour]","leaves","[sky]"]},
+      {"produce":["[wet_land]","age","murky","waters","inky","sky","[formation]"]},
+      {"produce":["[wet_land]","age","whalefall","[colour]","waters","[sky]"]},
+      {"produce":["[wet_land]","age","[bed]","beds","lakes","[colour]","waters","[sky]"]},
+      {"produce":["[wet_land]","age","empty","sea","[sky]","[formation]"]},
+      {"produce":["[wet_land]","age","molten","sea","[stone]","[shape]"]}
     ],
-    "thing_beside_a_sea": [
-      {"weight":3.0,"produce":["[formation]"]},
-      {"weight":3.0,"produce":["[underground_beside_a_sea]"]},
-      {"weight":2.0,"produce":["[life_beside_a_sea]"]}
-    ],
-    "bare_look": [
-      {"weight":4.0,"produce":["[sky]"]},
-      {"weight":2.0,"produce":["[aurora]"]},
-      {"weight":2.0,"produce":["[rainbow]"]},
-      {"produce":["[moon]"]}
-    ],
-    "bare_thing": [
-      {"weight":3.0,"produce":["[formation]"]},
-      {"weight":3.0,"produce":["[underground]"]},
-      {"produce":["ruins","structures"]},
-      {"produce":["untouched","structures"]},
-      {"produce":["eroded","features"]},
-      {"produce":["sterile","features"]},
-      {"produce":["sparse","features"]},
-      {"produce":["ores","features"]},
-      {"produce":["empty","underground"]}
-    ],
-    "underground_beside_a_sea": [
-      {"weight":4.0,"produce":["tunnelled","underground"]},
-      {"weight":4.0,"produce":["fissured","underground"]},
-      {"weight":3.0,"produce":["chambered","underground"]},
-      {"weight":3.0,"produce":["riddled","rock"]},
-      {"weight":2.0,"produce":["[size]","tunnelled","underground"]},
-      {"produce":["delved","underground"]},
-      {"produce":["hollow","underground"]},
-      {"produce":["latticed","underground"]},
-      {"weight":2.0,"produce":["open","underground"]},
-      {"produce":["rich","underground"]}
-    ],
-    "arc_crystal_age": [
-      {"produce":["age","[arc_crystal_landmasses]","landmass","[tempest_options]","[aurora_options]"]},
-      {"weight":2.0,"produce":["age","[arc_crystal_landmasses]","landmass","[tempest_options]","[aurora_options]","[flavour]"]}
-    ],
-    "arc_crystal_landmasses": [
-      {"weight":3.0,"produce":["[open_landmass]"]},
-      {"produce":["skyborne"]},
-      {"produce":["end"]},
-      {"produce":["tangled"]}
-    ],
-    "tempest_options": [
-      {"weight":3.0,"produce":["tempest","phenomena"]},
-      {"produce":["frequent","tempest","phenomena"]}
-    ],
-    "aurora_options": [
-      {"weight":3.0,"produce":["frequent","bright","aurora"]},
-      {"weight":2.0,"produce":["frequent","bright","[aurora_colour]","aurora"]},
-      {"produce":["frequent","bright","colossal","aurora"]}
-    ],
-    "phasmium_age": [
-      {"produce":["age","[phasmium_landmasses]","landmass","deep","water","sea","deluge","phenomena"]},
-      {"weight":2.0,"produce":["age","[phasmium_landmasses]","landmass","deep","water","sea","deluge","phenomena","[flavour]"]}
-    ],
-    "phasmium_landmasses": [
-      {"weight":3.0,"produce":["insular"]},
-      {"weight":3.0,"produce":["archipelagic"]},
-      {"weight":2.0,"produce":["eroded"]},
-      {"weight":2.0,"produce":["sheer"]},
-      {"produce":["continental"]},
-      {"produce":["gentle"]},
-      {"produce":["pillared"]}
-    ],
-    "rime_crystal_age": [
-      {"produce":["age","[rime_crystal_landmasses]","landmass","[cold]","blizzard","phenomena"]},
-      {"weight":2.0,"produce":["age","[rime_crystal_landmasses]","landmass","[cold]","blizzard","phenomena","[flavour]"]}
-    ],
-    "rime_crystal_landmasses": [
-      {"weight":3.0,"produce":["[open_landmass]"]},
-      {"weight":2.0,"produce":["mountainous"]},
-      {"weight":2.0,"produce":["sheer"]},
-      {"produce":["pillared"]},
-      {"produce":["cleft"]},
-      {"produce":["shattered"]}
-    ],
-    "cold": [
-      {"produce":["frozen","climate"]}
-    ],
-    "temperstone_age": [
-      {"produce":["age","[seaworthy_landmass]","landmass","scorching","climate","volcanic","features"]},
-      {"produce":["age","[seaworthy_landmass]","landmass","scorching","climate","lava","sea","volcanic","features"]},
-      {"weight":2.0,"produce":["age","[seaworthy_landmass]","landmass","scorching","climate","volcanic","features","[flavour]"]}
-    ],
-    "astrite_age": [
-      {"produce":["age","[astrite_landmasses]","landmass","meteors","phenomena"]},
-      {"weight":2.0,"produce":["age","[astrite_landmasses]","landmass","meteors","phenomena","[night]"]},
-      {"produce":["moonless","age","[astrite_landmasses]","landmass","meteors","phenomena"]},
-      {"weight":2.0,"produce":["age","[astrite_landmasses]","landmass","meteors","phenomena","[flavour]"]}
-    ],
-    "astrite_landmasses": [
-      {"weight":3.0,"produce":["[open_landmass]"]},
-      {"weight":3.0,"produce":["cratered"]},
-      {"produce":["flat"]},
-      {"produce":["[geometric_landmass]"]}
-    ],
-    "night": [
-      {"produce":["bright","stars"]},
-      {"produce":["[sky_colour]","sky"]}
-    ],
-    "typical_landmass": [
-      {"weight":10.0,"produce":["[standard_landmasses]"]},
-      {"weight":5.0,"produce":["[uncommon_landmasses]"]},
-      {"produce":["[exotic_landmasses]"]}
-    ],
-    "standard_landmasses": [
-      {"produce":["overworld"]},
-      {"produce":["continental"]},
-      {"produce":["archipelagic"]},
-      {"produce":["canyoned"]},
-      {"produce":["eroded"]},
-      {"produce":["gentle"]},
+    "island": [
       {"produce":["insular"]},
-      {"produce":["mountainous"]},
+      {"produce":["archipelagic"]}
+    ],
+    "wet_land": [
+      {"produce":["[island]"]},
+      {"produce":["continental"]},
+      {"produce":["gentle"]},
       {"produce":["riverine"]}
     ],
-    "uncommon_landmasses": [
-      {"produce":["cleft"]},
-      {"produce":["cratered"]},
-      {"produce":["nether"]},
-      {"produce":["pillared"]},
-      {"produce":["shattered"]},
-      {"produce":["sheer"]},
-      {"produce":["subterranean"]}
+    "bed": [
+      {"produce":["clay"]},
+      {"produce":["gravel"]},
+      {"produce":["mud"]}
     ],
-    "exotic_landmasses": [
-      {"produce":["end"]},
-      {"produce":["flat"]},
-      {"produce":["[geometric_landmass]"]},
-      {"produce":["skyborne"]},
-      {"produce":["tangled"]}
+    "cold_block": [
+      {"produce":["packed_ice"]},
+      {"produce":["snow_block"]}
     ],
-    "geometric_landmass": [
-      {"produce":["pyramidal"]},
-      {"produce":["spiked"]},
-      {"produce":["arched"]},
-      {"produce":["ringed"]},
-      {"produce":["pitted"]},
-      {"produce":["bouldered"]},
-      {"produce":["spired"]},
-      {"produce":["hoodooed"]}
-    ],
-    "sized_landmass": [
-      {"weight":10.0,"produce":["[standard_sized_landmasses]"]},
-      {"weight":5.0,"produce":["[uncommon_sized_landmasses]"]},
-      {"produce":["[exotic_sized_landmasses]"]}
-    ],
-    "standard_sized_landmasses": [
-      {"produce":["continental"]},
-      {"produce":["archipelagic"]},
-      {"produce":["canyoned"]},
-      {"produce":["eroded"]},
-      {"produce":["gentle"]},
-      {"produce":["insular"]},
-      {"produce":["mountainous"]},
-      {"produce":["riverine"]}
-    ],
-    "uncommon_sized_landmasses": [
-      {"produce":["cleft"]},
-      {"produce":["cratered"]},
-      {"produce":["pillared"]},
-      {"produce":["shattered"]},
-      {"produce":["sheer"]}
-    ],
-    "exotic_sized_landmasses": [
-      {"produce":["[geometric_landmass]"]},
-      {"produce":["skyborne"]},
-      {"produce":["tangled"]}
-    ],
-    "open_sized_landmass": [
-      {"weight":10.0,"produce":["[standard_sized_landmasses]"]},
-      {"weight":2.0,"produce":["cleft"]},
-      {"weight":2.0,"produce":["cratered"]},
-      {"weight":2.0,"produce":["pillared"]},
-      {"weight":2.0,"produce":["shattered"]},
-      {"weight":2.0,"produce":["sheer"]},
-      {"produce":["[geometric_landmass]"]},
-      {"produce":["skyborne"]},
-      {"produce":["tangled"]}
-    ],
-    "seaworthy_landmass": [
-      {"weight":3.0,"produce":["continental"]},
-      {"weight":3.0,"produce":["archipelagic"]},
-      {"weight":2.0,"produce":["canyoned"]},
-      {"weight":2.0,"produce":["eroded"]},
-      {"weight":3.0,"produce":["gentle"]},
-      {"weight":3.0,"produce":["insular"]},
-      {"weight":2.0,"produce":["mountainous"]},
-      {"weight":2.0,"produce":["riverine"]},
-      {"produce":["cleft"]},
-      {"produce":["cratered"]},
-      {"produce":["pillared"]},
-      {"produce":["shattered"]},
-      {"produce":["sheer"]}
-    ],
-    "open_landmass": [
-      {"weight":10.0,"produce":["[standard_landmasses]"]},
-      {"weight":2.0,"produce":["cleft"]},
-      {"weight":2.0,"produce":["cratered"]},
-      {"weight":2.0,"produce":["pillared"]},
-      {"weight":2.0,"produce":["shattered"]},
-      {"weight":2.0,"produce":["sheer"]},
-      {"produce":["end"]},
-      {"produce":["flat"]},
-      {"produce":["[geometric_landmass]"]},
-      {"produce":["skyborne"]},
-      {"produce":["tangled"]}
-    ],
-    "flavour": [
-      {"weight":4.0,"produce":["[sky]"]},
-      {"weight":3.0,"produce":["[formation]"]},
-      {"weight":2.0,"produce":["[underground]"]},
-      {"produce":["[ground]"]},
-      {"produce":["[life]"]}
+    "mood_age": [
+      {"produce":["[mood]","age","[mood_dressing]","[moody_underground]"]},
+      {"produce":["[mood]","age","[colour]","grass","[mood_dressing]"]},
+      {"produce":["homely","age","villages","villagers","[mood_dressing]"]},
+      {"produce":["ancient","eroded","age","fallen","[stone]","obelisks"]},
+      {"produce":["lost","age","ruins","structures","[mood_dressing]"]},
+      {"produce":["[land]","age","buried","villages","[colour]","sky"]},
+      {"produce":["[land]","age","settled","structures","villagers","[sky]"]},
+      {"produce":["[land]","age","looming","[tree]","trees","[sky]"]},
+      {"produce":["[land]","age","foreboding","sky","[formation]"]},
+      {"produce":["varied","biomes","varied","structures","age","[sky]"]},
+      {"produce":["uniform","biomes","age","[sky]","[formation]"]}
     ],
     "mood": [
       {"produce":["wondrous"]},
@@ -338,14 +219,314 @@
       {"produce":["desolate"]},
       {"produce":["pristine"]},
       {"produce":["homely"]},
-      {"produce":["moonless"]},
-      {"produce":["dreamlike"]}
+      {"produce":["dreamlike"]},
+      {"produce":["uncanny"]},
+      {"produce":["untouched"]},
+      {"produce":["lost"]},
+      {"produce":["subdued"]},
+      {"produce":["sterile"]}
+    ],
+    "mood_dressing": [
+      {"produce":["[colour]","sun"]},
+      {"produce":["[stone]","[shape]"]},
+      {"produce":["[glass]","[shape]"]},
+      {"produce":["[glowing]","[shape]"]}
+    ],
+    "moody_underground": [
+      {"produce":["tunnelled","underground"]},
+      {"produce":["fissured","underground"]},
+      {"produce":["riddled","underground"]},
+      {"produce":["latticed","underground"]},
+      {"produce":["hollow","underground"]}
+    ],
+    "country_age": [
+      {"produce":["windswept","age","[stone]","pedestals","[compass]","wind","[warm_sky]"]},
+      {"produce":["dusty","age","[dry_formation]","[warm_sky]"]},
+      {"produce":["ashen","age","[dry_formation]","[moody_underground]"]},
+      {"produce":["smothered","age","[formation]","[moody_underground]"]},
+      {"produce":["porous","age","[formation]","[sky]"]},
+      {"produce":["worn","age","[formation]","[sky]"]},
+      {"weight":3.0,"produce":["[bold_land]","age","[climate]","climate","[formation]","[sky]"]},
+      {"produce":["[plain_land]","age","[climate]","climate","[formation]","[ground]"]},
+      {"produce":["[land]","age","[weather]","weather","[formation]","[ground]"]},
+      {"produce":["[warm_land]","age","parched","climate","cactus","stalks","[warm_sky]"]},
+      {"produce":["[warm_land]","age","arid","climate","[dry_formation]","[warm_sky]"]}
+    ],
+    "climate": [
+      {"produce":["temperate"]},
+      {"produce":["warm"]},
+      {"produce":["hot"]},
+      {"produce":["cold"]},
+      {"produce":["dry"]},
+      {"produce":["sultry"]}
+    ],
+    "weather": [
+      {"produce":["drenched"]},
+      {"produce":["stormy"]},
+      {"produce":["rainless"]}
+    ],
+    "wonder_age": [
+      {"produce":["floating","age","low","clouds","[sky]","[formation]"]},
+      {"produce":["[land]","age","colossal","[glass]","[shape]","[sky]"]},
+      {"produce":["[land]","age","colossal","[body]","[colour]","sky","[ground]"]},
+      {"produce":["[land]","age","minuscule","[beast]","[ground]","[sky]"]},
+      {"produce":["[land]","age","colossal","[beast]","[sky]"]},
+      {"produce":["[land]","age","shifting","[colour]","sky","[formation]"]},
+      {"produce":["[land]","age","torn","[colour]","clouds","windy","sky","[formation]"]},
+      {"produce":["[land]","age","motionless","moon","[night]","[formation]"]},
+      {"produce":["[land]","age","starless","sky","[size]","moon","[glowing]","[shape]"]},
+      {"produce":["starlit","age","[curtain]","[formation]"]},
+      {"produce":["moonless","age","bright","stars","[formation]"]},
+      {"produce":["[land]","age","colourless","air","[formation]"]},
+      {"produce":["[land]","age","unfading","stars","[colour]","sky","[ground]"]},
+      {"produce":["beautiful","age","[colour]","flowers"]},
+      {"produce":["jumbled","landmass","age","[sky]","[ground]"]},
+      {"produce":["[land]","age","incongruous","structures","[sky]"]},
+      {"produce":["[land]","age","incongruous","inhabitants","[sky]"]},
+      {"produce":["[land]","age","[showy_surface]","surface","[formation]","[sky]"]},
+      {"produce":["deserted","villages","age","[colour]","sky","[formation]"]},
+      {"produce":["[land]","age","teeming","[beast]","[ground]","[sky]"]},
+      {"produce":["[land]","age","weak","monsters","[night]","[formation]"]},
+      {"produce":["[land]","age","swift","[beast]","[ground]","[sky]"]},
+      {"produce":["[land]","age","strong","monsters","[sky]","[formation]"]},
+      {"produce":["[land]","age","slow","sun","[colour]","sky","[formation]"]},
+      {"produce":["[land]","age","constant","gale","phenomena","[compass]","wind","[formation]"]},
+      {"produce":["[land]","age","sporadic","tornado","phenomena","[sky]","[formation]"]},
+      {"produce":["[land]","age","scarce","trees","[colour]","grass","[formation]"]},
+      {"produce":["lifeless","age","[formation]"]}
+    ],
+    "body": [
+      {"produce":["sun"]},
+      {"produce":["moon"]}
+    ],
+    "showy_surface": [
+      {"produce":["moss_block"]},
+      {"produce":["mycelium"]},
+      {"produce":["red_sand"]},
+      {"produce":["podzol"]},
+      {"produce":["calcite"]}
+    ],
+    "half_answer": [
+      {"produce":["[arc_crystal_storm]"]},
+      {"produce":["[arc_crystal_curtain]"]},
+      {"produce":["[rime_cold]"]},
+      {"produce":["[rime_blizzard]"]},
+      {"produce":["[phasmium_depth]"]},
+      {"produce":["[phasmium_flood]"]},
+      {"produce":["[temperstone_heat]"]},
+      {"produce":["[temperstone_volcano]"]},
+      {"produce":["[astrite_rings]"]},
+      {"produce":["[astrite_weight]"]}
+    ],
+    "arc_crystal_storm": [
+      {"produce":["[land]","age","[often]","tempest","phenomena","[plain_sky]","[plain_formation]"]}
+    ],
+    "arc_crystal_curtain": [
+      {"produce":["[land]","age","frequent","bright","[curtain_colour]","aurora","[plain_formation]"]}
+    ],
+    "rime_cold": [
+      {"produce":["[sheer_land]","age","frozen","climate","[plain_sky]","[plain_formation]"]}
+    ],
+    "rime_blizzard": [
+      {"produce":["[land]","age","blizzard","phenomena","[plain_formation]"]}
+    ],
+    "phasmium_depth": [
+      {"produce":["[deep_land]","age","deep","water","sea","[colour]","sky","[depths]"]}
+    ],
+    "phasmium_flood": [
+      {"produce":["[plain_land]","age","deluge","phenomena","[plain_formation]","[plain_sky]"]}
+    ],
+    "temperstone_heat": [
+      {"produce":["[sheer_land]","age","scorching","climate","[plain_formation]","[warm_sky]"]}
+    ],
+    "temperstone_volcano": [
+      {"produce":["[plain_land]","age","volcanic","features","[warm_sky]"]}
+    ],
+    "astrite_rings": [
+      {"produce":["[land]","age","[colour]","planetary_rings","[plain_formation]"]}
+    ],
+    "astrite_weight": [
+      {"produce":["[weighty_land]","age","high","gravity","[plain_sky]","[plain_formation]"]}
+    ],
+    "often": [
+      {"produce":["frequent"]},
+      {"produce":["infrequent"]}
+    ],
+    "sheer_land": [
+      {"produce":["sheer"]},
+      {"produce":["mountainous"]},
+      {"produce":["pillared"]},
+      {"produce":["cleft"]},
+      {"produce":["canyoned"]},
+      {"produce":["shattered"]}
+    ],
+    "deep_land": [
+      {"produce":["insular"]},
+      {"produce":["archipelagic"]},
+      {"produce":["eroded"]},
+      {"produce":["gentle"]},
+      {"produce":["continental"]}
+    ],
+    "depths": [
+      {"produce":["whalefall"]},
+      {"produce":["[stone]","beds"]},
+      {"produce":["fish"]}
+    ],
+    "weighty_land": [
+      {"weight":3.0,"produce":["cratered"]},
+      {"produce":["[plain_land]"]}
+    ],
+    "plain_sky": [
+      {"produce":["[colour]","sky"]},
+      {"produce":["[colour]","sun"]},
+      {"produce":["[colour]","clouds"]}
+    ],
+    "plain_formation": [
+      {"produce":["[stone]","[shape]"]},
+      {"produce":["[glass]","[shape]"]},
+      {"produce":["[layout]","[stone]","[shape]"]}
+    ],
+    "land": [
+      {"weight":3.0,"produce":["[plain_land]"]},
+      {"weight":4.0,"produce":["[bold_land]"]},
+      {"produce":["[manner]","[plain_land]"]}
+    ],
+    "plain_land": [
+      {"produce":["archipelagic"]},
+      {"produce":["canyoned"]},
+      {"produce":["continental"]},
+      {"produce":["eroded"]},
+      {"produce":["gentle"]},
+      {"produce":["insular"]},
+      {"produce":["mountainous"]},
+      {"produce":["riverine"]}
+    ],
+    "bold_land": [
+      {"produce":["arched"]},
+      {"produce":["bouldered"]},
+      {"produce":["cleft"]},
+      {"produce":["cratered"]},
+      {"produce":["flat"]},
+      {"produce":["hoodooed"]},
+      {"produce":["pillared"]},
+      {"produce":["pitted"]},
+      {"produce":["pyramidal"]},
+      {"produce":["ringed"]},
+      {"produce":["shattered"]},
+      {"produce":["sheer"]},
+      {"produce":["skyborne"]},
+      {"produce":["spiked"]},
+      {"produce":["spired"]},
+      {"produce":["tangled"]}
+    ],
+    "manner": [
+      {"produce":["stepped"]},
+      {"produce":["worn"]},
+      {"produce":["porous"]}
+    ],
+    "warm_land": [
+      {"produce":["canyoned"]},
+      {"produce":["eroded"]},
+      {"produce":["flat"]},
+      {"produce":["gentle"]},
+      {"produce":["hoodooed"]},
+      {"produce":["pillared"]},
+      {"produce":["mountainous"]}
+    ],
+    "sky": [
+      {"weight":4.0,"produce":["[colour]","sky"]},
+      {"weight":2.0,"produce":["[colour]","sun"]},
+      {"produce":["[size]","sun"]},
+      {"produce":["[size]","moon"]},
+      {"weight":2.0,"produce":["[colour]","clouds"]},
+      {"produce":["overcast","clouds"]},
+      {"produce":["[cloud_shape]","clouds"]},
+      {"produce":["inky","sky"]}
+    ],
+    "warm_sky": [
+      {"produce":["red","sky"]},
+      {"produce":["orange","sky"]},
+      {"produce":["yellow","sky"]},
+      {"produce":["red","sun"]},
+      {"produce":["orange","sun"]},
+      {"produce":["white","sun"]}
+    ],
+    "night": [
+      {"produce":["bright","stars"]},
+      {"produce":["[colour]","stars"]},
+      {"produce":["[size]","moon"]},
+      {"produce":["[colour]","sky"]}
+    ],
+    "air": [
+      {"weight":3.0,"produce":["[colour]","air"]},
+      {"produce":["clear","air"]},
+      {"produce":["calm","air"]},
+      {"produce":["inky","air"]}
+    ],
+    "curtain": [
+      {"produce":["infrequent","[curtain_colour]","aurora"]},
+      {"produce":["[size]","[curtain_colour]","aurora"]},
+      {"produce":["bright","[curtain_colour]","aurora"]}
+    ],
+    "curtain_colour": [
+      {"produce":["green"]},
+      {"produce":["blue"]},
+      {"produce":["purple"]},
+      {"produce":["red"]},
+      {"produce":["white"]},
+      {"produce":["cyan"]},
+      {"produce":["magenta"]}
+    ],
+    "cloud_shape": [
+      {"produce":["scattered"]},
+      {"produce":["patchy"]},
+      {"produce":["few"]}
+    ],
+    "ground": [
+      {"weight":4.0,"produce":["[ground_colour]"]},
+      {"produce":["[quantity]","flowers"]},
+      {"produce":["[quantity]","trees"]},
+      {"produce":["bare","trees"]},
+      {"produce":["lakes"]},
+      {"produce":["plentiful","plants"]},
+      {"produce":["moss"]}
+    ],
+    "ground_colour": [
+      {"produce":["[colour]","grass"]},
+      {"produce":["[colour]","leaves"]},
+      {"produce":["[colour]","grass","[colour]","leaves"]}
+    ],
+    "underground": [
+      {"produce":["tunnelled","underground"]},
+      {"produce":["fissured","underground"]},
+      {"produce":["riddled","underground"]},
+      {"produce":["hollow","underground"]},
+      {"produce":["latticed","underground"]},
+      {"produce":["open","underground"]}
+    ],
+    "life": [
+      {"produce":["[quantity]","herds"]},
+      {"produce":["aggressive","herds"]},
+      {"produce":["fish"]},
+      {"produce":["fliers"]},
+      {"produce":["beasts"]},
+      {"produce":["villagers"]},
+      {"produce":["ruins","structures"]},
+      {"produce":["varied","inhabitants"]}
+    ],
+    "dry_formation": [
+      {"produce":["[stone]","[shape]"]},
+      {"produce":["[layout]","[stone]","[shape]"]},
+      {"produce":["[stone]","deposits"]},
+      {"produce":["[glass]","[shape]"]}
+    ],
+    "quantity": [
+      {"produce":["plentiful"]},
+      {"produce":["few"]}
     ],
     "size": [
-      {"weight":3.0,"produce":["large"]},
-      {"weight":3.0,"produce":["small"]},
-      {"produce":["minuscule"]},
-      {"produce":["colossal"]}
+      {"produce":["large"]},
+      {"produce":["small"]}
     ],
     "stone": [
       {"produce":["blackstone"]},
@@ -356,7 +537,49 @@
       {"produce":["red_sandstone"]},
       {"produce":["andesite"]},
       {"produce":["granite"]},
-      {"produce":["diorite"]}
+      {"produce":["diorite"]},
+      {"produce":["basalt"]},
+      {"produce":["dripstone_block"]},
+      {"produce":["mossy_cobblestone"]}
+    ],
+    "glass": [
+      {"produce":["red_stained_glass"]},
+      {"produce":["orange_stained_glass"]},
+      {"produce":["yellow_stained_glass"]},
+      {"produce":["lime_stained_glass"]},
+      {"produce":["cyan_stained_glass"]},
+      {"produce":["blue_stained_glass"]},
+      {"produce":["purple_stained_glass"]},
+      {"produce":["magenta_stained_glass"]},
+      {"produce":["white_stained_glass"]}
+    ],
+    "glowing": [
+      {"produce":["glowstone"]},
+      {"produce":["shroomlight"]},
+      {"produce":["jack_o_lantern"]}
+    ],
+    "painted": [
+      {"produce":["red_concrete"]},
+      {"produce":["orange_concrete"]},
+      {"produce":["yellow_concrete"]},
+      {"produce":["lime_concrete"]},
+      {"produce":["cyan_concrete"]},
+      {"produce":["purple_concrete"]},
+      {"produce":["pink_wool"]},
+      {"produce":["white_terracotta"]},
+      {"produce":["black_terracotta"]}
+    ],
+    "built": [
+      {"produce":["stone_bricks"]},
+      {"produce":["mossy_stone_bricks"]},
+      {"produce":["mud_bricks"]},
+      {"produce":["bookshelf"]},
+      {"produce":["bricks"]}
+    ],
+    "ore": [
+      {"produce":["coal_ore"]},
+      {"produce":["iron_ore"]},
+      {"produce":["copper_ore"]}
     ],
     "colour": [
       {"produce":["red"]},
@@ -368,65 +591,8 @@
       {"produce":["indigo"]},
       {"produce":["purple"]},
       {"produce":["magenta"]},
-      {"produce":["black"]},
       {"produce":["white"]},
-      {"produce":["grey"]}
-    ],
-    "sky_colour": [
-      {"produce":["[colour]"]}
-    ],
-    "aurora_colour": [
-      {"weight":3.0,"produce":["green"]},
-      {"weight":2.0,"produce":["blue"]},
-      {"weight":2.0,"produce":["purple"]},
-      {"produce":["red"]},
-      {"produce":["white"]}
-    ],
-    "sky": [
-      {"weight":3.0,"produce":["[sky_colour]","sky"]},
-      {"weight":2.0,"produce":["[colour]","sun"]},
-      {"produce":["colossal","sun"]},
-      {"produce":["large","sun"]},
-      {"produce":["small","sun"]},
-      {"produce":["[colour]","sun","[colour]","sun"]},
-      {"produce":["[rising]","sun"]},
-      {"produce":["[colour]","clouds"]},
-      {"produce":["overcast","clouds"]},
-      {"weight":2.0,"produce":["[cloud_shape]","clouds"]},
-      {"produce":["windy","sky"]},
-      {"produce":["[compass]","wind"]},
-      {"produce":["calm","air"]},
-      {"produce":["unfading","[sky_colour]","sky"]},
-      {"produce":["low","clouds"]},
-      {"produce":["bright","sun"]},
-      {"produce":["bright","stars"]},
-      {"produce":["[colour]","stars"]},
-      {"weight":2.0,"produce":["[colour]","air"]},
-      {"produce":["inky","air"]},
-      {"produce":["clear","air"]}
-    ],
-    "moon": [
-      {"produce":["colossal","moon"]},
-      {"produce":["large","moon"]},
-      {"produce":["small","moon"]},
-      {"produce":["[rising]","moon"]},
-      {"produce":["bright","moon"]},
-      {"produce":["lightless","moon"]}
-    ],
-    "cloud_shape": [
-      {"produce":["few"]},
-      {"produce":["scattered"]},
-      {"produce":["patchy"]}
-    ],
-    "weather": [
-      {"produce":["drenched","weather"]},
-      {"produce":["stormy","weather"]},
-      {"produce":["rainless","weather"]}
-    ],
-    "rising": [
-      {"weight":3.0,"produce":["[compass]","rising"]},
-      {"produce":["[compass]","setting"]},
-      {"produce":["[compass]","rising","[compass]","setting"]}
+      {"produce":["black"]}
     ],
     "compass": [
       {"produce":["north"]},
@@ -437,144 +603,6 @@
       {"produce":["southwest"]},
       {"produce":["west"]},
       {"produce":["northwest"]}
-    ],
-    "aurora": [
-      {"weight":3.0,"produce":["[aurora_colour]","aurora"]},
-      {"produce":["frequent","aurora"]},
-      {"produce":["infrequent","aurora"]},
-      {"produce":["bright","[aurora_colour]","aurora"]},
-      {"produce":["colossal","[aurora_colour]","aurora"]},
-      {"produce":["large","[aurora_colour]","aurora"]}
-    ],
-    "rainbow": [
-      {"weight":2.0,"produce":["rainbow","phenomena"]},
-      {"produce":["[colour]","rainbow"]},
-      {"produce":["colossal","rainbow"]},
-      {"produce":["large","rainbow"]},
-      {"produce":["prismatic","rainbow"]}
-    ],
-    "formation": [
-      {"weight":2.0,"produce":["[formation_shape]"]},
-      {"weight":2.0,"produce":["[stone]","[formation_shape]"]},
-      {"produce":["[size]","[formation_shape]"]},
-      {"produce":["[quantity]","[formation_shape]"]}
-    ],
-    "quantity": [
-      {"produce":["plentiful"]},
-      {"produce":["few"]}
-    ],
-    "formation_shape": [
-      {"produce":["arches"]},
-      {"produce":["boulders"]},
-      {"produce":["obelisks"]},
-      {"produce":["pyramids"]},
-      {"produce":["rings"]},
-      {"produce":["spikes"]},
-      {"produce":["pedestals"]}
-    ],
-    "underground": [
-      {"weight":4.0,"produce":["tunnelled","underground"]},
-      {"weight":4.0,"produce":["fissured","underground"]},
-      {"weight":3.0,"produce":["chambered","underground"]},
-      {"weight":3.0,"produce":["riddled","rock"]},
-      {"produce":["dry","rock"]},
-      {"weight":2.0,"produce":["[size]","tunnelled","underground"]},
-      {"produce":["delved","underground"]},
-      {"produce":["hollow","underground"]},
-      {"produce":["latticed","underground"]},
-      {"weight":2.0,"produce":["open","underground"]},
-      {"produce":["rich","underground"]}
-    ],
-    "underground_beside_a_mood": [
-      {"weight":4.0,"produce":["tunnelled","underground"]},
-      {"weight":4.0,"produce":["fissured","underground"]},
-      {"weight":3.0,"produce":["chambered","underground"]},
-      {"weight":3.0,"produce":["riddled","rock"]},
-      {"produce":["dry","rock"]},
-      {"weight":2.0,"produce":["[size]","tunnelled","underground"]},
-      {"produce":["delved","underground"]},
-      {"produce":["hollow","underground"]},
-      {"produce":["latticed","underground"]}
-    ],
-    "ground": [
-      {"weight":2.0,"produce":["[colour]","grass"]},
-      {"weight":2.0,"produce":["[colour]","leaves"]},
-      {"produce":["[colour]","grass","[colour]","leaves"]},
-      {"produce":["flowers"]},
-      {"produce":["trees"]},
-      {"produce":["[quantity]","flowers"]},
-      {"produce":["[quantity]","trees"]},
-      {"produce":["[surface_block]","surface"]},
-      {"produce":["lakes"]},
-      {"produce":["plentiful","lakes"]},
-      {"produce":["plentiful","plants"]},
-      {"produce":["fungi"]},
-      {"produce":["bare","trees"]},
-      {"produce":["[stone]","deposits"]}
-    ],
-    "ground_beside_a_mood": [
-      {"weight":2.0,"produce":["[colour]","grass"]},
-      {"weight":2.0,"produce":["[colour]","leaves"]},
-      {"produce":["[colour]","grass","[colour]","leaves"]},
-      {"produce":["[surface_block]","surface"]},
-      {"produce":["lakes"]},
-      {"produce":["[stone]","deposits"]}
-    ],
-    "surface_block": [
-      {"produce":["sand"]},
-      {"produce":["red_sand"]},
-      {"produce":["moss_block"]},
-      {"produce":["podzol"]},
-      {"produce":["packed_mud"]},
-      {"produce":["gravel"]},
-      {"produce":["calcite"]},
-      {"produce":["mycelium"]},
-      {"produce":["snow_block"]}
-    ],
-    "sea": [
-      {"weight":2.0,"produce":["flooded","sea"]},
-      {"produce":["shallow","water","sea"]},
-      {"produce":["murky","waters"]},
-      {"produce":["clear","waters"]},
-      {"produce":["[colour]","waters"]},
-      {"produce":["water","springs"]},
-      {"produce":["packed_ice","icebergs"]}
-    ],
-    "life": [
-      {"produce":["[quantity]","herds"]},
-      {"produce":["aggressive","herds"]},
-      {"produce":["fish"]},
-      {"produce":["fliers"]},
-      {"produce":["beasts"]},
-      {"produce":["aggressive","beasts"]},
-      {"produce":["ruins","structures"]},
-      {"produce":["settled","structures"]},
-      {"produce":["untouched","structures"]},
-      {"produce":["lost","villages"]},
-      {"produce":["buried","villages"]},
-      {"produce":["villagers"]}
-    ],
-    "life_beside_a_sea": [
-      {"produce":["[quantity]","herds"]},
-      {"produce":["aggressive","herds"]},
-      {"produce":["fish"]},
-      {"produce":["fliers"]},
-      {"produce":["beasts"]},
-      {"produce":["ruins","structures"]},
-      {"produce":["untouched","structures"]}
-    ],
-    "mild_climate": [
-      {"weight":2.0,"produce":["temperate","climate"]},
-      {"produce":["warm","climate"]},
-      {"produce":["tropical","climate"]},
-      {"produce":["verdant","biomes"]},
-      {"produce":["sultry","climate"]},
-      {"produce":["hot","climate"]},
-      {"produce":["cold","climate"]}
-    ],
-    "barren_climate": [
-      {"produce":["parched","climate"]},
-      {"produce":["arid","climate"]}
     ]
   }
 }

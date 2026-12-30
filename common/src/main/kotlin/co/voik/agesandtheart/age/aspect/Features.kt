@@ -357,6 +357,8 @@ object Features {
         fellsEvenly: Boolean = true,
         /** Whether a struck kind of tree goes from the forests that choose among it ([StruckTrees]), as in every Age but the older ones. */
         strikesTreesInForests: Boolean = true,
+        /** Whether a feature named grows in its other homes too ([isAnotherHomeOf]), as in every Age but the older ones. */
+        growsInOtherHomes: Boolean = true,
     ): (Holder<Biome>) -> BiomeGenerationSettings {
         val claims = options.claimsOn(PLACES)
         val asked = PLACES.skewOf(claims)
@@ -420,6 +422,7 @@ object Features {
                         WhereThingsGrow.featuresGrownIn(it.value()),
                         GrowingTrees(somewhere = treesGrownSomewhere, here = WhereThingsGrow.treeLogsGrownIn(it.value())),
                         struckTrees,
+                        isAnotherHomeOf = { named -> growsInOtherHomes && isAnotherHomeOf(named, it) },
                     ),
                     bentWhereItGrows(here),
                     bent,
@@ -570,6 +573,7 @@ object Features {
         grownHere: Set<Identifier>,
         trees: GrowingTrees,
         struckTrees: StruckTrees,
+        isAnotherHomeOf: (Identifier) -> Boolean,
     ): Map<Int, List<Holder<VanillaPlacedFeature>>> {
         val features = server.registryAccess().lookupOrThrow(Registries.PLACED_FEATURE)
         val biomes = server.registryAccess().lookupOrThrow(Registries.BIOME)
@@ -597,7 +601,11 @@ object Features {
             val named = claim.id ?: continue
             // A description, or a naming of something some biome grows, asks for more of it where it
             // grows rather than for it here — see [bentWhereItGrows] and `Claim.introduces`.
-            val isAbsent = if (claim.kind != null) claim.kind !in kindsHere else named !in grownSomewhere
+            val isAbsent = when {
+                claim.kind != null -> claim.kind !in kindsHere
+                named !in grownSomewhere -> true
+                else -> named !in grownHere && isAnotherHomeOf(named)
+            }
             val bendsWhatIsHere = claim.madeOf == null && !claim.introduces(growsSomewhere = !isAbsent)
             if (bendsWhatIsHere) continue
             val found = features.get(ResourceKey.create(Registries.PLACED_FEATURE, named)).orElse(null)
@@ -657,6 +665,13 @@ object Features {
         }
         return byStep
     }
+
+    /**
+     * Whether [biome] is a home [feature] has only where a book names it, over those whose own lists hold it: the biomes of
+     * its `named_feature_homes/<feature>` tag. A whalefall lies in every abyss, and named, on the bed of any deep ocean.
+     */
+    private fun isAnotherHomeOf(feature: Identifier, biome: Holder<Biome>): Boolean =
+        biome.`is`(TagKey.create(Registries.BIOME, feature.withPrefix("named_feature_homes/")))
 
     /**
      * **What a description asks for more or less of**, by feature, rather than what it asks to be put here.

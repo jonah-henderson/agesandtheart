@@ -43,7 +43,7 @@ class PhenomenaCheck : FunSpec({
         check(set("constant north gale age", Aspect.PHENOMENA, "frequency") == listOf("1.0..1.0")) { "the gale was not constant" }
         check(set("constant north gale age", Aspect.AIR, "from") == listOf("north")) { "the gale did not blow from the north" }
         check(set("colossal tornado age", Aspect.PHENOMENA, "strength") == listOf("1.0..1.0")) { "a colossal tornado was not the strongest" }
-        check(set("blizzard age", Aspect.AIR, "motes") == listOf("snow") && set("blizzard age", Aspect.CLIMATE, "temperature") == listOf("-1.0..-0.5")) {
+        check(set("blizzard age", Aspect.AIR, "motes") == listOf("snow") && set("blizzard age", Aspect.CLIMATE, "temperature") == listOf("-1.0..-0.4")) {
             "blizzard: ${effects("blizzard age")}"
         }
     }

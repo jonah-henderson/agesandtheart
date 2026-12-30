@@ -1,7 +1,9 @@
 {
   "_comment": [
     "Snow driven sideways (design 5.2), inferno's inverse: it insists on cold and on snow falling, so a blizzard",
-    "written into a hot Age clashes, as a writer asking for two things that cannot both be true should."
+    "written into a hot Age clashes, as a writer asking for two things that cannot both be true should.",
+    "Its cold stops just short of freezing the whole Age, as inferno's heat stops short of scorching it: rime wants a",
+    "climate where nothing thaws written beside it (`EarlyGameRareMaterials.neverThaws`)."
   ],
   "speech": "noun",
   "kind": "phenomenon",
@@ -14,7 +16,7 @@
     {
       "sets": {
         "air.motes": "snow",
-        "climate.temperature": "-1.0..-0.5",
+        "climate.temperature": "-1.0..-0.4",
         "weather.frequency": "0.4..1.0"
       }
     }

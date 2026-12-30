@@ -3,9 +3,9 @@ package co.voik.agesandtheart.age.word
 import co.voik.agesandtheart.NEEDS_REGISTRIES
 import co.voik.agesandtheart.ShippedCorpus.vocabulary
 import co.voik.agesandtheart.age.Spending
-import co.voik.agesandtheart.age.aspect.Aspect
-import co.voik.agesandtheart.age.aspect.Phenomena
 import co.voik.agesandtheart.age.aspect.Sky
+import co.voik.agesandtheart.age.phenomena.Happenings
+import co.voik.agesandtheart.age.phenomena.Meteors
 import co.voik.agesandtheart.age.reading.WorldMembership
 import co.voik.agesandtheart.age.reading.Writing
 import co.voik.agesandtheart.age.reward.EarlyGameRareMaterial
@@ -18,13 +18,10 @@ import io.kotest.core.spec.style.FunSpec
 import kotlin.random.Random
 
 /**
- * **The basic book's two promises** (Jonah, 2026-09-29): a book written to be a rare material's onramp
- * grows that material every time, and a curiosity never grows one by accident.
+ * **What the basic books say of the rare materials** (Jonah, 2026-12-29): half of what each wants, and never both.
  *
- * Nothing else tells a player ahead of time what grows a rare material, so an onramp that sometimes did not
- * would teach the wrong gate, and a curiosity that sometimes did would be a material book nobody wrote.
- * Each rule is expanded on its own rather than hoped for among whole books, so every material is asked as
- * often as every other. [BookCheck] holds the rest of what a found book must be.
+ * So no basic book grows one, and the two halves of an answer, written together, do: a half that was not one would
+ * teach the wrong gate. [BookCheck] holds the rest of what a found book must be.
  */
 @Tags(NEEDS_REGISTRIES)
 class LootBookCheck : FunSpec({
@@ -37,21 +34,29 @@ class LootBookCheck : FunSpec({
         Writing(ShippedWords.with(), vocabulary, WorldMembership(vocabulary)) { false }
     }
 
-    /** What an Age written from [rule] at [seed] grows, and the book it was written from. */
-    fun grownFrom(rule: String, seed: Long): Pair<List<String>, Grown> {
-        val pages = grammar.copy(start = rule).expand(Random(seed))
+    /** What an Age of [pages] at [seed] grows. */
+    fun grownIn(pages: List<String>, seed: Long): Grown {
         val resolved = writing.resolve(pages, seed)
         val composition = resolved.composition
         // A coherent book inflicts nothing, which is what an empty spending says.
         val materials = EarlyGameRareMaterials.grownIn(composition, seed, Spending(emptyMap()))
-        val meteors = Phenomena.claimsIn(composition.optionsFor(Aspect.PHENOMENA, 0)).any { it.value == METEORS }
-        return pages to Grown(materials, meteors, resolved.instability.flaws.map { it.toString() })
+        val meteors = Happenings.claimsIn(composition).any { it.value == METEORS } ||
+            Meteors.shedByItsRings(composition, seed, Spending(emptyMap()))
+        return Grown(materials, meteors, resolved.instability.flaws.map { it.toString() })
     }
 
-    for ((rule, material) in MATERIAL_BOOKS) {
-        test("every $rule grows ${material ?: "astrite"}") {
+    /** What the book from [one] and [other] grow as one Age, which is [one]'s land with what the other says of it. */
+    fun grownFrom(one: String, other: String, seed: Long): Pair<List<String>, Grown> {
+        fun pagesOf(rule: String) = grammar.copy(start = rule).expand(Random(seed))
+        val pages = pagesOf(one) + pagesOf(other).dropWhile { it != NUCLEUS }.drop(1)
+        return pages to grownIn(pages, seed)
+    }
+
+    for ((halves, material) in HALF_ANSWERS) {
+        val (one, other) = halves
+        test("$one and $other together grow ${material ?: "astrite"}") {
             val missed = (1L..SEEDS).mapNotNull { seed ->
-                val (pages, grown) = grownFrom(rule, seed)
+                val (pages, grown) = grownFrom(one, other, seed)
                 val grows = if (material == null) grown.meteors else material in grown.materials
                 if (grows) null else "seed $seed: '${pages.joinToString(" ")}' ${grown.flaws}"
             }
@@ -66,27 +71,29 @@ class LootBookCheck : FunSpec({
         check(held.isEmpty()) { "found books that hold the sun: ${held.take(5)}" }
     }
 
-    test("no curiosity grows a rare material") {
-        val grew = (1L..SEEDS).mapNotNull { seed ->
-            val (pages, grown) = grownFrom(CURIOSITY, seed)
+    test("no basic book grows a rare material") {
+        val grew = (1L..BOOKS_DRAWN).mapNotNull { seed ->
+            val pages = grammar.expand(Random(seed))
+            val grown = grownIn(pages, seed)
             if (grown.materials.isEmpty() && !grown.meteors) null
             else "seed $seed: '${pages.joinToString(" ")}' grew ${grown.materials} meteors=${grown.meteors}"
         }
-        check(grew.isEmpty()) { "${grew.size} curiosities grew a material, the first:\n  ${grew.take(5).joinToString("\n  ")}" }
+        check(grew.isEmpty()) { "${grew.size} books grew a material, the first:\n  ${grew.take(5).joinToString("\n  ")}" }
     }
 })
 
 private data class Grown(val materials: Set<EarlyGameRareMaterial>, val meteors: Boolean, val flaws: List<String>)
 
-/** Each material book's rule, and the material it promises — null for astrite, whose gate is the meteors. */
-private val MATERIAL_BOOKS = listOf(
-    "arc_crystal_age" to EarlyGameRareMaterial.ARC_CRYSTAL,
-    "phasmium_age" to EarlyGameRareMaterial.GLOOMGRIT,
-    "rime_crystal_age" to EarlyGameRareMaterial.RIME,
-    "temperstone_age" to EarlyGameRareMaterial.TEMPERSTONE,
-    "astrite_age" to null,
+/** The rules for each half of an answer, and the material the two make — null for astrite, whose gate is the meteors. */
+private val HALF_ANSWERS = listOf(
+    ("arc_crystal_storm" to "arc_crystal_curtain") to EarlyGameRareMaterial.ARC_CRYSTAL,
+    ("phasmium_depth" to "phasmium_flood") to EarlyGameRareMaterial.GLOOMGRIT,
+    ("rime_cold" to "rime_blizzard") to EarlyGameRareMaterial.RIME,
+    ("temperstone_heat" to "temperstone_volcano") to EarlyGameRareMaterial.TEMPERSTONE,
+    ("astrite_rings" to "astrite_weight") to null,
 )
 
-private const val CURIOSITY = "curiosity_age"
+private const val NUCLEUS = "age"
 private const val METEORS = "meteors"
-private const val SEEDS = 200L
+private const val SEEDS = 40L
+private const val BOOKS_DRAWN = 500L

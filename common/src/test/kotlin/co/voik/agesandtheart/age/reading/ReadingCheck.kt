@@ -136,6 +136,7 @@ class ReadingCheck : FunSpec({
         check(clay.page("beds").sense == 0 && Effect.MadeOf("minecraft:clay") in clay.effectsOf("clay")) { "clay beds read beds as ${clay.page("beds").sense}" }
         val piles = read("beds piles age")
         check(piles.page("beds").sense == 1 && Effect.MadeOf("minecraft:red_bed") in piles.effectsOf("beds")) { "beds piles read beds as ${piles.page("beds").sense}" }
+        check(read("clay beds piles age").page("beds").sense == 0) { "`clay beds piles` set the clay against the beds" }
         check(read("beds age").page("beds").sense == 1) { "beds alone was not read as its default" }
     }
 

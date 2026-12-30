@@ -472,6 +472,7 @@ object AgeGeneration {
                     rootsPutTrees = recipe.generatorVersion >= FIRST_GENERATOR_PUTTING_THINGS_IN_A_BIOME,
                     fellsEvenly = recipe.generatorVersion >= FIRST_GENERATOR_FELLING_TREES_EVENLY,
                     strikesTreesInForests = recipe.generatorVersion >= FIRST_GENERATOR_STRIKING_TREES_IN_FORESTS,
+                    growsInOtherHomes = recipe.generatorVersion >= FIRST_GENERATOR_OF_OTHER_HOMES,
                 ),
                 listOfNotNull(
                     Deposits.layer(danger, rockBlocks, isEnding = Cataclysms.causeOf(server, recipe)?.isWritten == false),
@@ -949,6 +950,9 @@ object AgeGeneration {
 
     /** The first generator that takes a struck kind of tree out of the forests that choose among it ([StruckTrees]). */
     private const val FIRST_GENERATOR_STRIKING_TREES_IN_FORESTS = 34
+
+    /** The first generator that grows a feature named in homes its own biomes are not (`named_feature_homes`). */
+    private const val FIRST_GENERATOR_OF_OTHER_HOMES = 35
 
     /** So which sea wins is decorrelated from everything else this seed decides. */
     private const val WATERLINE_SALT = 0x5EA_1E7EL

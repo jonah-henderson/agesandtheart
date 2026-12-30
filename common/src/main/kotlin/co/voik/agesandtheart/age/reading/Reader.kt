@@ -384,7 +384,9 @@ private class Pass(
      * the seed's. A describing sense nothing after it takes ([isReadLater]) is never chosen, nor one a place was said of.
      * So `teeming large beds piles` is the furniture, the default, the piles taking what it lets through; `clay beds` the
      * feature, which alone takes a block; `beds age` the feature, since the furniture is never said of the whole Age; and
-     * `torchflower in jungle` the plant, where `torchflower patches` are of the block. A name shared by a member and a
+     * `torchflower in jungle` the plant, where `torchflower patches` are of the block. A block said before a word that is
+     * a block itself is never let through, since the two would argue over the next word: `clay beds lakes` are beds of clay,
+     * and lakes. A name shared by a member and a
      * whole part is the whole where something is said of it or it is struck, `red ocean` and `no ocean`, and the member
      * where it is only named or a word after it takes it: `ocean biomes`.
      */
@@ -399,9 +401,11 @@ private class Pass(
             fun hasAReader(sense: Sense): Boolean = sense.endsAPhrase || (!isSaidOfAPlace && isReadLater(at, sense, term, after))
             fun placed(sense: Sense): Int {
                 val letsThrough = nextReads && (!sense.endsAPhrase || passes(sense))
+                val isABlock = sense.offers.any { it.concept == CoreConcepts.BLOCK }
+                fun argues(offer: Offer) = isABlock && offer.concept == CoreConcepts.BLOCK && (offer.value as? Value.Text)?.isTag == false
                 fun placesIt(offer: Offer): Boolean {
                     val takesIt = matching.acceptanceFor(sense, offer) != null
-                    val nextTakesIt = letsThrough && fitsAnyOf(requireNotNull(next), offer)
+                    val nextTakesIt = letsThrough && !argues(offer) && fitsAnyOf(requireNotNull(next), offer)
                     return takesIt || nextTakesIt
                 }
                 return travelling.filter { placesIt(it.offer) }.map { it.page }.distinct().size

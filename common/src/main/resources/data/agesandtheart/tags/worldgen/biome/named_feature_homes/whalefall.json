@@ -1,0 +1,10 @@
+{
+  "_comment": [
+    "Where a whalefall also lies once a book names it, over the abyss, which has them anyway. `in <biome>` and `everywhere`",
+    "put it further still. Read by `Features.isAnotherHomeOf`."
+  ],
+  "replace": false,
+  "values": [
+    "#minecraft:is_deep_ocean"
+  ]
+}

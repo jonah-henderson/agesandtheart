@@ -1,420 +1,389 @@
 start     book
 terminals word
 
-# What turns up in the world's chests and the lost library (design §4.2): short, flat, plainly attached, and
-# from common words. It stokes curiosity rather than teaching structure, which is the advanced book's job.
+# What turns up in the world's chests and the lost library (design §4.2). These books do most of the early teaching:
+# each shows one thing off, its star, and dresses it from the other parts of the world, so that between them they
+# meet nearly every word of ours and no two are quite alike. They may be as long as that takes.
+#
+# Modifiers lead, the page they modify closes the clause (design §4.3.1): "a desolate Age with packed ice landmass"
+# rather than "landmass packed_ice". A landform is said of the Age, since `landmass` takes fine ink.
+#
+# Kept out: the grammar words, which the advanced books teach; what has its own place to be found (`plasma`, `polar`,
+# `tidal`, `algae`, `subterranean`, `chambered`, the capstones, `meteors`); and `electromagnetic`, which is all of arc
+# crystal's answer in one word. BookCheck and LootBookCheck hold the rest: nothing argues, and nothing grows a rare
+# material.
 
-# The quantifiers a basic book teaches are `few` and `plentiful` (Jonah); `scarce` and `teeming` are the advanced
-# book's, with the other mid-to-late structural words.
+book =
+    [formation_age]@4
+    | [creature_age]@4
+    | [phenomenon_age]@4
+    | [sky_age]@4
+    | [underground_age]@3
+    | [growing_age]@3
+    | [water_age]@3
+    | [mood_age]@3
+    | [country_age]@3
+    | [wonder_age]@4
+    | [half_answer]@6
 
-# Modifiers lead, the page they modify closes the clause (design §4.3.1): "a desolate Age with packed ice
-# landmass, frozen air" rather than "landmass packed_ice".
+# Formations: laid out, sized or knocked over, of something nobody would expect.
+formation_age =
+    [land] age [formation] [sky] [underground]
+    | [land] age [formation] [sky] [ground]
+    | [land] age [formation] [air] [life]
+    | [land] age [formation] [curtain] [ground]
+    | flat age [formation] [other_formation] [sky]
 
-# One book in six is a rare material's onramp: nothing else says ahead of time what grows one, so these are
-# how a player finds out. The rest are curiosities. LootBookCheck holds both halves -- every material book
-# grows its material, and no curiosity grows any.
+formation =
+    [stuff] [shape]@3
+    | [layout] [stuff] [shape]@3
+    | [size] [stuff] [shape]@2
+    | [quantity] [stuff] [shape]
+    | fallen [stuff] obelisks
+    | ordered megaliths
+    | monuments
 
-book = [curiosity_age]@5 | [rare_material_age]
+other_formation = [stone] pits | [heap] piles | cactus stalks | [quantity] boulders | [stone] deposits
 
-rare_material_age =
-  [arc_crystal_age]
-  | [phasmium_age]
-  | [rime_crystal_age]
-  | [temperstone_age]
-  | [astrite_age]
+shape = arches | boulders | obelisks | pyramids | rings | spikes | pedestals | spires
 
-# Curiosity ages
-# Meant to show what the mod can do and encourage experimentation without directly giving too much
-# progression: a landmass worth looking at, and two or three things to look at in it. They never name a
-# phenomenon kept for the materials and instability, nor a volcano, so no curiosity passes a gate.
+layout = concentric | gridded | clustered | dense | sparse | scattered
 
-# Between them the curiosities use the aiming pages: a basic book is where a player first meets the parts of a
-# world there are to aim at. A member is followed by the page of its part where that reads more naturally than
-# the member alone (Jonah, 2026-10-21) -- `insular landmass`, `tunnelled underground`, `tempest phenomena` -- and
-# read as the part it is of. Not after `trees` or `flowers`, which say their part plainly.
+stuff = [stone]@3 | [glass]@2 | [glowing]@2 | [painted]@2 | [built]
 
-# One thing to look at and one thing to find, each drawn from its own group so no two say the same part of
-# the world twice -- two leaf colours, or a tropical and an arid climate, is a book arguing with itself. A
-# climate is only ever the third, and never beside a mood, which leans the climate its own way.
-# What there is to look at is overhead, so only a landmass open to the sky gets one: an aurora in a roofed
-# world is a page nobody can see.
-curiosity_age =
-    [mood] age [open_curious_landmass] [look_beside_a_mood]
-    | [mood] age [landmass_beside_a_mood] [thing_beside_a_mood]
-    | age [open_curious_landmass] [look] [thing]@4
-    | age [open_curious_landmass] [look] [landed_thing] [mild_climate]@2
-    | age [open_curious_landmass] [bare_look] [bare_thing] [barren_climate]
-    | age [curious_landmass] [thing_beside_a_sea] [sea]
-    | [palm_beach_age]
-    | [windswept_age]
-    | [arboreal_age]
-    | [hazy_age]
-    | age [open_landmass] [landmass_manner] landmass [look] [landed_thing]
+# Creatures: how they bear themselves, which nobody expects a book to be able to say.
+creature_age =
+    [land] age [temper] monsters [sky] [formation]
+    | [land] age [temper] monsters [night] [ground]
+    | [land] age [temper] monsters [air] [underground]
+    | [land] age [temper] arthropods [night] [ground]
+    | [land] age [temper] undead [sky] [formation]
+    | [land] age aggressive [beast] [sky] [ground]
+    | [land] age savage [beast] [sky] [formation]
+    | [land] age [quantity] [beast] [ground] [sky]
+    | [land] age charged creeper [sky] [formation]
+    | end age friendly inhabitants [colour] stars
+    | nether age [temper] monsters [formation]
 
-# Windswept country: yardangs along the wind, pedestal rocks among them, flag trees where anything grows. Dry and
-# barren, so never beside a flooded sea, a verdant country or anything watery: in a shape of its own.
-windswept_age =
-    age windswept landmass [barren_climate]@2
-    | age windswept landmass [bare_look] [bare_thing]
-    | age windswept landmass [sky] [stone] pedestals
+temper = tamable@3 | friendly@2 | passive@2
 
-# A haze over everything: ash, dust or a lid of cloud. Each says what colour things are and how barren, so nothing
-# beside it says a colour or grows: what stands or lies under the rock.
-hazy_age = [haze] age [curious_landmass] [bare_thing]
+beast = herds | beasts | fliers
 
-haze = ashen | dusty | smothered
+# Phenomena: named, so that the reader has the name.
+phenomenon_age =
+    [land] age tornado phenomena [sky] [formation]@2
+    | [land] age gale phenomena [compass] wind [formation] [sky]@2
+    | [warm_land] age sandfall phenomena [warm_sky] [dry_formation]@2
+    | [land] age tectonics phenomena [sky] [formation]@2
+    | [land] age fog phenomena [formation] [ground]@2
+    | [land] age overgrowth phenomena [colour] flowers [sky]@2
+    | [land] age inferno phenomena [warm_sky] [dry_formation]
+    | ashen age inferno phenomena black clouds [dry_formation]
+    | snowfall age birch trees [sky] [formation]
+    | [land] age [size] rainbow [sky] [formation]
 
-# Arboreal country: lush and wooded, so never beside a dry or barren word.
-arboreal_age =
-    age arboreal landmass [mild_climate]@2
-    | age arboreal landmass [look_beside_leaves] [colour] leaves
+# Skies: what is overhead, and never one that is roofed over.
+sky_age =
+    [land] age [colour] sun [colour] sun [formation]
+    | [land] age eclipsing moon [colour] sun [formation]
+    | [land] age [turned_sun] [formation] [ground]
+    | [land] age [compass] rising moon [colour] sky [formation]
+    | [land] age prismatic rainbow [colour] sky [formation]
+    | [land] age unbroken clouds [glowing] [shape] [life]
+    | [land] age [cloud_shape] [colour] clouds [colour] sky [formation]
+    | [land] age unfading [colour] sky [formation] [ground]
+    | [land] age high clouds [compass] wind [formation] [ground]
+    | [land] age low clouds [colour] sun [formation] [life]
+    | [land] age lightless sky [glowing] [shape] [ground]
+    | sunless age [glowing] [shape] [underground]
+    | [land] age [curtain] bright stars [ground]
+    | [land] age charged weather [colour] clouds [formation]
 
-# Beside a leaf colour, no ground that names another.
-look_beside_leaves = [sky]@4 | [aurora]@2 | [rainbow]@2 | [colour] grass@2 | [moon] | [weather]
+# A day that crosses the sky the wrong way.
+turned_sun = west rising sun east setting sun | north rising sun south setting sun | south rising sun north setting sun
 
-# The palm beach: a ribbon rather than a trophy (Jonah, 2026-09-30), so it is a curiosity and common ink. An
-# island, so there is a beach for it, and warmth or something to look at beside it -- it grows only where
-# the coast is mild, and a book that named it on a cold Age would be a page that did nothing.
-palm_beach_age =
-    age [palm_landmass] palm_beach biomes [palm_climate]@2
-    | age [palm_landmass] [look] palm_beach biomes
+# Undergrounds: what is under foot, and what is in it.
+underground_age =
+    [land] age [underground] [vein] [sky]@3
+    | [land] age [underground] geodes [sky]
+    | [land] age rich ores [vein] [sky] [formation]
+    | [land] age [underground] [glowing] deposits [ground]
+    | [size] delved age [glowing] veins
+    | cleft age [vein] [air] [formation]
 
-palm_landmass = insular landmass@3 | archipelagic landmass@3 | [size] insular landmass
+vein = [ore] veins@2 | [glowing] veins | [stone] veins
 
-palm_climate = tropical climate | warm climate
+# What grows, or is heaped about.
+growing_age =
+    [plain_land] age [tree] trees [sky] [ground_colour]@3
+    | [plain_land] age [tree] trees fallen leaves [air]
+    | [plain_land] age [quantity] flowers [petal] patches [sky]
+    | [plain_land] age [heap] piles [heap] piles [sky]
+    | [plain_land] age beds piles [sky] [life]
+    | [plain_land] age moss plentiful plants [air] [underground]
+    | [plain_land] age plentiful fungi [air] [underground]
+    | [plain_land] age [colour] leaves [colour] grass [colour] sky
+    | arboreal age [sky] [colour] leaves
+    | arboreal age [sky] [life]
+    | fallen trees age [sky] [formation]
+    | verdant biomes [plain_land] age [air] [life]
 
-# A size is taken by a landform that honours one, and a stone by the landmass after the landform.
-curious_landmass = [typical_landmass] landmass@3 | [size] [sized_landmass] landmass@2 | [typical_landmass] [stone] landmass
+tree = cherry | pale_oak | dark_oak | mangrove | birch
 
-# Beside a mood, no stone named: a mood says what its country is built of, and a stone beside it argues.
-landmass_beside_a_mood = [typical_landmass] landmass@3 | [size] [sized_landmass] landmass@2
+petal = pink_petals | poppy | allium | cornflower | wildflowers
 
-open_curious_landmass = [open_landmass] landmass@3 | [size] [open_sized_landmass] landmass@2 | [open_landmass] [stone] landmass
+heap = hay_block | pumpkin | melon | bone_block | bookshelf
 
-# How the land is laid out and how worn, said of the landmass after its landform, as a stone is. Never beside a
-# mood, which says how old and how ordered the land is for itself.
-landmass_manner = stepped | ordered | worn | subdued | low
+# Water, and what is in it or missing from it.
+water_age =
+    [island] age palm_beach biomes tropical climate [sky] fliers
+    | [island] age reefs fish shallow sea [colour] waters
+    | [island] age [cold_block] icebergs cold climate [sky]
+    | [wet_land] age flooded sea mangrove trees [air]
+    | [wet_land] age water springs clear waters [colour] leaves [sky]
+    | [wet_land] age murky waters inky sky [formation]
+    | [wet_land] age whalefall [colour] waters [sky]
+    | [wet_land] age [bed] beds lakes [colour] waters [sky]
+    | [wet_land] age empty sea [sky] [formation]
+    | [wet_land] age molten sea [stone] [shape]
 
-look = [sky]@4 | [aurora]@2 | [rainbow]@2 | [ground]@2 | [moon] | [weather]
+island = insular | archipelagic
 
-# Beside a mood, no moon: `moonless` is one. A mood's offers yield to what a page aims, so the rest may stand.
-look_beside_a_mood = [sky]@4 | [aurora]@2 | [rainbow]@2 | [ground_beside_a_mood]@2 | [weather]
+wet_land = [island] | continental | gentle | riverine
 
-# What a mood insists on is not an offer and does not yield: `desolate` keeps an empty sea and a barren country, so
-# beside a mood no sea and no structures.
-thing_beside_a_mood = [formation]@3 | [underground_beside_a_mood]@3
+bed = clay | gravel | mud
 
-thing = [landed_thing]@4 | [sea]
+cold_block = packed_ice | snow_block
 
-# Without the sea, for beside a climate: a flooded sea and an arid climate are watery against dry.
-landed_thing = [formation]@3 | [underground]@3 | [life]@2
+# Moods: said of the whole Age, which draws most of itself. A mood argues with whatever else speaks for the same part,
+# so what stands beside it is only what no mood says.
+mood_age =
+    [mood] age [mood_dressing] [moody_underground]
+    | [mood] age [colour] grass [mood_dressing]
+    | homely age villages villagers [mood_dressing]
+    | ancient eroded age fallen [stone] obelisks
+    | lost age ruins structures [mood_dressing]
+    | [land] age buried villages [colour] sky
+    | [land] age settled structures villagers [sky]
+    | [land] age looming [tree] trees [sky]
+    | [land] age foreboding sky [formation]
+    | varied biomes varied structures age [sky]
+    | uniform biomes age [sky] [formation]
 
-# And without dry rock, for beside a sea: `dry rock` and `flooded sea` are dry against watery, which
-# BookCheck caught at seed 341 once the palm beach's shape moved which book each seed draws.
-# And without a settlement, for beside a sea: `settled structures` beside an empty sea are inhabited against empty.
-thing_beside_a_sea = [formation]@3 | [underground_beside_a_sea]@3 | [life_beside_a_sea]@2
+mood = wondrous | ancient | looming | desolate | pristine | homely | dreamlike | uncanny | untouched | lost | subdued | sterile
 
-# A barren climate only beside what does not live or grow: herds and trees are grazing and wooded against
-# barren (the pairs of opposed tags of 2026-10-04, which made one basic book in four hundred unstable).
-bare_look = [sky]@4 | [aurora]@2 | [rainbow]@2 | [moon]
+mood_dressing = [colour] sun | [stone] [shape] | [glass] [shape] | [glowing] [shape]
 
-bare_thing = [formation]@3 | [underground]@3 | ruins structures | untouched structures | eroded features | sterile features | sparse features | ores features | empty underground
+moody_underground = tunnelled underground | fissured underground | riddled underground | latticed underground | hollow underground
 
-underground_beside_a_sea =
-    tunnelled underground@4
-    | fissured underground@4
-    | chambered underground@3
-    | riddled rock@3
-    | [size] tunnelled underground@2
-    | delved underground
-    | hollow underground
-    | latticed underground
-    | open underground@2
-    | rich underground
+# The country itself, in its weather and its climate.
+country_age =
+    windswept age [stone] pedestals [compass] wind [warm_sky]
+    | dusty age [dry_formation] [warm_sky]
+    | ashen age [dry_formation] [moody_underground]
+    | smothered age [formation] [moody_underground]
+    | porous age [formation] [sky]
+    | worn age [formation] [sky]
+    | [bold_land] age [climate] climate [formation] [sky]@3
+    | [plain_land] age [climate] climate [formation] [ground]
+    | [land] age [weather] weather [formation] [ground]
+    | [warm_land] age parched climate cactus stalks [warm_sky]
+    | [warm_land] age arid climate [dry_formation] [warm_sky]
 
-# Arc crystals: a tempest, and an aurora most nights and fierce.
-arc_crystal_age =
-    age [arc_crystal_landmasses] landmass [tempest_options] [aurora_options]
-    | age [arc_crystal_landmasses] landmass [tempest_options] [aurora_options] [flavour]@2
+climate = temperate | warm | hot | cold | dry | sultry
 
-# Open to the sky: a roofed world has no curtains to stand in it.
-arc_crystal_landmasses = [open_landmass]@3 | skyborne | end | tangled
+weather = drenched | stormy | rainless
 
-tempest_options = tempest phenomena@3 | frequent tempest phenomena
+# Words a reader cannot write for a long while yet, since they take fine ink or masterwork: here to be visited, and to
+# say that they are there to be had.
+wonder_age =
+    floating age low clouds [sky] [formation]
+    | [land] age colossal [glass] [shape] [sky]
+    | [land] age colossal [body] [colour] sky [ground]
+    | [land] age minuscule [beast] [ground] [sky]
+    | [land] age colossal [beast] [sky]
+    | [land] age shifting [colour] sky [formation]
+    | [land] age torn [colour] clouds windy sky [formation]
+    | [land] age motionless moon [night] [formation]
+    | [land] age starless sky [size] moon [glowing] [shape]
+    | starlit age [curtain] [formation]
+    | moonless age bright stars [formation]
+    | [land] age colourless air [formation]
+    | [land] age unfading stars [colour] sky [ground]
+    | beautiful age [colour] flowers
+    | jumbled landmass age [sky] [ground]
+    | [land] age incongruous structures [sky]
+    | [land] age incongruous inhabitants [sky]
+    | [land] age [showy_surface] surface [formation] [sky]
+    | deserted villages age [colour] sky [formation]
+    | [land] age teeming [beast] [ground] [sky]
+    | [land] age weak monsters [night] [formation]
+    | [land] age swift [beast] [ground] [sky]
+    | [land] age strong monsters [sky] [formation]
+    | [land] age slow sun [colour] sky [formation]
+    | [land] age constant gale phenomena [compass] wind [formation]
+    | [land] age sporadic tornado phenomena [sky] [formation]
+    | [land] age scarce trees [colour] grass [formation]
+    | lifeless age [formation]
 
-# Described rather than named: a curtain with anything said of it is one, and this says it comes every
-# night and burns bright, which is the gate's half.
-aurora_options =
-    frequent bright aurora@3
-    | frequent bright [aurora_colour] aurora@2
-    | frequent bright colossal aurora
+body = sun | moon
 
-# Phasmium: a water sea raised to an abyss, and a deluge. The shapes whose seas are broad and flat-floored,
-# since those are where the abyss grows.
-phasmium_age =
-    age [phasmium_landmasses] landmass deep water sea deluge phenomena
-    | age [phasmium_landmasses] landmass deep water sea deluge phenomena [flavour]@2
+showy_surface = moss_block | mycelium | red_sand | podzol | calcite
 
-phasmium_landmasses = insular@3 | archipelagic@3 | eroded@2 | sheer@2 | continental | gentle | pillared
+# Half of what a rare material wants, and never both (Jonah, 2026-12-29): which half goes with which is for the
+# advancements to say. Dressed only with what no half is made of. LootBookCheck holds that neither half grows its
+# material, and that the two together do.
+half_answer =
+    [arc_crystal_storm]
+    | [arc_crystal_curtain]
+    | [rime_cold]
+    | [rime_blizzard]
+    | [phasmium_depth]
+    | [phasmium_flood]
+    | [temperstone_heat]
+    | [temperstone_volcano]
+    | [astrite_rings]
+    | [astrite_weight]
 
-# Rime crystal: cold enough that nothing thaws, and a blizzard. The cold is said to the climate, since
-# `blizzard phenomena` keeps the blizzard's own cold on the phenomena.
-rime_crystal_age =
-    age [rime_crystal_landmasses] landmass [cold] blizzard phenomena
-    | age [rime_crystal_landmasses] landmass [cold] blizzard phenomena [flavour]@2
+arc_crystal_storm = [land] age [often] tempest phenomena [plain_sky] [plain_formation]
 
-# Sheer ground first: rime is won by climbing, and ramps with height.
-# Under a sky, since a blizzard needs one to fall from.
-rime_crystal_landmasses = [open_landmass]@3 | mountainous@2 | sheer@2 | pillared | cleft | shattered
+arc_crystal_curtain = [land] age frequent bright [curtain_colour] aurora [plain_formation]
 
-cold = frozen climate
+rime_cold = [sheer_land] age frozen climate [plain_sky] [plain_formation]
 
-# Temperstone: every climate as hot as a desert, and volcanoes. `volcanic` admits the volcano by name, which
-# the gate reads; a lava sea is drawn beside it now and then, and pays nothing alone.
-temperstone_age =
-    age [seaworthy_landmass] landmass scorching climate volcanic features
-    | age [seaworthy_landmass] landmass scorching climate lava sea volcanic features
-    | age [seaworthy_landmass] landmass scorching climate volcanic features [flavour]@2
+rime_blizzard = [land] age blizzard phenomena [plain_formation]
 
-# Astrite: meteors. Cratered country and a dark night are drawn beside it, since that is what it looks like.
-astrite_age =
-    age [astrite_landmasses] landmass meteors phenomena
-    | age [astrite_landmasses] landmass meteors phenomena [night]@2
-    | moonless age [astrite_landmasses] landmass meteors phenomena
-    | age [astrite_landmasses] landmass meteors phenomena [flavour]@2
+phasmium_depth = [deep_land] age deep water sea [colour] sky [depths]
 
-astrite_landmasses = [open_landmass]@3 | cratered@3 | flat | [geometric_landmass]
+phasmium_flood = [plain_land] age deluge phenomena [plain_formation] [plain_sky]
 
-night = bright stars | [sky_colour] sky
+temperstone_heat = [sheer_land] age scorching climate [plain_formation] [warm_sky]
+
+temperstone_volcano = [plain_land] age volcanic features [warm_sky]
+
+astrite_rings = [land] age [colour] planetary_rings [plain_formation]
+
+astrite_weight = [weighty_land] age high gravity [plain_sky] [plain_formation]
+
+often = frequent | infrequent
+
+sheer_land = sheer | mountainous | pillared | cleft | canyoned | shattered
+
+deep_land = insular | archipelagic | eroded | gentle | continental
+
+depths = whalefall | [stone] beds | fish
+
+weighty_land = cratered@3 | [plain_land]
+
+plain_sky = [colour] sky | [colour] sun | [colour] clouds
+
+plain_formation = [stone] [shape] | [glass] [shape] | [layout] [stone] [shape]
 
 # Reusable components
 
-typical_landmass = [standard_landmasses]@10 | [uncommon_landmasses]@5 | [exotic_landmasses]
+# Every landform here is open to the sky, for what is seen in it or falls out of it.
+land = [plain_land]@3 | [bold_land]@4 | [manner] [plain_land]
 
-standard_landmasses =
-    overworld
-    | continental
-    | archipelagic
-    | canyoned
-    | eroded
-    | gentle
-    | insular
-    | mountainous
-    | riverine
+plain_land = archipelagic | canyoned | continental | eroded | gentle | insular | mountainous | riverine
 
-uncommon_landmasses =
-    cleft
-    | cratered
-    | nether
-    | pillared
-    | shattered
-    | sheer
-    | subterranean
-
-exotic_landmasses =
-    end
-    | flat
-    | [geometric_landmass]
-    | skyborne
-    | tangled
-
-# The geometric landform, in each of its shapes.
-geometric_landmass = pyramidal | spiked | arched | ringed | pitted | bouldered | spired | hoodooed
-
-# The landforms that honour a size: every one but vanilla's own and the flat.
-sized_landmass = [standard_sized_landmasses]@10 | [uncommon_sized_landmasses]@5 | [exotic_sized_landmasses]
-
-standard_sized_landmasses = continental | archipelagic | canyoned | eroded | gentle | insular | mountainous | riverine
-
-uncommon_sized_landmasses = cleft | cratered | pillared | shattered | sheer
-
-exotic_sized_landmasses = [geometric_landmass] | skyborne | tangled
-
-open_sized_landmass = [standard_sized_landmasses]@10 | cleft@2 | cratered@2 | pillared@2 | shattered@2 | sheer@2 | [geometric_landmass] | skyborne | tangled
-
-# A sea to be poured: nothing hanging in the void, nothing with no waterline, and none of vanilla's own
-# rock, which brings its own sea and would not take ours.
-seaworthy_landmass =
-    continental@3
-    | archipelagic@3
-    | canyoned@2
-    | eroded@2
-    | gentle@3
-    | insular@3
-    | mountainous@2
-    | riverine@2
+bold_land =
+    arched
+    | bouldered
     | cleft
     | cratered
+    | flat
+    | hoodooed
     | pillared
+    | pitted
+    | pyramidal
+    | ringed
     | shattered
     | sheer
-
-# Open to the sky, for what falls out of it.
-open_landmass =
-    [standard_landmasses]@10
-    | cleft@2
-    | cratered@2
-    | pillared@2
-    | shattered@2
-    | sheer@2
-    | end
-    | flat
-    | [geometric_landmass]
     | skyborne
+    | spiked
+    | spired
     | tangled
 
-# What a material book may carry beside its gate: nothing that touches a climate, a sea or a phenomenon,
-# which are the things a gate is made of.
-flavour = [sky]@4 | [formation]@3 | [underground]@2 | [ground] | [life]
+manner = stepped | worn | porous
 
-# Said of the whole Age, so written before its page.
-# Evocative only: a narrowing word here (`uncanny` narrows the landmass) fractures against the one named.
-# And none that leans towards a phenomenon a gate is made of: broad words reach every phenomenon, so
-# `savage` (hostile) draws meteors and tempests and `beautiful` (bright) meteors, and a curiosity must not
-# pass a gate. `foreboding` leans hostile too.
-mood = wondrous | ancient | looming | desolate | pristine | homely | moonless | dreamlike
+# Where a hot or a dry thing may be said without the land arguing.
+warm_land = canyoned | eroded | flat | gentle | hoodooed | pillared | mountainous
 
-# Large and small mostly: they are what common ink writes, where minuscule and colossal take fine ink and are
-# rare finds (Jonah, 2026-10-16).
-size = large@3 | small@3 | minuscule | colossal
-
-stone = blackstone | calcite | deepslate | tuff | sandstone | red_sandstone | andesite | granite | diorite
-
-colour = red | orange | yellow | green | cyan | blue | indigo | purple | magenta | black | white | grey
-
-sky_colour = [colour]
-
-aurora_colour = green@3 | blue@2 | purple@2 | red | white
-
-# The sky: its colour, its bodies, and what hangs in the air under it.
 sky =
-    [sky_colour] sky@3
+    [colour] sky@4
     | [colour] sun@2
-    | colossal sun
-    | large sun
-    | small sun
-    | [colour] sun [colour] sun
-    | [rising] sun
-    | [colour] clouds
+    | [size] sun
+    | [size] moon
+    | [colour] clouds@2
     | overcast clouds
-    | [cloud_shape] clouds@2
-    | windy sky
-    | [compass] wind
-    | calm air
-    | unfading [sky_colour] sky
-    | low clouds
-    | bright sun
-    | bright stars
-    | [colour] stars
-    | [colour] air@2
-    | inky air
-    | clear air
+    | [cloud_shape] clouds
+    | inky sky
 
-# A colour is not said of a moon; its size, its brightness and where it rises are.
-moon = colossal moon | large moon | small moon | [rising] moon | bright moon | lightless moon
+warm_sky = red sky | orange sky | yellow sky | red sun | orange sun | white sun
 
-# The cloud shapes in common ink; torn and unbroken are the advanced book's.
-cloud_shape = few | scattered | patchy
+night = bright stars | [colour] stars | [size] moon | [colour] sky
 
-# Wet weather only, and never beside a barren climate: drenched is watery against dry. `parched` is a
-# climate's word as much as the weather's, so it is left to the climates.
-weather = drenched weather | stormy weather | rainless weather
+air = [colour] air@3 | clear air | calm air | inky air
 
-# Where a body comes up, goes down, or both; the point a wind blows from.
-rising = [compass] rising@3 | [compass] setting | [compass] rising [compass] setting
-compass = north | northeast | east | southeast | south | southwest | west | northwest
+curtain = infrequent [curtain_colour] aurora | [size] [curtain_colour] aurora | bright [curtain_colour] aurora
 
-# A curtain is had by describing it. Never both frequent and bright here, which with a tempest drawn in
-# by a mood would be the arc crystal's gate.
-aurora =
-    [aurora_colour] aurora@3
-    | frequent aurora
-    | infrequent aurora
-    | bright [aurora_colour] aurora
-    | colossal [aurora_colour] aurora
-    | large [aurora_colour] aurora
+curtain_colour = green | blue | purple | red | white | cyan | magenta
 
-# The bow's own page brings one, so naming it or describing it is enough.
-rainbow =
-    rainbow phenomena@2
-    | [colour] rainbow
-    | colossal rainbow
-    | large rainbow
-    | prismatic rainbow
+cloud_shape = scattered | patchy | few
 
-formation =
-    [formation_shape]@2
-    | [stone] [formation_shape]@2
-    | [size] [formation_shape]
-    | [quantity] [formation_shape]
+ground = [ground_colour]@4 | [quantity] flowers | [quantity] trees | bare trees | lakes | plentiful plants | moss
+
+ground_colour = [colour] grass | [colour] leaves | [colour] grass [colour] leaves
+
+underground =
+    tunnelled underground
+    | fissured underground
+    | riddled underground
+    | hollow underground
+    | latticed underground
+    | open underground
+
+life = [quantity] herds | aggressive herds | fish | fliers | beasts | villagers | ruins structures | varied inhabitants
+
+dry_formation = [stone] [shape] | [layout] [stone] [shape] | [stone] deposits | [glass] [shape]
 
 quantity = plentiful | few
 
-formation_shape = arches | boulders | obelisks | pyramids | rings | spikes | pedestals
+size = large | small
 
-# The dramatic undergrounds are the rare end of this: halls, the hollow and the lattice.
-underground =
-    tunnelled underground@4
-    | fissured underground@4
-    | chambered underground@3
-    | riddled rock@3
-    | dry rock
-    | [size] tunnelled underground@2
-    | delved underground
-    | hollow underground
-    | latticed underground
-    | open underground@2
-    | rich underground
+stone =
+    blackstone
+    | calcite
+    | deepslate
+    | tuff
+    | sandstone
+    | red_sandstone
+    | andesite
+    | granite
+    | diorite
+    | basalt
+    | dripstone_block
+    | mossy_cobblestone
 
-# Beside a mood, no wealth underground and no open one: `rich` leans the features to ore and away from the barren, and
-# `open` away from the sheer, which a mood leans its own way.
-underground_beside_a_mood =
-    tunnelled underground@4
-    | fissured underground@4
-    | chambered underground@3
-    | riddled rock@3
-    | dry rock
-    | [size] tunnelled underground@2
-    | delved underground
-    | hollow underground
-    | latticed underground
+glass =
+    red_stained_glass
+    | orange_stained_glass
+    | yellow_stained_glass
+    | lime_stained_glass
+    | cyan_stained_glass
+    | blue_stained_glass
+    | purple_stained_glass
+    | magenta_stained_glass
+    | white_stained_glass
 
-# The ground and what grows on it, which is mostly colour.
-ground =
-    [colour] grass@2
-    | [colour] leaves@2
-    | [colour] grass [colour] leaves
-    | flowers
-    | trees
-    | [quantity] flowers
-    | [quantity] trees
-    | [surface_block] surface
-    | lakes
-    | plentiful lakes
-    | plentiful plants
-    | fungi
-    | bare trees
-    | [stone] deposits
+glowing = glowstone | shroomlight | jack_o_lantern
 
-# Beside a mood, nothing grown: `desolate` keeps a barren country, and trees or flowers are wooded against it.
-ground_beside_a_mood =
-    [colour] grass@2
-    | [colour] leaves@2
-    | [colour] grass [colour] leaves
-    | [surface_block] surface
-    | lakes
-    | [stone] deposits
+painted = red_concrete | orange_concrete | yellow_concrete | lime_concrete | cyan_concrete | purple_concrete | pink_wool | white_terracotta | black_terracotta
 
-# What the ground is laid with where grass would be.
-# Whole blocks only, since a surface is laid of what a world can be made of: mud's is fourteen pixels tall.
-surface_block = sand | red_sand | moss_block | podzol | packed_mud | gravel | calcite | mycelium | snow_block
+built = stone_bricks | mossy_stone_bricks | mud_bricks | bookshelf | bricks
 
-sea = flooded sea@2 | shallow water sea | murky waters | clear waters | [colour] waters | water springs | packed_ice icebergs
+ore = coal_ore | iron_ore | copper_ore
 
-life = [quantity] herds | aggressive herds | fish | fliers | beasts | aggressive beasts | ruins structures | settled structures | untouched structures | lost villages | buried villages | villagers
+colour = red | orange | yellow | green | cyan | blue | indigo | purple | magenta | white | black
 
-life_beside_a_sea = [quantity] herds | aggressive herds | fish | fliers | beasts | ruins structures | untouched structures
-
-mild_climate = temperate climate@2 | warm climate | tropical climate | verdant biomes | sultry climate | hot climate | cold climate
-
-barren_climate = parched climate | arid climate
+compass = north | northeast | east | southeast | south | southwest | west | northwest
