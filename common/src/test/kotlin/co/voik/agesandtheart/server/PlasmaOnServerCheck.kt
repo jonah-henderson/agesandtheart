@@ -190,6 +190,8 @@ class PlasmaOnServerCheck : FunSpec({
         server.run("setblock ${RELEASE_X - 1} $ERUPTION_Y $z minecraft:fire")
         sprint(SET_OFF_AND_A_LITTLE)
         check(!at(RELEASE_X, ERUPTION_Y, z, "agesandtheart:contained_plasma")) { "the unit beside the fire still stood" }
+        // Its bolts fly far enough to take the unit the next check stands beside this one.
+        sprint(THE_WHOLE_ERUPTION)
     }
 
     test("an explosion lets the plasma loose, and drops nothing") {
