@@ -359,7 +359,7 @@ object LocomotionContent {
         BlockEntityType({ pos, state -> GuyWireHookBlockEntity(pos, state) }, GUY_WIRE_HOOKS.values.toSet())
 
     private val GUY_WIRE_HOOK_ITEMS: Map<HookMetal, Item> =
-        GUY_WIRE_HOOKS.mapValues { (metal, block) -> BlockItem(block, properties(hookId(metal)).useBlockDescriptionPrefix()) }
+        GUY_WIRE_HOOKS.mapValues { (metal, block) -> GuyWireHookItem(block, properties(hookId(metal)).useBlockDescriptionPrefix()) }
 
     val IRON_WIRE: Item = Item(properties(IRON_WIRE_ID))
     val IRON_WIRE_SPOOL: Item = GuyWireSpoolItem(properties(IRON_WIRE_SPOOL_ID))

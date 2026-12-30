@@ -2,6 +2,12 @@ package co.voik.agesandtheart.locomotion
 
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
+import java.util.Optional
+import java.util.function.Consumer
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
+import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.GlobalPos
@@ -10,6 +16,7 @@ import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.MutableComponent
 import net.minecraft.network.protocol.Packet
 import net.minecraft.network.protocol.game.ClientGamePacketListener
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket
@@ -23,9 +30,12 @@ import net.minecraft.util.RandomSource
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.TooltipFlag
+import net.minecraft.world.item.component.TooltipDisplay
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.item.context.UseOnContext
 import net.minecraft.world.level.BlockGetter
@@ -52,10 +62,6 @@ import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.CollisionContext
 import net.minecraft.world.phys.shapes.VoxelShape
-import java.util.Optional
-import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.max
 
 /**
  * Guy wires, for decoration: hooks put on the faces of blocks, and wires strung between them from spools, carrying nothing.
@@ -246,7 +252,7 @@ object GuyWires {
         return AABB(minX / SIXTEENTHS, minY / SIXTEENTHS, minZ / SIXTEENTHS, maxX / SIXTEENTHS, maxY / SIXTEENTHS, maxZ / SIXTEENTHS)
     }
 
-    fun message(what: String, vararg about: Any): Component = Component.translatable("guy_wire.${Locomotion.MOD_ID}.$what", *about)
+    fun message(what: String, vararg about: Any): MutableComponent = Component.translatable("guy_wire.${Locomotion.MOD_ID}.$what", *about)
 }
 
 /**
@@ -487,6 +493,21 @@ class GuyWireHookBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loc
             }
         }
         val WIRES_CODEC: Codec<List<WireEnd>> = WIRE_END_CODEC.listOf()
+    }
+}
+
+/** A hook, saying in its tooltip how a wire is strung. */
+class GuyWireHookItem(block: Block, properties: Properties) : BlockItem(block, properties) {
+
+    override fun appendHoverText(
+        stack: ItemStack,
+        context: Item.TooltipContext,
+        display: TooltipDisplay,
+        lines: Consumer<Component>,
+        flag: TooltipFlag,
+    ) {
+        super.appendHoverText(stack, context, display, lines, flag)
+        lines.accept(GuyWires.message("tooltip").withStyle(ChatFormatting.GRAY))
     }
 }
 
