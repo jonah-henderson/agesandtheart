@@ -1,8 +1,8 @@
 name = "Ages and the Art"
-filename = "agesandtheart-fabric-26.3-0.40.0+26.3.jar"
+filename = "agesandtheart-fabric-26.3-0.41.0+26.3.jar"
 side = "both"
 
 [download]
-url = "https://github.com/jonah-henderson/agesandtheart/releases/download/v0.40.0-mc26.3/agesandtheart-fabric-26.3-0.40.0-26.3.jar"
+url = "https://github.com/jonah-henderson/agesandtheart/releases/download/v0.41.0-mc26.3/agesandtheart-fabric-26.3-0.41.0-26.3.jar"
 hash-format = "sha512"
-hash = "bf28ed445655530c0430bb9d0100198b36c990ea86e7ceea083d8900ed980b3378cb18eae5e12b88e4fc49eefa023e73824e9879981bf3c496d7acca6009514d"
+hash = "e5648454dacd47d23d89d9b295986aeeef039747e991801ddf945bbcff35ed12a5b245377a1f081a1ba9293b72e1c6a9d7aa4e06cb946e930234231fd7491eaf"
