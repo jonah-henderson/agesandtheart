@@ -736,8 +736,8 @@ data class Spending(
             ladders: Map<Manifestation, Ladder>,
             setting: SpendingSetting = SpendingSetting.UNKNOWN,
         ): Spending {
+            if (buysNothing(instability)) return NOTHING
             val flaws = instability.index
-            if (flaws <= 0 && instability.richness <= 0) return NOTHING
             fun ladderOf(manifestation: Manifestation) = ladders[manifestation] ?: Ladder.ordinaryFor(manifestation)
 
             val random = XoroshiroRandomSource(seed xor DRAW_SALT)
@@ -839,6 +839,9 @@ data class Spending(
             return Spending(bought, ceilings)
         }
 
+        /** Whether an Age of this [instability] has nothing to spend, whatever its seed and its setting. */
+        private fun buysNothing(instability: Instability): Boolean = instability.index <= 0 && instability.richness <= 0
+
         /** The same, for a recipe — which is where every caller actually starts. */
         fun of(server: MinecraftServer, recipe: AgeRecipe): Spending =
             ofEachRecipe.of(server).computeIfAbsent(recipe) { drawnFor(server, it) }
@@ -850,6 +853,8 @@ data class Spending(
         private val ofEachRecipe = PerReload { MapMaker().weakKeys().makeMap<AgeRecipe, Spending>() }
 
         private fun drawnFor(server: MinecraftServer, recipe: AgeRecipe): Spending {
+            // Its setting is not read, since looking through its biomes is most of what opening an Age costs.
+            if (buysNothing(recipe.charged)) return NOTHING.forced(recipe.forced, Ladder.list(server))
             val drawnSoFar = alreadyDrawn.of(server)
             if (drawnSoFar.size > MOST_REMEMBERED) drawnSoFar.clear()
             val setting = SpendingSetting.of(server, recipe.composition, recipe.template, recipe.seed, recipe.generatorVersion)

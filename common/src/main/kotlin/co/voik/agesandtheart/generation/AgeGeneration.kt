@@ -295,8 +295,9 @@ object AgeGeneration {
         // The Age's rock as one list, worked out once: the ores are seeded into it and the features are
         // placed on it, and it was flattened separately for each.
         val rockBlocks = fill.blocks.flatten()
-        // What the Age pays and what it may hold are read off one danger, so the two can never disagree (§7.7).
-        val danger = Danger.of(server, recipe)
+        // What the Age pays and what it may hold are read off one danger, so the two can never disagree (§7.7). Worked out
+        // when first asked for, as what grows is, so that an Age opened as the server starts and not visited pays for neither.
+        val danger = lazy { Danger.of(server, recipe) }
         val below = character.mapFor(Aspect.CARVERS, composition.spreadOf(Aspect.CARVERS), seed)
         // Climate divides on a map of its own: which climate a column has is a different question from what
         // paints it. One climate needs no map and gets `whole` (see [RegionalClimate]).
@@ -407,6 +408,40 @@ object AgeGeneration {
         val structurePlaces = if (recipe.generatorVersion < FIRST_GENERATOR_PUTTING_THINGS_IN_A_BIOME) null else {
             StructurePlaces.of(server, composition.optionsFor(Aspect.STRUCTURES, 0), structuresBuilt, biomeSource.possibleBiomes(), seed, arrivalPlace)
         }
+        // What is placed, which vanilla's own decoration hook takes it — see [Features] for the seam,
+        // and what the Age owes its writer laid over the top of it (design §7.7).
+        //
+        // **The order of the layers is the order they are laid**, features being appended: the
+        // deposits sit nearest the biome's own and the character materials furthest out, which is the
+        // order the four nested wrappers this replaced happened to produce. See [Decoration].
+        val growsIn by lazy {
+            Decoration.laidOver(
+                Features.placedIn(
+                    server,
+                    Features.writtenAndCarried(composition),
+                    seed,
+                    rockBlocks,
+                    veinsMadeUpFor = composition.optionsFor(Aspect.UNDERGROUND, 0).steer(Underground.VEINS, seed).takeIf { ourGround != null },
+                    rootsPutTrees = recipe.generatorVersion >= FIRST_GENERATOR_PUTTING_THINGS_IN_A_BIOME,
+                    fellsEvenly = recipe.generatorVersion >= FIRST_GENERATOR_FELLING_TREES_EVENLY,
+                    strikesTreesInForests = recipe.generatorVersion >= FIRST_GENERATOR_STRIKING_TREES_IN_FORESTS,
+                    growsInOtherHomes = recipe.generatorVersion >= FIRST_GENERATOR_OF_OTHER_HOMES,
+                ),
+                listOfNotNull(
+                    Deposits.layer(danger.value, rockBlocks, isEnding = Cataclysms.causeOf(server, recipe)?.isWritten == false),
+                    // The buried lava tubes were laid here until 2026-09-11. They are their own page now
+                    // (`agesandtheart:lava_tubes`) and reach the world through the ordinary claim path,
+                    // which also gets them the Age's own rock in their ore targets — something a layer
+                    // built by hand never had.
+                    Craters.layer(composition, seed, recipe.generatorVersion),
+                    // The paper tree's grove, where its window is met (design §7.1.2).
+                    PaperTreeWindow.layer(recipe, skySpec(recipe)),
+                    // The scarab colonies an Age that would hold one is found with (design §7.1.2).
+                    ScarabHabitat.colonyLayer(recipe),
+                ) + EarlyGameRareMaterials.layers(earlyMaterials),
+                EarlyGameRareMaterials.swaps(earlyMaterials),
+            )
+        }
         return AgeChunkGenerator(
             biomeSource,
             ourGround?.rock ?: AgeRock.Vanillas(
@@ -466,38 +501,7 @@ object AgeGeneration {
             theirRockSettings,
             fill,
             window,
-            // What is placed, which vanilla's own decoration hook takes it — see [Features] for the seam,
-            // and what the Age owes its writer laid over the top of it (design §7.7).
-            //
-            // **The order of the layers is the order they are laid**, features being appended: the
-            // deposits sit nearest the biome's own and the character materials furthest out, which is the
-            // order the four nested wrappers this replaced happened to produce. See [Decoration].
-            Decoration.laidOver(
-                Features.placedIn(
-                    server,
-                    Features.writtenAndCarried(composition),
-                    seed,
-                    rockBlocks,
-                    veinsMadeUpFor = composition.optionsFor(Aspect.UNDERGROUND, 0).steer(Underground.VEINS, seed).takeIf { ourGround != null },
-                    rootsPutTrees = recipe.generatorVersion >= FIRST_GENERATOR_PUTTING_THINGS_IN_A_BIOME,
-                    fellsEvenly = recipe.generatorVersion >= FIRST_GENERATOR_FELLING_TREES_EVENLY,
-                    strikesTreesInForests = recipe.generatorVersion >= FIRST_GENERATOR_STRIKING_TREES_IN_FORESTS,
-                    growsInOtherHomes = recipe.generatorVersion >= FIRST_GENERATOR_OF_OTHER_HOMES,
-                ),
-                listOfNotNull(
-                    Deposits.layer(danger, rockBlocks, isEnding = Cataclysms.causeOf(server, recipe)?.isWritten == false),
-                    // The buried lava tubes were laid here until 2026-09-11. They are their own page now
-                    // (`agesandtheart:lava_tubes`) and reach the world through the ordinary claim path,
-                    // which also gets them the Age's own rock in their ore targets — something a layer
-                    // built by hand never had.
-                    Craters.layer(composition, seed, recipe.generatorVersion),
-                    // The paper tree's grove, where its window is met (design §7.1.2).
-                    PaperTreeWindow.layer(recipe, skySpec(recipe)),
-                    // The scarab colonies an Age that would hold one is found with (design §7.1.2).
-                    ScarabHabitat.colonyLayer(recipe),
-                ) + EarlyGameRareMaterials.layers(earlyMaterials),
-                EarlyGameRareMaterials.swaps(earlyMaterials),
-            ),
+            { biome -> growsIn(biome) },
             // What lives here, narrowing what vanilla resolves per biome and per structure.
             Spawns.livingIn(
                 composition.optionsFor(Aspect.SPAWNS, 0),

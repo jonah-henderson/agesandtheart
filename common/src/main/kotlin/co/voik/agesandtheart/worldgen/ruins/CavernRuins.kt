@@ -53,9 +53,10 @@ object CavernRuins {
      * An Age dangerous enough to pay a deposit holds no city ([Danger.allowsRuins]): the two rewards fall either side
      * of one line (§7.7).
      */
-    fun qualifies(composition: AgeComposition, danger: Danger): Boolean =
-        danger.allowsRuins &&
-            composition.underground == Underground.CHAMBERED &&
+    fun qualifies(composition: AgeComposition, danger: Danger): Boolean = isBuiltForACity(composition) && danger.allowsRuins
+
+    private fun isBuiltForACity(composition: AgeComposition): Boolean =
+        composition.underground == Underground.CHAMBERED &&
             isLargeOrBigger(composition.optionsFor(Aspect.UNDERGROUND)) &&
             Sky.isRoofed(composition) &&
             Features.claimNaming(composition, ALGAE) != null
@@ -69,10 +70,11 @@ object CavernRuins {
 
     /**
      * The city as a set only this Age can place, or nothing. Built here rather than shipped as a
-     * `structure_set` for the star fissure's reason — a registered set would reach the overworld too.
+     * `structure_set` for the star fissure's reason — a registered set would reach the overworld too. [danger] is worked
+     * out only where the rest of the Age is built for a city.
      */
-    fun structureSets(server: MinecraftServer, composition: AgeComposition, danger: Danger): List<Holder<StructureSet>> {
-        if (!qualifies(composition, danger)) return emptyList()
+    fun structureSets(server: MinecraftServer, composition: AgeComposition, danger: Lazy<Danger>): List<Holder<StructureSet>> {
+        if (!isBuiltForACity(composition) || !qualifies(composition, danger.value)) return emptyList()
         val city = server.registryAccess().lookupOrThrow(Registries.STRUCTURE).get(STRUCTURE).orElse(null)
         if (city == null) {
             Constants.LOG.error("The pack ships no '{}', so an Age written for one has no city", STRUCTURE.identifier())
