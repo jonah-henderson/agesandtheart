@@ -1,0 +1,6 @@
+[feature] reworked rare generated Age books to be more interesting and teach advanced grammar words more reliably
+[feature] new instability: Steam bursts
+[bugfix] fixed some more missing parts of book readouts
+[bugfix] properly hide stars when it rains in Ages with non standard skies
+[bugfix] fix some missing icons
+[performance] improve loading time for Ages during server startup
