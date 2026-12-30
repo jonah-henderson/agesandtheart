@@ -4,179 +4,196 @@
   "terminals": "word",
   "rules": {
     "book": [
-      {"weight":2.0,"produce":["[mingled_age]"]},
-      {"weight":2.0,"produce":["[singled_age]"]},
-      {"produce":["[spared_age]"]},
-      {"produce":["[thronged_age]"]},
-      {"produce":["[thinned_age]"]},
-      {"produce":["[sited_age]"]},
-      {"produce":["[widened_age]"]},
-      {"weight":2.0,"produce":["[wonder_age]"]},
-      {"weight":4.0,"produce":["[beset_age]"]},
-      {"produce":["[flowered_jungle_age]"]},
-      {"produce":["[pitted_jungle_age]"]},
-      {"produce":["[linked_age]"]},
-      {"produce":["[herded_age]"]},
-      {"weight":2.0,"produce":["[rare_age]"]}
+      {"weight":4.0,"produce":["[mingled_age]"]},
+      {"weight":4.0,"produce":["[singled_age]"]},
+      {"weight":5.0,"produce":["[spared_age]"]},
+      {"weight":7.0,"produce":["[whole_age]"]},
+      {"weight":3.0,"produce":["[sited_age]"]},
+      {"weight":6.0,"produce":["[widened_age]"]},
+      {"weight":6.0,"produce":["[herded_age]"]},
+      {"weight":8.0,"produce":["[arrived_age]"]},
+      {"weight":3.0,"produce":["[wonder_age]"]},
+      {"weight":3.0,"produce":["[rare_age]"]},
+      {"weight":8.0,"produce":["[paying_age]"]},
+      {"weight":3.0,"produce":["[flowered_jungle_age]"]},
+      {"weight":3.0,"produce":["[pitted_jungle_age]"]}
     ],
     "mingled_age": [
-      {"weight":3.0,"produce":["age","[landform_pair]","landmass","[material_pair]","[shape]","[colour]","sky","[colour]","clouds"]},
+      {"weight":3.0,"produce":["age","[landform_pair]","landmass","[material_pair]","[shape]","[colour]","sky"]},
       {"weight":2.0,"produce":["age","[landform_pair]","landmass","[material_pair]","[shape]","[night]"]},
-      {"produce":["age","archipelagic","and","pillared","landmass","[semiprecious]","arches","[colour]","waters","[colour]","sky"]},
+      {"weight":2.0,"produce":["age","[landform_pair]","landmass","[peril]","phenomena","[material_pair]","[shape]"]},
       {"produce":["age","canyoned","and","shattered","landmass","red_sand","surface","sandfall","orange","sky"]},
       {"produce":["wondrous","age","skyborne","and","archipelagic","landmass","[night]"]},
-      {"produce":["age","insular","and","archipelagic","landmass","palm_beach","[colour]","waters","white","clouds"]},
-      {"produce":["age","void","and","gentle","landmass","[night]"]},
-      {"produce":["age","[land]","[colour]","and","[colour]","shifting","sky","shifting","clouds"]},
-      {"produce":["age","windswept","and","canyoned","landmass","[colour]","sky"]},
+      {"produce":["age","void","and","gentle","landmass","arrival","near","villages","[night]"]},
+      {"produce":["[land]","age","[colour]","and","[colour]","shifting","sky","shifting","clouds"]},
       {"produce":["age","patchy","[hot_stone]","and","[dark_stone]","landmass","molten","sea"]},
-      {"produce":["age","patchy","[cold_stone]","and","[pale_stone]","landmass","inferno","phenomena","white","sun"]}
+      {"produce":["age","patchy","[cold_stone]","and","[pale_stone]","landmass","inferno","phenomena","white","sun"]},
+      {"produce":["[land]","age","tornado","and","fog","phenomena","no","villages"]},
+      {"produce":["[land]","age","few","zombie","and","skeleton","tempest","phenomena"]}
     ],
     "singled_age": [
       {"produce":["age","only","cherry_grove","and","meadow","[sun_colour]","sun","[colour]","air"]},
       {"produce":["age","only","ice_spikes","blue_ice","spikes","[aurora_colour]","aurora","bright","stars"]},
-      {"produce":["age","only","pale_garden","grey","sky","small","moon"]},
       {"produce":["uncanny","age","only","pale_garden","green","sky","red","sun"]},
       {"produce":["age","only","desert","and","badlands","amethyst_block","spikes","sandfall","orange","sky"]},
-      {"produce":["age","only","desert","colossal","sun","orange","sky"]},
+      {"produce":["age","only","desert","colossal","sun","orange","sky","arrival","near","desert_pyramids"]},
       {"produce":["age","colossal","villages","only","plains","[colour]","sky"]},
-      {"produce":["age","only","plains","slime_block","surface","meteors","phenomena","[colour]","sky"]},
-      {"produce":["age","only","plains","and","forest","passive","monsters","bright","stars"]}
+      {"produce":["age","only","plains","and","forest","passive","monsters","bright","stars"]},
+      {"produce":["[land]","age","only","[open_biome]","[semiprecious]","[shape]","[colour]","sky"]},
+      {"produce":["[land]","age","only","[open_biome]","[peril]","phenomena","no","villages"]},
+      {"produce":["[land]","age","only","trees","[colour]","sky"]},
+      {"produce":["[land]","age","only","villages","structures","arrival","in","villages"]}
     ],
     "spared_age": [
-      {"weight":2.0,"produce":["age","[land]","no","monsters","bright","stars","colossal","moon"]},
-      {"produce":["age","floating","landmass","no","monsters","[colour]","sky","[colour]","clouds"]},
-      {"produce":["age","[land]","no","undead","bright","stars","[aurora_colour]","aurora"]},
-      {"produce":["age","[land]","no","undead","and","arthropods","[sun_colour]","sun"]},
-      {"produce":["age","verdant","biomes","no","trees","[colour]","grass"]},
-      {"produce":["age","floating","landmass","no","trees","[colour]","sky"]},
-      {"produce":["age","flat","landmass","no","features","[colour]","sky"]},
-      {"produce":["age","[land]","no","structures","bright","stars","[colour]","clouds"]},
-      {"produce":["age","[land]","no","inhabitants","[colour]","grass","[colour]","leaves"]},
-      {"produce":["age","varied","inhabitants","no","wolf","[colour]","leaves"]},
-      {"produce":["age","[land]","varied","structures","no","villages","[colour]","sky"]},
-      {"produce":["age","[land]","incongruous","structures","no","villages","yellow","sky"]},
-      {"produce":["age","windswept","landmass","no","trees","sandstone","pedestals"]},
-      {"produce":["age","[land]","no","undead","friendly","monsters","[colour]","sky"]},
-      {"produce":["age","[land]","no","arthropods","tamable","monsters","[colour]","grass"]}
+      {"produce":["[land]","age","no","monsters","bright","stars","colossal","moon"]},
+      {"produce":["floating","age","no","monsters","[colour]","sky","[colour]","clouds"]},
+      {"produce":["[land]","age","no","undead","and","arthropods","[sun_colour]","sun"]},
+      {"produce":["verdant","biomes","age","no","trees","[colour]","grass"]},
+      {"produce":["flat","age","no","features","[colour]","sky","[material_pair]","[shape]"]},
+      {"produce":["[land]","age","no","structures","bright","stars","[colour]","clouds"]},
+      {"produce":["[land]","age","no","inhabitants","[colour]","grass","[colour]","leaves"]},
+      {"produce":["varied","inhabitants","age","no","wolf","herds","of","fox"]},
+      {"produce":["[land]","age","incongruous","structures","no","villages","yellow","sky"]},
+      {"produce":["windswept","age","no","trees","sandstone","pedestals"]},
+      {"produce":["[land]","age","no","undead","friendly","monsters","[colour]","sky"]},
+      {"produce":["[land]","age","no","arthropods","tamable","monsters","[colour]","grass"]},
+      {"weight":2.0,"produce":["[land]","age","no","villages","arrival","in","villages","[colour]","sky"]},
+      {"weight":2.0,"produce":["[land]","age","no","[familiar]","herds","of","[beast]","[colour]","leaves"]},
+      {"weight":2.0,"produce":["[land]","age","no","monsters","[peril]","phenomena","[colour]","sky"]},
+      {"produce":["[land]","no","stone","age","[colour]","sky"]}
     ],
-    "thronged_age": [
-      {"produce":["age","[land]","teeming","[semiprecious]","[shape]","[colour]","sky"]},
-      {"produce":["age","[land]","plentiful","glowstone","rings","bright","stars"]},
-      {"produce":["age","[land]","plentiful","white","wolf","[colour]","leaves"]},
-      {"produce":["age","[land]","teeming","clustered","villages","[colour]","sky"]}
-    ],
-    "thinned_age": [
-      {"produce":["age","floating","landmass","few","glowstone","obelisks"]},
-      {"produce":["age","[land]","few","obsidian","obelisks","[colour]","sky"]},
-      {"produce":["age","sheer","landmass","scarce","trees","white","sky"]}
+    "whole_age": [
+      {"weight":4.0,"produce":["[land]","age","all","[every_kind]","[colour]","sky"]},
+      {"weight":2.0,"produce":["[land]","age","all","[every_kind]","only","[bright_biome]"]},
+      {"produce":["[land]","age","all","fish","in","warm_ocean","[colour]","waters"]},
+      {"produce":["[land]","age","all","monsters","in","[open_biome]","[night]"]},
+      {"weight":2.0,"produce":["all","[world_stone]","age","arrival","in","villages"]},
+      {"weight":2.0,"produce":["all","[world_stone]","age","[colour]","sky","[night]"]},
+      {"weight":2.0,"produce":["[land]","age","all","[strange_wall]","villages","[colour]","sky"]},
+      {"produce":["[land]","age","all","[strange_wall]","villages","arrival","near","villages"]},
+      {"weight":2.0,"produce":["all","[open_biome]","age","[semiprecious]","[shape]","[colour]","sky"]},
+      {"produce":["all","[wild_biome]","age","arrival","in","[wild_structure]"]},
+      {"produce":["[land]","age","all","phenomena"]}
     ],
     "sited_age": [
-      {"produce":["age","[land]","amethyst_block","spikes","in","desert","yellow","sky"]},
-      {"produce":["age","archipelagic","landmass","prismarine","pyramids","in","beach","[colour]","waters"]},
-      {"produce":["age","[land]","glowstone","rings","in","plains","bright","stars"]},
-      {"produce":["age","teeming","parrot","in","jungle","jungle"]},
-      {"produce":["age","plentiful","axolotl","in","lush_caves"]}
+      {"weight":3.0,"produce":["[land]","age","[semiprecious]","[shape]","in","[open_biome]","[colour]","sky"]},
+      {"produce":["[land]","age","glowstone","rings","in","plains","bright","stars"]},
+      {"produce":["archipelagic","age","prismarine","pyramids","in","beach","[colour]","waters"]},
+      {"produce":["[land]","age","teeming","parrot","in","jungle","arrival","near","jungle"]},
+      {"produce":["[land]","age","plentiful","axolotl","in","lush_caves","arrival","in","lush_caves"]},
+      {"produce":["[land]","age","[beast]","in","[open_biome]","no","[familiar]"]},
+      {"produce":["[land]","age","plentiful","[monster]","in","[dark_biome]","[colour]","sky"]},
+      {"produce":["[land]","age","charged","creeper","in","plains","[colour]","sky"]},
+      {"produce":["[land]","age","resin_bricks","[shape]","in","[dry_biome]","[colour]","sky"]}
     ],
     "widened_age": [
-      {"produce":["age","only","swamp","teeming","frog","everywhere","green","air"]},
-      {"produce":["age","all","fish","in","warm_ocean","bright","stars"]},
-      {"produce":["age","deep","water","sea","teeming","axolotl","everywhere"]},
-      {"produce":["age","insular","landmass","reefs","warm","climate","teeming","axolotl","everywhere","[colour]","waters"]},
-      {"produce":["age","teeming","sniffer","everywhere","[colour]","grass"]},
-      {"produce":["age","teeming","allay","everywhere","[colour]","leaves"]},
+      {"weight":4.0,"produce":["[land]","age","teeming","[beast]","everywhere","[colour]","grass"]},
+      {"weight":2.0,"produce":["[land]","age","[beast]","everywhere","no","[familiar]","[colour]","sky"]},
+      {"produce":["insular","age","reefs","warm","climate","teeming","axolotl","everywhere","[colour]","waters"]},
+      {"produce":["archipelagic","age","palm_beach","teeming","parrot","everywhere","tropical","climate"]},
       {"produce":["age","only","flower_forest","teeming","bee","everywhere","honey_block","[honey_shape]"]},
-      {"produce":["age","archipelagic","landmass","palm_beach","teeming","parrot","everywhere","tropical","climate"]}
-    ],
-    "linked_age": [
-      {"produce":["age","[land]","arrival","in","lush_caves","bright","stars"]},
-      {"produce":["age","archipelagic","landmass","arrival","in","sea","[colour]","waters"]},
-      {"produce":["age","[land]","arrival","near","villages","[colour]","sky"]},
-      {"produce":["age","arrival","in","axolotl","large","chambered","underground"]},
-      {"produce":["age","[warm_land]","arrival","in","jungle","tropical","climate"]}
+      {"weight":3.0,"produce":["[land]","age","[growth]","everywhere","[colour]","sky"]},
+      {"produce":["[land]","age","[rung]","wandering_trader","and","trader_llama","everywhere"]},
+      {"weight":2.0,"produce":["[land]","age","few","[monster]","everywhere","[peril]","phenomena"]},
+      {"weight":2.0,"produce":["[land]","age","friendly","[monster]","everywhere","[night]"]}
     ],
     "herded_age": [
-      {"produce":["age","[land]","herds","of","parrot","jungle","biomes"]},
-      {"produce":["age","[land]","teeming","herds","of","colossal","axolotl","lush_caves","biomes"]},
-      {"produce":["age","[land]","colossal","herds","of","fox","[colour]","leaves"]},
-      {"produce":["age","[land]","minuscule","herds","of","allay","bright","stars"]},
-      {"produce":["age","[land]","pyramids","of","[semiprecious]","[colour]","sky"]},
-      {"produce":["age","[land]","herds","of","iron_golem","[colour]","sky"]}
+      {"weight":3.0,"produce":["[land]","age","herds","of","[beast]","[colour]","leaves"]},
+      {"produce":["[land]","age","teeming","herds","of","colossal","axolotl","lush_caves","biomes"]},
+      {"produce":["[land]","age","colossal","herds","of","fox","[colour]","leaves"]},
+      {"produce":["[land]","age","minuscule","herds","of","allay","bright","stars"]},
+      {"weight":2.0,"produce":["[land]","age","[shape]","of","[semiprecious]","[colour]","sky"]},
+      {"produce":["[land]","age","[shape]","of","[semiprecious]","arrival","near","[shape_neighbour]"]},
+      {"produce":["[land]","age","herds","of","iron_golem","no","villages","[colour]","sky"]},
+      {"produce":["[land]","age","herds","of","[monster]","[colour]","sky"]},
+      {"produce":["age","only","[cold_biome]","herds","of","snow_golem"]},
+      {"produce":["age","only","[open_biome]","herds","of","skeleton_horse","[dark_colour]","sky"]}
+    ],
+    "arrived_age": [
+      {"weight":4.0,"produce":["flat","age","only","[open_biome]","arrival","[beside]","[grand_structure]"]},
+      {"weight":2.0,"produce":["void","age","arrival","[beside]","villages","[night]"]},
+      {"weight":3.0,"produce":["[land]","age","no","[every_structure]","arrival","[beside]","[grand_structure]"]},
+      {"weight":3.0,"produce":["age","only","[open_biome]","arrival","[beside]","[far_biome]"]},
+      {"produce":["[land]","age","empty","sea","arrival","near","sea","[colour]","sky"]},
+      {"produce":["[land]","age","arrival","in","lush_caves","bright","stars"]},
+      {"produce":["archipelagic","age","arrival","in","sea","[colour]","waters"]},
+      {"weight":2.0,"produce":["[land]","age","arrival","[beside]","[landform_seen]","landmass","[colour]","sky"]},
+      {"weight":2.0,"produce":["[land]","age","[peril]","phenomena","arrival","[beside]","villages"]},
+      {"weight":2.0,"produce":["[land]","age","plentiful","[monster]","arrival","[beside]","[grand_structure]"]},
+      {"produce":["[land]","age","[semiprecious]","[shape]","arrival","near","[far_biome]"]}
+    ],
+    "beside": [
+      {"produce":["in"]},
+      {"weight":2.0,"produce":["near"]}
+    ],
+    "wonder_age": [
+      {"produce":["age","only","badlands","red_sand","surface","sandfall","orange","sky"]},
+      {"produce":["age","snow_block","surface","inferno","phenomena","only","snowy_plains"]},
+      {"produce":["age","prismatic","rainbow","purple","sky","only","cherry_grove"]},
+      {"produce":["[land]","age","latticed","underground","glowstone","and","shroomlight","veins"]},
+      {"produce":["[land]","age","delved","underground","glowstone","and","shroomlight","veins"]},
+      {"produce":["floating","age","hollow","underground","[colour]","sky","only","plains"]},
+      {"produce":["wondrous","age","skyborne","landmass","bright","stars","[aurora_colour]","aurora","only","plains"]},
+      {"produce":["age","eclipsing","moon","[colour]","sky","only","plains"]},
+      {"produce":["[land]","age","torn","clouds","windy","sky","only","plains"]},
+      {"produce":["age","unbroken","clouds","windy","air","frozen","climate","only","snowy_plains"]},
+      {"produce":["age","prismatic","grass","and","leaves","only","meadow"]},
+      {"produce":["archipelagic","age","prismatic","waters","only","beach","and","warm_ocean"]},
+      {"produce":["jumbled","landmass","age","bright","stars","only","plains","and","savanna"]},
+      {"produce":["age","only","desert","slow","sandfall","phenomena","orange","sky"]},
+      {"produce":["age","only","badlands","swift","sandfall","phenomena","red","sky"]},
+      {"produce":["age","only","jungle","and","swamp","overgrowth","phenomena","green","air"]},
+      {"produce":["[land]","age","charged","sky","only","plains","bright","stars"]},
+      {"produce":["age","only","desert","strong","sun","yellow","sky"]},
+      {"produce":["archipelagic","age","weak","moon","only","beach","[colour]","waters"]},
+      {"produce":["[land]","age","tectonics","phenomena","no","villages","fallen","[semiprecious]","obelisks"]},
+      {"produce":["[land]","age","constant","tempest","phenomena","arrival","in","villages"]},
+      {"produce":["[land]","age","colossal","tornado","phenomena","only","[open_biome]"]}
     ],
     "rare_age": [
       {"weight":3.0,"produce":["[rare_mood_age]"]},
-      {"weight":3.0,"produce":["[rare_creature_age]"]},
+      {"weight":2.0,"produce":["[rare_creature_age]"]},
       {"weight":2.0,"produce":["[rare_built_age]"]}
     ],
     "rare_mood_age": [
-      {"produce":["foreboding","age","[land]","only","[dark_biome]"]},
-      {"produce":["age","[land]","lifeless","sea","no","[built]"]},
+      {"produce":["foreboding","age","only","[dark_biome]"]},
+      {"produce":["[land]","age","lifeless","sea","no","[built]"]},
       {"produce":["age","only","[open_biome]","motionless","[body]","[colour]","sky"]},
       {"produce":["age","only","[fog_biome]","constant","fog","[colour]","air"]},
       {"produce":["age","colourless","air","only","[bright_biome]"]},
       {"produce":["age","only","[open_biome]","starless","sky","[moon_size]","moon"]},
       {"produce":["starlit","age","only","[cold_biome]","[aurora_colour]","aurora"]},
       {"produce":["untouched","age","only","[wild_biome]"]},
-      {"produce":["age","tangled","landmass","no","[kind]","[night]"]}
+      {"produce":["tangled","age","no","[kind]","[night]"]}
     ],
     "rare_creature_age": [
-      {"produce":["age","[warm_land]","only","mushroom_fields","[rung]","mooshroom"]},
-      {"produce":["age","only","[cold_biome]","herds","of","snow_golem"]},
-      {"produce":["age","[land]","[rung]","wandering_trader","and","trader_llama","everywhere"]},
-      {"produce":["age","only","[open_biome]","herds","of","skeleton_horse","[dark_colour]","sky"]},
+      {"produce":["age","[warm_landform]","landmass","only","mushroom_fields","[rung]","mooshroom"]},
       {"produce":["age","only","pale_garden","friendly","creaking","[colour]","sky"]},
-      {"produce":["age","only","[open_biome]","friendly","phantom","[night]"]}
+      {"produce":["age","only","[open_biome]","friendly","phantom","[night]"]},
+      {"produce":["[land]","age","aggressive","[beast]","everywhere","[colour]","sky"]},
+      {"produce":["[land]","age","swift","and","strong","[monster]","no","villages"]}
     ],
     "rare_built_age": [
-      {"produce":["age","[land]","[rung]","pillager_outposts","no","villages"]},
-      {"produce":["age","[land]","trial_chambers","no","villages","[colour]","sky"]},
-      {"produce":["age","[land]","[few_or_many]","ancient_cities","[colour]","sky"]},
-      {"produce":["age","[land]","resin_bricks","[shape]","in","[dry_biome]","[colour]","sky"]},
-      {"produce":["age","[land]","[rung]","[froglight]","[shape]","[night]"]}
+      {"produce":["[land]","age","[rung]","pillager_outposts","no","villages"]},
+      {"produce":["[land]","age","trial_chambers","no","villages","[colour]","sky"]},
+      {"produce":["[land]","age","few","ancient_cities","no","villages","[colour]","sky"]},
+      {"produce":["[land]","age","[rung]","[froglight]","[shape]","in","[open_biome]","[night]"]}
     ],
-    "wonder_age": [
-      {"produce":["age","only","badlands","red_sand","surface","sandfall","orange","sky"]},
-      {"produce":["age","snow_block","surface","inferno","phenomena","only","snowy_plains"]},
-      {"produce":["age","prismatic","rainbow","purple","sky","only","cherry_grove"]},
-      {"produce":["age","[land]","latticed","underground","glowstone","and","shroomlight","veins"]},
-      {"produce":["age","[land]","delved","underground","glowstone","and","shroomlight","veins"]},
-      {"produce":["age","colossal","chambered","underground","only","lush_caves"]},
-      {"produce":["age","floating","landmass","hollow","underground","[colour]","sky","only","plains"]},
-      {"produce":["wondrous","age","skyborne","landmass","bright","stars","[aurora_colour]","aurora","only","plains"]},
-      {"produce":["age","eclipsing","moon","[colour]","sky","only","plains"]},
-      {"produce":["age","[land]","torn","clouds","windy","sky","only","plains"]},
-      {"produce":["age","unbroken","clouds","windy","air","frozen","climate","only","snowy_plains"]},
-      {"produce":["age","prismatic","grass","and","leaves","only","meadow"]},
-      {"produce":["age","archipelagic","landmass","prismatic","waters","only","beach","and","warm_ocean"]},
-      {"produce":["age","jumbled","landmass","bright","stars","only","plains","and","savanna"]},
-      {"produce":["age","only","desert","slow","sandfall","phenomena","orange","sky"]},
-      {"produce":["age","only","badlands","swift","sandfall","phenomena","red","sky"]},
-      {"produce":["age","only","jungle","and","swamp","overgrowth","phenomena","green","air"]},
-      {"produce":["electromagnetic","age","[land]","only","snowy_plains","[aurora_colour]","aurora"]},
-      {"produce":["age","[land]","charged","sky","only","plains","bright","stars"]},
-      {"produce":["age","[land]","sporadic","aurora","uniform","features","only","plains"]},
-      {"produce":["age","only","desert","strong","sun","yellow","sky"]},
-      {"produce":["age","archipelagic","landmass","weak","moon","only","beach","[colour]","waters"]},
-      {"produce":["age","[land]","few","weak","zombie","and","skeleton","tempest","phenomena"]}
-    ],
-    "beset_age": [
-      {"produce":["[landform]","age","few","[monster]","inferno","phenomena","lightless","sky"]},
-      {"produce":["[landform]","age","few","zombie","and","skeleton","tempest","phenomena"]},
-      {"produce":["[landform]","age","few","zombie","and","skeleton","blizzard","phenomena"]},
-      {"produce":["[landform]","age","few","husk","scorching","climate","sandfall","phenomena"]},
-      {"produce":["[landform]","age","few","stray","frozen","climate","blizzard","phenomena"]},
-      {"produce":["[landform]","age","few","spider","deluge","phenomena"]},
-      {"produce":["[landform]","age","few","zombie","tornado","phenomena"]},
-      {"produce":["[landform]","age","no","monsters","tectonics","phenomena","[colour]","sky"]},
-      {"produce":["[landform]","age","few","skeleton","fog","phenomena","lightless","sky"]},
-      {"produce":["[landform]","age","plentiful","spider","charged","weather"]},
-      {"produce":["[landform]","age","plentiful","skeleton","gale","phenomena"]}
+    "paying_age": [
+      {"weight":2.0,"produce":["[land]","age","teeming","monsters","arrival","[beside]","villages"]},
+      {"weight":2.0,"produce":["[land]","age","teeming","monsters","only","[open_biome]","[colour]","sky"]},
+      {"produce":["[land]","age","teeming","undead","everywhere","lightless","sky"]},
+      {"produce":["[land]","age","teeming","[monster]","everywhere","[peril]","phenomena"]},
+      {"weight":2.0,"produce":["[land]","age","teeming","monsters","no","villages","[peril]","phenomena"]},
+      {"weight":2.0,"produce":["[land]","age","herds","of","[brute]","[colour]","sky"]},
+      {"produce":["[land]","age","plentiful","monsters","and","arthropods","lightless","sky"]},
+      {"produce":["skyborne","age","teeming","monsters","no","villages","[colour]","sky"]}
     ],
     "flowered_jungle_age": [
-      {"produce":["age","[warm_land]","torchflower","in","jungle","jungle"]}
+      {"produce":["age","[warm_landform]","landmass","torchflower","in","jungle","jungle"]}
     ],
     "pitted_jungle_age": [
-      {"produce":["age","[warm_land]","mud","and","sand","pits","in","jungle","tropical","climate","jungle"]}
+      {"produce":["age","[warm_landform]","landmass","mud","and","sand","pits","in","jungle","tropical","climate","jungle"]}
     ],
     "landform_pair": [
       {"produce":["pillared","and","insular"]},
@@ -184,7 +201,9 @@
       {"produce":["skyborne","and","archipelagic"]},
       {"produce":["eroded","and","pillared"]},
       {"produce":["canyoned","and","shattered"]},
-      {"produce":["pillared","and","gentle"]}
+      {"produce":["pillared","and","gentle"]},
+      {"produce":["hoodooed","and","flat"]},
+      {"produce":["arched","and","insular"]}
     ],
     "material_pair": [
       {"produce":["copper_block","and","amethyst_block"]},
@@ -210,14 +229,10 @@
     ],
     "night": [
       {"produce":["bright","stars"]},
-      {"produce":["[aurora_colour]","aurora"]},
       {"produce":["small","moon"]},
       {"produce":["colossal","moon"]}
     ],
     "land": [
-      {"produce":["[landform]","landmass"]}
-    ],
-    "landform": [
       {"produce":["gentle"]},
       {"produce":["eroded"]},
       {"produce":["continental"]},
@@ -228,14 +243,89 @@
       {"produce":["canyoned"]},
       {"produce":["pillared"]}
     ],
-    "warm_land": [
-      {"produce":["[warm_landform]","landmass"]}
+    "landform_seen": [
+      {"produce":["cratered"]},
+      {"produce":["hoodooed"]},
+      {"produce":["sheer"]},
+      {"produce":["spired"]},
+      {"produce":["arched"]}
     ],
     "warm_landform": [
       {"produce":["insular"]},
       {"produce":["archipelagic"]},
       {"produce":["gentle"]},
       {"produce":["riverine"]}
+    ],
+    "world_stone": [
+      {"produce":["calcite"]},
+      {"produce":["blackstone"]},
+      {"produce":["sandstone"]},
+      {"produce":["deepslate"]},
+      {"produce":["tuff"]},
+      {"produce":["amethyst_block"]},
+      {"produce":["packed_ice"]},
+      {"produce":["white_concrete"]}
+    ],
+    "strange_wall": [
+      {"produce":["glass"]},
+      {"produce":["copper_block"]},
+      {"produce":["obsidian"]},
+      {"produce":["calcite"]},
+      {"produce":["blackstone"]},
+      {"produce":["bookshelf"]},
+      {"produce":["amethyst_block"]}
+    ],
+    "every_kind": [
+      {"produce":["flowers"]},
+      {"produce":["trees"]},
+      {"produce":["fish"]},
+      {"produce":["beasts"]},
+      {"produce":["arthropods"]},
+      {"produce":["villagers"]},
+      {"produce":["structures"]}
+    ],
+    "every_structure": [
+      {"produce":["structures"]},
+      {"produce":["villages"]}
+    ],
+    "grand_structure": [
+      {"produce":["woodland_mansions"]},
+      {"produce":["villages"]},
+      {"produce":["desert_pyramids"]},
+      {"produce":["igloos"]},
+      {"produce":["swamp_huts"]},
+      {"produce":["jungle_temples"]},
+      {"produce":["ruined_portals"]},
+      {"produce":["pillager_outposts"]}
+    ],
+    "wild_structure": [
+      {"produce":["villages"]},
+      {"produce":["woodland_mansions"]},
+      {"produce":["jungle_temples"]}
+    ],
+    "shape_neighbour": [
+      {"produce":["villages"]},
+      {"produce":["sea"]},
+      {"produce":["jungle"]}
+    ],
+    "far_biome": [
+      {"produce":["jungle"]},
+      {"produce":["desert"]},
+      {"produce":["cherry_grove"]},
+      {"produce":["ice_spikes"]},
+      {"produce":["mushroom_fields"]},
+      {"produce":["badlands"]},
+      {"produce":["dark_forest"]}
+    ],
+    "peril": [
+      {"produce":["tornado"]},
+      {"produce":["tempest"]},
+      {"produce":["gale"]},
+      {"produce":["inferno"]},
+      {"produce":["fog"]},
+      {"produce":["tectonics"]},
+      {"produce":["blizzard"]},
+      {"produce":["deluge"]}
     ],
     "hot_stone": [
       {"produce":["netherrack"]},
@@ -260,6 +350,41 @@
       {"produce":["rings"]},
       {"produce":["boulders"]},
       {"produce":["arches"]}
+    ],
+    "growth": [
+      {"produce":["glow_lichen"]},
+      {"produce":["moss"]},
+      {"produce":["fungi"]}
+    ],
+    "beast": [
+      {"produce":["parrot"]},
+      {"produce":["fox"]},
+      {"produce":["frog"]},
+      {"produce":["axolotl"]},
+      {"produce":["sniffer"]},
+      {"produce":["allay"]},
+      {"produce":["panda"]},
+      {"produce":["armadillo"]},
+      {"produce":["goat"]},
+      {"produce":["wolf"]}
+    ],
+    "familiar": [
+      {"produce":["cow"]},
+      {"produce":["pig"]},
+      {"produce":["sheep"]},
+      {"produce":["chicken"]}
+    ],
+    "monster": [
+      {"produce":["zombie"]},
+      {"produce":["skeleton"]},
+      {"produce":["creeper"]},
+      {"produce":["spider"]}
+    ],
+    "brute": [
+      {"produce":["ravager"]},
+      {"produce":["vindicator"]},
+      {"produce":["evoker"]},
+      {"produce":["warden"]}
     ],
     "colour": [
       {"produce":["red"]},
@@ -292,19 +417,9 @@
       {"produce":["red"]},
       {"produce":["white"]}
     ],
-    "monster": [
-      {"produce":["zombie"]},
-      {"produce":["skeleton"]},
-      {"produce":["creeper"]},
-      {"produce":["spider"]}
-    ],
     "rung": [
       {"produce":["plentiful"]},
       {"produce":["teeming"]}
-    ],
-    "few_or_many": [
-      {"produce":["few"]},
-      {"produce":["plentiful"]}
     ],
     "body": [
       {"produce":["sun"]},

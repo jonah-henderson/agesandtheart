@@ -102,6 +102,9 @@ class ReadoutCheck : FunSpec({
             "age rainbow sky" to "An Age. Its sky is rainbow.",
             "age planetary_rings high gravity" to "An Age. Planetary rings arch over it. Its gravity is high.",
             "age red planetary_rings" to "An Age. Its planetary rings are red.",
+            "age arrival in woodland_mansions" to "An Age. Links arrive in its woodland mansions.",
+            "age gentle landmass arrival near sea" to "An Age. Its landmass is gentle. Links arrive near its sea.",
+            "age arrival in cratered landmass" to "An Age. Links arrive in its cratered landmass.",
         )
     }
 }

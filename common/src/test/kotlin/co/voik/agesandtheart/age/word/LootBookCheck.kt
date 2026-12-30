@@ -18,10 +18,10 @@ import io.kotest.core.spec.style.FunSpec
 import kotlin.random.Random
 
 /**
- * **What the basic books say of the rare materials** (Jonah, 2026-12-29): half of what each wants, and never both.
+ * **What the found books say of the rare materials**: half of what each wants, and never both.
  *
- * So no basic book grows one, and the two halves of an answer, written together, do: a half that was not one would
- * teach the wrong gate. [BookCheck] holds the rest of what a found book must be.
+ * So no basic book grows one, nor any advanced one but a book of all phenomena. The two halves of an answer, written
+ * together, do: a half that was not one would teach the wrong gate. [BookCheck] holds the rest of what a found book must be.
  */
 @Tags(NEEDS_REGISTRIES)
 class LootBookCheck : FunSpec({
@@ -71,14 +71,24 @@ class LootBookCheck : FunSpec({
         check(held.isEmpty()) { "found books that hold the sun: ${held.take(5)}" }
     }
 
-    test("no basic book grows a rare material") {
-        val grew = (1L..BOOKS_DRAWN).mapNotNull { seed ->
-            val pages = grammar.expand(Random(seed))
-            val grown = grownIn(pages, seed)
-            if (grown.materials.isEmpty() && !grown.meteors) null
-            else "seed $seed: '${pages.joinToString(" ")}' grew ${grown.materials} meteors=${grown.meteors}"
+    for (kind in listOf(FoundBookKind.BASIC, FoundBookKind.ADVANCED)) {
+        test("no ${kind.key} book grows a rare material, but one of all phenomena") {
+            val written = vocabulary.generation.grammar(kind.grammar) ?: error("the pack ships no ${kind.key} book")
+            val grew = (1L..BOOKS_DRAWN).mapNotNull { seed ->
+                val pages = written.expand(Random(seed))
+                if (pages.windowed(2).any { it == EVERY_PHENOMENON }) return@mapNotNull null
+                val grown = grownIn(pages, seed)
+                if (grown.materials.isEmpty() && !grown.meteors) null
+                else "seed $seed: '${pages.joinToString(" ")}' grew ${grown.materials} meteors=${grown.meteors}"
+            }
+            check(grew.isEmpty()) { "${grew.size} books grew a material, the first:\n  ${grew.take(5).joinToString("\n  ")}" }
         }
-        check(grew.isEmpty()) { "${grew.size} books grew a material, the first:\n  ${grew.take(5).joinToString("\n  ")}" }
+    }
+
+    test("no advanced book holds a word that has its own place to be found") {
+        val written = vocabulary.generation.grammar(FoundBookKind.ADVANCED.grammar) ?: error("the pack ships no advanced book")
+        val held = (1L..BOOKS_DRAWN).flatMap { seed -> written.expand(Random(seed)) }.toSet() intersect FOUND_ELSEWHERE
+        check(held.isEmpty()) { "the advanced books hold ${held.joinToString()}" }
     }
 })
 
@@ -93,6 +103,12 @@ private val HALF_ANSWERS = listOf(
     ("astrite_rings" to "astrite_weight") to null,
 )
 
+/** Taught by the survey reports, item frames or something still to be built, or all of arc crystal's answer in a word. */
+private val FOUND_ELSEWHERE = setOf(
+    "subterranean", "chambered", "meteors", "electromagnetic", "polar", "tidal", "plasma", "algae", "asteroid_impact", "star_fissure",
+)
+
+private val EVERY_PHENOMENON = listOf("all", "phenomena")
 private const val NUCLEUS = "age"
 private const val METEORS = "meteors"
 private const val SEEDS = 40L

@@ -4,6 +4,7 @@ import co.voik.agesandtheart.age.Manifestation
 import co.voik.agesandtheart.age.Spending
 import co.voik.agesandtheart.book.FoundBookDraft
 import co.voik.agesandtheart.book.FoundBookKind
+import co.voik.agesandtheart.generation.Rewards
 
 /**
  * What a found book must be, as facts a check can hold it to — read from a [FoundBookDraft] offline, or
@@ -70,8 +71,10 @@ fun problemsWith(book: JudgedBook): List<String> = buildList {
         val fails = Spending.topTier(instability, book.pages.size) == Spending.FAILING
         if (!book.kind.isCoherent && fails) add("$book, whose $instability flaws reach the failing tier")
     }
-    // A found Age differs from a written one only in what its grammar could say, so no book may earn a reward.
-    if (book.rewards.isNotEmpty()) add("$book, whose Age would earn ${book.rewards.joinToString(", ")}")
-    // The only place a modifier is found (§4.5), so an advanced book that uses none has taught nothing.
+    // A found Age differs from a written one only in what its grammar could say, so no book may earn a reward but an
+    // advanced one danger's, which DangerBooksCheck keeps to a share of them.
+    val barred = if (book.kind == FoundBookKind.ADVANCED) book.rewards - Rewards.DERETHENI else book.rewards
+    if (barred.isNotEmpty()) add("$book, whose Age would earn ${barred.joinToString(", ")}")
+    // The only place a structure word is found (§4.5), so an advanced book that uses none has taught nothing.
     if (book.kind == FoundBookKind.ADVANCED && book.modifiers.isEmpty()) add("$book, which teaches no modifier")
 }

@@ -11,7 +11,8 @@ import net.minecraft.server.MinecraftServer
  * The rewards an Age earns, by name — each read the way generation reads it, so this cannot promise what the
  * ground does not hold.
  *
- * **Asked of every book the Art writes**, which must earn none (Jonah, 2026-10-23): a found Age differs from a
+ * **Asked of every book the Art writes**, which must earn none, but that one advanced book in eight pays for its
+ * danger (design §4.2): a found Age differs from a
  * written one only in what its grammar could say, so a reward is kept from loot by no generated book ever meeting
  * its conditions, never by who wrote the book. The drying skies are not among them: they give nothing to a player
  * who has not already made the wet paper or the ink cake, and working out what they need is the puzzle.
@@ -30,7 +31,7 @@ object Rewards {
         }
     }
 
-    private const val DERETHENI = "deretheni"
+    const val DERETHENI = "deretheni"
     private const val CITY = "d'ni city"
     private const val YEMA = "yema"
     private const val SCARABS = "scarab colonies"

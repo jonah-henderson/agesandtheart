@@ -1,224 +1,228 @@
 start     book
 terminals word
 
-# The D'ni's own books (design §4.2), and the only place a modifier is taught. Every book here should use
-# one where the Age it makes shows what it did (§4.5): a `no` should leave out something the world would
-# otherwise have. BookCheck fails any book that uses no grammatical word but `age`.
+# The D'ni's own books (design §4.2), and the only place a structure word is taught: `and`, `only`, `no`, `all`, `in`,
+# `everywhere`, `of`, `arrival` and `near`. Every book here uses one where the Age it makes shows what it did (§4.5): a
+# `no` leaves out something the world would otherwise have. BookCheck fails any book that uses none.
+#
+# Where a basic book is the ordinary world leaned one way, an advanced book is somewhere that could not be (Jonah): a
+# scene, built from rarer words, that only the grammar makes sayable. Fine ink is spent freely here; masterwork is not.
+# A scene naming the pack's own worldgen (`palm_beach`, `torchflower`) is judged on a server.
+#
+# Danger is taught freely, since a reader can read what a book says before linking (Jonah). About one book in eight pays
+# deretheni, which DangerBooksCheck holds; every other reward stays off these books.
+#
+# Kept out: `subterranean`, `chambered`, `meteors`, `electromagnetic`, `polar`, `tidal`, `plasma`, the capstones, and all
+# of any answer to a rare material: a curtain with a tempest, a blizzard with a frozen climate, a volcano with a
+# scorching one, a deluge with a deep sea. LootBookCheck holds it, but of `all phenomena`, which brings every one.
 
-# Where a basic book is the ordinary world leaned one way, an advanced book is somewhere that could not be
-# (Jonah, 2026-10-06): a scene, built from rarer words, that only a modifier makes sayable. Landforms mixed,
-# monuments of copper and amethyst, a palette agreed between sun, sky, air, clouds, water and leaves, the
-# phenomena taught nowhere else, the strange undergrounds, our own palm beaches. Fine ink is spent freely
-# here; masterwork is not. A scene naming the pack's own worldgen (`palm_beach`, `torchflower`) is judged on a
-# server, which is no reason to leave it out.
-
-# What these books must teach, because nothing else on the critical path does (plan, Phase 7 "Still open"):
-# - Every grammatical word, each doing visible work: `and`, `only`, `no`, `in`, `everywhere`, `all`, `link`, `of`, and the four
-#   rungs `scarce`, `few`, `plentiful` and `teeming`.
-# - Danger: the words for a hostile crowd and the weather it suits, in common ink, scoring under the danger
-#   line (`lines.pays_at`, art/danger.json) — no found Age earns a reward, so the hunt for deretheni starts
-#   from what these teach rather than from the books themselves.
-# - Half the scarab's habitat each: `torchflower in jungle` in one book and `mud and sand pits in jungle` in
-#   another, never both in one book, and never the warmth a colony also needs.
-# Taught elsewhere, so not needed here: the city's words (the survey reports), `black sun` and `lava sea`
-# (item frames), `plasma` (beside the compounder). `polar` and `tidal` are kept out until something teaches them.
-
-# One lesson per kind of book, so a reader with two in hand can tell what each is showing them. The
-# dangerous Ages are a quarter of the shelf: they are the road out of the early game.
+# One lesson per kind of book, so a reader with two in hand can tell what each is showing them.
 book =
-    [mingled_age]@2
-    | [singled_age]@2
-    | [spared_age]
-    | [thronged_age]
-    | [thinned_age]
-    | [sited_age]
-    | [widened_age]
-    | [wonder_age]@2
-    | [beset_age]@4
-    | [flowered_jungle_age]
-    | [pitted_jungle_age]
-    | [linked_age]
-    | [herded_age]
-    | [rare_age]@2
+    [mingled_age]@4
+    | [singled_age]@4
+    | [spared_age]@5
+    | [whole_age]@7
+    | [sited_age]@3
+    | [widened_age]@6
+    | [herded_age]@6
+    | [arrived_age]@8
+    | [wonder_age]@3
+    | [rare_age]@3
+    | [paying_age]@8
+    | [flowered_jungle_age]@3
+    | [pitted_jungle_age]@3
 
 # `and`: two things laid together, so the world visibly holds both — two landforms in one country, two
 # stones in one monument. A member says its own part of the world, so no aiming page follows one.
 mingled_age =
-    age [landform_pair] landmass [material_pair] [shape] [colour] sky [colour] clouds@3
+    age [landform_pair] landmass [material_pair] [shape] [colour] sky@3
     | age [landform_pair] landmass [material_pair] [shape] [night]@2
-    | age archipelagic and pillared landmass [semiprecious] arches [colour] waters [colour] sky
+    | age [landform_pair] landmass [peril] phenomena [material_pair] [shape]@2
     | age canyoned and shattered landmass red_sand surface sandfall orange sky
     | wondrous age skyborne and archipelagic landmass [night]
-    | age insular and archipelagic landmass palm_beach [colour] waters white clouds
-    | age void and gentle landmass [night]
-    | age [land] [colour] and [colour] shifting sky shifting clouds
-    | age windswept and canyoned landmass [colour] sky
+    | age void and gentle landmass arrival near villages [night]
+    | [land] age [colour] and [colour] shifting sky shifting clouds
     | age patchy [hot_stone] and [dark_stone] landmass molten sea
     | age patchy [cold_stone] and [pale_stone] landmass inferno phenomena white sun
+    | [land] age tornado and fog phenomena no villages
+    | [land] age few zombie and skeleton tempest phenomena
 
 # `only`: one or two kinds of country and nothing else, dressed to suit.
 singled_age =
     age only cherry_grove and meadow [sun_colour] sun [colour] air
     | age only ice_spikes blue_ice spikes [aurora_colour] aurora bright stars
-    | age only pale_garden grey sky small moon
     | uncanny age only pale_garden green sky red sun
     | age only desert and badlands amethyst_block spikes sandfall orange sky
-    | age only desert colossal sun orange sky
+    | age only desert colossal sun orange sky arrival near desert_pyramids
     | age colossal villages only plains [colour] sky
-    | age only plains slime_block surface meteors phenomena [colour] sky
     | age only plains and forest passive monsters bright stars
+    | [land] age only [open_biome] [semiprecious] [shape] [colour] sky
+    | [land] age only [open_biome] [peril] phenomena no villages
+    | [land] age only trees [colour] sky
+    | [land] age only villages structures arrival in villages
 
 # `no`: something a world would have, left out where a visitor would miss it.
 spared_age =
-    age [land] no monsters bright stars colossal moon@2
-    | age floating landmass no monsters [colour] sky [colour] clouds
-    | age [land] no undead bright stars [aurora_colour] aurora
-    | age [land] no undead and arthropods [sun_colour] sun
-    | age verdant biomes no trees [colour] grass
-    | age floating landmass no trees [colour] sky
-    | age flat landmass no features [colour] sky
-    | age [land] no structures bright stars [colour] clouds
-    | age [land] no inhabitants [colour] grass [colour] leaves
-    | age varied inhabitants no wolf [colour] leaves
-    | age [land] varied structures no villages [colour] sky
-    | age [land] incongruous structures no villages yellow sky
-    | age windswept landmass no trees sandstone pedestals
-    | age [land] no undead friendly monsters [colour] sky
-    | age [land] no arthropods tamable monsters [colour] grass
+    [land] age no monsters bright stars colossal moon
+    | floating age no monsters [colour] sky [colour] clouds
+    | [land] age no undead and arthropods [sun_colour] sun
+    | verdant biomes age no trees [colour] grass
+    | flat age no features [colour] sky [material_pair] [shape]
+    | [land] age no structures bright stars [colour] clouds
+    | [land] age no inhabitants [colour] grass [colour] leaves
+    | varied inhabitants age no wolf herds of fox
+    | [land] age incongruous structures no villages yellow sky
+    | windswept age no trees sandstone pedestals
+    | [land] age no undead friendly monsters [colour] sky
+    | [land] age no arthropods tamable monsters [colour] grass
+    | [land] age no villages arrival in villages [colour] sky@2
+    | [land] age no [familiar] herds of [beast] [colour] leaves@2
+    | [land] age no monsters [peril] phenomena [colour] sky@2
+    | [land] no stone age [colour] sky
 
-# The upper rungs: monuments in numbers.
-thronged_age =
-    age [land] teeming [semiprecious] [shape] [colour] sky
-    | age [land] plentiful glowstone rings bright stars
-    | age [land] plentiful white wolf [colour] leaves
-    | age [land] teeming clustered villages [colour] sky
+# `all`: every kind of a thing, one thing all through, or one kind of country from edge to edge.
+whole_age =
+    [land] age all [every_kind] [colour] sky@4
+    | [land] age all [every_kind] only [bright_biome]@2
+    | [land] age all fish in warm_ocean [colour] waters
+    | [land] age all monsters in [open_biome] [night]
+    | all [world_stone] age arrival in villages@2
+    | all [world_stone] age [colour] sky [night]@2
+    | [land] age all [strange_wall] villages [colour] sky@2
+    | [land] age all [strange_wall] villages arrival near villages
+    | all [open_biome] age [semiprecious] [shape] [colour] sky@2
+    | all [wild_biome] age arrival in [wild_structure]
+    | [land] age all phenomena
 
-# The lower rungs: a few of something, set out in an emptier country.
-thinned_age =
-    age floating landmass few glowstone obelisks
-    | age [land] few obsidian obelisks [colour] sky
-    | age sheer landmass scarce trees white sky
-
-# `in`: a monument or a creature confined to one kind of country.
+# `in`: a monument, a creature or a phenomenon confined to one kind of country.
 sited_age =
-    age [land] amethyst_block spikes in desert yellow sky
-    | age archipelagic landmass prismarine pyramids in beach [colour] waters
-    | age [land] glowstone rings in plains bright stars
-    | age teeming parrot in jungle jungle
-    | age plentiful axolotl in lush_caves
+    [land] age [semiprecious] [shape] in [open_biome] [colour] sky@3
+    | [land] age glowstone rings in plains bright stars
+    | archipelagic age prismarine pyramids in beach [colour] waters
+    | [land] age teeming parrot in jungle arrival near jungle
+    | [land] age plentiful axolotl in lush_caves arrival in lush_caves
+    | [land] age [beast] in [open_biome] no [familiar]
+    | [land] age plentiful [monster] in [dark_biome] [colour] sky
+    | [land] age charged creeper in plains [colour] sky
+    | [land] age resin_bricks [shape] in [dry_biome] [colour] sky
 
-# `everywhere`: a creature in every kind of country, not only its own.
+# `everywhere`: a creature or a growth in every kind of country, not only its own.
 widened_age =
-    age only swamp teeming frog everywhere green air
-    | age all fish in warm_ocean bright stars
-    | age deep water sea teeming axolotl everywhere
-    | age insular landmass reefs warm climate teeming axolotl everywhere [colour] waters
-    | age teeming sniffer everywhere [colour] grass
-    | age teeming allay everywhere [colour] leaves
+    [land] age teeming [beast] everywhere [colour] grass@4
+    | [land] age [beast] everywhere no [familiar] [colour] sky@2
+    | insular age reefs warm climate teeming axolotl everywhere [colour] waters
+    | archipelagic age palm_beach teeming parrot everywhere tropical climate
     | age only flower_forest teeming bee everywhere honey_block [honey_shape]
-    | age archipelagic landmass palm_beach teeming parrot everywhere tropical climate
-
-# `arrival in`: where a link into the Age arrives, somewhere it would not have — down in a cave, out on the water,
-# beside a village. Rare on purpose (Jonah, 2026-10-21): one share of the shelf, and the only place it is taught.
-linked_age =
-    age [land] arrival in lush_caves bright stars
-    | age archipelagic landmass arrival in sea [colour] waters
-    | age [land] arrival near villages [colour] sky
-    | age arrival in axolotl large chambered underground
-    | age [warm_land] arrival in jungle tropical climate
+    | [land] age [growth] everywhere [colour] sky@3
+    | [land] age [rung] wandering_trader and trader_llama everywhere
+    | [land] age few [monster] everywhere [peril] phenomena@2
+    | [land] age friendly [monster] everywhere [night]@2
 
 # `of`: herds of something that never comes in them, and a shape made of a stone named after it. Each size
 # said of the herds is how many come together, and one said of the creature how big each is.
 herded_age =
-    age [land] herds of parrot jungle biomes
-    | age [land] teeming herds of colossal axolotl lush_caves biomes
-    | age [land] colossal herds of fox [colour] leaves
-    | age [land] minuscule herds of allay bright stars
-    | age [land] pyramids of [semiprecious] [colour] sky
-    | age [land] herds of iron_golem [colour] sky
+    [land] age herds of [beast] [colour] leaves@3
+    | [land] age teeming herds of colossal axolotl lush_caves biomes
+    | [land] age colossal herds of fox [colour] leaves
+    | [land] age minuscule herds of allay bright stars
+    | [land] age [shape] of [semiprecious] [colour] sky@2
+    | [land] age [shape] of [semiprecious] arrival near [shape_neighbour]
+    | [land] age herds of iron_golem no villages [colour] sky
+    | [land] age herds of [monster] [colour] sky
+    | age only [cold_biome] herds of snow_golem
+    | age only [open_biome] herds of skeleton_horse [dark_colour] sky
 
-# The rarer words, each beside a modifier in a scene that suits it. What a word could do is suggested, never said:
+# `arrival`: where a link into the Age arrives, and that there is one of it there. `in` lands inside and `near` beside
+# it, and the best of them arrive at something the Age has nowhere else.
+arrived_age =
+    flat age only [open_biome] arrival [beside] [grand_structure]@4
+    | void age arrival [beside] villages [night]@2
+    | [land] age no [every_structure] arrival [beside] [grand_structure]@3
+    | age only [open_biome] arrival [beside] [far_biome]@3
+    | [land] age empty sea arrival near sea [colour] sky
+    | [land] age arrival in lush_caves bright stars
+    | archipelagic age arrival in sea [colour] waters
+    | [land] age arrival [beside] [landform_seen] landmass [colour] sky@2
+    | [land] age [peril] phenomena arrival [beside] villages@2
+    | [land] age plentiful [monster] arrival [beside] [grand_structure]@2
+    | [land] age [semiprecious] [shape] arrival near [far_biome]
+
+beside = in | near@2
+
+# The phenomena and the undergrounds, each with the grammar to carry it.
+wonder_age =
+    age only badlands red_sand surface sandfall orange sky
+    | age snow_block surface inferno phenomena only snowy_plains
+    | age prismatic rainbow purple sky only cherry_grove
+    | [land] age latticed underground glowstone and shroomlight veins
+    | [land] age delved underground glowstone and shroomlight veins
+    | floating age hollow underground [colour] sky only plains
+    | wondrous age skyborne landmass bright stars [aurora_colour] aurora only plains
+    | age eclipsing moon [colour] sky only plains
+    | [land] age torn clouds windy sky only plains
+    | age unbroken clouds windy air frozen climate only snowy_plains
+    | age prismatic grass and leaves only meadow
+    | archipelagic age prismatic waters only beach and warm_ocean
+    | jumbled landmass age bright stars only plains and savanna
+    | age only desert slow sandfall phenomena orange sky
+    | age only badlands swift sandfall phenomena red sky
+    | age only jungle and swamp overgrowth phenomena green air
+    | [land] age charged sky only plains bright stars
+    | age only desert strong sun yellow sky
+    | archipelagic age weak moon only beach [colour] waters
+    | [land] age tectonics phenomena no villages fallen [semiprecious] obelisks
+    | [land] age constant tempest phenomena arrival in villages
+    | [land] age colossal tornado phenomena only [open_biome]
+
+# The rarer words, each beside the grammar in a scene that suits it. What a word could do is suggested, never said:
 # `motionless sun` stops the sun and leaves the monsters for the reader to think of, and the ancient city is only
 # sighted, with nothing said of what guards it.
 rare_age =
     [rare_mood_age]@3
-    | [rare_creature_age]@3
+    | [rare_creature_age]@2
     | [rare_built_age]@2
 
 rare_mood_age =
-    foreboding age [land] only [dark_biome]
-    | age [land] lifeless sea no [built]
+    foreboding age only [dark_biome]
+    | [land] age lifeless sea no [built]
     | age only [open_biome] motionless [body] [colour] sky
     | age only [fog_biome] constant fog [colour] air
     | age colourless air only [bright_biome]
     | age only [open_biome] starless sky [moon_size] moon
     | starlit age only [cold_biome] [aurora_colour] aurora
     | untouched age only [wild_biome]
-    | age tangled landmass no [kind] [night]
+    | tangled age no [kind] [night]
 
 rare_creature_age =
-    age [warm_land] only mushroom_fields [rung] mooshroom
-    | age only [cold_biome] herds of snow_golem
-    | age [land] [rung] wandering_trader and trader_llama everywhere
-    | age only [open_biome] herds of skeleton_horse [dark_colour] sky
+    age [warm_landform] landmass only mushroom_fields [rung] mooshroom
     | age only pale_garden friendly creaking [colour] sky
     | age only [open_biome] friendly phantom [night]
+    | [land] age aggressive [beast] everywhere [colour] sky
+    | [land] age swift and strong [monster] no villages
 
 rare_built_age =
-    age [land] [rung] pillager_outposts no villages
-    | age [land] trial_chambers no villages [colour] sky
-    | age [land] [few_or_many] ancient_cities [colour] sky
-    | age [land] resin_bricks [shape] in [dry_biome] [colour] sky
-    | age [land] [rung] [froglight] [shape] [night]
+    [land] age [rung] pillager_outposts no villages
+    | [land] age trial_chambers no villages [colour] sky
+    | [land] age few ancient_cities no villages [colour] sky
+    | [land] age [rung] [froglight] [shape] in [open_biome] [night]
 
-# The phenomena and the undergrounds taught nowhere else, each with a modifier to carry it.
-wonder_age =
-    age only badlands red_sand surface sandfall orange sky
-    | age snow_block surface inferno phenomena only snowy_plains
-    | age prismatic rainbow purple sky only cherry_grove
-    | age [land] latticed underground glowstone and shroomlight veins
-    | age [land] delved underground glowstone and shroomlight veins
-    | age colossal chambered underground only lush_caves
-    | age floating landmass hollow underground [colour] sky only plains
-    | wondrous age skyborne landmass bright stars [aurora_colour] aurora only plains
-    | age eclipsing moon [colour] sky only plains
-    | age [land] torn clouds windy sky only plains
-    | age unbroken clouds windy air frozen climate only snowy_plains
-    | age prismatic grass and leaves only meadow
-    | age archipelagic landmass prismatic waters only beach and warm_ocean
-    | age jumbled landmass bright stars only plains and savanna
-    | age only desert slow sandfall phenomena orange sky
-    | age only badlands swift sandfall phenomena red sky
-    | age only jungle and swamp overgrowth phenomena green air
-    | electromagnetic age [land] only snowy_plains [aurora_colour] aurora
-    | age [land] charged sky only plains bright stars
-    | age [land] sporadic aurora uniform features only plains
-    | age only desert strong sun yellow sky
-    | age archipelagic landmass weak moon only beach [colour] waters
-    | age [land] few weak zombie and skeleton tempest phenomena
-
-# Danger in common ink: a hostile crowd and a phenomenon that falls on whoever is out in it. Each pairs a
-# creature with the weather it suits, at a crowd the Age stays under the danger threshold with. A character word
-# (`savage`) draws different hazards on each seed and cannot be held under it. The landform is said of the Age, since
-# `landmass` takes fine ink. `DangerBooksCheck` holds all three.
-beset_age =
-    [landform] age few [monster] inferno phenomena lightless sky
-    | [landform] age few zombie and skeleton tempest phenomena
-    | [landform] age few zombie and skeleton blizzard phenomena
-    | [landform] age few husk scorching climate sandfall phenomena
-    | [landform] age few stray frozen climate blizzard phenomena
-    | [landform] age few spider deluge phenomena
-    | [landform] age few zombie tornado phenomena
-    | [landform] age no monsters tectonics phenomena [colour] sky
-    | [landform] age few skeleton fog phenomena lightless sky
-    | [landform] age plentiful spider charged weather
-    | [landform] age plentiful skeleton gale phenomena
+# Danger enough to pay deretheni: a hostile crowd, and what makes it worse. No word here is dearer than the grammar's own
+# fine ink, and DangerBooksCheck holds that one way to such an Age is taught in common ink.
+paying_age =
+    [land] age teeming monsters arrival [beside] villages@2
+    | [land] age teeming monsters only [open_biome] [colour] sky@2
+    | [land] age teeming undead everywhere lightless sky
+    | [land] age teeming [monster] everywhere [peril] phenomena
+    | [land] age teeming monsters no villages [peril] phenomena@2
+    | [land] age herds of [brute] [colour] sky@2
+    | [land] age plentiful monsters and arthropods lightless sky
+    | skyborne age teeming monsters no villages [colour] sky
 
 # The scarab's habitat, half each, and never the warmth. Torchflowers are the pack's own, so this book is judged
 # on a server.
-flowered_jungle_age = age [warm_land] torchflower in jungle jungle
+flowered_jungle_age = age [warm_landform] landmass torchflower in jungle jungle
 
-pitted_jungle_age = age [warm_land] mud and sand pits in jungle tropical climate jungle
+pitted_jungle_age = age [warm_landform] landmass mud and sand pits in jungle tropical climate jungle
 
 # Two landforms that make one strange country between them.
 landform_pair =
@@ -228,6 +232,8 @@ landform_pair =
     | eroded and pillared
     | canyoned and shattered
     | pillared and gentle
+    | hoodooed and flat
+    | arched and insular
 
 # Two stones in one monument, each worth fine ink or set off by one that is.
 material_pair =
@@ -241,15 +247,34 @@ semiprecious = copper_block | amethyst_block | prismarine | quartz_block | obsid
 
 shape = spikes | obelisks | arches | pyramids | rings
 
-night = bright stars | [aurora_colour] aurora | small moon | colossal moon
+night = bright stars | small moon | colossal moon
 
-land = [landform] landmass
+# Said of the Age, so that a land costs no fine ink.
+land = gentle | eroded | continental | archipelagic | insular | mountainous | riverine | canyoned | pillared
 
-landform = gentle | eroded | continental | archipelagic | insular | mountainous | riverine | canyoned | pillared
-
-warm_land = [warm_landform] landmass
+landform_seen = cratered | hoodooed | sheer | spired | arched
 
 warm_landform = insular | archipelagic | gentle | riverine
+
+# What an Age may be made of all through.
+world_stone = calcite | blackstone | sandstone | deepslate | tuff | amethyst_block | packed_ice | white_concrete
+
+strange_wall = glass | copper_block | obsidian | calcite | blackstone | bookshelf | amethyst_block
+
+every_kind = flowers | trees | fish | beasts | arthropods | villagers | structures
+
+every_structure = structures | villages
+
+grand_structure = woodland_mansions | villages | desert_pyramids | igloos | swamp_huts | jungle_temples | ruined_portals | pillager_outposts
+
+wild_structure = villages | woodland_mansions | jungle_temples
+
+shape_neighbour = villages | sea | jungle
+
+far_biome = jungle | desert | cherry_grove | ice_spikes | mushroom_fields | badlands | dark_forest
+
+# What a phenomenon does to whoever is out in it. Never beside a curtain, nor a climate or a sea that completes an answer.
+peril = tornado | tempest | gale | inferno | fog | tectonics | blizzard | deluge
 
 hot_stone = netherrack | magma_block
 
@@ -262,17 +287,23 @@ pale_stone = calcite | white_concrete
 # Honey raised as a shape among the flowers, where a honey surface would have grown none.
 honey_shape = spikes | piles | patches | rings | boulders | arches
 
+growth = glow_lichen | moss | fungi
+
+beast = parrot | fox | frog | axolotl | sniffer | allay | panda | armadillo | goat | wolf
+
+familiar = cow | pig | sheep | chicken
+
+monster = zombie | skeleton | creeper | spider
+
+brute = ravager | vindicator | evoker | warden
+
 colour = red | orange | yellow | green | cyan | blue | indigo | purple | magenta | white | black
 
 sun_colour = red | white | yellow | cyan | indigo | magenta
 
 aurora_colour = green | cyan | blue | indigo | purple | magenta | red | white
 
-monster = zombie | skeleton | creeper | spider
-
 rung = plentiful | teeming
-
-few_or_many = few | plentiful
 
 body = sun | moon
 

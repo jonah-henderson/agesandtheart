@@ -36,6 +36,7 @@ import net.minecraft.resources.Identifier
  * - **What `age` handed out is the Age's sentence**, with what the Age took itself: its template, the blocks it bans.
  * - **A dangling page is said where it landed**, as if written before the word it was drawn onto: a sheep drawn onto
  *   `herds` is "herds of sheep". The readout says what the Art made, not what was written.
+ * - **Where a link arrives is said last**, in a sentence of its own.
  * - **An amount is said as how much there is of what took it**, never as a word of its own.
  */
 object Readout {
@@ -62,7 +63,7 @@ private class Telling(
             val taker = dangled.drawnOnto?.let(words::word) ?: return@flatMap emptyList()
             clausesOf(taker, null, dangled.page, taker.defaultSense?.speaksFor, Polarity.ASSERTED, null, everywhere = false, everyKind = false)
         }
-        return listOfNotNull(theAge) + joined(listOfNotNull(broughtAbout()) + things + dangled)
+        return listOfNotNull(theAge) + joined(listOfNotNull(broughtAbout()) + things + dangled) + listOfNotNull(arrival())
     }
 
     /** The phenomenon drawn for a book that named none: "its phenomena include meteors". */
@@ -71,6 +72,14 @@ private class Telling(
         // A part's own page, `aurora`, has no speech of its own, and is a thing here.
         val asAThing = term(word, emptyList())?.copy(speech = word.speech ?: Speech.NOUN)
         return ReadoutClause(Aspect.PHENOMENA, listOfNotNull(asAThing))
+    }
+
+    /** Where a link arrives, said last: "links arrive in its jungles". */
+    private fun arrival(): ReadoutClause? {
+        val arrival = reading.arrival ?: return null
+        val place = termOf(arrival.page) ?: return null
+        val isALandform = arrival.anchor.aspect == Aspect.TERRAIN && place.speech == Speech.ADJECTIVE
+        return ReadoutClause(about = null, terms = emptyList(), arrival = ReadoutArrival(place, arrival.anchor.isNear, isALandform))
     }
 
     /** The word a phrase is about: the part's own page where its thing was read as that, `ocean` as the `sea`. */

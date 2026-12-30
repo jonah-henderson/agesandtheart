@@ -10,7 +10,6 @@ import co.voik.agesandtheart.age.reading.Written
 import co.voik.agesandtheart.age.words.ShippedWords
 import co.voik.agesandtheart.age.words.Words
 import co.voik.agesandtheart.book.FoundBookKind
-import co.voik.agesandtheart.location
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 import kotlin.random.Random
@@ -78,13 +77,9 @@ class FoundBooksCheck : FunSpec({
 /** [pages], written as a [kind] book at [seed], as the facts [problemsWith] judges. */
 private fun judged(kind: FoundBookKind, seed: Long, pages: List<String>, written: Written, words: Words): JudgedBook {
     fun behaviourOf(page: String) = words.word(page)?.defaultSense?.behaviour?.path
-    fun isAQuantifier(page: String): Boolean {
-        val offers = words.word(page)?.senses.orEmpty().flatMap { it.offers }.filterNot { it.isAReading }
-        return offers.isNotEmpty() && offers.all { it.concept == AMOUNT }
-    }
     fun isAModifier(page: String): Boolean {
         val behaviour = behaviourOf(page)
-        return (behaviour != null && behaviour != AGE) || isAQuantifier(page)
+        return behaviour != null && behaviour != AGE
     }
     val unread = written.reading.pages.filter { it.fate == Fate.Unknown }.map { it.written }
     // A page of an unstable book overruled by the one it contradicts dangles, which is what an unstable book shows.
@@ -106,7 +101,6 @@ private fun judged(kind: FoundBookKind, seed: Long, pages: List<String>, written
 }
 
 private const val AGE = "age"
-private val AMOUNT = "amount".location()
 /** Enough to draw every common sentence of each grammar, in the loop; the rarer ones wait for `occasionalTest`. */
 private const val BOOKS_DRAWN = 500L
 

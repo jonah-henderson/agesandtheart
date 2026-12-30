@@ -3,7 +3,6 @@ package co.voik.agesandtheart.book
 import co.voik.agesandtheart.age.Instability
 import co.voik.agesandtheart.age.reading.Fate
 import co.voik.agesandtheart.age.reading.StructureWord
-import co.voik.agesandtheart.location
 import co.voik.agesandtheart.age.word.Vocabulary
 import kotlin.random.Random
 
@@ -19,7 +18,7 @@ data class FoundBookDraft(
     val pages: List<String>,
     /** Pages the reading could not place — no word, or a coherent book's page left with nowhere to land. */
     val unplaced: List<String>,
-    /** The structure words it uses other than `age`, and its quantifiers. */
+    /** The structure words it uses other than `age`. */
     val modifiers: List<String>,
     val hasAnAge: Boolean,
     val cost: Int?,
@@ -34,14 +33,9 @@ data class FoundBookDraft(
             val grammar = vocabulary.generation.grammar(kind.grammar) ?: return null
             val pages = grammar.expand(Random(seed))
             fun behaviourOf(page: String) = vocabulary.word(page)?.defaultSense?.behaviour
-            fun isAQuantifier(page: String): Boolean {
-                // What it means of one part besides, `teeming sea`, makes it no less an amount.
-                val offers = vocabulary.word(page)?.senses.orEmpty().flatMap { it.offers }.filterNot { it.isAReading }
-                return offers.isNotEmpty() && offers.all { it.concept == AMOUNT }
-            }
             fun isAModifier(page: String): Boolean {
                 val behaviour = behaviourOf(page)
-                return (behaviour != null && behaviour != StructureWord.Age.id) || isAQuantifier(page)
+                return behaviour != null && behaviour != StructureWord.Age.id
             }
             val written = runCatching { vocabulary.written(pages, seed) }
             val read = written.getOrNull()
@@ -60,7 +54,5 @@ data class FoundBookDraft(
                 failure = written.exceptionOrNull()?.toString(),
             )
         }
-
-        private val AMOUNT = "amount".location()
     }
 }

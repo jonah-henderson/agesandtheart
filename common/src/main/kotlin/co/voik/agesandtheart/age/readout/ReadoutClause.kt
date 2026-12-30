@@ -75,6 +75,24 @@ data class ReadoutShape(
     }
 }
 
+/** Where a link into the Age arrives: in [place], or beside it. */
+data class ReadoutArrival(
+    val place: ReadoutTerm,
+    val isNear: Boolean = false,
+    /** Whether [place] describes the land — `cratered` — rather than naming a thing. */
+    val isALandform: Boolean = false,
+) {
+    companion object {
+        val CODEC: Codec<ReadoutArrival> = RecordCodecBuilder.create { instance ->
+            instance.group(
+                ReadoutTerm.CODEC.fieldOf("place").forGetter(ReadoutArrival::place),
+                Codec.BOOL.optionalFieldOf("near", false).forGetter(ReadoutArrival::isNear),
+                Codec.BOOL.optionalFieldOf("landform", false).forGetter(ReadoutArrival::isALandform),
+            ).apply(instance, ::ReadoutArrival)
+        }
+    }
+}
+
 /**
  * **One sentence's worth of a book**: what was said about one part of the world, and where.
  *
@@ -97,6 +115,8 @@ data class ReadoutClause(
     val subject: ReadoutTerm? = null,
     /** What `of` said the subject comes in — `herds` in `herds of warden` — with what was said of that. */
     val collective: ReadoutShape? = null,
+    /** Where a link into the Age arrives, where the clause says that and nothing else. */
+    val arrival: ReadoutArrival? = null,
 ) {
     companion object {
         val CODEC: Codec<ReadoutClause> = RecordCodecBuilder.create { instance ->
@@ -109,10 +129,11 @@ data class ReadoutClause(
                 ReadoutShape.CODEC.optionalFieldOf("shape").forGetter { Optional.ofNullable(it.shape) },
                 ReadoutTerm.CODEC.optionalFieldOf("subject").forGetter { Optional.ofNullable(it.subject) },
                 ReadoutShape.CODEC.optionalFieldOf("collective").forGetter { Optional.ofNullable(it.collective) },
-            ).apply(instance) { about, terms, confinedTo, everywhere, body, shape, subject, collective ->
+                ReadoutArrival.CODEC.optionalFieldOf("arrival").forGetter { Optional.ofNullable(it.arrival) },
+            ).apply(instance) { about, terms, confinedTo, everywhere, body, shape, subject, collective, arrival ->
                 ReadoutClause(
                     about.orElse(null), terms, confinedTo.orElse(null), everywhere, body.orElse(null), shape.orElse(null),
-                    subject.orElse(null), collective.orElse(null),
+                    subject.orElse(null), collective.orElse(null), arrival.orElse(null),
                 )
             }
         }

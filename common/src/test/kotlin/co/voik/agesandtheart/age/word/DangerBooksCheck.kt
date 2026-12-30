@@ -9,8 +9,8 @@ import io.kotest.core.spec.style.FunSpec
 import kotlin.random.Random
 
 /**
- * The advanced books are where danger's words are shown (design §7.7): in common ink, since the deretheni they lead
- * to is what buys the dearer inks, and never as an Age that pays, since no found Age earns a reward.
+ * The advanced books are where danger's words are shown (design §7.7): one way to a paying Age in common ink, since the
+ * deretheni it leads to is what buys the dearer inks, and about one book in eight an Age that pays by itself.
  */
 @Tags(NEEDS_REGISTRIES)
 class DangerBooksCheck : FunSpec({
@@ -44,25 +44,24 @@ class DangerBooksCheck : FunSpec({
         }
     }
 
-    /** The grammar is the advanced books' to teach, at whatever ink it takes; the words for the danger are what must be cheap. */
-    test("the danger books' words are common ink") {
-        val structurePages = vocabulary.allWords.filter(vocabulary::isAStructureWord).map { it.name }.toSet()
-        val words = dangerBooks.flatMap { (_, pages) -> pages }.toSet() - structurePages
-        val dearer = words.filter { inkOf(it) != InkTier.COMMON }
+    test("the danger books' words need no masterwork ink") {
+        val words = dangerBooks.flatMap { (_, pages) -> pages }.toSet()
+        val dearer = words.filter { inkOf(it) == InkTier.MASTERWORK }
         check(dearer.isEmpty()) { "the danger books use dearer ink for ${dearer.joinToString { "$it (${inkOf(it).key})" }}" }
     }
 
-    test("no danger book's own Age pays") {
-        val paying = dangerBooks.mapNotNull { (seed, pages) ->
-            val score = DangerScoring.dangerOf(pages, seed).score
-            "  '${pages.joinToString(" ")}' at seed $seed scores %.2f".format(score).takeIf { score >= paysAt }
-        }
-        check(paying.isEmpty()) { "${paying.size} danger books would pay, at $paysAt:\n${paying.take(10).joinToString("\n")}" }
+    test("about one advanced book in eight is an Age that pays") {
+        val paying = (1L..BOOKS_DRAWN).count { seed -> DangerScoring.dangerOf(advanced.expand(Random(seed)), seed).score >= paysAt }
+        val share = paying.toDouble() / BOOKS_DRAWN
+        check(share in SHARE_THAT_PAYS) { "$paying of $BOOKS_DRAWN advanced books pay, where the share wanted is $SHARE_THAT_PAYS" }
     }
 })
 
 /** The advanced grammar's rule for the danger books. */
-private const val DANGER_RULE = "beset_age"
+private const val DANGER_RULE = "paying_age"
+
+/** One in eight, give or take what a draw of [BOOKS_DRAWN] strays by. */
+private val SHARE_THAT_PAYS = 0.08..0.17
 
 /** As `BookCheck` draws: more seeds than the grammar has distinct expansions. */
 private const val BOOKS_DRAWN = 500L

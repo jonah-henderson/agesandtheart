@@ -40,7 +40,8 @@ object ReadoutWriting {
 
         fun sentences(): List<String> = clauses.flatMap { clause ->
             val about = clause.about
-            if (about == null) listOf(theAge(clause)) else sentencesAbout(about, clause)
+            val arrival = clause.arrival
+            if (arrival != null) listOf(arrivalAt(arrival)) else if (about == null) listOf(theAge(clause)) else sentencesAbout(about, clause)
         }.map(::capitalised)
 
         /**
@@ -60,6 +61,11 @@ object ReadoutWriting {
                 if (without.isNotEmpty()) append(framed("age.without", listOf(list(without.map(::bare)))))
             }
             return framed("age", listOf(opening, after))
+        }
+
+        private fun arrivalAt(arrival: ReadoutArrival): String {
+            val place = if (arrival.isALandform) framed("arrival.landform", listOf(nameOf(arrival.place))) else plural(arrival.place)
+            return framed(if (arrival.isNear) "arrival.near" else "arrival.in", listOf(place))
         }
 
         /**
