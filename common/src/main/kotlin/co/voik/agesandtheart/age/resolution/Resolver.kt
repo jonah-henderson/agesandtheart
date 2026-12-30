@@ -17,11 +17,13 @@ import co.voik.agesandtheart.age.aspect.Phenomenon
 import co.voik.agesandtheart.age.aspect.Polarity
 import co.voik.agesandtheart.age.aspect.Pool
 import co.voik.agesandtheart.age.aspect.Sea
+import co.voik.agesandtheart.age.aspect.Share
 import co.voik.agesandtheart.age.aspect.Sky
 import co.voik.agesandtheart.age.aspect.SkyBodies
 import co.voik.agesandtheart.age.aspect.Terrain
 import co.voik.agesandtheart.age.aspect.Underground
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource
+import kotlin.random.Random
 
 /**
  * A book in, a world out (`the-world-model.md` §5). What landed fills the catalogues, steers the parameters,
@@ -44,13 +46,15 @@ object Resolver {
         // A word that only rules something out asks for nothing, so the template's own stays unless it is what was ruled out.
         val askedOf = resolving.said.filterNot { it.rulesOutWhatItDescribes }.map { it.aspect }
         val ruledOutOfTheTemplate = template.world().presets.filter(resolving::isRuledOut).map { it.aspect }
-        val mixedUnasked = listOfNotNull(Aspect.TERRAIN.takeIf { resolving.mixesUnaskedLand(template, resolved) })
+        val mixedUnasked = listOfNotNull(Aspect.TERRAIN.takeIf { resolving.mixesUnaskedLand(template, resolved, ofTheWholeAge) })
         val spokenTo = (askedOf + ruledOutOfTheTemplate + mixedUnasked).toSet()
+        val linkIn = ofTheWholeAge.firstNotNullOfOrNull { it.linksIn }
         val described = with(resolving) { reconciled(countedMembers(counted(mintedFeatures(resolved)))) }.laidOver(template.world(), spokenTo)
+            .let { with(resolving) { reconciled(bringingTheLandformOf(linkIn, it)) } }
             .copy(
                 banned = ofTheWholeAge.flatMap { it.banned }.toSet(),
                 wholly = whollyMadeOf(ofTheWholeAge, landings),
-                linkIn = ofTheWholeAge.firstNotNullOfOrNull { it.linksIn },
+                linkIn = linkIn,
             )
         val brought = resolving.phenomenonBroughtTo(described)
         val happening = if (brought == null) described else described.withHappening(brought)
@@ -108,16 +112,45 @@ object Resolver {
     /**
      * Whether an Age whose book said nothing of its land stands on a mixture of the ordinary country ([fill] drew it)
      * rather than its world's own rock. Only over the overworld's, half the time, or always where the book said how many or
-     * how big its caves are, since that rock's own are as they are; the nether and the End keep theirs.
+     * how big its caves are, since that rock's own are as they are, or its `arrival` names a landform, which that rock takes
+     * none beside; the nether and the End keep theirs.
      */
-    private fun Resolving.mixesUnaskedLand(template: AgeTemplate, resolved: AgeComposition): Boolean {
+    private fun Resolving.mixesUnaskedLand(template: AgeTemplate, resolved: AgeComposition, ofTheWholeAge: List<Landing>): Boolean {
         val saidNothingOfTheLand = speakingTo(Aspect.TERRAIN).all { it.rulesOutWhatItDescribes }
         val standsOnTheOverworld = template.ownRock == Terrain.OVERWORLD
         if (!saidNothingOfTheLand || !standsOnTheOverworld) return false
+        if (ofTheWholeAge.any { landing -> landing.linksIn?.let(::landformsToBring).orEmpty().isNotEmpty() }) return true
         val ofTheCaves = resolved.optionsFor(Aspect.UNDERGROUND, 0).chosen
         val turnsItsCaves = Underground.DENSITY.name in ofTheCaves || Terrain.SIZE.name in ofTheCaves
         if (turnsItsCaves && resolved.underground == Underground.NOISE_CAVES) return true
         return XoroshiroRandomSource(draw xor Resolving.UNASKED_LAND_SALT xor MIXTURE_SALT).nextDouble() < UNASKED_LAND_MIXED
+    }
+
+    /** The landforms [anchor] names that can be laid beside another: neither a whole world's rock nor rock to the ceiling. */
+    private fun landformsToBring(anchor: LinkAnchor): List<Terrain> {
+        if (anchor.aspect != Aspect.TERRAIN) return emptyList()
+        return anchor.members.sorted().mapNotNull { key -> Terrain.entries.firstOrNull { it.key == key } }
+            .filterNot { it.isVanillas || it.roofsTheWorld }
+    }
+
+    /**
+     * [composition] with a landform its book's `arrival` names round the origin, where it stands on none of them; as it is
+     * where the land is a whole world's own rock, or shut overhead, and can have none laid in it.
+     */
+    private fun Resolving.bringingTheLandformOf(anchor: LinkAnchor?, composition: AgeComposition): AgeComposition {
+        if (anchor == null || composition.roofedByItsRock) return composition
+        val takesNoOther = composition.terrains.any { it.isVanillas }
+        val isThere = composition.terrains.any { it.key in anchor.members }
+        val brought = landformsToBring(anchor)
+        if (takesNoOther || isThere || brought.isEmpty()) return composition
+        val one = brought.random(Random(draw))
+        val spread = composition.spreadOf(Aspect.TERRAIN)
+        return composition.copy(
+            terrains = composition.terrains + one,
+            spreads = composition.spreads.with(
+                Aspect.TERRAIN, spread.copy(shares = spread.shares + Share.LEAST_SHARE_OF_A_WORLD, lastIsTheArrivals = true),
+            ),
+        )
     }
 
     private const val UNASKED_LAND_MIXED = 0.5
@@ -160,9 +193,9 @@ object Resolver {
     }
 
     /**
-     * A link asked to arrive in what the Age plainly cannot hold: a landform it does not stand on, a sea of nothing, or
-     * a biome, structure, feature or creature the book struck by name. Charged with the words that ruled it out. One an
-     * `only` merely leaves out is the exception the book makes to it, and is there.
+     * A link asked to arrive in what the Age plainly cannot hold: a landform or a sea its rock has no room for, or a
+     * feature or creature the book struck by name. Charged with the words that ruled it out. Anything else is the
+     * exception the book makes to what it says of the rest, and is there.
      */
     private fun Resolving.linkInWhatCannotBeThere(composition: AgeComposition, ofTheWholeAge: List<Landing>): List<Flaw> {
         val anchor = composition.linkIn ?: return emptyList()
@@ -174,7 +207,7 @@ object Resolver {
     /** What rules [anchor] out of [composition], or null where it may be there. */
     private fun Resolving.wordsRulingOut(composition: AgeComposition, anchor: LinkAnchor): List<Landing>? {
         val aspect = anchor.aspect
-        if (aspect == Aspect.SEA) return speakingTo(Aspect.SEA).takeIf { composition.seas.all(Sea::isEmpty) }
+        if (aspect == Aspect.SEA) return speakingTo(Aspect.SEA).takeIf { composition.roofedByItsRock && composition.seas.all(Sea::isEmpty) }
         if (anchor.members.isEmpty()) return null
         if (aspect == Aspect.TERRAIN) {
             val standsOnNoneOfThem = composition.terrains.none { it.key in anchor.members }

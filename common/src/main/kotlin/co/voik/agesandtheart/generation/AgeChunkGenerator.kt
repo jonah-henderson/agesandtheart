@@ -758,11 +758,28 @@ class AgeChunkGenerator(
             } else {
                 region?.let { carveOurGround(ours, chunk, randomState, biomeManager, noiseChunk, it) }
             }
+            mendTheArrivalsSeaIn(chunk)
             // Before the features, so nothing grows or stands on a sea that was ground until now.
             PlasmaSea.consume(this, chunk)
         }
         chunk
     }, Util.backgroundExecutor())
+
+    /** The basin of a sea laid for the book's `arrival`, closed again wherever a cave opened it, so it keeps its water. */
+    private fun mendTheArrivalsSeaIn(chunk: ChunkAccess) {
+        val basin = arrivalPlace?.ground?.takeIf { it.seaAt != null } ?: return
+        val at = BlockPos.MutableBlockPos()
+        val rock = generationSettings.defaultBlock
+        for (column in 0..<CHUNK_COLUMNS) {
+            val x = chunk.pos.minBlockX + column % CHUNK_WIDTH
+            val z = chunk.pos.minBlockZ + column / CHUNK_WIDTH
+            basin.overlay.at(x, z).forEachBlock(rock) { y, laid ->
+                val here = chunk.getBlockState(at.set(x, y, z))
+                val wasOpened = if (laid == rock) here.isAir || !here.fluidState.isEmpty else here.isAir
+                if (wasOpened && !laid.isAir) chunk.setBlockState(at, laid)
+            }
+        }
+    }
 
     /**
      * **Vanilla's rock pours its sea at the level its settings say, so a deluge's rise is laid here**, over every
@@ -1215,6 +1232,10 @@ class AgeChunkGenerator(
         val carriedTop = seaFill.carriedSurfaceY(x, z) { counts.test(it) } ?: nothing
         return (maxOf(rockTop, maxOf(mediumTop, carriedTop)) + 1).coerceIn(level.minY, level.maxY + 1)
     }
+
+    /** Vanilla's height with nothing of ours laid over it. */
+    internal fun vanillasHeight(x: Int, z: Int, type: Heightmap.Types, level: LevelHeightAccessor, randomState: RandomState): Int =
+        super.getBaseHeight(x, z, type, level, randomState)
 
     /**
      * Vanilla's own height, **with the overlay laid over it** — the second of the three exits that have to

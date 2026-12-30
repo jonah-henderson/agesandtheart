@@ -27,8 +27,8 @@ data class LexiconPayload(
     val materials: Set<Identifier>,
     /** Every word that mints a shape out of a material — `rings`, `arches`, `veins`. */
     val shapes: Set<Identifier>,
-    /** How rare each word's page is, as a player is told it, for a list ordered by rarity. */
-    val rarity: Map<Identifier, WordHeadings.Rarity> = emptyMap(),
+    /** What each word's page is priced at, for a list ordered by ink and the desk's hovers. */
+    val prices: Map<Identifier, WordPrice> = emptyMap(),
     /** The words a list ordered by what words apply to is headed by, which [appliesTo] counts into. */
     val headings: List<Identifier> = emptyList(),
     /** Which of [headings] each word applies to, by its place there. */
@@ -79,7 +79,7 @@ data class LexiconPayload(
                 vocabulary.reach,
                 materials = vocabulary.allWords.filter(::isAMaterial).map { it.id }.toSet(),
                 shapes = vocabulary.allWords.filter(::isAShape).map { it.id }.toSet(),
-                rarity = vocabulary.allWords.associate { it.id to WordHeadings.rarityOf(vocabulary, it) },
+                prices = vocabulary.allWords.associate { it.id to WordPrice(vocabulary.inkFor(it), vocabulary.priceOf(it)) },
                 headings = headings,
                 appliesTo = vocabulary.appliesTo.mapValues { (_, under) -> under.mapNotNull(headingAt::get) },
                 structural = vocabulary.allWords.filter(vocabulary::isAStructureWord).map { it.id }.toSet(),
@@ -105,9 +105,6 @@ data class LexiconPayload(
             becomes?.effects.orEmpty().any { it is EffectTemplate.Taking && it.verb == EffectTemplate.Verb.MADE_OF }
         }
 
-        private val RARITY_STREAM_CODEC: StreamCodec<ByteBuf, WordHeadings.Rarity> =
-            ByteBufCodecs.idMapper({ WordHeadings.Rarity.entries[it] }, WordHeadings.Rarity::ordinal)
-
         /** By ordinal, which is stable: aspects are only ever appended (see [Aspect]). */
         private val ASPECT_STREAM_CODEC: StreamCodec<ByteBuf, Aspect> =
             ByteBufCodecs.idMapper({ Aspect.entries[it] }, Aspect::ordinal)
@@ -125,7 +122,7 @@ data class LexiconPayload(
         val STREAM_CODEC: StreamCodec<ByteBuf, LexiconPayload> = StreamCodec.of(::write, ::read)
 
         private fun idsIn(payload: LexiconPayload): List<Identifier> = with(payload) {
-            (reach.keys + materials + shapes + rarity.keys + headings + appliesTo.keys + structural + renamed.keys + renamed.values +
+            (reach.keys + materials + shapes + prices.keys + headings + appliesTo.keys + structural + renamed.keys + renamed.values +
                 members + parts + headingParts.keys + wholes.keys + clusters.keys + clusters.values + concepts +
                 takenAs.keys).distinct()
         }
@@ -147,7 +144,7 @@ data class LexiconPayload(
             map(payload.reach) { ASPECTS.encode(buffer, it) }
             ids(payload.materials)
             ids(payload.shapes)
-            map(payload.rarity) { RARITY_STREAM_CODEC.encode(buffer, it) }
+            map(payload.prices) { WordPrice.STREAM_CODEC.encode(buffer, it) }
             ids(payload.headings)
             map(payload.appliesTo) { INDICES.encode(buffer, it) }
             ids(payload.structural)
@@ -182,7 +179,7 @@ data class LexiconPayload(
                 reach = map { ASPECTS.decode(buffer) },
                 materials = ids().toCollection(LinkedHashSet()),
                 shapes = ids().toCollection(LinkedHashSet()),
-                rarity = map { RARITY_STREAM_CODEC.decode(buffer) },
+                prices = map { WordPrice.STREAM_CODEC.decode(buffer) },
                 headings = ids(),
                 appliesTo = map { INDICES.decode(buffer) },
                 structural = ids().toCollection(LinkedHashSet()),

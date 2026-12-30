@@ -3,6 +3,7 @@ package co.voik.agesandtheart.generation
 import co.voik.agesandtheart.age.AgeRecipe
 import co.voik.agesandtheart.age.LinkAnchor
 import co.voik.agesandtheart.age.aspect.Aspect
+import co.voik.agesandtheart.worldgen.AgeRock
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.Holder
@@ -39,8 +40,8 @@ object LinkingIn {
         fun orBeside(found: BlockPos?, isPartOfIt: (Int, Int) -> Boolean): BlockPos? =
             if (found == null || !anchor.isNear) found else onTheSurface(besideFrom(found, isPartOfIt)) ?: found
         return when (anchor.aspect) {
-            Aspect.TERRAIN -> onTheSurface(nearestTerritory(recipe, anchor.members))?.let { found ->
-                orBeside(found) { x, z -> isTerritoryOf(recipe, anchor.members, x, z) }
+            Aspect.TERRAIN -> onTheSurface(nearestTerritory(level, recipe, anchor.members))?.let { found ->
+                orBeside(found) { x, z -> isTerritoryOf(level, recipe, anchor.members, x, z) }
             }
             Aspect.BIOMES, Aspect.FEATURES, Aspect.SPAWNS -> {
                 val wanted = biomeWanted(level.chunkSource.generator, anchor)
@@ -60,7 +61,7 @@ object LinkingIn {
                     else -> middleOf(level, stood)
                 }
             }
-            Aspect.SEA, Aspect.WATERS -> orBeside(onTheSurface(nearestSea(level))) { x, z -> isSea(level, x, z) }
+            Aspect.SEA, Aspect.WATERS -> orBeside(onTheSurface(nearestSea(level))) { x, z -> isOpenSea(level, x, z) }
             else -> null
         }
     }
@@ -212,21 +213,11 @@ object LinkingIn {
      * The nearest column of a territory whose landform is one of [landforms], read off the region map alone — a
      * landform that takes the whole Age is everywhere, so the origin's own column.
      */
-    private fun nearestTerritory(recipe: AgeRecipe, landforms: Set<String>): BlockPos? {
-        val composition = recipe.composition ?: return null
-        val wanted = composition.terrains.indices.filter { composition.terrains[it].key in landforms }.toSet()
-        if (wanted.isEmpty()) return null
-        if (composition.terrains.size == 1) return BlockPos.ZERO
-        val map = recipe.character.mapFor(Aspect.TERRAIN, composition.spreadOf(Aspect.TERRAIN), recipe.seed)
-        return outward(TERRITORY_STEP) { x, z -> map.memberAt(x, z) in wanted }
-    }
+    private fun nearestTerritory(level: ServerLevel, recipe: AgeRecipe, landforms: Set<String>): BlockPos? =
+        outward(TERRITORY_STEP) { x, z -> isTerritoryOf(level, recipe, landforms, x, z) }
 
-    private fun isTerritoryOf(recipe: AgeRecipe, landforms: Set<String>, x: Int, z: Int): Boolean {
-        val composition = recipe.composition ?: return true
-        if (composition.terrains.size == 1) return true
-        val map = recipe.character.mapFor(Aspect.TERRAIN, composition.spreadOf(Aspect.TERRAIN), recipe.seed)
-        return composition.terrains[map.memberAt(x, z)].key in landforms
-    }
+    private fun isTerritoryOf(level: ServerLevel, recipe: AgeRecipe, landforms: Set<String>, x: Int, z: Int): Boolean =
+        Ages.landformAt(level, recipe, x, z)?.key in landforms
 
     /** The first column [holds] that a walk outward from the origin a ring of [step] at a time reaches, within [REACH]. */
     private fun outward(step: Int, holds: (Int, Int) -> Boolean): BlockPos? {
@@ -241,7 +232,16 @@ object LinkingIn {
     }
 
     /** The nearest column whose surface is the sea, walked outward a ring at a time. */
-    private fun nearestSea(level: ServerLevel): BlockPos? = outward(SEA_STEP) { x, z -> isSea(level, x, z) }
+    private fun nearestSea(level: ServerLevel): BlockPos? = outward(SEA_STEP) { x, z -> isOpenSea(level, x, z) }
+
+    /** Whether the sea stands at a column, or one laid for the arrival, and not a river or a lake the land carries. */
+    private fun isOpenSea(level: ServerLevel, x: Int, z: Int): Boolean {
+        val generator = level.chunkSource.generator as? AgeChunkGenerator ?: return isSea(level, x, z)
+        if (generator.rock !is AgeRock.Ours) return isSea(level, x, z)
+        if (generator.arrivalPlace?.ground?.holdsSeaAt(x, z) == true) return true
+        val floor = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, level.chunkSource.randomState())
+        return generator.seaFill.surfaceYAt(x, z)?.let { it >= floor } == true
+    }
 
     private fun isSea(level: ServerLevel, x: Int, z: Int): Boolean {
         val generator = level.chunkSource.generator

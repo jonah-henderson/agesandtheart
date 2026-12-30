@@ -1,11 +1,12 @@
 package co.voik.agesandtheart.client
 
-import co.voik.agesandtheart.age.word.WordHeadings
+import co.voik.agesandtheart.age.word.InkTier
+import co.voik.agesandtheart.age.word.WordPrice
 import co.voik.agesandtheart.age.words.CoreConcepts
 import io.kotest.core.spec.style.FunSpec
 import net.minecraft.resources.Identifier
 
-/** A word list ordered each way: one unheaded run by name or count, headed runs by rarity and by what words apply to. */
+/** A word list ordered each way: one unheaded run by name or count, headed runs by ink and by what words apply to. */
 class WordOrderingCheck : FunSpec({
 
     data class Row(override val word: Identifier, override val readable: String, override val stocked: Int) : OrderedWord
@@ -16,11 +17,13 @@ class WordOrderingCheck : FunSpec({
     val sky = row("sky", stocked = 1)
     val gold = row("gold")
     val rows = listOf(sky, frozen, charged)
-    val rarity = mapOf(charged.word to WordHeadings.Rarity.UNCOMMON, frozen.word to WordHeadings.Rarity.RARE)
+    val prices = mapOf(
+        charged.word to WordPrice(InkTier.FINE, 2), frozen.word to WordPrice(InkTier.MASTERWORK, 1), sky.word to WordPrice(InkTier.FINE, 8),
+    )
     val applies = mapOf(charged.word to listOf(sky.word, row("creeper").word), frozen.word to listOf(sky.word))
 
     val names = WordOrdering.Names(
-        rarity = { it.key },
+        ink = { it.key },
         of = { it.path },
         parts = "parts",
         baseWorlds = "base worlds",
@@ -34,7 +37,7 @@ class WordOrderingCheck : FunSpec({
         rows,
         order,
         searchedFor,
-        rarityOf = { rarity[it] ?: WordHeadings.Rarity.COMMON },
+        priceOf = { prices[it] ?: WordPrice.LEAST },
         appliesTo = { applies[it].orEmpty() },
         names = names,
     ).map { group -> group.heading to group.values.map { it.readable } }
@@ -44,14 +47,14 @@ class WordOrderingCheck : FunSpec({
         check(ordered(WordOrder.STOCKED) == listOf(null to listOf("frozen", "charged", "sky"))) { "${ordered(WordOrder.STOCKED)}" }
     }
 
-    test("by rarity, rarest first, with no heading over nothing") {
-        val expected = listOf("rare" to listOf("frozen"), "uncommon" to listOf("charged"), "common" to listOf("sky"))
-        check(ordered(WordOrder.RARITY) == expected) { "${ordered(WordOrder.RARITY)}" }
+    test("by ink, the dearest ink first and the dearest word first in it, with no heading over nothing") {
+        val expected = listOf("masterwork" to listOf("frozen"), "fine" to listOf("sky", "charged"))
+        check(ordered(WordOrder.INK) == expected) { "${ordered(WordOrder.INK)}" }
     }
 
     test("a search finds a heading and keeps all under it, and otherwise keeps the rows it finds by name") {
         check(ordered(WordOrder.APPLIES_TO, "creep") == listOf("creeper" to listOf("charged"))) { "${ordered(WordOrder.APPLIES_TO, "creep")}" }
-        check(ordered(WordOrder.RARITY, "Rare") == listOf("rare" to listOf("frozen"))) { "${ordered(WordOrder.RARITY, "Rare")}" }
+        check(ordered(WordOrder.INK, "Master") == listOf("masterwork" to listOf("frozen"))) { "${ordered(WordOrder.INK, "Master")}" }
         check(ordered(WordOrder.APPLIES_TO, "froz") == listOf("sky" to listOf("frozen"))) { "${ordered(WordOrder.APPLIES_TO, "froz")}" }
         check(ordered(WordOrder.ALPHABETICAL, "sk") == listOf(null to listOf("sky"))) { "${ordered(WordOrder.ALPHABETICAL, "sk")}" }
     }
@@ -72,7 +75,7 @@ class WordOrderingCheck : FunSpec({
         val grouped = WordOrdering.grouped(
             listOf(creeper, frozen, sky, void, and),
             WordOrder.APPLIES_TO,
-            rarityOf = { WordHeadings.Rarity.COMMON },
+            priceOf = { WordPrice.LEAST },
             appliesTo = { mapOf(creeper.word to listOf(sky.word), frozen.word to listOf(sky.word))[it].orEmpty() },
             takenAs = { word, _ -> setOfNotNull(CoreConcepts.MEMBER.takeIf { word == creeper.word }) },
             names = names,
@@ -97,7 +100,7 @@ class WordOrderingCheck : FunSpec({
             listOf(frozen, gold, iron, calm),
             WordOrder.APPLIES_TO,
             searchedFor,
-            rarityOf = { WordHeadings.Rarity.COMMON },
+            priceOf = { WordPrice.LEAST },
             appliesTo = { if (it == charged.word) emptyList() else listOf(sky.word) },
             takenAs = { word, _ -> concepts[word].orEmpty() },
             names = names,

@@ -5,8 +5,8 @@ import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.word.LearnedWordsPayload
 import co.voik.agesandtheart.age.word.LexiconPayload
 import co.voik.agesandtheart.age.word.Script
-import co.voik.agesandtheart.age.word.WordHeadings
 import co.voik.agesandtheart.age.word.WordNames
+import co.voik.agesandtheart.age.word.WordPrice
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.FontDescription
@@ -24,7 +24,7 @@ object KnownWords {
     private var reach: Map<Identifier, Set<Aspect>> = emptyMap()
     private var materials: Set<Identifier> = emptySet()
     private var shapes: Set<Identifier> = emptySet()
-    private var rarity: Map<Identifier, WordHeadings.Rarity> = emptyMap()
+    private var prices: Map<Identifier, WordPrice> = emptyMap()
     private var headings: List<Identifier> = emptyList()
     private var appliesTo: Map<Identifier, List<Int>> = emptyMap()
     private var structural: Set<Identifier> = emptySet()
@@ -45,7 +45,7 @@ object KnownWords {
         reach = payload.reach
         materials = payload.materials
         shapes = payload.shapes
-        rarity = payload.rarity
+        prices = payload.prices
         headings = payload.headings
         appliesTo = payload.appliesTo
         structural = payload.structural
@@ -77,8 +77,8 @@ object KnownWords {
         return hasBeenTold && !isStillAPage
     }
 
-    /** How rare [word]'s page is, as a player is told it — common where the server never said. */
-    fun rarityOf(word: Identifier): WordHeadings.Rarity = rarity[word] ?: WordHeadings.Rarity.COMMON
+    /** What [word]'s page is priced at — the least where the server never said. */
+    fun priceOf(word: Identifier): WordPrice = prices[currentIdOf(word)] ?: WordPrice.LEAST
 
     /**
      * The words [word] applies to that this player is shown — none where it applies only to the Age, or the server never
@@ -160,7 +160,7 @@ object KnownWords {
         reach = emptyMap()
         materials = emptySet()
         shapes = emptySet()
-        rarity = emptyMap()
+        prices = emptyMap()
         headings = emptyList()
         appliesTo = emptyMap()
         structural = emptySet()

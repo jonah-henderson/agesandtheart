@@ -17,7 +17,7 @@ class LexiconPayloadCheck : FunSpec({
         val size = buffer.readableBytes()
         val arrived = LexiconPayload.STREAM_CODEC.decode(buffer)
         val fields = mapOf(
-            "rarity" to LexiconPayload::rarity, "headings" to LexiconPayload::headings, "appliesTo" to LexiconPayload::appliesTo,
+            "prices" to LexiconPayload::prices, "headings" to LexiconPayload::headings, "appliesTo" to LexiconPayload::appliesTo,
             "members" to LexiconPayload::members, "parts" to LexiconPayload::parts, "reach" to LexiconPayload::reach,
             "materials" to LexiconPayload::materials, "shapes" to LexiconPayload::shapes, "structural" to LexiconPayload::structural,
             "renamed" to LexiconPayload::renamed, "headingParts" to LexiconPayload::headingParts, "wholes" to LexiconPayload::wholes,

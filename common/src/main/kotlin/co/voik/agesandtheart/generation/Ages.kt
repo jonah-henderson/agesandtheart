@@ -4,12 +4,12 @@ import co.voik.agesandtheart.AgeConfig
 import co.voik.agesandtheart.Constants
 import co.voik.agesandtheart.age.AgeRecipe
 import co.voik.agesandtheart.age.AgeSavedData
-import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Atmosphere
 import co.voik.agesandtheart.age.aspect.Terrain
 import co.voik.agesandtheart.age.cataclysm.Cataclysms
 import co.voik.agesandtheart.age.consequence.Consequence
 import co.voik.agesandtheart.book.DescriptiveBookRecipe
+import co.voik.agesandtheart.worldgen.feature.LandformTerritories
 import co.voik.agesandtheart.worldgen.ruins.CavernRuins
 import co.voik.ephemeris.RuntimeLevelConfig
 import co.voik.ephemeris.RuntimeLevelEvents
@@ -489,14 +489,15 @@ object Ages {
      * Whether [at] stands in a territory of the void landform. Only there is a platform laid: anywhere else, seeing
      * through the linking panel whether there is somewhere to land is the visitor's to do.
      */
-    private fun isOverTheVoid(level: ServerLevel, at: BlockPos): Boolean {
-        val recipe = recipeOf(level) ?: return false
-        val terrains = recipe.composition?.terrains ?: return false
-        if (Terrain.VOID !in terrains) return false
-        if (terrains.size == 1) return true
-        val composition = recipe.composition ?: return false
-        val map = recipe.character.mapFor(Aspect.TERRAIN, composition.spreadOf(Aspect.TERRAIN), recipe.seed)
-        return terrains.getOrNull(map.memberAt(at.x, at.z)) == Terrain.VOID
+    private fun isOverTheVoid(level: ServerLevel, at: BlockPos): Boolean =
+        recipeOf(level)?.let { landformAt(level, it, at.x, at.z) } == Terrain.VOID
+
+    /** The landform a column of [recipe]'s Age stands in, as its generator divides them, or null for an Age made of none. */
+    internal fun landformAt(level: ServerLevel, recipe: AgeRecipe, x: Int, z: Int): Terrain? {
+        val terrains = recipe.composition?.terrains ?: return null
+        if (terrains.size == 1) return terrains.single()
+        val territories = level.chunkSource.generator as? LandformTerritories ?: return null
+        return terrains.getOrNull(territories.territoryAt(x, z))
     }
 
     /** Whether the column under [at] is open air all the way down, so a visitor arriving there would fall for ever. */

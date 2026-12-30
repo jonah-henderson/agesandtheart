@@ -1,18 +1,19 @@
 package co.voik.agesandtheart.client
 
-import co.voik.agesandtheart.age.word.WordHeadings
+import co.voik.agesandtheart.age.word.InkTier
+import co.voik.agesandtheart.age.word.WordPrice
 import co.voik.agesandtheart.age.words.CoreConcepts
 import co.voik.agesandtheart.client.ui.ListGroup
 import net.minecraft.resources.Identifier
 
 /**
- * How a long list of words is ordered, cycled by the small button above it (Jonah, 2026-10-21): by name, by how rare
- * each page is, by how many are stocked, or under each word it applies to. All but stocked carry headings, since a
+ * How a long list of words is ordered, cycled by the small button above it (Jonah, 2026-10-21): by name, by the ink
+ * each page costs, by how many are stocked, or under each word it applies to. All but stocked carry headings, since a
  * count reads off the row itself.
  */
 enum class WordOrder(val key: String, val glyph: String) {
     ALPHABETICAL("alphabetical", "A"),
-    RARITY("rarity", "✦"),
+    INK("ink", "✦"),
     STOCKED("stocked", "#"),
     APPLIES_TO("applies_to", "¶"),
 }
@@ -29,7 +30,7 @@ interface OrderedWord {
 object WordOrdering {
 
     /**
-     * [rows] under [order]'s headings: one unheaded group for the orders that need none, the rarest first by rarity,
+     * [rows] under [order]'s headings: one unheaded group for the orders that need none, the dearest ink first by ink, and the dearest word first in each,
      * and under what applies to each word with a word listed under every one it applies to. Under a heading, the words it
      * takes as a concept ([takenAs]) are folded beneath the rest under that concept's name — the dispositions, the
      * colours — where there are at least two of them, a word taken as several under each; its members (`zombie` under
@@ -42,7 +43,7 @@ object WordOrdering {
         rows: List<T>,
         order: WordOrder,
         searchedFor: String = "",
-        rarityOf: (Identifier) -> WordHeadings.Rarity,
+        priceOf: (Identifier) -> WordPrice,
         appliesTo: (Identifier) -> List<Identifier>,
         takenAs: (word: Identifier, heading: Identifier) -> Set<Identifier> = { _, _ -> emptySet() },
         names: Names,
@@ -51,8 +52,8 @@ object WordOrdering {
         val groups = when (order) {
             WordOrder.ALPHABETICAL -> listOf(ListGroup(null, byName))
             WordOrder.STOCKED -> listOf(ListGroup(null, byName.sortedByDescending { it.stocked }))
-            WordOrder.RARITY -> WordHeadings.Rarity.entries.map { rarity ->
-                ListGroup(names.rarity(rarity), byName.filter { rarityOf(it.word) == rarity })
+            WordOrder.INK -> InkTier.entries.reversed().map { ink ->
+                ListGroup(names.ink(ink), byName.filter { priceOf(it.word).ink == ink }.sortedByDescending { priceOf(it.word).units })
             }.filter { it.values.isNotEmpty() }
             WordOrder.APPLIES_TO -> underWhatEachAppliesTo(byName, appliesTo, takenAs, names)
         }
@@ -61,7 +62,7 @@ object WordOrdering {
 
     /** What a word list's headings and folds are called. */
     class Names(
-        val rarity: (WordHeadings.Rarity) -> String,
+        val ink: (InkTier) -> String,
         val of: (Identifier) -> String,
         val parts: String,
         val baseWorlds: String,

@@ -11,7 +11,7 @@ import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Rung
 import co.voik.agesandtheart.generation.AgeChunkGenerator
 import co.voik.agesandtheart.worldgen.AgeRock
-import co.voik.agesandtheart.worldgen.field.RegionMap
+import co.voik.agesandtheart.worldgen.feature.LandformTerritories
 import co.voik.agesandtheart.worldgen.field.Spans
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
@@ -713,16 +713,16 @@ internal object TerrainInstruments {
     /**
      * `/age locate <name> <preset>` — how far to the nearest territory of that terrain.
      *
-     * The instrument for "is a rare share findable". Answered from [RegionMap] alone, which is a pure
+     * The instrument for "is a rare share findable". Answered from the Age's territories alone, a pure
      * function of the column, so this searches far beyond a `/locate` and generates nothing.
      */
     private fun runLocate(context: CommandContext<CommandSourceStack>): Int {
         val source = context.source
         val name = StringArgumentType.getString(context, NAME_ARGUMENT)
         val wanted = StringArgumentType.getString(context, PRESET_ARGUMENT)
-        val recipe = namedAge(source, name, Report.prose(source))?.recipe ?: return FAILURE
+        val age = namedAge(source, name, Report.prose(source)) ?: return FAILURE
 
-        val world = recipe.world
+        val world = age.recipe.world
         if (world !is AgeWorld.Composed) {
             source.sendFailure(Component.literal("'$name' is a bespoke Age, so it has no territories to find."))
             return FAILURE
@@ -739,9 +739,9 @@ internal object TerrainInstruments {
             return FAILURE
         }
 
-        val map = recipe.character.mapFor(Aspect.TERRAIN, composition.spreadOf(Aspect.TERRAIN), recipe.seed)
+        val territories = Ages.open(source.server, age.id).chunkSource.generator as? LandformTerritories ?: return FAILURE
         val from = BlockPos.containing(source.position)
-        val found = nearestColumnOf(map, member, from.x, from.z)
+        val found = nearestColumnOf(territories, member, from.x, from.z)
         if (found == null) {
             source.sendFailure(
                 Component.literal(
@@ -769,15 +769,15 @@ internal object TerrainInstruments {
      * across, so a stride far below that cannot step over one, and it is the difference between a
      * millisecond and a minute.
      */
-    private fun nearestColumnOf(map: RegionMap, member: Int, fromX: Int, fromZ: Int): BlockPos? {
-        if (map.memberAt(fromX, fromZ) == member) return BlockPos(fromX, 0, fromZ)
+    private fun nearestColumnOf(territories: LandformTerritories, member: Int, fromX: Int, fromZ: Int): BlockPos? {
+        if (territories.territoryAt(fromX, fromZ) == member) return BlockPos(fromX, 0, fromZ)
         var ring = LOCATE_STRIDE_BLOCKS
         while (ring <= LOCATE_RADIUS_BLOCKS) {
             var nearest: BlockPos? = null
             var nearestDistance = Double.MAX_VALUE
             for (step in -ring..ring step LOCATE_STRIDE_BLOCKS) {
                 for (candidate in ringColumnsAt(fromX, fromZ, ring, step)) {
-                    if (map.memberAt(candidate.x, candidate.z) != member) continue
+                    if (territories.territoryAt(candidate.x, candidate.z) != member) continue
                     val away = (candidate.x - fromX).toDouble() * (candidate.x - fromX) +
                         (candidate.z - fromZ).toDouble() * (candidate.z - fromZ)
                     if (away < nearestDistance) {

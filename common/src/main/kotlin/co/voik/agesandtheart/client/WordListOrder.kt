@@ -17,11 +17,11 @@ object WordListOrder {
         rows,
         order,
         searchedFor,
-        rarityOf = KnownWords::rarityOf,
+        priceOf = KnownWords::priceOf,
         appliesTo = KnownWords::appliesTo,
         takenAs = KnownWords::takenAs,
         names = WordOrdering.Names(
-            rarity = { Component.translatable("$KEY.rarity.${it.key}").string },
+            ink = { DeskStockDisplay.inkName(it).string },
             of = { WordNames.readable(it).string },
             parts = Component.translatable("$KEY.parts").string,
             baseWorlds = Component.translatable("$KEY.base_worlds").string,

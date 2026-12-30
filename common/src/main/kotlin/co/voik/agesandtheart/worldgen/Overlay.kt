@@ -96,6 +96,9 @@ data class Overlay(
         else -> copy(raises = Union(listOf(raises, more)))
     }
 
+    /** This overlay with all of [other] in it too: both raised, then both hollowed, then both poured. */
+    fun with(other: Overlay): Overlay = alsoRaising(other.raises).alsoHollowing(other.hollows).let { it.copy(pours = it.pours + other.pours) }
+
     /**
      * What this overlay does to one column, resolved once.
      *

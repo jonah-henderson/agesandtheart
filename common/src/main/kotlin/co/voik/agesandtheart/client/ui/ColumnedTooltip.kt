@@ -7,6 +7,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent
 import net.minecraft.network.chat.Component
 import net.minecraft.world.inventory.tooltip.TooltipComponent
+import net.minecraft.world.item.ItemStack
 
 /**
  * A tooltip of many short entries under headings, laid out to fit the screen whatever their number: entries joined
@@ -22,7 +23,11 @@ data class ColumnedTooltip(
     val sections: List<Section>,
     val footer: List<Component> = emptyList(),
     val entryColour: ChatFormatting = ChatFormatting.BLUE,
+    /** What the thing hovered costs, an item and how much of it, over everything else. */
+    val cost: Cost? = null,
 ) : TooltipComponent {
+
+    data class Cost(val item: ItemStack, val amount: String)
 
     data class Section(val heading: Component?, val entries: List<String>)
 }
@@ -37,6 +42,8 @@ class ClientColumnedTooltip(private val tooltip: ColumnedTooltip) : ClientToolti
 
     private var laid: Layout? = null
 
+    private val costHeight: Int = if (tooltip.cost == null) 0 else Palette.ITEM + COST_GAP
+
     private fun layout(font: Font): Layout = laid ?: layOut(font).also { laid = it }
 
     override fun getWidth(font: Font): Int = layout(font).width
@@ -46,6 +53,11 @@ class ClientColumnedTooltip(private val tooltip: ColumnedTooltip) : ClientToolti
     override fun extractText(graphics: GuiGraphicsExtractor, font: Font, x: Int, y: Int) {
         val layout = layout(font)
         var top = y
+        tooltip.cost?.let { cost ->
+            graphics.item(cost.item, x, top)
+            graphics.text(font, cost.amount, x + Palette.ITEM + COST_GAP, top + (Palette.ITEM - font.lineHeight) / 2 + 1, WHITE, true)
+            top += costHeight
+        }
         for (line in tooltip.title) {
             graphics.text(font, line, x, top, WHITE, true)
             top += LINE_HEIGHT
@@ -72,7 +84,7 @@ class ClientColumnedTooltip(private val tooltip: ColumnedTooltip) : ClientToolti
     private fun layOut(font: Font): Layout {
         val window = Minecraft.getInstance().window
         val roomAcross = window.guiScaledWidth - SCREEN_MARGIN * 2
-        val roomDown = window.guiScaledHeight - SCREEN_MARGIN * 2 - (tooltip.title.size + tooltip.footer.size) * LINE_HEIGHT
+        val roomDown = window.guiScaledHeight - SCREEN_MARGIN * 2 - costHeight - (tooltip.title.size + tooltip.footer.size) * LINE_HEIGHT
         val rowsPerColumn = (roomDown / LINE_HEIGHT).coerceAtLeast(FEWEST_ROWS)
         val widestEntry = tooltip.sections.flatMap { it.entries }.maxOfOrNull { font.width(it) + font.width(" ") } ?: 0
         var budget = maxOf(WIDEST_LINE, widestEntry)
@@ -114,8 +126,9 @@ class ClientColumnedTooltip(private val tooltip: ColumnedTooltip) : ClientToolti
         }
         val columnWidth = columns.flatten().maxOfOrNull { lineWidth(font, it) } ?: 0
         val across = columnWidth * columns.size + COLUMN_GAP * (columns.size - 1).coerceAtLeast(0)
-        val ends = (tooltip.title + tooltip.footer).maxOfOrNull(font::width) ?: 0
-        val down = (tooltip.title.size + tooltip.footer.size + (columns.maxOfOrNull { it.size } ?: 0)) * LINE_HEIGHT
+        val costAcross = tooltip.cost?.let { Palette.ITEM + COST_GAP + font.width(it.amount) } ?: 0
+        val ends = maxOf(costAcross, (tooltip.title + tooltip.footer).maxOfOrNull(font::width) ?: 0)
+        val down = costHeight + (tooltip.title.size + tooltip.footer.size + (columns.maxOfOrNull { it.size } ?: 0)) * LINE_HEIGHT
         return Layout(columns, columnWidth, maxOf(across, ends), down)
     }
 
@@ -132,6 +145,9 @@ class ClientColumnedTooltip(private val tooltip: ColumnedTooltip) : ClientToolti
         const val NARROWER_BY = 20
 
         const val COLUMN_GAP = 12
+
+        /** Between a cost's item and its amount, and under both. */
+        const val COST_GAP = 2
 
         /** What the tooltip's frame and the positioner's own clearance take at each edge. */
         const val SCREEN_MARGIN = 8

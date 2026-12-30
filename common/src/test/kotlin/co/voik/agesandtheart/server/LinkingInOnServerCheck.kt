@@ -42,6 +42,40 @@ class LinkingInOnServerCheck : FunSpec({
         check(beside > OF_A_MANSION) { "an arrival near a mansion was only $beside blocks from its corner" }
     }
 
+    test("a sea is scooped out for an arrival in one, in dry land and in the void, and lies in an ocean biome") {
+        for ((age, land) in listOf(IN_A_MADE_SEA to "gentle landmass empty sea", IN_A_SEA_IN_THE_VOID to "empty landmass empty sea")) {
+            val (x, y, z) = arrivalIn(age, "$land age arrival in sea clear sky")
+            server.run("execute in agesandtheart:$age run forceload add $x $z")
+            val onWater = server.run("execute in agesandtheart:$age run execute if block $x ${y - 1} $z minecraft:water")
+            val inOcean = server.run("execute in agesandtheart:$age run execute if biome $x $y $z minecraft:ocean")
+            server.run("execute in agesandtheart:$age run forceload remove all")
+            check(onWater.startsWith("Test passed") && inOcean.startsWith("Test passed")) { "'$land' arrived at $x $y $z: water $onWater, ocean $inOcean" }
+        }
+    }
+
+    test("a village and an ancient city an arrival names stand on rock laid for them, over the void and under floating land") {
+        val books = listOf(
+            OVER_THE_VOID to "empty landmass age arrival in villages",
+            UNDER_THE_ISLES to "floating landmass age arrival in ancient_cities",
+        )
+        for ((age, book) in books) {
+            val (x, y, z) = arrivalIn(age, "$book clear sky")
+            server.run("execute in agesandtheart:$age run forceload add $x $z")
+            val kind = if (age == OVER_THE_VOID) "#minecraft:village" else "minecraft:ancient_city"
+            val located = server.run("execute in agesandtheart:$age positioned $x $y $z run locate structure $kind")
+            val solid = (y - ROCK_WITHIN..<y).any { at ->
+                !server.run("execute in agesandtheart:$age run execute if block $x $at $z minecraft:air").startsWith("Test passed")
+            }
+            server.run("execute in agesandtheart:$age run forceload remove all")
+            check(solid && Regex("""\[(-?\d+), ~, (-?\d+)]""") in located) { "$book: arrived at $x $y $z, located '$located', on rock: $solid" }
+        }
+    }
+
+    test("an arrival in a landform the book's land is not of arrives by the origin, in its territory") {
+        val (x, _, z) = arrivalIn(IN_A_BROUGHT_LANDFORM, "gentle landmass age arrival in cratered landmass clear sky")
+        check(hypot(x.toDouble(), z.toDouble()) < BY_THE_ORIGIN) { "the landform brought was arrived in at $x $z" }
+    }
+
     test("an arrival in a cave biome arrives in the open underground, on vanilla's rock and ours, and one in a surface biome on the surface") {
         val surface = arrivalIn(IN_A_JUNGLE, "age overworld landmass arrival in jungle clear sky")[1]
         check(surface >= SURFACE_AT_LEAST) { "an arrival in a jungle arrived at height $surface, under ground" }
@@ -66,6 +100,15 @@ private const val IN_A_CAVE_OF_OURS = "linkinacaveofours"
 private const val IN_A_JUNGLE = "linkinajungle"
 private const val IN_A_MANSION = "linkinamansion"
 private const val BY_A_MANSION = "linkbyamansion"
+private const val IN_A_MADE_SEA = "linkinamadesea"
+private const val IN_A_SEA_IN_THE_VOID = "linkinavoidsea"
+private const val OVER_THE_VOID = "linkoverthevoid"
+private const val UNDER_THE_ISLES = "linkundertheisles"
+private const val IN_A_BROUGHT_LANDFORM = "linkinalandform"
+
+/** How far under an arrival there is something to stand on. */
+private const val ROCK_WITHIN = 4
+private const val BY_THE_ORIGIN = 64.0
 
 /** How far from the block a mansion is located by its first room reaches. */
 private const val OF_A_MANSION = 24.0

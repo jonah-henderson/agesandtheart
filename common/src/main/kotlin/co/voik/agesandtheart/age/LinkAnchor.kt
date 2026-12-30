@@ -28,11 +28,12 @@ data class LinkAnchor(val aspect: Aspect, val members: Set<String> = emptySet(),
 }
 
 /**
- * Whether this rules out by name everything [anchor] would arrive at: `no jungle` against `arrival in jungle`. A structure
- * never is, since one is stood for the arrival alone: `no villages` with `arrival in villages` is an Age of one village.
+ * Whether this rules out by name everything [anchor] would arrive at: `no zombie` against `arrival in zombie`. A structure
+ * or a biome never is, since one is put there for the arrival alone: `no villages` with `arrival in villages` is an Age of
+ * one village.
  */
 internal fun AgeComposition.strikes(anchor: LinkAnchor): Boolean {
-    if (anchor.aspect == Aspect.STRUCTURES) return false
+    if (anchor.aspect == Aspect.STRUCTURES || anchor.aspect == Aspect.BIOMES) return false
     val pool = anchor.aspect.pool ?: return false
     val struck = optionsFor(anchor.aspect, 0).skewOn(pool).struck
     return anchor.members.isNotEmpty() && anchor.members.all { it in struck }

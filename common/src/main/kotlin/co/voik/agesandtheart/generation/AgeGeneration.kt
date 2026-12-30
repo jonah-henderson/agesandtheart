@@ -192,12 +192,15 @@ object AgeGeneration {
         val seaIsWater = Sea.areWater(composition.seas)
         val deepSea = SeaFill.Territories(ground, waterlines.map { it?.plus(seaShift) ?: SeaFill.NO_SEA })
             .takeIf { sea?.deepRaise != null && seaIsWater }
-        val ourGround = grounds?.let { ourGround(composition, it, drawnSeam, territories, window, seed, torn, overlay, dislocation, deepSea) }
+        val arrivalPlace = if (recipe.generatorVersion < FIRST_GENERATOR_PROMISING_AN_ARRIVAL) null else ArrivalPlace.of(server, composition, seed)
+        val laidForTheArrival = arrivalPlace?.ground?.overlay ?: Overlay.NONE
+        val groundOfItself = grounds?.let { ourGround(composition, it, drawnSeam, territories, window, seed, torn, overlay, dislocation, deepSea) }
+        val ourGround = groundOfItself?.with(laidForTheArrival)
 
         val chasm = ourGround?.chasm
         val standing = ourGround?.standing
         val flow = character.mapFor(Aspect.SEA, composition.spreadOf(Aspect.SEA), seed)
-        val seaFill = Sea.pour(
+        val seaOfItself = Sea.pour(
             composition.seas,
             waterlineOf(composition, waterlines, seed),
             // The first territory's: `depth` shifts every waterline by one amount for the whole Age.
@@ -214,6 +217,9 @@ object AgeGeneration {
             wet = standing,
             carried = overlay.pours + listOfNotNull(riversOf(composition, drawnSeam, territories, seed, torn)),
         )
+        if (groundOfItself != null) arrivalPlace?.ground?.isLaidOver(groundOfItself.landform, seaOfItself)
+        // The arrival's sea is asked first, so that it is of one substance wherever the Age's own reaches into it.
+        val seaFill = if (groundOfItself == null) seaOfItself else seaOfItself.copy(carried = laidForTheArrival.pours + seaOfItself.carried)
 
         // What the rock *is*, on the terrain's own map, laid by the fill rather than painted by a rule — which
         // is what lets vanilla's surface tree keep its skin over our fill (see [TerrainFill]).
@@ -304,7 +310,6 @@ object AgeGeneration {
         // many terrains carve it up.
         val biomeOptions = composition.optionsFor(Aspect.BIOMES, 0)
         val biomeStretch = Biomes.stretchIn(biomeOptions, seed)
-        val arrivalPlace = if (recipe.generatorVersion < FIRST_GENERATOR_PROMISING_AN_ARRIVAL) null else ArrivalPlace.of(server, composition, seed)
         // **The world the book was written over decides which biomes there are to choose between.**
         // This was the overworld's list for every Age, so an infernal one grew overworld biomes over
         // nether rock — and the overworld's features with them (Jonah, 2026-08-14, walked).
@@ -537,6 +542,7 @@ object AgeGeneration {
                 overlay.alsoRaising(roofOverVanillasRock(composition, window, seed))
                     .let { if (seaUnderVanillasVoid) it.withASeaUnderTheVoid(window, vanillasSeaFluid, seaIsDeep, seed) else it }
                     .let { if (vanillasUnderground == null) it else it.cutBeneath(vanillasUnderground, vanillasSeaFluid) }
+                    .with(laidForTheArrival)
             } else {
                 Overlay.NONE
             },
@@ -835,6 +841,17 @@ object AgeGeneration {
     ) {
         /** The land, without whatever shuts it overhead — see [AgeRock.Ours.ground]. */
         val landform: TerrainField get() = rock.landform
+
+        /** This ground with [overlay]'s rock raised and taken; what it pours is the sea's to carry. */
+        fun with(overlay: Overlay): OurGround {
+            if (overlay.isEmpty) return this
+            val laid = rock.copy(
+                field = overlay.foldedInto(rock.field),
+                hollows = openedBy(rock.hollows, overlay.hollows),
+                ground = rock.ground?.let(overlay::foldedInto),
+            )
+            return OurGround(laid, chasm, standing)
+        }
     }
 
     /**
@@ -1049,8 +1066,10 @@ object AgeGeneration {
     private fun laidOut(map: RegionMap, table: TerrainTable?, composition: AgeComposition, seed: Long): RegionMap {
         val isDrawnByChance = table == null || composition.anyMemberSays(Aspect.TERRAIN, Terrain.PATCHWORK)
         if (isDrawnByChance || map.members <= 1) return map
+        // A landform brought for an arrival stands where it was put, so only the others are laid out.
+        val laid = if (map.lastWithin == null) map.members else map.members - 1
         val settles = !composition.anyMemberSays(Aspect.TERRAIN, Terrain.FORMER_LAYOUT)
-        return map.copy(layout = TableLayout(table, composition.terrains.map { it.home }, map.shares, seed xor TABLE_SALT, settles = settles))
+        return map.copy(layout = TableLayout(table, composition.terrains.take(laid).map { it.home }, map.shares.take(laid), seed xor TABLE_SALT, settles = settles))
     }
 
     /**

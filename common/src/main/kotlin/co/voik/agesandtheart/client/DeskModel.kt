@@ -68,6 +68,12 @@ object DeskModel {
         return if (tenths % TENTHS == 0L) "${tenths / TENTHS}" else "${tenths / TENTHS}.${tenths % TENTHS}"
     }
 
+    /** What a page of [word] would cost written on [paper], in bottles. */
+    fun bottlesFor(word: Identifier, paper: InkTier): String {
+        val price = KnownWords.priceOf(word)
+        return inBottles(WriteCost.priced(price.units, price.ink, paper, unitsPerBucket()).inkUnits)
+    }
+
     private const val TENTHS = 10
 
     private fun unitsPerBucket(): Long = (inkCapacity() / AgeFluids.TANK_CAPACITY_BUCKETS).coerceAtLeast(1)

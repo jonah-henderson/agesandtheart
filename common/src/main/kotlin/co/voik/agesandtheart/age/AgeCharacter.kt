@@ -35,12 +35,16 @@ data class AgeCharacter(
             originX = if (alignment == Alignment.OFFSET) stride * regionBlocks / OFFSET_SHARE else 0,
             originZ = if (alignment == Alignment.OFFSET) stride * regionBlocks / (OFFSET_SHARE + 1) else 0,
             seed = if (alignment == Alignment.INDEPENDENT) seed + stride * ASPECT_STRIDE else seed,
+            lastWithin = if (spread.lastIsTheArrivals) BROUGHT_BLOCKS else null,
         )
     }
 
     companion object {
         // Far enough that the two boundaries are plainly not the same line, near enough to read as related.
         private const val OFFSET_SHARE = 3
+
+        /** How far round the origin a landform brought for an `arrival` runs. */
+        private const val BROUGHT_BLOCKS = 400.0
 
         // Arbitrary; only needs to be big enough that two aspects' claims share no structure.
         private const val ASPECT_STRIDE = 0x5B1F_7A3L

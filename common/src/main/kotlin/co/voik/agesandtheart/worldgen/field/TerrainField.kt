@@ -114,7 +114,10 @@ enum class FieldKind(private val makeCodec: (Codec<TerrainField>) -> MapCodec<ou
     LIFTED({ self -> Lifted.codec(self) }),
     RELIEVED({ self -> Relieved.codec(self) }),
     STREAMS({ self -> Streams.codec(self) }),
-    TOPPLED({ self -> Toppled.codec(self) });
+    TOPPLED({ self -> Toppled.codec(self) }),
+    SETTLED({ self -> Settled.codec(self) }),
+    DISH({ Dish.CODEC }),
+    LUMP({ Lump.CODEC });
 
     fun codec(self: Codec<TerrainField>): MapCodec<out TerrainField> = makeCodec(self)
 

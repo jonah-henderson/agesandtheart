@@ -11,11 +11,13 @@ import net.minecraft.client.gui.components.TextCursorUtils
 import net.minecraft.client.gui.components.Whence
 import net.minecraft.client.gui.narration.NarratedElementType
 import net.minecraft.client.gui.narration.NarrationElementOutput
+import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.util.Util
+import java.util.Optional
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -203,9 +205,17 @@ class TemplateEditor(
             val top = innerTop + row * ROW
             if (!withinContentAreaTopBottom(top, top + ROW)) return@forEachIndexed
             extractRow(graphics, layout, row, top, shown)
-            val hovered = hoveredBadge(layout, row, top, shown, mouseX, pointerY)?.tooltip?.let(::listOf)
-                ?: hoveredMark(layout, row, top, shown, mouseX, pointerY)?.tooltip.orEmpty()
-            if (hovered.isNotEmpty()) graphics.setComponentTooltipForNextFrame(font, hovered, mouseX, mouseY)
+            val badge = hoveredBadge(layout, row, top, shown, mouseX, pointerY)
+            val mark = if (badge == null) hoveredMark(layout, row, top, shown, mouseX, pointerY) else null
+            val lines = badge?.tooltip?.let(::listOf) ?: mark?.tooltip.orEmpty()
+            val laidOut = mark?.laidOutTooltip
+            if (laidOut != null) {
+                graphics.setTooltipForNextFrame(
+                    font, emptyList(), Optional.of(laidOut), DefaultTooltipPositioner.INSTANCE, mouseX, mouseY, false, null,
+                )
+            } else if (lines.isNotEmpty()) {
+                graphics.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY)
+            }
         }
         extractSelection(graphics, layout)
         extractCursor(graphics, layout)

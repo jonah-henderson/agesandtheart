@@ -18,6 +18,7 @@ import co.voik.agesandtheart.client.ui.LabelledList
 import co.voik.agesandtheart.client.ui.OrderButton
 import co.voik.agesandtheart.client.ui.MarkedText
 import co.voik.agesandtheart.client.ui.Palette
+import co.voik.agesandtheart.client.ui.ParchmentSurface
 import co.voik.agesandtheart.client.ui.PanelSurface
 import co.voik.agesandtheart.client.ui.PricedItem
 import co.voik.agesandtheart.client.ui.Rect
@@ -315,9 +316,9 @@ class WritersDeskScreen(
     /** Ticks since the search last changed, while a rebuild waits for typing to pause; null with none waiting. */
     private var searchWaited: Int? = null
 
-    /** By name and by rarity always, and by what each applies to with the grammar guide in the room. */
+    /** By name and by ink always, and by what each applies to with the grammar guide in the room. */
     private fun offeredOrders(): List<WordOrder> =
-        listOf(WordOrder.ALPHABETICAL, WordOrder.RARITY) +
+        listOf(WordOrder.ALPHABETICAL, WordOrder.INK) +
             listOfNotNull(WordOrder.APPLIES_TO.takeIf { DeskModel.can(DeskCapability.WORD_REACH) })
 
     private fun refreshWords(force: Boolean) {
@@ -333,7 +334,7 @@ class WritersDeskScreen(
             groups,
             label = { it.readable },
             key = { it.word },
-            laidOutTooltip = ::reachTooltip,
+            laidOutTooltip = ::wordTooltip,
             startsCollapsed = WordListOrder.startsCollapsed(ordering, search.value, groups),
             badge = { row -> archivedBadge(row.word) },
         )
@@ -343,13 +344,23 @@ class WritersDeskScreen(
     private fun archivedBadge(word: Identifier?): Badge? =
         IN_THE_ARCHIVE.takeIf { word != null && DeskModel.isArchived(word) }
 
-    /** Where a word applies, asked at hover so a guide carried into or out of the room shows at once. */
-    private fun reachTooltip(row: WordRow): ColumnedTooltip? =
-        if (DeskModel.can(DeskCapability.WORD_REACH)) {
-            WordReachTooltip.tooltipFor(row.word, expanded = Minecraft.getInstance().hasShiftDown())
-        } else {
-            null
-        }
+    /** What a word costs, and where it applies: asked at hover, so a guide carried into or out of the room shows at once. */
+    private fun wordTooltip(row: WordRow): ColumnedTooltip {
+        val reach = if (!DeskModel.can(DeskCapability.WORD_REACH)) null
+        else WordReachTooltip.tooltipFor(row.word, expanded = Minecraft.getInstance().hasShiftDown())
+        return (reach ?: ColumnedTooltip(emptyList(), emptyList())).copy(cost = costOf(row.word))
+    }
+
+    /** The ink a page of [word] takes on the paper chosen. */
+    private fun costOf(word: Identifier): ColumnedTooltip.Cost =
+        ColumnedTooltip.Cost(DeskStockDisplay.inkIcon(KnownWords.priceOf(word).ink), DeskModel.bottlesFor(word, chosenPaper))
+
+    /** The ink [word] is written in, as the page shows it: null for the common ink, which is the page's own. */
+    private fun inkColourOf(word: Identifier): Int? = when (KnownWords.priceOf(word).ink) {
+        InkTier.COMMON -> null
+        InkTier.FINE -> ParchmentSurface.FINE_INK
+        InkTier.MASTERWORK -> ParchmentSurface.MASTERWORK_INK
+    }
 
     private fun refreshControls() {
         paperButtons.forEachIndexed { index, button ->
@@ -391,9 +402,9 @@ class WritersDeskScreen(
             TextMark(
                 read.start, read.end,
                 script = word?.let(KnownWords::scriptText),
-                colour = if (isWrong) Palette.WARNING else null,
+                colour = if (isWrong) Palette.WARNING else word?.let(::inkColourOf),
                 underline = if (isWrong) Palette.WARNING else UNDERLINE,
-                tooltip = quarrels.map(::saidOf).distinct(),
+                laidOutTooltip = ColumnedTooltip(quarrels.map(::saidOf).distinct(), emptyList(), cost = word?.let(::costOf)),
                 badge = archivedBadge(word),
             )
         }

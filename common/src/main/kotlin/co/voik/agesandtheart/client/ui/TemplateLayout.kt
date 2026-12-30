@@ -18,6 +18,8 @@ data class TextMark(
     val underline: Int? = null,
     /** A line for each thing said of the word on hover; nothing where empty. */
     val tooltip: List<Component> = emptyList(),
+    /** Shown in [tooltip]'s place, for a tooltip that lays itself out. */
+    val laidOutTooltip: ColumnedTooltip? = null,
     /** Drawn just before the word, in room made for it. */
     val badge: Badge? = null,
 )

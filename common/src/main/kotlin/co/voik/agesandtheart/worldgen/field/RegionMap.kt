@@ -46,7 +46,19 @@ data class RegionMap(
      * read.
      */
     val layout: TableLayout? = null,
+    /**
+     * Where set, the last member stands round the origin out to about this many blocks and nowhere else, and the others
+     * divide all the ground beyond it as though it were not there: a landform brought for a book's `arrival`.
+     */
+    val lastWithin: Double? = null,
 ) {
+    /** The ground of the last member, where it is kept [lastWithin]; and the map of the others round it. */
+    private val brought: UnevenDisc? = lastWithin?.let { UnevenDisc(it, seed) }
+    private val others: RegionMap? = brought?.let { copy(members = members - 1, shares = shares.take(members - 1), lastWithin = null) }
+
+    private fun blocksInsideTheBrought(disc: UnevenDisc, worldX: Int, worldZ: Int): Double =
+        disc.blocksInside(worldX.toDouble(), worldZ.toDouble())
+
     private val stretch = scale.coerceAtLeast(SMALLEST_STRETCH)
 
     // One noise per member, decorrelated by index. Sampling at world/scale makes a claim's wavelength
@@ -75,6 +87,9 @@ data class RegionMap(
     /** Which member owns this column: the loudest claim, softened to a coin-flip inside the seam. */
     fun memberAt(worldX: Int, worldZ: Int): Int {
         if (claims.size <= 1) return 0
+        if (brought != null && others != null) {
+            return if (blocksInsideTheBrought(brought, worldX, worldZ) > 0.0) members - 1 else others.memberAt(worldX, worldZ)
+        }
         if (layout != null) return laidOutMemberAt(layout, worldX, worldZ)
         val contest = contestAt(worldX, worldZ)
         if (margin <= 0.0 || contest.contested >= margin) return contest.winner
@@ -97,6 +112,10 @@ data class RegionMap(
      */
     fun blocksFromSeamAt(worldX: Int, worldZ: Int): Double {
         if (claims.size <= 1) return Double.POSITIVE_INFINITY
+        if (brought != null && others != null) {
+            val inside = blocksInsideTheBrought(brought, worldX, worldZ)
+            return if (inside > 0.0) inside else minOf(-inside, others.blocksFromSeamAt(worldX, worldZ))
+        }
         if (layout != null) return layout.contestAt(worldX, worldZ).leadInBlocks
         return contestAt(worldX, worldZ).contested * stretch
     }
@@ -168,6 +187,13 @@ data class RegionMap(
      */
     fun blocksBehindAt(worldX: Int, worldZ: Int): DoubleArray {
         if (claims.size <= 1) return doubleArrayOf(0.0)
+        if (brought != null && others != null) {
+            val inside = blocksInsideTheBrought(brought, worldX, worldZ)
+            val behind = others.blocksBehindAt(worldX, worldZ)
+            return DoubleArray(members) { member ->
+                if (member == members - 1) maxOf(-inside, 0.0) else behind[member] + maxOf(inside, 0.0)
+            }
+        }
         if (layout != null) return layout.blocksBehindAt(worldX, worldZ)
         val sampleX = (worldX - originX) / stretch
         val sampleZ = (worldZ - originZ) / stretch
@@ -206,6 +232,7 @@ data class RegionMap(
         originX = (originX * factor).toInt(),
         originZ = (originZ * factor).toInt(),
         layout = layout?.resized(factor),
+        lastWithin = lastWithin?.times(factor),
     )
 
     companion object {
@@ -239,8 +266,9 @@ data class RegionMap(
                 Codec.LONG.fieldOf("seed").forGetter(RegionMap::seed),
                 Codec.DOUBLE.listOf().optionalFieldOf("shares", emptyList()).forGetter(RegionMap::shares),
                 TableLayout.CODEC.optionalFieldOf("layout").forGetter { Optional.ofNullable(it.layout) },
-            ).apply(instance) { members, scale, blend, originX, originZ, seed, shares, layout ->
-                RegionMap(members, scale, blend, originX, originZ, seed, shares, layout.orElse(null))
+                Codec.DOUBLE.optionalFieldOf("last_within").forGetter { Optional.ofNullable(it.lastWithin) },
+            ).apply(instance) { members, scale, blend, originX, originZ, seed, shares, layout, lastWithin ->
+                RegionMap(members, scale, blend, originX, originZ, seed, shares, layout.orElse(null), lastWithin.orElse(null))
             }
         }
     }

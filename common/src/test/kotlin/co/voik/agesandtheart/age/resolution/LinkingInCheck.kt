@@ -3,6 +3,7 @@ package co.voik.agesandtheart.age.resolution
 import co.voik.agesandtheart.NEEDS_REGISTRIES
 import co.voik.agesandtheart.ShippedCorpus.resolved
 import co.voik.agesandtheart.age.Register
+import co.voik.agesandtheart.age.aspect.Aspect
 import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 
@@ -23,13 +24,14 @@ class LinkingInCheck : FunSpec({
 
     /** Each book, with the word that ruled its anchor out. */
     val ruledOut = listOf(
-        listOf("no", "jungle", "biomes", "arrival", "in", "jungle") to "jungle",
-        listOf("gentle", "landmass", "arrival", "in", "cratered") to "gentle",
-        listOf("empty", "sea", "arrival", "in", "sea") to "empty",
+        listOf("overworld", "landmass", "arrival", "in", "cratered") to "overworld",
         listOf("no", "zombie", "arrival", "in", "zombie") to "zombie",
     )
 
     val mayBeThere = listOf(
+        listOf("no", "jungle", "biomes", "arrival", "in", "jungle"),
+        listOf("gentle", "landmass", "arrival", "in", "cratered"),
+        listOf("empty", "sea", "arrival", "in", "sea"),
         listOf("no", "villages", "structures", "arrival", "in", "villages"),
         listOf("no", "structures", "arrival", "in", "villages"),
         listOf("only", "desert", "biomes", "arrival", "in", "jungle"),
@@ -39,6 +41,16 @@ class LinkingInCheck : FunSpec({
         listOf("overworld", "landmass", "arrival", "in", "villages"),
         listOf("overworld", "landmass", "arrival", "in", "jungle"),
     )
+
+    test("a landform an arrival names is brought beside the book's own, and beside the ordinary country where the book named none") {
+        for (book in listOf(listOf("gentle", "landmass", "arrival", "in", "cratered"), listOf("age", "arrival", "in", "cratered"))) {
+            for (seed in SEEDS) {
+                val composition = resolved(seed, *book.toTypedArray()).composition
+                val brought = composition.terrains.last().key in composition.linkIn!!.members
+                check(brought && composition.spreadOf(Aspect.TERRAIN).lastIsTheArrivals) { "'$book' at $seed stands on ${composition.terrains}" }
+            }
+        }
+    }
 
     for ((book, rulingWord) in ruledOut) {
         test("a link in ${anchorOf(book)} is charged in '${book.joinToString(" ")}'") {

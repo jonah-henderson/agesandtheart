@@ -37,12 +37,14 @@ data class Spread(
      * null where every territory can be.
      */
     val uneased: Seam? = null,
+    /** Whether the last member was brought for the book's `arrival`, and stands round the origin alone. */
+    val lastIsTheArrivals: Boolean = false,
 ) {
     /** What this boundary does. Sheared where nothing drew a form: two shapes simply meet, and the cut shows. */
     val seam: Seam get() = drawn ?: Seam.SHEARED
 
     /** Whether this says anything a recipe has to keep — an even division with no form drawn does not. */
-    val saysNothing: Boolean get() = drawn == null && uneased == null && shares.all(Share::isEven)
+    val saysNothing: Boolean get() = drawn == null && uneased == null && !lastIsTheArrivals && shares.all(Share::isEven)
 
     /** This spread with [members] shares, whatever it was written with — never a shorter list. */
     fun over(members: Int): Spread =
@@ -57,7 +59,10 @@ data class Spread(
                 Codec.DOUBLE.listOf().optionalFieldOf("shares", emptyList()).forGetter(Spread::shares),
                 Seam.CODEC.optionalFieldOf("seam").forGetter { Optional.ofNullable(it.drawn) },
                 Seam.CODEC.optionalFieldOf("uneased").forGetter { Optional.ofNullable(it.uneased) },
-            ).apply(instance) { shares, seam, uneased -> Spread(shares, seam.orElse(null), uneased.orElse(null)) }
+                Codec.BOOL.optionalFieldOf("last_is_the_arrivals", false).forGetter(Spread::lastIsTheArrivals),
+            ).apply(instance) { shares, seam, uneased, lastIsTheArrivals ->
+                Spread(shares, seam.orElse(null), uneased.orElse(null), lastIsTheArrivals)
+            }
         }
     }
 }

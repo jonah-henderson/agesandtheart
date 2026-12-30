@@ -12,6 +12,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -136,6 +137,21 @@ public abstract class PlayerMixin {
         if (ArcHover.INSTANCE.isHovering(player) && !player.isPassenger()) {
             callback.setReturnValue(player.getAbilities().getFlyingSpeed());
         }
+    }
+
+    /**
+     * A hover on arc crystal boots gains no height but over a block near underfoot ({@link ArcHover#mayRise}).
+     *
+     * <p>Taken off the movement just before it is travelled, since the flight adds the jump key's rise to it every tick.
+     * Neither loader has an event between the two.
+     */
+    @Inject(method = "travel", at = @At("HEAD"))
+    private void agesandtheart$risingOnlyOverGround(Vec3 input, CallbackInfo callback) {
+        Player player = (Player) (Object) this;
+        Vec3 movement = player.getDeltaMovement();
+        boolean isRising = movement.y > 0.0;
+        if (!isRising || player.isPassenger() || !ArcHover.INSTANCE.isHovering(player) || ArcHover.mayRise(player)) return;
+        player.setDeltaMovement(movement.x, 0.0, movement.z);
     }
 
     /**

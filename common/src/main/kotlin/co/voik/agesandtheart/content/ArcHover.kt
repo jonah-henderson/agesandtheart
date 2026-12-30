@@ -2,6 +2,7 @@ package co.voik.agesandtheart.content
 
 import co.voik.agesandtheart.platform.Services
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.core.SectionPos
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
@@ -17,12 +18,13 @@ import kotlin.math.sqrt
 /**
  * Arc crystal boots hold their wearer up as the crystal holds itself off every block (Jonah): creative's flight,
  * double-tapped jump and all, at a builder's pace ([HOVER_SPEED]), wherever a solid block lies within [REACH] in any
- * direction, sprinting no faster. Supercharged crystal holds them from [SUPERCHARGED_REACH], and spends no charge doing
+ * direction, sprinting no faster. A hover holds its height anywhere in that reach and **gains it only over a block within
+ * the reach straight below** ([mayRise]), so the boots build a wall and never climb one (Jonah). Supercharged crystal holds them from [SUPERCHARGED_REACH], and spends no charge doing
  * it. Hovering wears the boots a point a second, unless arc crystal is what holds them up. A fall hurts as ever unless
  * they are hovering (Jonah), which `PlayerMixin` sees to.
  *
  * The server grants the flight and takes it back, and tells whoever can see a wearer whether they are hovering; the
- * client sinks the wearer near the edge of the reach and draws the signs (`client/ArcHoverLooks`). `PlayerMixin` keeps
+ * client warns the wearer near the edge of the reach and draws the signs (`client/ArcHoverLooks`). `PlayerMixin` keeps
  * a sprint from doubling the speed.
  * The flight it granted is marked with [GRANTED], so flight from anything else is never taken away.
  */
@@ -34,8 +36,11 @@ object ArcHover {
     /** How far supercharged arc crystal does. */
     const val SUPERCHARGED_REACH = 12.0
 
-    /** How near the edge of the reach the wearer starts to sink. */
-    const val SINKS_WITHIN = 1.0
+    /** How near the edge of the reach the wearer is warned of it. */
+    const val WARNS_WITHIN = 1.0
+
+    /** How far short of the reach a rise stops, so that nobody rises out of what holds them up. */
+    private const val RISES_SHORT_OF_THE_REACH = 0.25
 
     /** How fast a hover flies, against creative's 0.05: about a walk, sprinting or not. */
     const val HOVER_SPEED = 0.015f
@@ -63,6 +68,23 @@ object ArcHover {
         val nearest = holds.maxByOrNull { it.inside } ?: return null
         val crystal = holds.filter { it.inside > 0.0 && it.isCrystal }.maxByOrNull { it.inside }
         return Support(nearest.inside, crystal?.pos, crystal?.supercharged == true)
+    }
+
+    /** Whether a hovering [player] may gain height: a block holding them up lies straight below, with room left to rise in its reach. */
+    @JvmStatic
+    fun mayRise(player: Player): Boolean {
+        val level = player.level()
+        val body = player.boundingBox.deflate(BESIDE_THE_FEET, 0.0, BESIDE_THE_FEET)
+        val feet = BlockPos.containing(body.minX, body.minY, body.minZ)
+        val farCorner = BlockPos.containing(body.maxX, body.minY, body.maxZ)
+        return BlockPos.betweenClosed(feet.below(SUPERCHARGED_REACH.toInt() + 1), farCorner).any { pos ->
+            val state = level.getBlockState(pos)
+            val shape = state.getCollisionShape(level, pos)
+            if (shape.isEmpty) return@any false
+            val gap = body.minY - (pos.y + shape.max(Direction.Axis.Y))
+            val reach = if (isSupercharged(state)) SUPERCHARGED_REACH else REACH
+            gap > -ON_THE_GROUND && gap < reach - RISES_SHORT_OF_THE_REACH
+        }
     }
 
     /** The end of a server tick: flight granted to every wearer held up, and taken back from those no longer. */
@@ -228,6 +250,12 @@ object ArcHover {
 
     /** A point a second, drawn rather than counted, as the skates' wear is. */
     private const val TICKS_PER_POINT = 20
+
+    /** How much of the feet's edges are left out of what lies straight below them, so a wall brushed against is not underfoot. */
+    private const val BESIDE_THE_FEET = 0.05
+
+    /** How far into a block's top the feet may read and still stand on it. */
+    private const val ON_THE_GROUND = 0.01
 
     /** How far past the reach the server lets a wearer be before taking the flight back. */
     private const val OUT_OF_REACH_TOLERANCE = 0.5

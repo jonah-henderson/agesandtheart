@@ -180,9 +180,9 @@ class ArchiveScreen(menu: ArchiveMenu, inventory: Inventory, title: Component) :
         graphics.textWithWordWrap(font, translated("hint"), list.x + HINT_INSET, list.y + HINT_INSET, list.width - 2 * HINT_INSET, Palette.FAINT)
     }
 
-    /** By name, by rarity and by count always, and by what each applies to with a grammar guide at the nearest desk. */
+    /** By name, by ink and by count always, and by what each applies to with a grammar guide at the nearest desk. */
     private fun offeredOrders(): List<WordOrder> =
-        listOf(WordOrder.ALPHABETICAL, WordOrder.RARITY, WordOrder.STOCKED) + listOfNotNull(WordOrder.APPLIES_TO.takeIf { showsWhereWordsApply })
+        listOf(WordOrder.ALPHABETICAL, WordOrder.INK, WordOrder.STOCKED) + listOfNotNull(WordOrder.APPLIES_TO.takeIf { showsWhereWordsApply })
 
     /** Pressable with pages to take and a notebook to put them in, and saying which is missing otherwise. */
     private fun refreshTakeAll() {
