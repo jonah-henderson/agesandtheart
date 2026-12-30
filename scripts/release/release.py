@@ -31,6 +31,7 @@ import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree
 import zipfile
 from pathlib import Path
 
@@ -86,6 +87,9 @@ OPTIONAL_ENTRIES = {
 }
 
 STEPS = ["tag", "worktrees", "build", "jars", "pack", "bundles", "smoke", "publish"]
+
+SERVER_CHECKS = ":common:releaseTest"
+SERVER_CHECK_RESULTS = "common/build/test-results/releaseTest"
 
 # What `:common:releaseTest` never reads. Its server is Fabric's with neither companion on it, and of the assets it reads
 # only the language files.
@@ -449,7 +453,11 @@ class Release:
             shutil.copy2(ROOT / "fabric/runs/server" / name, server_run / name)
 
     def build_and_check(self) -> None:
-        """The jars and the checks in one run of Gradle, the server checks only where something they read has changed."""
+        """
+        The jars and the checks in one run of Gradle, the server checks only where something they read has changed. One
+        that fails keeps none of the others from running, and a resumed release runs again only the server checks that
+        failed: those that passed did so on the same commit.
+        """
         tasks = [":fabric:build", *[f":{project}:fabric:build" for project in COMPANIONS.values()], ":locomotion:common:test"]
         last = self.state.get("last_tag")
         read = self.changes_the_server_checks_read(last) if last else []
@@ -458,8 +466,41 @@ class Release:
         else:
             if read:
                 say(f"the server checks run: they read {len(read)} of the files changed since {last}, such as {read[0]}")
-            tasks.append(":common:releaseTest")
-        self.gradle(self.codebase, "build", *tasks)
+            tasks += self.server_checks_left()
+        try:
+            self.gradle(self.codebase, "build", "--continue", *tasks)
+        except SystemExit:
+            self.remember_the_failed_server_checks()
+            raise
+
+    def server_checks_left(self) -> list[str]:
+        """The task that runs the server checks, narrowed to those an earlier attempt left failing, or nothing where it left none."""
+        failed = self.state.get("failed_server_checks")
+        if failed is None:
+            return [SERVER_CHECKS]
+        if not failed:
+            say("leaving out the server checks: an earlier attempt passed them on this commit")
+            return []
+        say(f"running again only the server checks that failed: {', '.join(name.rsplit('.', 1)[-1] for name in failed)}")
+        return [SERVER_CHECKS, *(argument for name in failed for argument in ("--tests", name))]
+
+    def remember_the_failed_server_checks(self) -> None:
+        """
+        Which server checks the attempt that just failed left failing, for a resume to run again. An attempt whose server
+        checks never finished says nothing of them, and leaves what is known as it was.
+        """
+        log = (self.work / "logs" / "build.log").read_text()
+        has_run = re.search(rf"^> Task {SERVER_CHECKS}( FAILED)?$", log, re.MULTILINE)
+        if not has_run or "\nBUILD FAILED" not in log:
+            return
+        failure = re.search(rf"^Execution failed for task '{SERVER_CHECKS}'.*\n(.*)", log, re.MULTILINE)
+        if failure is None:
+            self.state["failed_server_checks"] = []
+        elif "There were failing tests" in failure.group(1):
+            failed = failed_specs(self.codebase / SERVER_CHECK_RESULTS)
+            if failed:
+                self.state["failed_server_checks"] = failed
+        self.save_state()
 
     def changes_the_server_checks_read(self, last: str) -> list[str]:
         """The files changed since the release tagged [last] that the server checks may read; any not known to be unread counts."""
@@ -755,6 +796,13 @@ class Release:
             self.remove_tag()
         self.remove_worktrees()
         say(f"{'rehearsed' if self.rehearsal else 'released'} {self.build}: {self.dist}")
+
+
+def failed_specs(results: Path) -> list[str]:
+    """The class of every spec with a failure among a test task's [results], or none where one failed outside any spec."""
+    suites = [xml.etree.ElementTree.parse(path).getroot() for path in sorted(results.glob("TEST-*.xml"))]
+    failed = [suite.get("name") for suite in suites if int(suite.get("failures")) + int(suite.get("errors")) > 0]
+    return failed if all(re.fullmatch(r"[\w.]+", name) for name in failed) else []
 
 
 def java_environment() -> dict[str, str]:
