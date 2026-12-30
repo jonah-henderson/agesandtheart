@@ -1,0 +1,19 @@
+[feature] added word `arrival`, replaces the old `link` word. Use it to specify more exactly where you will arrive in an Age
+[feature] added word `near`. Works with `arrival`
+[feature] reworked generated Age books to be more interesting, on average
+[feature] <block> age may spawn various formations made of that block
+[feature] `electromagnetic` Ages have erratic poles and compasses won't work well in them
+[feature] removed the desk's sort by rarity view, replaced with sort by ink cost
+[feature] hovering over words at desk shows exactly how much they cost
+[feature] words at the desk are coloured by the ink they cost, so you can see what accidentally brought in d'ni ink
+[balance] phenomena in cataclysm Ages now gradually get worse or more intense over time
+[balance] arc repulsors can no longer climb arbitrarily, must have a block within 4 blocks beneath them
+[balance] tweak page loot tables to favour pages that can't be obtained any other way
+[balance] chests with pages will have slightly more pages
+[balance] grammar linking words are now only found in books
+[balance] certain words critical for mod progression can no longer be found in pages
+[balance] removed certain valuable words from page loot
+[balance] notebooks are now rarer and now only contain common words
+[balance] certain words, notably, `landmass`, `surface`, and `rock`, now need fine ink
+[bugfix] `whalefall` word now properly places whalefalls in more places
+[performance] cataclysm Ages no longer can have deluges, for performance reasons
