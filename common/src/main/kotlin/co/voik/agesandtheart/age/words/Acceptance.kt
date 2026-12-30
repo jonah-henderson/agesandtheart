@@ -18,6 +18,7 @@ import java.util.Optional
  * { "concept": "direction", "folds": true }
  * { "concept": "strength", "becomes": [ … ], "chance_from_whole_age": 0, "can_resolve_dangling_offers": false }
  * { "concept": "block", "becomes": [ { "sets": "foliage" } ], "tags_only_when_offered_for_it": true }
+ * { "concept": "block", "becomes": [ { "sets": "stone" } ], "chance_named_from_whole_age": 0.05 }
  * { "concept": "colour", "becomes": [ { "sets": "colour" } ], "picks_out": "$" }
  * { "concept": "size", "becomes": [ { "sets": "size" } ], "picks_out": { "0.5..0.5": "large" } }
  * { "concept": "bounty", "becomes": [ { "abundance": 1.0 } ], "reaches_held_back": true }
@@ -33,6 +34,11 @@ data class Acceptance(
      * lightens gravity. An offer made for this part by name comes on its own chance alone.
      */
     val chanceFromWholeAge: Double = Offer.CERTAIN,
+    /**
+     * [chanceFromWholeAge] for a value named outright, where it is another: `gold_block age` seldom has ground of gold,
+     * where the `#red` blocks `red age` offers come as often as red says.
+     */
+    val chanceNamedFromWholeAge: Double = chanceFromWholeAge,
     /** Whether a dangling page may be drawn onto this. */
     val canResolveDanglingOffers: Boolean = true,
     /**
@@ -122,6 +128,7 @@ private data class AcceptanceSpelling(
     val scales: Double?,
     val drops: Boolean,
     val chanceFromWholeAge: Double,
+    val chanceNamedFromWholeAge: Double?,
     val canResolveDanglingOffers: Boolean,
     val tagsOnlyWhenOfferedForIt: Boolean,
     val picksOut: PickedOut?,
@@ -139,7 +146,10 @@ private data class AcceptanceSpelling(
             ?: return DataResult.error { "an acceptance of ${PackNames.spell(concept)} names ${outcomes.size} outcomes, where it takes exactly one" }
         val filter = only?.map({ ValueFilter.OneOf(it.toSet()) }, { ValueFilter.Clearing(it) }) ?: ValueFilter.Anything
         return DataResult.success(
-            Acceptance(concept, filter, outcome, chanceFromWholeAge, canResolveDanglingOffers, tagsOnlyWhenOfferedForIt, picksOut, reachesHeldBack),
+            Acceptance(
+                concept, filter, outcome, chanceFromWholeAge, chanceNamedFromWholeAge ?: chanceFromWholeAge,
+                canResolveDanglingOffers, tagsOnlyWhenOfferedForIt, picksOut, reachesHeldBack,
+            ),
         )
     }
 
@@ -160,6 +170,7 @@ private data class AcceptanceSpelling(
                 scales = (outcome as? Outcome.Scales)?.factor,
                 drops = outcome == Outcome.Drops,
                 chanceFromWholeAge = acceptance.chanceFromWholeAge,
+                chanceNamedFromWholeAge = acceptance.chanceNamedFromWholeAge.takeIf { it != acceptance.chanceFromWholeAge },
                 canResolveDanglingOffers = acceptance.canResolveDanglingOffers,
                 tagsOnlyWhenOfferedForIt = acceptance.tagsOnlyWhenOfferedForIt,
                 picksOut = acceptance.picksOut,
@@ -180,14 +191,15 @@ private data class AcceptanceSpelling(
                 Codec.DOUBLE.optionalFieldOf("scales").forGetter { Optional.ofNullable(it.scales) },
                 Codec.BOOL.optionalFieldOf("drops", false).forGetter(AcceptanceSpelling::drops),
                 Codec.doubleRange(0.0, Offer.CERTAIN).optionalFieldOf("chance_from_whole_age", Offer.CERTAIN).forGetter(AcceptanceSpelling::chanceFromWholeAge),
+                Codec.doubleRange(0.0, Offer.CERTAIN).optionalFieldOf("chance_named_from_whole_age").forGetter { Optional.ofNullable(it.chanceNamedFromWholeAge) },
                 Codec.BOOL.optionalFieldOf("can_resolve_dangling_offers", true).forGetter(AcceptanceSpelling::canResolveDanglingOffers),
                 Codec.BOOL.optionalFieldOf("tags_only_when_offered_for_it", false).forGetter(AcceptanceSpelling::tagsOnlyWhenOfferedForIt),
                 PickedOut.CODEC.optionalFieldOf("picks_out").forGetter { Optional.ofNullable(it.picksOut) },
                 Codec.BOOL.optionalFieldOf("reaches_held_back", false).forGetter(AcceptanceSpelling::reachesHeldBack),
-            ).apply(instance) { concept, only, becomes, folds, renames, scales, drops, fromWholeAge, resolvesDangling, tagsOnlyForIt, picksOut, reachesHeldBack ->
+            ).apply(instance) { concept, only, becomes, folds, renames, scales, drops, fromWholeAge, namedFromWholeAge, resolvesDangling, tagsOnlyForIt, picksOut, reachesHeldBack ->
                 AcceptanceSpelling(
                     concept, only.orElse(null), becomes.orElse(null), folds, renames.orElse(null), scales.orElse(null), drops,
-                    fromWholeAge, resolvesDangling, tagsOnlyForIt, picksOut.orElse(null), reachesHeldBack,
+                    fromWholeAge, namedFromWholeAge.orElse(null), resolvesDangling, tagsOnlyForIt, picksOut.orElse(null), reachesHeldBack,
                 )
             }
         }

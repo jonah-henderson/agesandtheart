@@ -1,6 +1,7 @@
 package co.voik.agesandtheart
 
 import co.voik.agesandtheart.book.panel.PanelViews
+import co.voik.agesandtheart.age.consequence.SpinningCompasses
 import co.voik.agesandtheart.age.AgeSavedData
 import co.voik.agesandtheart.age.cataclysm.Cataclysms
 import co.voik.agesandtheart.age.consequence.Hostility
@@ -61,6 +62,7 @@ object AgeTick {
             Deluge.stand(level, rising, saved.presenceIn(age))
             // Before the emptiness check too: a chunk loading with nobody watching still has things in it that fall.
             StrangeGravity.keep(level, recipe, spending)
+            SpinningCompasses.keep(level, composition)
             // And a warden's brain ticks wherever its chunk does, watched or not — see [Wardens].
             Wardens.keepAboveGround(level)
             if (Sampling.watchers(level).isEmpty()) {

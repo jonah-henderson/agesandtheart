@@ -75,6 +75,7 @@
     "client.ClientLevelMixin",
     "client.ClientLevelRainMixin",
     "client.ClothEntryFocusMixin",
+    "client.CompassAngleStateMixin",
     "client.EntityRenderDispatcherMixin",
     "client.GameRendererMixin",
     "client.LevelExtractorMixin",

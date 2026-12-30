@@ -3,6 +3,7 @@ package co.voik.agesandtheart.client
 import co.voik.agesandtheart.compat.CreateLevels
 import co.voik.agesandtheart.client.mirror.MirrorReflection
 import co.voik.agesandtheart.client.sound.SkySounds
+import co.voik.agesandtheart.age.consequence.SpinningCompasses
 import co.voik.agesandtheart.age.consequence.TemptationsHere
 import co.voik.ephemeris.client.RecolouredRenderTypes
 import net.minecraft.client.gui.screens.Screen
@@ -122,6 +123,7 @@ object ClientSetup {
         TornSky.forget()
         Impacts.forget()
         StrangeGravity.disconnected()
+        SpinningCompasses.disconnected()
         KnownMachineRecipes.forget()
         TemptationsHere.forget()
         ChargedCreaturesSeen.forget()

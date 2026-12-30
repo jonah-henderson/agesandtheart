@@ -99,8 +99,8 @@ data class LexiconPayload(
         /** Whether [word] offers itself as a block — a material, which a shape may be made of. */
         private fun isAMaterial(word: Word): Boolean = word.senses.any { sense -> sense.offers.any { it.concept == CoreConcepts.BLOCK } }
 
-        /** Whether [word] is a shape made of whatever material it takes: `rings`, `arches`, `veins`. */
-        private fun isAShape(word: Word): Boolean = word.senses.any { sense ->
+        /** Whether [word] is a shape made of whatever material it takes: `rings`, `arches`, `veins`, and never `age`. */
+        private fun isAShape(word: Word): Boolean = word.senses.filter { it.behaviour == null }.any { sense ->
             val becomes = sense.acceptanceOf(CoreConcepts.BLOCK)?.outcome as? Outcome.Becomes
             becomes?.effects.orEmpty().any { it is EffectTemplate.Taking && it.verb == EffectTemplate.Verb.MADE_OF }
         }

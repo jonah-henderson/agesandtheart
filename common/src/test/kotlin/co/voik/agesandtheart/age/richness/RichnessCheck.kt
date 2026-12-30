@@ -41,7 +41,7 @@ class RichnessCheck : FunSpec({
     }
 
     test("land of a block scored one collapses the Age, however short the book and however little of the land it is") {
-        for (book in listOf("iron_block landmass age", "diamond_block landmass age", "iron_block hills and stone canyon age")) {
+        for (book in listOf("iron_block landmass age", "diamond_block landmass age", "iron_block hills and stone canyon landmass age")) {
             check(pointsFor(book) >= Richness.COLLAPSES_AT) { "'$book' scored ${pointsFor(book)}" }
         }
         check(pointsFor("lapis_block landmass age") in 700..800) { "land of lapis scored ${pointsFor("lapis_block landmass age")}" }

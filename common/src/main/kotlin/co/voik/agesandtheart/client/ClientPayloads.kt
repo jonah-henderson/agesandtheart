@@ -3,6 +3,8 @@ package co.voik.agesandtheart.client
 import co.voik.agesandtheart.content.ArcHoverPayload
 import co.voik.agesandtheart.content.BlinkAimSeen
 import co.voik.agesandtheart.content.BlinkPortalOpened
+import co.voik.agesandtheart.age.consequence.SpinningCompasses
+import co.voik.agesandtheart.age.consequence.SpinningCompassesPayload
 import co.voik.agesandtheart.age.consequence.MotesPayload
 import co.voik.agesandtheart.age.consequence.GravityPayload
 import co.voik.agesandtheart.age.consequence.StrangeGravity
@@ -66,6 +68,7 @@ object ClientPayloads {
         Receiver(TearsPayload.TYPE) { TornSky.remember(it) },
         Receiver(CataclysmPayload.TYPE) { Impacts.remember(it) },
         Receiver(GravityPayload.TYPE) { StrangeGravity.remember(it) },
+        Receiver(SpinningCompassesPayload.TYPE) { SpinningCompasses.remember(it) },
         Receiver(LearnedWordsPayload.TYPE) { KnownWords.remember(it) },
         Receiver(DeskSyncPayload.TYPE) { DeskModel.remember(it) },
         Receiver(DeskNoticePayload.TYPE) { DeskModel.remember(it) },

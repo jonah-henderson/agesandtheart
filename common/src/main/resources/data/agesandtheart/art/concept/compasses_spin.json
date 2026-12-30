@@ -1,0 +1,7 @@
+{
+  "_comment": [
+    "Whether a compass turns at random, finding nothing to point at."
+  ],
+  "value": "flag",
+  "price": 4
+}

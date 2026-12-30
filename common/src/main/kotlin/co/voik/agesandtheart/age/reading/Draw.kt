@@ -3,6 +3,7 @@ package co.voik.agesandtheart.age.reading
 import co.voik.agesandtheart.age.Flaw
 import co.voik.agesandtheart.age.Register
 import co.voik.agesandtheart.age.aspect.Aspect
+import co.voik.agesandtheart.age.aspect.Rung
 import co.voik.agesandtheart.age.aspect.Taggable
 import co.voik.agesandtheart.age.aspect.Bars
 import co.voik.agesandtheart.age.aspect.Holds
@@ -92,14 +93,14 @@ private class Drawing(
     fun drawn(): Drawn {
         val sayings = reading.phrases.map(::sayingOf)
         val possible = sayings.flatMap { it.landings(it.placements) } +
-            reading.handedOut.flatMap(::landingsHandedOut) + ofTheWholeAge(reading.handedOut)
+            reading.handedOut.flatMap(::landingsHandedOut) + ofTheWholeAge(reading.handedOut) + reading.handedOut.flatMap(::formationsHandedOut)
         val clashes = clashesAmong(world, possible, seed)
         val overruled = clashes.map { whereSaid(it.weaker) }.toSet()
         fun stands(landing: Landing) = whereSaid(landing) !in overruled
 
         val handedOutLanding = thatLandFromTheAge(reading.handedOut)
         val landed = sayings.flatMap { it.landings(thatLand(it.placements)) } +
-            handedOutLanding.flatMap(::landingsHandedOut) + ofTheWholeAge(handedOutLanding)
+            handedOutLanding.flatMap(::landingsHandedOut) + ofTheWholeAge(handedOutLanding) + handedOutLanding.flatMap(::formationsHandedOut)
         val outclashed = clashes.filterNot { it.isAYield }.map { whereSaid(it.weaker) }.toSet()
         fun lostAClash(ofThePage: List<Landing>) = ofThePage.any { whereSaid(it) in outclashed }
         val overruledWhole = possible.groupBy { it.page }.filterValues { ofThePage -> ofThePage.none(::stands) && lostAClash(ofThePage) }.keys
@@ -165,7 +166,7 @@ private class Drawing(
     }
 
     /** What `age` handed out that lands, and a page all of whose chances missed at its likeliest. */
-    private fun thatLandFromTheAge(handedOut: List<Placement>): List<Placement> = handedOut.groupBy { it.at to it.from }.values
+    private fun thatLandFromTheAge(handedOut: List<Placement>): List<Placement> = handedOut.groupBy { it.from }.values
         .flatMap { ofThePage -> thatLand(ofThePage).ifEmpty { listOf(ofThePage.maxBy { it.chance }) } }
 
     // ----- Dangling -----
@@ -348,6 +349,30 @@ private class Drawing(
         return landingsOf(placement.effects, part, Members.All).map { (place, effects) ->
             Landing(effects, place, written[placement.from], placement.from, placement.at, placement.chance, joined = placement.joined, fromTheWholeAge = true)
         }
+    }
+
+    /**
+     * The formations the Age takes a block as, and the block they are made of: `gold_block age`. One of those it might be,
+     * by their odds, and now and then two or three; more often sparser than their own scatter than thicker.
+     */
+    private fun formationsHandedOut(placement: Placement): List<Landing> {
+        val possible = placement.effects.filterIsInstance<Effect.Mints>()
+        if (placement.part != null || possible.isEmpty()) return emptyList()
+        val random = randomFor(placement.from, FORMATIONS_SALT)
+        val left = possible.toMutableList()
+        val minted = List(HOW_MANY_FORMATIONS.drawnBy(random).coerceAtMost(left.size)) {
+            left.associateWith { it.odds }.drawnBy(random).also(left::remove)
+        }
+        val described = placement.effects.filterIsInstance<Effect.MadeOf>() + Effect.Abundance(HOW_THICK.drawnBy(random))
+        return listOf(minted, described).map { effects ->
+            Landing(effects, Place(Aspect.FEATURES), written[placement.from], placement.from, placement.at, placement.chance)
+        }
+    }
+
+    /** One of these, by the weight of each. */
+    private fun <T> Map<T, Double>.drawnBy(random: Random): T {
+        var roll = random.nextDouble() * values.sum()
+        return entries.firstOrNull { (_, weight) -> roll -= weight; roll < 0.0 }?.key ?: keys.last()
     }
 
     /** What the Age took itself that is said of it whole: a ban, a block it is all made of, and where a link arrives. */
@@ -536,5 +561,12 @@ private class Drawing(
         // Arbitrary large odds, only so that neighbouring pages draw apart.
         private const val PAGE_STRIDE = -0x61c8_8646_80b5_83ebL
         private const val DANGLING_SALT = 0x0DA6_611EL
+        private const val FORMATIONS_SALT = 0x6F2B_19C5L
+
+        /** How many kinds of formation a block said of the Age stands in, by how often. */
+        private val HOW_MANY_FORMATIONS = mapOf(1 to 6.0, 2 to 3.0, 3 to 1.0)
+
+        /** How many of them there are against their own scatter, by how often. */
+        private val HOW_THICK = mapOf(0.25 to 3.0, 0.5 to 3.0, Rung.ORDINARY to 3.0, 2.0 to 1.0)
     }
 }

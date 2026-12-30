@@ -122,6 +122,17 @@
         }
       ],
       "chance_from_whole_age": 0.1
+    },
+    {
+      "concept": "compasses_spin",
+      "becomes": [
+        {
+          "sets": {
+            "phenomena.compasses_spin": "true"
+          }
+        }
+      ],
+      "chance_from_whole_age": 0.0
     }
   ]
 }

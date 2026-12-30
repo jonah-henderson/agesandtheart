@@ -403,7 +403,7 @@ enum class Aspect(
             // Each phenomenon carries the dials it has (`Phenomenon.parameters`), since an inferno has no "how often"
             // and only the overgrowth grows. **But its colours turning**, which a bare `prismatic` says of every
             // phenomenon at once, and only those that have colours to turn heed.
-            PHENOMENA -> listOf(Prism.COLOURS_CYCLING, Prism.COLOUR_CYCLE_PACE)
+            PHENOMENA -> listOf(Prism.COLOURS_CYCLING, Prism.COLOUR_CYCLE_PACE, Phenomena.COMPASSES_SPIN)
             CARVERS -> emptyList()
         }
 

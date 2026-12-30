@@ -1,6 +1,7 @@
 {
   "_comment": [
-    "The Age itself: what reaches it, it hands to every part that takes it. It takes a template, a ban and a block it is all made of itself."
+    "The Age itself: what reaches it, it hands to every part that takes it. It takes a template, a ban and a block it is all made of itself.",
+    "A block said of it stands in a formation or two of that block, drawn from all there are, above ground and below, the smaller ones likelier; only now and then is the land, the sea or what is built made of it (Jonah, 2026-12-29)."
   ],
   "behaviour": "age",
   "terminal": true,
@@ -29,6 +30,111 @@
           "wholly": "$"
         }
       ]
+    },
+    {
+      "concept": "block",
+      "only": [
+        "#agesandtheart:makes_a_world"
+      ],
+      "becomes": [
+        {
+          "mints": {
+            "pattern": "agesandtheart:boulders",
+            "odds": 4.0
+          }
+        },
+        {
+          "mints": {
+            "pattern": "agesandtheart:piles",
+            "odds": 4.0
+          }
+        },
+        {
+          "mints": {
+            "pattern": "agesandtheart:patches",
+            "odds": 3.0
+          }
+        },
+        {
+          "mints": {
+            "pattern": "minecraft:patch_cactus_decorated",
+            "odds": 3.0
+          }
+        },
+        {
+          "mints": {
+            "pattern": "minecraft:ore_gold",
+            "odds": 4.0
+          }
+        },
+        {
+          "mints": {
+            "pattern": "agesandtheart:pits",
+            "odds": 2.0
+          }
+        },
+        {
+          "mints": {
+            "pattern": "agesandtheart:pyramids",
+            "odds": 2.0
+          }
+        },
+        {
+          "mints": {
+            "pattern": "agesandtheart:pedestals",
+            "odds": 2.0
+          }
+        },
+        {
+          "mints": {
+            "pattern": "agesandtheart:spikes",
+            "odds": 2.0
+          }
+        },
+        {
+          "mints": {
+            "pattern": "agesandtheart:obelisks",
+            "odds": 2.0
+          }
+        },
+        {
+          "mints": {
+            "pattern": "agesandtheart:arches",
+            "odds": 2.0
+          }
+        },
+        {
+          "mints": {
+            "pattern": "agesandtheart:rings",
+            "odds": 2.0
+          }
+        },
+        {
+          "mints": {
+            "pattern": "agesandtheart:veins"
+          }
+        },
+        {
+          "mints": {
+            "pattern": "minecraft:amethyst_geode"
+          }
+        },
+        {
+          "mints": {
+            "pattern": "minecraft:disk_sand"
+          }
+        },
+        {
+          "mints": {
+            "pattern": "minecraft:iceberg_packed",
+            "odds": 0.5
+          }
+        },
+        {
+          "made_of": "$"
+        }
+      ],
+      "tags_only_when_offered_for_it": true
     }
   ]
 }

@@ -14,7 +14,8 @@
         {
           "sets": "landmass.stone"
         }
-      ]
+      ],
+      "chance_named_from_whole_age": 0.0
     },
     {
       "concept": "dry",

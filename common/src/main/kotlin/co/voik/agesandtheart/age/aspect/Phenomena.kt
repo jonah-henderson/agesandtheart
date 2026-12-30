@@ -43,6 +43,9 @@ object Phenomena {
             help = "What happens here: a tempest, an inferno, an aurora.",
         )
 
+    /** Whether a compass finds nothing to point at and turns at random, which `electromagnetic` says and nothing else brings. */
+    val COMPASSES_SPIN = Parameter.flag("compasses_spin", help = "Whether a compass turns at random, finding nothing to point at.")
+
     /**
      * How often each phenomenon comes — `frequency`, the name the curtain, the bow and the rain share, so
      * `frequent` reaches all of them. Said of members, so `frequent tempest` is the tempest's alone.

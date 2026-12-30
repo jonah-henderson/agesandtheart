@@ -81,8 +81,11 @@ class WriteCostCheck : FunSpec({
         }
     }
 
-    /** The pages every book needs are the cheapest there are: common ink, at the floor. */
-    test("age and every aiming page are written in common ink at the least price") {
+    /**
+     * The pages every book needs are the cheapest there are: common ink, at the floor. The land, its surface and its rock take fine
+     * ink, since each takes any block whole, and a landform is as well said of the Age (Jonah, 2026-12-29).
+     */
+    test("age and every aiming page are written at the least price, in common ink but for the land and its surface") {
         val age = vocabulary.word("age") ?: error("the corpus has no 'age' page")
         check(vocabulary.ink.tierFor(age, registries) == InkTier.COMMON) { "'age' demands ${vocabulary.ink.tierFor(age, registries)}" }
         for (aspect in Aspect.entries) {
@@ -91,7 +94,8 @@ class WriteCostCheck : FunSpec({
             // The aurora's and the rainbow's pages bring one about, and pay for it as any word choosing it does.
             val meansNothingOfItsOwn = page.senses.all { it.means.isEmpty() && it.offers.isEmpty() }
             val price = vocabulary.priceOf(page)
-            check(tier == InkTier.COMMON && (!meansNothingOfItsOwn || price == Price.FLOOR_PRICE)) {
+            val wanted = if (aspect in TAKES_A_WORLD_OF_ANY_BLOCK) InkTier.FINE else InkTier.COMMON
+            check(tier == wanted && (!meansNothingOfItsOwn || price == Price.FLOOR_PRICE)) {
                 "the aiming page '${page.name}' costs $price in $tier"
             }
         }
@@ -143,6 +147,9 @@ class WriteCostCheck : FunSpec({
         }
     }
 })
+
+/** The parts whose own page makes them all of whatever block it is told. */
+private val TAKES_A_WORLD_OF_ANY_BLOCK = setOf(Aspect.TERRAIN, Aspect.SURFACE, Aspect.CARVERS)
 
 /** Floating-point slack, well under the rounding that would matter to a price. */
 private const val CLOSE_ENOUGH = 0.005

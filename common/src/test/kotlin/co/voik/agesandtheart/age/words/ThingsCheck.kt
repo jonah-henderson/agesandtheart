@@ -106,6 +106,28 @@ class ThingsCheck : FunSpec({
         check(wholly("stone age").isEmpty() && drawn("all lava age").dangling.any { it.written == "all" }) { "a plain or a flowing Age was made whole" }
     }
 
+    test("a block said of the Age stands in formations, and seldom makes the land, where the land's own page always does") {
+        fun seeds(book: String, holds: (List<Effect>) -> Boolean): Int = (0L..<200L).count { seed ->
+            val reading = Reader.read(words, book.split(" "), membership, seed)
+            holds(Draw.of(reading, words, membership, ShippedCorpus.vocabulary, { false }, seed).landed.flatMap { it.effects })
+        }
+        val ofGold = Effect.Sets(ParameterKey("stone", Aspect.TERRAIN), "minecraft:gold_block")
+        check(seeds("gold_block age") { Effect.MadeOf("minecraft:gold_block") in it } == 200) { "a gold Age without gold formations" }
+        val kinds = (0L..<200L).map { seed ->
+            val reading = Reader.read(words, listOf("gold_block", "age"), membership, seed)
+            Draw.of(reading, words, membership, ShippedCorpus.vocabulary, { false }, seed).landed
+                .flatMap { it.effects }.filterIsInstance<Effect.Mints>().map { it.pattern }
+        }
+        check(kinds.all { it.size in 1..3 } && kinds.count { it.size == 1 } > 100) { "gold Ages stood in ${kinds.map { it.size }} kinds of formation" }
+        check(kinds.flatten().toSet().size > 12) { "gold Ages only ever stood in ${kinds.flatten().toSet()}" }
+        val golden = seeds("gold_block age") { ofGold in it }
+        check(golden in 1..30) { "$golden of 200 gold Ages were gold all through" }
+        val built = seeds("gold_block age") { Effect.Sets(ParameterKey("material", Aspect.STRUCTURES), "minecraft:gold_block") in it }
+        check(built in 30..100) { "$built of 200 gold Ages had buildings of gold" }
+        check(seeds("gold_block landmass age") { ofGold in it } == 200) { "`gold_block landmass` was not always gold" }
+        check(effects("no gold_block age").none { it is Effect.MadeOf || it is Effect.Mints }) { "a ban on gold raised it" }
+    }
+
     test("a place teems with what lives there and nothing that hunts, and little land is small islands") {
         fun teeming(book: String) = landed(book).single { Effect.Abundance(4.0) in it.effects }.place.members.toString()
         for (book in listOf("teeming sea age", "teeming ocean age")) {

@@ -80,6 +80,16 @@
           "sets": "colour_cycle_pace"
         }
       ]
+    },
+    {
+      "concept": "compasses_spin",
+      "becomes": [
+        {
+          "sets": {
+            "phenomena.compasses_spin": "true"
+          }
+        }
+      ]
     }
   ]
 }

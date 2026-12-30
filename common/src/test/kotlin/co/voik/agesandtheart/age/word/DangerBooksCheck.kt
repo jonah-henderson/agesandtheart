@@ -67,5 +67,5 @@ private const val DANGER_RULE = "beset_age"
 /** As `BookCheck` draws: more seeds than the grammar has distinct expansions. */
 private const val BOOKS_DRAWN = 500L
 
-/** Ages that pay, written wholly in what the advanced books teach in common ink. */
-private const val ROUTES_WANTED = 2
+/** Ages that pay, written wholly in what the advanced books teach in common ink: one, `meteors` having gone to fine. */
+private const val ROUTES_WANTED = 1

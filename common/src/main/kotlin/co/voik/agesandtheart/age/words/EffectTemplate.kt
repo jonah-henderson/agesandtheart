@@ -208,7 +208,7 @@ private data class EffectSpelling(
                 }
             }
         }
-        mints?.let { templates += EffectTemplate.Fixed(Effect.Mints(it.pattern, it.unstated, it.flows, it.frequency)) }
+        mints?.let { templates += EffectTemplate.Fixed(Effect.Mints(it.pattern, it.unstated, it.flows, it.frequency, it.odds)) }
         scalar(template, EffectTemplate.Verb.TEMPLATE, Effect::Template)
         scalar(madeOf, EffectTemplate.Verb.MADE_OF, Effect::MadeOf)
         scalar(bans, EffectTemplate.Verb.BANS, Effect::Bans)
@@ -312,7 +312,7 @@ private data class EffectSpelling(
             is Effect.Restricts -> EffectSpelling(restricts = Either.right(mapOf(effect.aspect to effect.bars)))
             is Effect.Leans -> EffectSpelling(leans = Either.right(mapOf(effect.aspect.page to effect.weights)))
             is Effect.LeansEverywhere -> EffectSpelling(leans = Either.right(mapOf(EffectTemplate.EVERY_PART to effect.weights)))
-            is Effect.Mints -> EffectSpelling(mints = MintsSpelling(effect.pattern, effect.unstated, effect.flows, effect.frequency))
+            is Effect.Mints -> EffectSpelling(mints = MintsSpelling(effect.pattern, effect.unstated, effect.flows, effect.frequency, effect.odds))
             is Effect.Template -> EffectSpelling(template = effect.name)
             is Effect.MadeOf -> EffectSpelling(madeOf = effect.substance)
             is Effect.Bans -> EffectSpelling(bans = effect.block)
@@ -371,7 +371,7 @@ private data class AbundanceOfSpelling(val times: Double, val only: Map<String, 
 }
 
 /** A minting as a file spells it. */
-private data class MintsSpelling(val pattern: String, val unstated: String?, val flows: Boolean, val frequency: Double?) {
+private data class MintsSpelling(val pattern: String, val unstated: String?, val flows: Boolean, val frequency: Double?, val odds: Double) {
     companion object {
         val CODEC: Codec<MintsSpelling> = RecordCodecBuilder.create { instance ->
             instance.group(
@@ -379,7 +379,10 @@ private data class MintsSpelling(val pattern: String, val unstated: String?, val
                 Codec.STRING.optionalFieldOf("unstated").forGetter { Optional.ofNullable(it.unstated) },
                 Codec.BOOL.optionalFieldOf("flows", false).forGetter(MintsSpelling::flows),
                 Codec.DOUBLE.optionalFieldOf("frequency").forGetter { Optional.ofNullable(it.frequency) },
-            ).apply(instance) { pattern, unstated, flows, frequency -> MintsSpelling(pattern, unstated.orElse(null), flows, frequency.orElse(null)) }
+                Codec.DOUBLE.optionalFieldOf("odds", 1.0).forGetter(MintsSpelling::odds),
+            ).apply(instance) { pattern, unstated, flows, frequency, odds ->
+                MintsSpelling(pattern, unstated.orElse(null), flows, frequency.orElse(null), odds)
+            }
         }
     }
 }

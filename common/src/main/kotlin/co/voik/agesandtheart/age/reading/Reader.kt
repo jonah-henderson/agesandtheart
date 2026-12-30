@@ -240,13 +240,19 @@ private class Pass(
         return placement.copy(offer = offer, effects = listOf(Effect.Restricts(part, bars)))
     }
 
-    /** The Age: what it accepts itself — a template, a ban — and the rest to every part that takes it. */
+    /** The Age: what it accepts itself — a template, a ban — and the rest to every part that takes it, a block both ways. */
     private fun handOut(at: Int) {
         val age = words.word(pages[at])?.defaultSense
         val toParts = mutableListOf<Placement>()
         for (reaching in travelling.flatMap { listOf(it) + it.carrying }) {
             val ownAcceptance = age?.let { matching.acceptanceFor(it, reaching.offer, isTheAge = true) }
-            if (ownAcceptance != null) {
+            if (ownAcceptance != null && reaching.offer.concept == CoreConcepts.BLOCK) {
+                // Its formations are a phrase of the block's own, so nothing else said of the Age is said of them alone.
+                if (matching.valueFits(age, ownAcceptance, reaching.offer)) {
+                    handedOut += placementOf(reaching.page, null, null, ownAcceptance, reaching)
+                    placed += reaching.page
+                }
+            } else if (ownAcceptance != null) {
                 handedOut += placementOf(at, null, null, ownAcceptance, reaching)
                 placed += reaching.page
                 if (reaching.offer.concept == CoreConcepts.WHOLLY) toParts += builtOf(at, reaching)
@@ -293,8 +299,14 @@ private class Pass(
      * How readily a part takes what the whole Age hands it: its own reluctance for what reaches everything, and none for
      * a meaning the word made for it by name — `frozen`'s pale halo comes on frozen's chance, not the rainbow's.
      */
-    private fun willingness(acceptance: Acceptance, offer: Offer, part: Aspect): Double =
-        if (offer.audience == Audience.Part(part)) Offer.CERTAIN else acceptance.chanceFromWholeAge
+    private fun willingness(acceptance: Acceptance, offer: Offer, part: Aspect): Double {
+        val isNamedOutright = (offer.value as? Value.Text)?.isTag == false
+        return when {
+            offer.audience == Audience.Part(part) -> Offer.CERTAIN
+            isNamedOutright -> acceptance.chanceNamedFromWholeAge
+            else -> acceptance.chanceFromWholeAge
+        }
+    }
 
     private fun placementOf(at: Int, sense: Sense?, part: Aspect?, acceptance: Acceptance, reaching: Travelling): Placement {
         val offer = reaching.offer.copy(value = matching.filled(reaching.offer))

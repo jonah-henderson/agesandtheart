@@ -34,7 +34,8 @@
         {
           "sets": "material"
         }
-      ]
+      ],
+      "chance_named_from_whole_age": 0.33
     },
     {
       "concept": "wholly",

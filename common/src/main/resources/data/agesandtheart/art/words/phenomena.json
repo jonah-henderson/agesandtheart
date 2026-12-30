@@ -98,6 +98,16 @@
         }
       ],
       "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "compasses_spin",
+      "becomes": [
+        {
+          "sets": {
+            "compasses_spin": "true"
+          }
+        }
+      ]
     }
   ]
 }

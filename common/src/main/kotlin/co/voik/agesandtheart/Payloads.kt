@@ -5,6 +5,7 @@ import co.voik.agesandtheart.content.BlinkAim
 import co.voik.agesandtheart.content.BlinkAimSeen
 import co.voik.agesandtheart.content.BlinkPortalOpened
 import co.voik.agesandtheart.content.BlinkRequest
+import co.voik.agesandtheart.age.consequence.SpinningCompassesPayload
 import co.voik.agesandtheart.age.consequence.MotesPayload
 import co.voik.agesandtheart.age.consequence.GravityPayload
 import co.voik.agesandtheart.age.consequence.TearsPayload
@@ -111,6 +112,7 @@ object Payloads {
         Clientbound(TearsPayload.TYPE, TearsPayload.STREAM_CODEC),
         Clientbound(CataclysmPayload.TYPE, CataclysmPayload.STREAM_CODEC),
         Clientbound(GravityPayload.TYPE, GravityPayload.STREAM_CODEC),
+        Clientbound(SpinningCompassesPayload.TYPE, SpinningCompassesPayload.STREAM_CODEC),
         Clientbound(LearnedWordsPayload.TYPE, LearnedWordsPayload.STREAM_CODEC),
         Clientbound(DeskSyncPayload.TYPE, DeskSyncPayload.STREAM_CODEC),
         Clientbound(DeskNoticePayload.TYPE, DeskNoticePayload.STREAM_CODEC),
