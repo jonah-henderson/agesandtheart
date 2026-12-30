@@ -35,6 +35,7 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.LeavesBlock
 import net.minecraft.world.level.dimension.end.EnderDragonFight
 import net.minecraft.world.level.levelgen.Heightmap
+import net.minecraft.world.level.levelgen.structure.BoundingBox
 import net.minecraft.world.level.material.Fluids
 import net.minecraft.world.level.storage.LevelResource
 
@@ -279,9 +280,10 @@ object Ages {
 
     /**
      * Where a visitor lands and which way they face. [facing] is null for footing found in the rock, where
-     * a visitor keeps the heading they had; set, it marks a built doorway that [settled] must not widen.
+     * a visitor keeps the heading they had; set, it marks a built doorway that [settled] must not widen. [inside] is
+     * the piece of a structure the visitor is to stand in, where they are.
      */
-    data class Arrival(val at: BlockPos, val facing: Direction? = null)
+    data class Arrival(val at: BlockPos, val facing: Direction? = null, val inside: BoundingBox? = null)
 
     /**
      * Where a visitor lands — the block their feet occupy.
@@ -309,7 +311,7 @@ object Ages {
     private val arrivals = WeakHashMap<ServerLevel, Arrival>()
 
     /**
-     * At what the book's `link in` named where it was found, else into the D'ni city where the Age has one (design
+     * At what the book's `arrival` named where it was found, else into the D'ni city where the Age has one (design
      * §7.6), else where the landform asks, and otherwise onto footing near the origin.
      */
     private fun workOutTheArrivalIn(level: ServerLevel): Arrival {
@@ -327,7 +329,7 @@ object Ages {
     }
 
     /**
-     * Where the book's `link in` arrives, searched for once and kept with the Age, or null where it named nothing or
+     * Where the book's `arrival` arrives, searched for once and kept with the Age, or null where it named nothing or
      * nothing of it is near.
      */
     private fun linkedInArrivalIn(level: ServerLevel): Arrival? {
@@ -336,7 +338,7 @@ object Ages {
         val id = level.dimension().identifier()
         val saved = AgeSavedData.get(level.server)
         if (!saved.hasSearchedForLinkIn(id)) saved.rememberLinkIn(id, LinkingIn.arrivalAt(level, recipe, anchor))
-        return saved.linkInOf(id)?.let(::Arrival)
+        return saved.linkInOf(id)?.let { Arrival(it, inside = LinkingIn.insideAt(level, anchor, it)) }
     }
 
     /**
@@ -388,7 +390,7 @@ object Ages {
      * A built doorway keeps its place and is opened in its own column; over the void a platform is laid.
      */
     internal fun settled(level: ServerLevel, arrival: Arrival): Arrival {
-        val (at, facing) = arrival
+        val (at, facing, inside) = arrival
         if (facing == null && isOverTheVoid(level, at) && hasNothingUnder(level, at)) {
             layPlatformUnder(level, at)
             return arrival
@@ -399,6 +401,7 @@ object Ages {
         }
         fun isLoaded(spot: BlockPos) =
             level.chunkSource.getChunkNow(SectionPos.blockToSectionCoord(spot.x), SectionPos.blockToSectionCoord(spot.z)) != null
+        inside?.let { floorIn(level, it, at, ::isLoaded) }?.let { return Arrival(it) }
         return footingNear(level, at, ::isLoaded)?.let { Arrival(it) } ?: arrival.also { openUp(level, at, reach = 1) }
     }
 
@@ -414,6 +417,17 @@ object Ages {
             }
         }
         return null
+    }
+
+    /** The floor in [piece] nearest [at] with some of the piece over it, dry before drowned, or null where it is all open to the sky. */
+    private fun floorIn(level: BlockGetter, piece: BoundingBox, at: BlockPos, isLoaded: (BlockPos) -> Boolean): BlockPos? {
+        fun isCovered(spot: BlockPos) = (spot.y + 2..piece.maxY()).any { !level.getBlockState(spot.atY(it)).getCollisionShape(level, spot.atY(it)).isEmpty }
+        val across = maxOf(piece.minX(), at.x - INSIDE_REACH)..minOf(piece.maxX(), at.x + INSIDE_REACH)
+        val along = maxOf(piece.minZ(), at.z - INSIDE_REACH)..minOf(piece.maxZ(), at.z + INSIDE_REACH)
+        val floors = across.flatMap { x -> along.flatMap { z -> (piece.minY()..piece.maxY()).map { y -> BlockPos(x, y, z) } } }
+            .filter { isLoaded(it) && fitsAt(level, it) && isCovered(it) }
+        val dry = floors.filter { level.getFluidState(it).isEmpty }
+        return dry.ifEmpty { floors }.minByOrNull { it.distSqr(at) }
     }
 
     /** Whether a visitor fits with their feet at [feet]: nothing they would collide with, and a floor that holds them or water to swim in. */
@@ -465,6 +479,9 @@ object Ages {
 
     /** How far above the predicted footing, across and below, a visitor's footing is looked for before room is carved. */
     private const val SEARCH_UP = 24
+
+    /** How far across a structure's piece a floor to arrive on is looked for. */
+    private const val INSIDE_REACH = 16
     private const val SEARCH_ACROSS = 4
     private const val SEARCH_DOWN = 6
 

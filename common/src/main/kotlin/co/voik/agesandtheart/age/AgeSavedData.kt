@@ -46,7 +46,7 @@ class AgeSavedData() : SavedData() {
     /** Where each Age's fissures lead, for an Age a book has been thrown into — see [FissureExit]. */
     private val fissureExits: MutableMap<Identifier, FissureExit> = linkedMapOf()
 
-    /** Where each Age's `link in` was found, searched once and kept, or null where it was searched for and is not near. */
+    /** Where each Age's `arrival` was found, searched once and kept, or null where it was searched for and is not near. */
     private val linkedIn: MutableMap<Identifier, BlockPos?> = linkedMapOf()
 
     /** When each Age its richness collapses first had ground, which outlives the Age — see [breakGround]. */
@@ -83,13 +83,13 @@ class AgeSavedData() : SavedData() {
         if (groundBroken.putIfAbsent(WrittenOnce(recipe.seed, recipe.writtenAt), time) == null) setDirty()
     }
 
-    /** Whether [id]'s `link in` has been searched for. */
+    /** Whether [id]'s `arrival` has been searched for. */
     fun hasSearchedForLinkIn(id: Identifier): Boolean = id in linkedIn
 
-    /** Where [id]'s `link in` was found, or null where it was not or has not been searched for. */
+    /** Where [id]'s `arrival` was found, or null where it was not or has not been searched for. */
     fun linkInOf(id: Identifier): BlockPos? = linkedIn[id]
 
-    /** Keeps where [id]'s `link in` was found, or that it was not. */
+    /** Keeps where [id]'s `arrival` was found, or that it was not. */
     fun rememberLinkIn(id: Identifier, at: BlockPos?) {
         linkedIn[id] = at
         setDirty()
@@ -281,7 +281,7 @@ private data class BrokenGround(val seed: Long, val writtenAt: Long, val at: Lon
     }
 }
 
-/** Where one Age's `link in` was found, or nothing where it was searched for and is not near. */
+/** Where one Age's `arrival` was found, or nothing where it was searched for and is not near. */
 private data class FoundLinkIn(val age: Identifier, val at: java.util.Optional<BlockPos>) {
     companion object {
         val LIST_CODEC: Codec<List<FoundLinkIn>> = RecordCodecBuilder.create { instance ->

@@ -1,0 +1,7 @@
+{
+  "_comment": [
+    "Beside the place after it, for the `arrival` before it: `arrival near villages`."
+  ],
+  "behaviour": "near",
+  "price": 2
+}

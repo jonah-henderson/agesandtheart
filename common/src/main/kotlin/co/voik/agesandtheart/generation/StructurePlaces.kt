@@ -136,7 +136,8 @@ class StructurePlaces private constructor(
 
         /**
          * Where [options] puts the structures of [built] and of any set it names, among the Age's own [biomes], or null
-         * where it says nothing of place. [salt] draws where in its span a set's spacing falls.
+         * where it says nothing of place. [salt] draws where in its span a set's spacing falls. What [arrival] promises
+         * is a set of its own, at home in every biome.
          */
         fun of(
             server: MinecraftServer,
@@ -144,10 +145,12 @@ class StructurePlaces private constructor(
             built: List<Holder<StructureSet>>,
             biomes: Collection<Holder<Biome>>,
             salt: Long,
+            arrival: ArrivalPlace? = null,
         ): StructurePlaces? {
             val claims = options.claimsOn(Structures.BUILT)
-            if (claims.none { it.confinedTo != null || it.everywhere }) return null
-            return Placing(server, options, built, biomes, salt).placed(claims)
+            val promised = arrival?.structures
+            if (promised == null && claims.none { it.confinedTo != null || it.everywhere }) return null
+            return Placing(server, options, built, biomes, salt).placed(claims, arrival)
         }
 
         /** How unlike two climates are, on vanilla's temperature: dry against wet and water against land each count for more than any warmth. */
@@ -175,7 +178,7 @@ class StructurePlaces private constructor(
         private val homes = IdentityHashMap<StructureSelectionEntry, HolderSet<Biome>>()
         private val keptOutOf = IdentityHashMap<StructureSelectionEntry, MutableSet<Holder<Biome>>>()
 
-        fun placed(claims: List<Claim>): StructurePlaces {
+        fun placed(claims: List<Claim>, arrival: ArrivalPlace?): StructurePlaces {
             // A set rebuilt at another density keeps the registered one's list of structures.
             val names = registered.listElements().toList().associate { it.key().identifier() to it.value().structures() }
             val ownByName = built.mapNotNull { set -> names.entries.firstOrNull { it.value === set.value().structures() }?.let { it.key to set } }.toMap()
@@ -185,7 +188,7 @@ class StructurePlaces private constructor(
             }
             val everywhere = Structures.BUILT.skewOf(claims).wanted.filter { it.everywhere && it.confinedTo == null }.mapNotNull { it.id }.toSet()
             val widened = everywhere.mapNotNull { name -> ownByName[name]?.let { it to putEverywhere(it) } }.toMap()
-            val sets = built.map { widened[it] ?: it }.filter(::standsSomewhere) + put
+            val sets = built.map { widened[it] ?: it }.filter(::standsSomewhere) + put + listOfNotNull(arrival?.let(::promisedBy))
             val seen = registered.listElements().toList().filter { it.`is`(STOOD_ON_THE_GROUND) }
                 .flatMap { set -> set.value().structures().map { it.structure().value() } }.toSet()
             return StructurePlaces(sets, homes, keptOutOf, seen)
@@ -223,6 +226,13 @@ class StructurePlaces private constructor(
         private fun putEverywhere(set: Holder<StructureSet>): Holder<StructureSet> {
             val left = set.value().structures().firstOrNull()?.let(keptOutOf::get).orEmpty()
             return rebuilt(set, byName.values.filterNot(left::contains).associateWith { suiting(set, it) })
+        }
+
+        /** The one structure [arrival] promises, of whichever kind suits the biome it is stood in. */
+        private fun promisedBy(arrival: ArrivalPlace): Holder<StructureSet>? {
+            val set = arrival.structures ?: return null
+            val entries = rebuilt(set, byName.values.associateWith { suiting(set, it) }).value().structures()
+            return Holder.direct(StructureSet(entries, arrival.placement))
         }
 
         private fun put(

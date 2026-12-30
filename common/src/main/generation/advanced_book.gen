@@ -118,14 +118,14 @@ widened_age =
     | age only flower_forest teeming bee everywhere honey_block [honey_shape]
     | age archipelagic landmass palm_beach teeming parrot everywhere tropical climate
 
-# `link in`: where a link into the Age arrives, somewhere it would not have — down in a cave, out on the water,
+# `arrival in`: where a link into the Age arrives, somewhere it would not have — down in a cave, out on the water,
 # beside a village. Rare on purpose (Jonah, 2026-10-21): one share of the shelf, and the only place it is taught.
 linked_age =
-    age [land] link in lush_caves bright stars
-    | age archipelagic landmass link in sea [colour] waters
-    | age [land] link in villages [colour] sky
-    | age link in axolotl large chambered underground
-    | age [warm_land] link in jungle tropical climate
+    age [land] arrival in lush_caves bright stars
+    | age archipelagic landmass arrival in sea [colour] waters
+    | age [land] arrival near villages [colour] sky
+    | age arrival in axolotl large chambered underground
+    | age [warm_land] arrival in jungle tropical climate
 
 # `of`: herds of something that never comes in them, and a shape made of a stone named after it. Each size
 # said of the herds is how many come together, and one said of the creature how big each is.

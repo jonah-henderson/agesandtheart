@@ -27,7 +27,7 @@ private val Landing.spared: Set<String>
     get() = effects.filterIsInstance<Effect.Excludes>().flatMap { it.members }
         .filter { it.startsWith(SPARE_MARK) }.map { it.drop(SPARE_MARK.length) }.toSet()
 
-/** Where this says a link into the Age arrives — `link in jungle` — or null where it says nothing of it. */
+/** Where this says a link into the Age arrives — `arrival in jungle` — or null where it says nothing of it. */
 internal val Landing.linksIn: LinkAnchor?
     get() = effects.filterIsInstance<Effect.LinksIn>().firstOrNull()?.anchor
 

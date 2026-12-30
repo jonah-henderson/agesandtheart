@@ -29,7 +29,7 @@ data class Reading(
     val placements: List<Placement> get() = phrases.flatMap(Phrase::placements) + handedOut
 }
 
-/** Where a link into the Age arrives, and the page naming it: `jungle` in `link in jungle`, which a flaw against it names. */
+/** Where a link into the Age arrives, and the page naming it: `jungle` in `arrival in jungle`, which a flaw against it names. */
 data class Arrival(val page: Int, val anchor: LinkAnchor)
 
 /** One page, the sense it was read in where it has more than one, what became of it, and the `no` or `only` before it. */

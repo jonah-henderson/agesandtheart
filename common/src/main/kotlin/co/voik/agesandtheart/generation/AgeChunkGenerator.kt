@@ -211,6 +211,8 @@ class AgeChunkGenerator(
     private val structureHomes: LooserHomes.Homes? = null,
     /** Where the book said its structures stand, or null where it did not. Not serialised, like [lives]. */
     val structurePlaces: StructurePlaces? = null,
+    /** The place the book's `arrival` promises, or null where it promises none. Not serialised, like [lives]. */
+    val arrivalPlace: ArrivalPlace? = null,
     /**
      * The biome vanilla's rock wears over its abyss, or null where it has none — it has one only where the book
      * asked for a deep sea, unlike a rock of ours, which has one wherever its sea is deep enough. Not serialised,
@@ -918,6 +920,9 @@ class AgeChunkGenerator(
             if (placed !== start) centerChunk.setStartForStructure(structure, placed)
         }
     }
+
+    /** Whether [structure] may stand off the ground here, moved by the book or by an incongruous Age. */
+    fun raisesOffTheGround(structure: Structure): Boolean = incongruity.structures || structure in structureHeights
 
     /**
      * [start], built at a height of its own, moved whole to stand on the land under it: its floor on the ground at its
@@ -1678,6 +1683,7 @@ class AgeChunkGenerator(
         randomState: RandomState,
         seed: Long,
     ): ChunkGeneratorStructureState {
+        arrivalPlace?.standsIn(this, randomState, seed, LevelHeightAccessor.create(window.minY, window.height))
         // Registered means "came out of the registry untouched". Anything we rescaled is a direct holder.
         val everyOneIsRegistered = structureSets.all { it.kind() == Holder.Kind.REFERENCE }
         // An incongruous Age, or one whose book says where its structures stand, keeps every set, whatever biomes it

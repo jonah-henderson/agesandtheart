@@ -227,7 +227,9 @@ object ProposedBook {
                 if (knows("all")) add { listOf("all", member) }
                 if (knows("in")) add { words.biomes.randomOrNull(random)?.let { listOf(member, "in", it) } }
                 if (knows("of")) add { words.members.randomOrNull(random)?.let { other -> listOf(other, "of", member) } }
-                if (knows("link") && knows("in")) add { listOf("link", "in", member) }
+                for (where in listOf("in", "near")) {
+                    if (knows("arrival") && knows(where)) add { listOf("arrival", where, member) }
+                }
                 if (knows("and")) add {
                     val fitting = words.fitting(member).shuffled(random).take(2)
                     if (fitting.size == 2) listOf(fitting[0], "and", fitting[1], member) else null

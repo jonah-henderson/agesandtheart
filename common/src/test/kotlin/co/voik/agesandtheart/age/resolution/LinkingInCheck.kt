@@ -7,13 +7,13 @@ import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 
 /**
- * A `link in` what the Age plainly cannot hold is charged, against the words that ruled it out; one in what may be
+ * An `arrival in` what the Age plainly cannot hold is charged, against the words that ruled it out; one in what may be
  * there is not, whether or not a search would find it.
  */
 @Tags(NEEDS_REGISTRIES)
 class LinkingInCheck : FunSpec({
 
-    fun anchorOf(book: List<String>) = book[book.indexOf("link") + 2]
+    fun anchorOf(book: List<String>) = book[book.indexOf("arrival") + 2]
 
     /** The incoherence charged against [book]'s anchor, at each seed. */
     fun linkFlaws(book: List<String>) = SEEDS.map { seed ->
@@ -23,17 +23,21 @@ class LinkingInCheck : FunSpec({
 
     /** Each book, with the word that ruled its anchor out. */
     val ruledOut = listOf(
-        listOf("only", "desert", "biomes", "link", "in", "jungle") to "desert",
-        listOf("empty", "sea", "link", "in", "sea") to "empty",
-        listOf("no", "villages", "structures", "link", "in", "villages") to "villages",
-        listOf("no", "zombie", "link", "in", "zombie") to "zombie",
+        listOf("no", "jungle", "biomes", "arrival", "in", "jungle") to "jungle",
+        listOf("gentle", "landmass", "arrival", "in", "cratered") to "gentle",
+        listOf("empty", "sea", "arrival", "in", "sea") to "empty",
+        listOf("no", "zombie", "arrival", "in", "zombie") to "zombie",
     )
 
     val mayBeThere = listOf(
-        listOf("only", "desert", "biomes", "link", "in", "desert"),
-        listOf("overworld", "landmass", "link", "in", "sea"),
-        listOf("overworld", "landmass", "link", "in", "villages"),
-        listOf("overworld", "landmass", "link", "in", "jungle"),
+        listOf("no", "villages", "structures", "arrival", "in", "villages"),
+        listOf("no", "structures", "arrival", "in", "villages"),
+        listOf("only", "desert", "biomes", "arrival", "in", "jungle"),
+        listOf("gentle", "landmass", "arrival", "in", "gentle", "landmass"),
+        listOf("only", "desert", "biomes", "arrival", "in", "desert"),
+        listOf("overworld", "landmass", "arrival", "in", "sea"),
+        listOf("overworld", "landmass", "arrival", "in", "villages"),
+        listOf("overworld", "landmass", "arrival", "in", "jungle"),
     )
 
     for ((book, rulingWord) in ruledOut) {

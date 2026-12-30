@@ -170,6 +170,10 @@ class AgeBiomeSource(
     fun climateAt(climate: Climate.Sampler, blockX: Int, blockY: Int, blockZ: Int): Climate.TargetPoint =
         asThisAgeSeesIt(climate).sample(QuartPos.fromBlock(blockX), QuartPos.fromBlock(blockY), QuartPos.fromBlock(blockZ))
 
+    /** Whether [biome] is one the Age's own climate, land or sea hands out, rather than one a book's `arrival` alone would put there. */
+    fun growsOfItself(biome: Holder<Biome>): Boolean =
+        biome in under.possibleBiomes() || bands.any { it.biome == biome } || biome in laidAfterTheFill || volumes.any { it is LandformBiome && it.biome == biome }
+
     /** The world below's own, plus anything only a [BiomeBand] or the generator hands out — in no table, so it must be said. */
     override fun collectPossibleBiomes(): Stream<Holder<Biome>> =
         Stream.concat(

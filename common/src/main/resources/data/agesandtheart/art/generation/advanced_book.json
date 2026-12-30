@@ -89,11 +89,11 @@
       {"produce":["age","archipelagic","landmass","palm_beach","teeming","parrot","everywhere","tropical","climate"]}
     ],
     "linked_age": [
-      {"produce":["age","[land]","link","in","lush_caves","bright","stars"]},
-      {"produce":["age","archipelagic","landmass","link","in","sea","[colour]","waters"]},
-      {"produce":["age","[land]","link","in","villages","[colour]","sky"]},
-      {"produce":["age","link","in","axolotl","large","chambered","underground"]},
-      {"produce":["age","[warm_land]","link","in","jungle","tropical","climate"]}
+      {"produce":["age","[land]","arrival","in","lush_caves","bright","stars"]},
+      {"produce":["age","archipelagic","landmass","arrival","in","sea","[colour]","waters"]},
+      {"produce":["age","[land]","arrival","near","villages","[colour]","sky"]},
+      {"produce":["age","arrival","in","axolotl","large","chambered","underground"]},
+      {"produce":["age","[warm_land]","arrival","in","jungle","tropical","climate"]}
     ],
     "herded_age": [
       {"produce":["age","[land]","herds","of","parrot","jungle","biomes"]},

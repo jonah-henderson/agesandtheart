@@ -5,6 +5,7 @@ import co.voik.agesandtheart.age.AgeTemplate
 import co.voik.agesandtheart.age.Flaw
 import co.voik.agesandtheart.age.Instability
 import co.voik.agesandtheart.age.LinkAnchor
+import co.voik.agesandtheart.age.strikes
 import co.voik.agesandtheart.age.Register
 import co.voik.agesandtheart.age.Seam
 import co.voik.agesandtheart.age.Spread
@@ -160,8 +161,8 @@ object Resolver {
 
     /**
      * A link asked to arrive in what the Age plainly cannot hold: a landform it does not stand on, a sea of nothing, or
-     * a biome, structure, feature or creature the book struck, emptied or left out of an `only`. Charged with the words
-     * that ruled it out. A search that finds nothing near goes uncharged, since no world is read here.
+     * a biome, structure, feature or creature the book struck by name. Charged with the words that ruled it out. One an
+     * `only` merely leaves out is the exception the book makes to it, and is there.
      */
     private fun Resolving.linkInWhatCannotBeThere(composition: AgeComposition, ofTheWholeAge: List<Landing>): List<Flaw> {
         val anchor = composition.linkIn ?: return emptyList()
@@ -179,22 +180,8 @@ object Resolver {
             val standsOnNoneOfThem = composition.terrains.none { it.key in anchor.members }
             return speakingTo(Aspect.TERRAIN).takeIf { standsOnNoneOfThem }
         }
-        val pool = aspect.pool ?: return null
-        val asked = composition.optionsFor(aspect, 0).skewOn(pool)
-        fun isLeftOut(member: String): Boolean {
-            val struck = member in asked.struck
-            val notKept = asked.startsFromNothing && asked.wanted.none { it.value == member }
-            return struck || notKept
-        }
-        if (!anchor.members.all(::isLeftOut)) return null
-        fun leavesOut(landing: Landing): Boolean {
-            val narrows = landing.polarity != Polarity.ASSERTED
-            val excludes = landing.effects.any { it is Effect.Excludes }
-            val empties = landing.effects.any { effect ->
-                (effect is Effect.Chooses && effect.member == Pool.NOTHING) || (effect is Effect.Admits && Pool.NOTHING in effect.members)
-            }
-            return narrows || excludes || empties
-        }
+        if (!composition.strikes(anchor)) return null
+        fun leavesOut(landing: Landing) = landing.polarity == Polarity.EXCEPT || landing.effects.any { it is Effect.Excludes }
         return speakingTo(aspect).filter(::leavesOut)
     }
 

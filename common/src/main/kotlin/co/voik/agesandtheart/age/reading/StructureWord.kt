@@ -3,9 +3,12 @@ package co.voik.agesandtheart.age.reading
 import co.voik.agesandtheart.age.LinkAnchor
 import co.voik.agesandtheart.age.aspect.Aspect
 import co.voik.agesandtheart.age.aspect.Polarity
+import co.voik.agesandtheart.age.aspect.Terrain
 import co.voik.agesandtheart.age.resolution.Effect
+import co.voik.agesandtheart.age.words.CoreConcepts
 import co.voik.agesandtheart.age.words.Offer
 import co.voik.agesandtheart.age.words.Sense
+import co.voik.agesandtheart.age.words.Value
 import co.voik.agesandtheart.location
 import net.minecraft.resources.Identifier
 
@@ -117,23 +120,50 @@ sealed interface StructureWord {
         }
     }
 
-    /** Where a link into the Age arrives, read with the `in` and the anchor after it: `link in jungle`. To become `arrive`. */
-    data object Link : StructureWord {
-        override val id = "link".location()
+    /**
+     * Where a link into the Age arrives, read with the `in` or `near` and the place after it: `arrival in jungle`,
+     * `arrival near villages`. A landform is a place by its describing word, its part's page after it or not: `arrival
+     * in cratered landmass`.
+     */
+    data object Arriving : StructureWord {
+        override val id = "arrival".location()
 
         override fun arrange(at: Int, row: Arranging): Int {
-            val anchorAt = at + 2
-            val isIn = row.structureAt(at + 1) == In
-            val anchor = row.senseAt(anchorAt)?.takeIf { row.isPlainWord(anchorAt) }
-            val part = anchor?.speaksFor
-            if (!isIn || anchor == null || part == null) {
+            val placeAt = at + 2
+            val preposition = row.structureAt(at + 1)
+            val place = row.senseAt(placeAt)?.takeIf { row.isPlainWord(placeAt) }
+            val named = place?.let { thingNamedBy(it) ?: landformNamedBy(it) }
+            if ((preposition != In && preposition != Near) || named == null) {
                 row.dangles(at)
                 return 0
             }
-            val members = anchor.means.filterIsInstance<Effect.Chooses>().filter { it.aspect == part }.map { it.member }.toSet()
-            row.arrival = Arrival(anchorAt, LinkAnchor(part, members))
-            row.binds(at, at + 1, anchorAt)
-            return 2
+            row.arrival = Arrival(placeAt, named.copy(isNear = preposition == Near))
+            val isALandformOfTheLand = named.aspect == Aspect.TERRAIN && !place.endsAPhrase && row.isThePageOf(Aspect.TERRAIN, placeAt + 1)
+            val last = if (isALandformOfTheLand) placeAt + 1 else placeAt
+            row.binds(*(at..last).toList().toIntArray())
+            return last - at
+        }
+
+        private fun thingNamedBy(sense: Sense): LinkAnchor? {
+            val part = sense.speaksFor ?: return null
+            val members = sense.means.filterIsInstance<Effect.Chooses>().filter { it.aspect == part }.map { it.member }.toSet()
+            return LinkAnchor(part, members)
+        }
+
+        private fun landformNamedBy(sense: Sense): LinkAnchor? {
+            val offered = sense.offers.filter { it.concept == CoreConcepts.MEMBER }.mapNotNull { (it.value as? Value.Text)?.text }
+            val landforms = offered.filter { named -> Terrain.entries.any { it.key == named } }.toSet()
+            return if (landforms.isEmpty()) null else LinkAnchor(Aspect.TERRAIN, landforms)
+        }
+    }
+
+    /** Beside the place after it, read by the `arrival` before it: `arrival near villages`. Alone it says nothing. */
+    data object Near : StructureWord {
+        override val id = "near".location()
+
+        override fun arrange(at: Int, row: Arranging): Int {
+            row.dangles(at)
+            return 0
         }
     }
 
@@ -177,7 +207,7 @@ sealed interface StructureWord {
 object StructureWords {
     val ALL: List<StructureWord> = listOf(
         StructureWord.Age, StructureWord.And, StructureWord.Of, StructureWord.In, StructureWord.Everywhere,
-        StructureWord.Link, StructureWord.Only, StructureWord.No, StructureWord.All,
+        StructureWord.Arriving, StructureWord.Near, StructureWord.Only, StructureWord.No, StructureWord.All,
     )
 
     val IDS: Set<Identifier> = ALL.map(StructureWord::id).toSet()

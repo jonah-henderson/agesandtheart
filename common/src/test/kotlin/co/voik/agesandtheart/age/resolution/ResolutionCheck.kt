@@ -314,6 +314,10 @@ class ResolutionCheck : FunSpec({
         check(worldOf("end age") == (AgeTemplate.DARK_VOID to listOf(Terrain.END))) { "end was ${worldOf("end age")}" }
         check(worldOf("infernal age") == worldOf("nether age")) { "the retired infernal read as ${worldOf("infernal age")}" }
         check(worldOf("dark_void age") == worldOf("end age")) { "the retired dark_void read as ${worldOf("dark_void age")}" }
+        fun arrivalOf(row: String) = resolved(row).composition.linkIn
+        check(arrivalOf("link in jungle age") == arrivalOf("arrival in jungle age") && arrivalOf("link in jungle age") != null) {
+            "the retired link read as ${arrivalOf("link in jungle age")}"
+        }
     }
 
     test("what the reading charged and dropped reaches the instability, and the cost is every page's ink") {

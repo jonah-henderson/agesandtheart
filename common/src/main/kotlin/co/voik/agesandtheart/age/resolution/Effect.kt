@@ -90,7 +90,7 @@ sealed interface Effect {
         override val narrows get() = true
     }
 
-    /** Where a link into the Age arrives — `link in jungle`. */
+    /** Where a link into the Age arrives — `arrival in jungle`. */
     data class LinksIn(val anchor: LinkAnchor) : Effect {
         override val narrows get() = false
     }

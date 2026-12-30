@@ -359,7 +359,7 @@ internal object TerrainInstruments {
             ),
         )
 
-    /** `/age arrival <name>` — where a link into the Age puts you, and what its `link in` named. */
+    /** `/age arrival <name>` — where a link into the Age puts you, and what its `arrival` named. */
     private fun arrivalSubcommand(): LiteralArgumentBuilder<CommandSourceStack> =
         reporting("arrival") { reportFor ->
             ageNameArgument().executes { context ->
@@ -370,7 +370,7 @@ internal object TerrainInstruments {
                 val anchor = age.recipe.composition?.linkIn
                 report.fact("at", listOf(at.x, at.y, at.z)) { "A link into '$name' arrives at ${at.x} ${at.y} ${at.z}" }
                 report.fact("link_in", anchor?.let { "${it.aspect.page} ${it.members.joinToString(" ")}".trim() }) {
-                    anchor?.let { "  as its book's link in ${it.aspect.page} ${it.members.joinToString(" ")}" } ?: "  its book named nowhere"
+                    anchor?.let { "  as its book's arrival ${it.aspect.page} ${it.members.joinToString(" ")}" } ?: "  its book named nowhere"
                 }
                 report.finish()
                 SUCCESS

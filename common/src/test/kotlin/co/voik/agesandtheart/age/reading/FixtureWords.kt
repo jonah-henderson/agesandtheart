@@ -34,7 +34,7 @@ object FixtureWords {
         "age" to """{ "behaviour": "age", "terminal": true, "accepts": [
             { "concept": "template", "becomes": [ { "template": "$" } ] }, { "concept": "ban", "becomes": [ { "bans": "$" } ] } ] }""",
         "and" to """{ "behaviour": "and" }""", "of" to """{ "behaviour": "of" }""", "in" to """{ "behaviour": "in" }""",
-        "everywhere" to """{ "behaviour": "everywhere" }""", "link" to """{ "behaviour": "link" }""",
+        "everywhere" to """{ "behaviour": "everywhere" }""", "arrival" to """{ "behaviour": "arrival" }""", "near" to """{ "behaviour": "near" }""",
         "only" to """{ "behaviour": "only" }""", "no" to """{ "behaviour": "no" }""",
 
         // The parts' own pages.

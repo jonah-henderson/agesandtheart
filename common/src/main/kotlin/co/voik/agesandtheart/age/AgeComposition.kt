@@ -60,7 +60,7 @@ data class AgeComposition(
     val banned: Set<String> = emptySet(),
     /** What every solid block of the Age is, `all stone age`, or null where the book made it wholly of nothing. */
     val wholly: MadeWholly? = null,
-    /** What a link into the Age arrives at, where the book said — `link in jungle` — and where it did not, nothing. */
+    /** What a link into the Age arrives at, where the book said — `arrival in jungle` — and where it did not, nothing. */
     val linkIn: LinkAnchor? = null,
 ) : AgeParts {
     override val letsSnowFall: Boolean get() = WeatherBans.letSnowFall(banned)

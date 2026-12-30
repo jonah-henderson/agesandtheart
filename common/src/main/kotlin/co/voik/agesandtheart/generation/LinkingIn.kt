@@ -4,6 +4,7 @@ import co.voik.agesandtheart.age.AgeRecipe
 import co.voik.agesandtheart.age.LinkAnchor
 import co.voik.agesandtheart.age.aspect.Aspect
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.core.Holder
 import net.minecraft.core.HolderSet
 import net.minecraft.core.QuartPos
@@ -15,12 +16,18 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.attribute.EnvironmentAttributes
 import net.minecraft.world.entity.MobCategory
 import net.minecraft.world.level.biome.Biome
+import net.minecraft.world.level.biome.BiomeGenerationSettings
 import net.minecraft.world.level.biome.MobSpawnSettings
+import net.minecraft.world.level.chunk.ChunkGenerator
+import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.level.levelgen.Heightmap
+import net.minecraft.world.level.levelgen.structure.BoundingBox
 import net.minecraft.world.level.levelgen.structure.Structure
+import net.minecraft.world.level.levelgen.structure.StructurePiece
+import net.minecraft.world.level.levelgen.structure.StructureStart
 
 /**
- * Where `link in <anchor>` arrives: the anchor nearest the origin within [REACH], found off the generator, never off
+ * Where `arrival in <place>` arrives: the anchor nearest the origin within [REACH], found off the generator, never off
  * generated ground — a biome, a structure, the sea, or a biome where a feature or a creature can appear — and the
  * spot to stand there: on the surface, or in the open below it where what was named lies underground.
  */
@@ -29,15 +36,90 @@ object LinkingIn {
     /** Where a link arrives for [anchor], the block the visitor's feet are in, or null where none is within [REACH]. */
     fun arrivalAt(level: ServerLevel, recipe: AgeRecipe, anchor: LinkAnchor): BlockPos? {
         fun onTheSurface(found: BlockPos?) = found?.let { Ages.footingIn(level, it.x, it.z) }
+        fun orBeside(found: BlockPos?, isPartOfIt: (Int, Int) -> Boolean): BlockPos? =
+            if (found == null || !anchor.isNear) found else onTheSurface(besideFrom(found, isPartOfIt)) ?: found
         return when (anchor.aspect) {
-            Aspect.TERRAIN -> onTheSurface(nearestTerritory(recipe, anchor.members))
-            Aspect.BIOMES -> inBiome(level) { biome -> anchor.isAnyOf(biome) }
-            Aspect.FEATURES -> inBiome(level) { biome -> growsAnyOf(level, biome, anchor.members) }
-            Aspect.SPAWNS -> inBiome(level) { biome -> spawnsAnyOf(biome, anchor.members) }
-            Aspect.STRUCTURES -> onTheSurface(nearestStructure(level, anchor.members))
-            Aspect.SEA, Aspect.WATERS -> onTheSurface(nearestSea(level))
+            Aspect.TERRAIN -> onTheSurface(nearestTerritory(recipe, anchor.members))?.let { found ->
+                orBeside(found) { x, z -> isTerritoryOf(recipe, anchor.members, x, z) }
+            }
+            Aspect.BIOMES, Aspect.FEATURES, Aspect.SPAWNS -> {
+                val wanted = biomeWanted(level.chunkSource.generator, anchor)
+                val biomes = level.chunkSource.generator.biomeSource.createCachingResolver(level.chunkSource.randomState())
+                val found = inBiome(level, wanted = wanted)
+                orBeside(found) { x, z ->
+                    // No lower than where it was found, or the floor of a pit in the middle of it reads as outside it.
+                    val surface = maxOf(Ages.footingIn(level, x, z).y, found?.y ?: level.seaLevel)
+                    wanted(biomes.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(surface), QuartPos.fromBlock(z)))
+                }
+            }
+            Aspect.STRUCTURES -> {
+                val stood = stoodFor(level)
+                when {
+                    stood == null -> onTheSurface(nearestStructure(level, anchor.members))
+                    anchor.isNear -> beside(level, stood.boundingBox)
+                    else -> middleOf(level, stood)
+                }
+            }
+            Aspect.SEA, Aspect.WATERS -> orBeside(onTheSurface(nearestSea(level))) { x, z -> isSea(level, x, z) }
             else -> null
         }
+    }
+
+    /** The piece of the structure a link arrives inside at [at], or null where it arrives in the open. */
+    fun insideAt(level: ServerLevel, anchor: LinkAnchor, at: BlockPos): BoundingBox? {
+        if (anchor.aspect != Aspect.STRUCTURES || anchor.isNear) return null
+        return stoodFor(level)?.pieces?.map(StructurePiece::getBoundingBox)?.firstOrNull { it.isInside(at) }
+    }
+
+    /** The structure the Age stood for its book's `arrival`, or null where it stood none. */
+    private fun stoodFor(level: ServerLevel): StructureStart? {
+        val place = (level.chunkSource.generator as? AgeChunkGenerator)?.arrivalPlace ?: return null
+        val kinds = place.structures?.value()?.structures()?.map { it.structure().value() } ?: return null
+        val at = place.placement.at
+        val chunk = level.getChunk(at.x, at.z, ChunkStatus.STRUCTURE_STARTS, true) ?: return null
+        return kinds.firstNotNullOfOrNull { kind -> chunk.getStartForStructure(kind)?.takeIf(StructureStart::isValid) }
+    }
+
+    /**
+     * In the middle of [start]'s first piece: on its floor where it lies under the ground or was raised off it, and
+     * otherwise level with the ground, since some pieces are given a height only as they are built.
+     */
+    private fun middleOf(level: ServerLevel, start: StructureStart): BlockPos {
+        val piece = start.pieces.first().boundingBox
+        val ground = Ages.footingIn(level, piece.center.x, piece.center.z)
+        val isRaised = (level.chunkSource.generator as? AgeChunkGenerator)?.raisesOffTheGround(start.structure) == true
+        val isUnderTheGround = piece.maxY() < ground.y
+        return if (isUnderTheGround || isRaised) ground.atY(piece.minY() + 1) else ground
+    }
+
+    /** On land a short walk outside [box], on whichever side has some, looking level with its foot first. */
+    private fun beside(level: ServerLevel, box: BoundingBox): BlockPos {
+        val across = box.xSpan / 2 + A_SHORT_WALK
+        val along = box.zSpan / 2 + A_SHORT_WALK
+        val sides = listOf(0 to 1, 1 to 0, 0 to -1, -1 to 0, 1 to 1, 1 to -1, -1 to 1, -1 to -1)
+            .map { (dx, dz) -> (box.center.x + dx * across) to (box.center.z + dz * along) }
+        val (x, z) = sides.firstOrNull { (x, z) -> !isSea(level, x, z) } ?: sides.first()
+        return Ages.footingIn(level, x, z)
+    }
+
+    /** The nearest column to [from] that is no part of what is there, or null where all within [EDGE_REACH] is. */
+    private fun besideFrom(from: BlockPos, isPartOfIt: (Int, Int) -> Boolean): BlockPos? =
+        BlockPos.spiralAround(BlockPos.ZERO, EDGE_REACH / EDGE_STEP, Direction.EAST, Direction.SOUTH).asSequence()
+            .map { BlockPos(from.x + it.x * EDGE_STEP, 0, from.z + it.z * EDGE_STEP) }
+            .firstOrNull { !isPartOfIt(it.x, it.z) }
+
+    /** Whether a biome is what [anchor] names, or holds the creature or feature it names as [generator]'s Age has them. */
+    fun biomeWanted(generator: ChunkGenerator, anchor: LinkAnchor): (Holder<Biome>) -> Boolean = when (anchor.aspect) {
+        Aspect.FEATURES -> { biome -> growsAnyOf(generator.generationSettingsGetter.apply(biome), anchor.members) }
+        else -> biomeWantedOfItself(anchor) ?: { false }
+    }
+
+    /** The same of a biome as its pack wrote it, or null where [anchor] names nothing a biome holds. */
+    fun biomeWantedOfItself(anchor: LinkAnchor): ((Holder<Biome>) -> Boolean)? = when (anchor.aspect) {
+        Aspect.BIOMES -> { biome -> anchor.isAnyOf(biome) }
+        Aspect.FEATURES -> { biome -> growsAnyOf(biome.value().generationSettings, anchor.members) }
+        Aspect.SPAWNS -> { biome -> spawnsAnyOf(biome, anchor.members) }
+        else -> null
     }
 
     /**
@@ -101,9 +183,9 @@ object LinkingIn {
             from, reach, BIOME_STEP, BIOME_STEP_UP, wanted, level.chunkSource.randomState(), level,
         )?.first
 
-    /** Whether the Age grows any of [features] in [biome], as its own generator would place them. */
-    private fun growsAnyOf(level: ServerLevel, biome: Holder<Biome>, features: Set<String>): Boolean =
-        level.chunkSource.generator.generationSettingsGetter.apply(biome).features().any { step ->
+    /** Whether any of [features] is among what a biome [grows]. */
+    private fun growsAnyOf(grows: BiomeGenerationSettings, features: Set<String>): Boolean =
+        grows.features().any { step ->
             step.any { placed -> placed.unwrapKey().map { it.identifier().toString() in features }.orElse(false) }
         }
 
@@ -139,6 +221,13 @@ object LinkingIn {
         return outward(TERRITORY_STEP) { x, z -> map.memberAt(x, z) in wanted }
     }
 
+    private fun isTerritoryOf(recipe: AgeRecipe, landforms: Set<String>, x: Int, z: Int): Boolean {
+        val composition = recipe.composition ?: return true
+        if (composition.terrains.size == 1) return true
+        val map = recipe.character.mapFor(Aspect.TERRAIN, composition.spreadOf(Aspect.TERRAIN), recipe.seed)
+        return composition.terrains[map.memberAt(x, z)].key in landforms
+    }
+
     /** The first column [holds] that a walk outward from the origin a ring of [step] at a time reaches, within [REACH]. */
     private fun outward(step: Int, holds: (Int, Int) -> Boolean): BlockPos? {
         for (ring in 0..REACH / step) {
@@ -152,16 +241,22 @@ object LinkingIn {
     }
 
     /** The nearest column whose surface is the sea, walked outward a ring at a time. */
-    private fun nearestSea(level: ServerLevel): BlockPos? {
+    private fun nearestSea(level: ServerLevel): BlockPos? = outward(SEA_STEP) { x, z -> isSea(level, x, z) }
+
+    private fun isSea(level: ServerLevel, x: Int, z: Int): Boolean {
         val generator = level.chunkSource.generator
         val randomState = level.chunkSource.randomState()
-        fun isSea(x: Int, z: Int): Boolean {
-            val surface = generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, level, randomState)
-            val floor = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, randomState)
-            return surface > floor
-        }
-        return outward(SEA_STEP, ::isSea)
+        val surface = generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, level, randomState)
+        val floor = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, randomState)
+        return surface > floor
     }
+
+    /** How far outside a structure a link near it arrives. */
+    private const val A_SHORT_WALK = 32
+
+    /** How far the edge of a biome, a landform or the sea is looked for, for a link near it. */
+    private const val EDGE_REACH = 1024
+    private const val EDGE_STEP = 16
 
     /** How far above and below the height a biome was found at its standing room is looked for. */
     private const val CAVE_REACH = 24

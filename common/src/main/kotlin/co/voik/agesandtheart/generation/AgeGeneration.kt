@@ -31,6 +31,7 @@ import co.voik.agesandtheart.worldgen.biome.BiomeBand
 import co.voik.agesandtheart.worldgen.field.Fault
 import co.voik.agesandtheart.worldgen.field.SurfacingStrategy
 import co.voik.agesandtheart.worldgen.biome.BiomeVolume
+import co.voik.agesandtheart.worldgen.biome.LandformBiome
 import co.voik.agesandtheart.worldgen.field.RegionMap
 import co.voik.agesandtheart.worldgen.field.Regions
 import co.voik.agesandtheart.worldgen.field.Reconciled
@@ -303,6 +304,7 @@ object AgeGeneration {
         // many terrains carve it up.
         val biomeOptions = composition.optionsFor(Aspect.BIOMES, 0)
         val biomeStretch = Biomes.stretchIn(biomeOptions, seed)
+        val arrivalPlace = if (recipe.generatorVersion < FIRST_GENERATOR_PROMISING_AN_ARRIVAL) null else ArrivalPlace.of(server, composition, seed)
         // **The world the book was written over decides which biomes there are to choose between.**
         // This was the overworld's list for every Age, so an infernal one grew overworld biomes over
         // nether rock — and the overworld's features with them (Jonah, 2026-08-14, walked).
@@ -385,7 +387,10 @@ object AgeGeneration {
                         },
                 ),
             )
-            .holding(if (grounds == null) emptyList() else landformBiomesIn(server, composition, ground, seed, table, sea))
+            .holding(
+                (if (grounds == null) emptyList() else landformBiomesIn(server, composition, ground, seed, table, sea)) +
+                    listOfNotNull(arrivalPlace?.patch),
+            )
         val structuresBuilt = Structures.structureSets(
             server,
             composition.optionsFor(Aspect.STRUCTURES, 0),
@@ -395,7 +400,7 @@ object AgeGeneration {
             salt = seed,
         )
         val structurePlaces = if (recipe.generatorVersion < FIRST_GENERATOR_PUTTING_THINGS_IN_A_BIOME) null else {
-            StructurePlaces.of(server, composition.optionsFor(Aspect.STRUCTURES, 0), structuresBuilt, biomeSource.possibleBiomes(), seed)
+            StructurePlaces.of(server, composition.optionsFor(Aspect.STRUCTURES, 0), structuresBuilt, biomeSource.possibleBiomes(), seed, arrivalPlace)
         }
         return AgeChunkGenerator(
             biomeSource,
@@ -509,6 +514,7 @@ object AgeGeneration {
             incongruity = Incongruity.of(composition),
             structureHomes = structureHomesIn(composition, biomeSource, seed),
             structurePlaces = structurePlaces,
+            arrivalPlace = arrivalPlace,
             vanillasAbyss = vanillasAbyss,
             seaIsWater = seaIsWater,
             structuresBuiltOf = StructureMaterials.Written.of(composition.optionsFor(Aspect.STRUCTURES), seed),
@@ -954,6 +960,9 @@ object AgeGeneration {
     /** The first generator that grows a feature named in homes its own biomes are not (`named_feature_homes`). */
     private const val FIRST_GENERATOR_OF_OTHER_HOMES = 35
 
+    /** The first generator that puts what a book's `arrival` names in the Age ([ArrivalPlace]). */
+    private const val FIRST_GENERATOR_PROMISING_AN_ARRIVAL = 35
+
     /** So which sea wins is decorrelated from everything else this seed decides. */
     private const val WATERLINE_SALT = 0x5EA_1E7EL
 
@@ -1232,7 +1241,7 @@ object AgeGeneration {
         val biomes = server.registryAccess().lookupOrThrow(Registries.BIOME)
         return composition.terrains.flatMapIndexed { member, terrain ->
             terrain.ownBiomes(composition.optionsFor(Aspect.TERRAIN, member), saltFor(seed, member), table, sea).map { (biome, where) ->
-                BiomeVolume(biomes.getOrThrow(biome), onlyIn(member, where, ground, composition.terrains.size))
+                LandformBiome(biomes.getOrThrow(biome), onlyIn(member, where, ground, composition.terrains.size))
             }
         }
     }

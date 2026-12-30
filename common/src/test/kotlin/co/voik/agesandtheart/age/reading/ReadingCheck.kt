@@ -125,9 +125,11 @@ class ReadingCheck : FunSpec({
         check(read("red and villages age").fateOf("and") == Fate.Dangles) { "`and` joined a colour to a thing" }
     }
 
-    test("`in` sites the thing before it, and `link in` sets where a link arrives") {
+    test("`in` sites the thing before it, and `arrival in` sets where a link arrives") {
         check(read("beautiful plants in jungle age").phrase("plants")?.sitedIn == Identifier.parse("minecraft:jungle"))
-        check(read("link in jungle age").arrival?.anchor == LinkAnchor(Aspect.BIOMES, setOf("minecraft:jungle")))
+        check(read("arrival in jungle age").arrival?.anchor == LinkAnchor(Aspect.BIOMES, setOf("minecraft:jungle")))
+        check(read("arrival near jungle age").arrival?.anchor == LinkAnchor(Aspect.BIOMES, setOf("minecraft:jungle"), isNear = true))
+        check(read("near jungle age").fateOf("near") == Fate.Dangles) { "`near` with no arrival before it bound something" }
         check(read("everywhere age").fateOf("everywhere") == Fate.Dangles) { "`everywhere` with nothing before it bound something" }
     }
 
