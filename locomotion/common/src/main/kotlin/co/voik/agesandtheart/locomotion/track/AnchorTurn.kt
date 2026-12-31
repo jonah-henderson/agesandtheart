@@ -83,6 +83,9 @@ data class AnchorTurn(
         return with(axis, turnedTo)
     }
 
+    /** With its yaw a quarter turn on from [aim], the way the anchor aims now. */
+    fun turnedAQuarter(aim: Vec3): AnchorTurn = with(Axis.YAW, stepsOf(Axis.YAW, aim) + (QUARTER_TURN_DEGREES / Axis.YAW.stepDegrees).roundToInt())
+
     /**
      * Squared to the world from [aim], the way the anchor aims now: level and along the nearest of north, south, east and
      * west, or straight up or down where it aims nearer upright than level, unrolled and its track through its middle.

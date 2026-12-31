@@ -55,14 +55,15 @@ object LongLaying {
         val cells = inBetween.map { it.at }
         val meetsItself = cells.distinct().size < cells.size || to in cells
         if (meetsItself || cells.any { it in network.anchors || !canBePlaced(it, level) }) {
-            return LayingPreview(from, to, whole.network, null, whole.spans, cells, "cannot_place", whole.edgeTurns, inBetween)
+            return LayingPreview(from, to, whole.network, null, whole.spans, cells, "cannot_place", whole.edgeTurns, inBetween, whole.isToNew)
         }
         val ends = listOf(from, to).fold(network.withAnchor(to)) { sofar, end -> sofar.withTurn(end, whole.network.turnOf(end)) }
         val placed = inBetween.fold(ends) { sofar, anchor -> sofar.withAnchor(anchor.at).withTurn(anchor.at, anchor.turn).withAimHeld(anchor.at, anchor.aim) }
         val spans = (listOf(from) + cells + to).zipWithNext().fold(emptyList<LayingPreview>()) { sofar, (start, end) ->
             val leavingHere = if (start == from) leaving else Leaving.FREE_SIDE
             val reached = sofar.lastOrNull()?.network ?: placed
-            sofar + LayingPreview.ofOneSpan(reached, start, end, gauge, AnchorTurn.NONE, level, car, leavingHere, lettingGoOf, alignsEdges = false)
+            val isToNew = end == to && whole.isToNew
+            sofar + LayingPreview.ofOneSpan(reached, start, end, gauge, AnchorTurn.NONE, level, car, leavingHere, lettingGoOf, alignsEdges = false, isToNew = isToNew)
         }
         return LayingPreview(
             from = from,
@@ -73,6 +74,7 @@ object LongLaying {
             alsoPlaced = cells,
             edgeTurns = whole.edgeTurns,
             inBetween = inBetween,
+            isToNew = whole.isToNew,
         )
     }
 

@@ -29,7 +29,7 @@ class ShapedSpan(val link: Link, val track: Track, val faults: Set<SpanFault>, v
  * every span it would lay or reshape. Laid further than one span reaches, it is several, through the anchors [inBetween];
  * and a straight course is several more. Either is through all the anchors [alsoPlaced] on the way, and may be refused as a
  * whole for [courseProblem]. Wide track moves the anchors at its ends onto a block's edge, turned as
- * [edgeTurns] says.
+ * [edgeTurns] says. [isToNew] where the anchor at [to] is placed by laying it. Rail supports are left out of its [network].
  */
 class LayingPreview(
     val from: BlockPos,
@@ -41,6 +41,7 @@ class LayingPreview(
     val courseProblem: String? = null,
     val edgeTurns: Map<BlockPos, AnchorTurn> = emptyMap(),
     val inBetween: List<LongLaying.InBetween> = emptyList(),
+    val isToNew: Boolean = false,
 ) {
     /** How many spans it lays, each a track item. */
     val spansLaid: Int get() = alsoPlaced.size + 1
@@ -57,6 +58,7 @@ class LayingPreview(
          * track goes on the edge of the blocks to [side] of the span, where neither end says which. Where it [squaresEnds], both
          * ends of the span are squared to the world as it would leave them, unless one is a turntable's pivot, wide track keeping
          * the offset that sets it on its edge. Further than one span reaches, it is laid in several as [LongLaying] splits it.
+         * [isToNew] is given where the anchor at [to] has just been placed for this.
          */
         fun of(
             network: TrackNetwork,
@@ -70,12 +72,14 @@ class LayingPreview(
             lettingGoOf: Set<BlockPos> = emptySet(),
             side: Int = 1,
             squaresEnds: Boolean = false,
+            isToNew: Boolean = to !in network.anchors,
         ): LayingPreview {
+            val track = network.withoutSupports()
             if (LongLaying.isWithinASpan(from, to)) {
-                return ofOneSpan(network, from, to, gauge, newAnchorTurn, level, car, leaving, lettingGoOf, side, squaresEnds)
+                return ofOneSpan(track, from, to, gauge, newAnchorTurn, level, car, leaving, lettingGoOf, side, squaresEnds, isToNew = isToNew)
             }
-            val whole = ofOneSpan(network, from, to, gauge, newAnchorTurn, level, null, leaving, lettingGoOf, side, squaresEnds, Double.POSITIVE_INFINITY)
-            return if (whole.refusal != null) whole else LongLaying.split(whole, network, gauge, level, car, leaving, lettingGoOf)
+            val whole = ofOneSpan(track, from, to, gauge, newAnchorTurn, level, null, leaving, lettingGoOf, side, squaresEnds, Double.POSITIVE_INFINITY, isToNew = isToNew)
+            return if (whole.refusal != null) whole else LongLaying.split(whole, track, gauge, level, car, leaving, lettingGoOf)
         }
 
         /** As [of], in one span no longer than [longest], wide track put on an edge only where it [alignsEdges]. */
@@ -93,14 +97,15 @@ class LayingPreview(
             squaresEnds: Boolean = false,
             longest: Double = TrackNetwork.MAX_SPAN,
             alignsEdges: Boolean = true,
+            isToNew: Boolean = to !in network.anchors,
         ): LayingPreview {
             if (from == to) return LayingPreview(from, to, network, LinkRefusal.SAME_ANCHOR, emptyList())
             val isNewAnchor = to !in network.anchors
             val placed = if (isNewAnchor) network.withAnchor(to).withTurn(to, newAnchorTurn) else network
             val before = if (gauge.runsAlongAnEdge && alignsEdges) WideEdges.aligned(placed, from, to, side) else placed
             val edgeTurns = listOf(from, to).filter { before.turnOf(it) != placed.turnOf(it) }.associateWith(before::turnOf)
-            val refusal = (before.linked(from, to, gauge, longest, leaving = leaving, lettingGoOf = lettingGoOf) as? TrackNetwork.Result.Refused)?.why
-            val (linked, laid) = before.withLink(from, to, gauge, leaving = leaving, lettingGoOf = lettingGoOf)
+            val refusal = (before.linked(from, to, gauge, longest, leaving = leaving, lettingGoOf = lettingGoOf, isToNew = isToNew) as? TrackNetwork.Result.Refused)?.why
+            val (linked, laid) = before.withLink(from, to, gauge, leaving = leaving, lettingGoOf = lettingGoOf, isToNew = isToNew)
             val squaredTurns = if (squaresEnds && refusal == null) {
                 fun squared(anchor: BlockPos): AnchorTurn {
                     val turn = linked.turnOf(anchor)
@@ -121,7 +126,7 @@ class LayingPreview(
                     val blocked = car?.takeIf { it.holding.mounting.gauge == link.gauge }?.let { CarRoom.firstBlocked(track, it, level) }
                     ShapedSpan(link, track, SpanFault.of(track), blocked?.pose, car?.takeIf { blocked != null })
                 }
-            return LayingPreview(from, to, after, refusal, spans, edgeTurns = edgeTurns + squaredTurns)
+            return LayingPreview(from, to, after, refusal, spans, edgeTurns = edgeTurns + squaredTurns, isToNew = isToNew)
         }
     }
 }

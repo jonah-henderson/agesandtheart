@@ -121,6 +121,10 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         return InteractionResult.SUCCESS
     }
 
+    /** Whether [player] looks at a seat or a door of it they would use by clicking. */
+    fun hasSomethingToUse(player: Player): Boolean =
+        !player.isSecondaryUseActive && (canAddPassenger(player) && seatClicked(player) != null || doorClicked(player) != null)
+
     /** The free seat [player] clicks, the nearest where their look passes through more than one, and how far, squared. */
     private fun seatClicked(player: Player): Pair<Int, Double>? {
         val here = pose ?: return null
@@ -315,7 +319,7 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
             else -> line()?.let { StandingSeen.isStanding(level, it, body()) } == true
         }
 
-    /** Clicked where it does not stand as blocks; never by a player of this client laying track or building a car, who clicks past it. */
+    /** Clicked where it does not stand as blocks; never by a player of this client laying track or building a car, who clicks past it to all but its seats and doors from inside. */
     override fun isPickable(): Boolean {
         val isClickedPast = level().isClientSide && isClickedPastOnThisClient
         return !isRemoved && !isStandingAsBlocks && !isClickedPast
@@ -338,7 +342,7 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     override fun readAdditionalSaveData(input: ValueInput) = Unit
 
     companion object {
-        /** Whether the player of this client holds what lays track or builds a car; set each tick by the client. */
+        /** Whether the player of this client holds what lays track or builds a car, and is not in this one looking at a seat or a door; set each tick by the client. */
         @Volatile
         var isClickedPastOnThisClient = false
 

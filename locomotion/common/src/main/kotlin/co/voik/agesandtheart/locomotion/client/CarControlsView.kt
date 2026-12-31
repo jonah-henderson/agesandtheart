@@ -54,8 +54,9 @@ object CarControlsView {
 
     fun beforeTick(minecraft: Minecraft) {
         val player = minecraft.player
-        RailCar.isClickedPastOnThisClient = player != null && InteractionHand.entries.any { isForBuilding(player.getItemInHand(it).item) }
         val car = player?.let { it.vehicle as? RailCar ?: CarFrame.carOf(it) }
+        val isBuilding = player != null && InteractionHand.entries.any { isForBuilding(player.getItemInHand(it).item) }
+        RailCar.isClickedPastOnThisClient = isBuilding && car?.hasSomethingToUse(player) != true
         val pose = car?.pose
         val line = car?.let { LinesSeen.line(it.level(), it.lineId) }
         val seat = (player?.vehicle as? RailCar)?.seatOf(player)

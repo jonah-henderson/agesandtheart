@@ -288,7 +288,8 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
 
     /**
      * Lays a span from [from] to [to] with rails at [gauge], or says why it cannot be laid; the track already at either
-     * keeping its shape where [holdsLaidTrack] but at [lettingGoOf], and leaving [from] as [leaving] says.
+     * keeping its shape where [holdsLaidTrack] but at [lettingGoOf], leaving [from] as [leaving] says, and [isToNew] where [to]
+     * was placed for it.
      */
     fun link(
         from: BlockPos,
@@ -299,7 +300,8 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         holdsLaidTrack: Boolean = true,
         leaving: Leaving = Leaving.TOWARD,
         lettingGoOf: Set<BlockPos> = emptySet(),
-    ): LinkRefusal? = when (val linked = network.linked(from, to, gauge, longest, holdsLaidTrack, leaving, lettingGoOf)) {
+        isToNew: Boolean = false,
+    ): LinkRefusal? = when (val linked = network.linked(from, to, gauge, longest, holdsLaidTrack, leaving, lettingGoOf, isToNew)) {
         is TrackNetwork.Result.Done -> {
             change(linked.value, level)
             null

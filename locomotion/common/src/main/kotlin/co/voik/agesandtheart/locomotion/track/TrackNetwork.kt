@@ -264,13 +264,34 @@ class TrackNetwork(
         val boostersStillBy = if (links === this.links) boosters else boosters.filterValues { it.spanned in spannedNow }
         val detectorsStillBy = if (links === this.links) detectors else detectors.filterValues { it in spannedNow }
         val oneWaysStillSpanned = if (links === this.links) oneWays else oneWays.filterKeys { it in spannedNow }
-        val changed = TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations, switches, boostersStillBy, detectorsStillBy, spinners, oneWaysStillSpanned, catchCones)
+        fun changedWith(supports: Map<BlockPos, RailSupport>) =
+            TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, supports, dismountStations, switches, boostersStillBy, detectorsStillBy, spinners, oneWaysStillSpanned, catchCones)
+                .keepingTheTracksOf(this)
         val trackMayHaveMoved = links !== this.links || turns !== this.turns || heldAims !== this.heldAims || anchors !== this.anchors || turntables !== this.turntables
-        if (supports.isEmpty() || !trackMayHaveMoved) return changed
-        val stillGripped = supports.filter { (cell, support) -> changed.supportPlaceOf(cell, support) != null }
-        if (stillGripped.size == supports.size) return changed
-        return TrackNetwork(anchors, links, turns, transfers, stops, heldAims, turntables, holdingDocks, orientationBoundaries, stillSpanned, stillGripped, dismountStations, switches, boostersStillBy, detectorsStillBy, spinners, oneWaysStillSpanned, catchCones)
+        if (supports.isEmpty() || !trackMayHaveMoved) return changedWith(supports)
+        val trackBefore = supports.values.map { it.spanned }.distinct().associateWith { spanned -> linkSpanning(spanned)?.let(::spanTrackOf)?.points }
+        val changed = changedWith(supports)
+        fun liesAsItDid(spanned: Set<BlockPos>): Boolean {
+            val points = changed.linkSpanning(spanned)?.let(changed::spanTrackOf)?.points
+            return points != null && points == trackBefore[spanned]
+        }
+        val unmoved = trackBefore.keys.filterTo(HashSet(), ::liesAsItDid)
+        val stillGripped = supports.filter { (cell, support) -> support.spanned in unmoved || changed.supportPlaceOf(cell, support) != null }
+        return if (stillGripped.size == supports.size) changed else changedWith(stillGripped)
     }
+
+    /** Each track made for a span here, by the points it runs through, since a track is slow to measure. */
+    private val tracksByPoints = ConcurrentHashMap<List<TrackPoint>, Track>()
+
+    /** The tracks made for the network this was changed from, used again for each span that lies as it did. */
+    private var tracksBefore: Map<List<TrackPoint>, Track> = emptyMap()
+
+    /** It, using again the tracks made for [before] where its spans lie as they did there. */
+    fun keepingTheTracksOf(before: TrackNetwork): TrackNetwork = also {
+        tracksBefore = if (before.tracksByPoints.isEmpty()) before.tracksBefore else before.tracksByPoints
+    }
+
+    private fun trackThrough(points: List<TrackPoint>): Track = tracksByPoints.computeIfAbsent(points) { tracksBefore[it] ?: Track(it) }
 
     /** Its track divided into sections between places to wait, found as they are asked for. */
     val sections: TrackSections by lazy { TrackSections(this) }
@@ -841,7 +862,11 @@ class TrackNetwork(
 
     /** The network with [link] drawn in [block]'s texture, or its own where null. */
     /** The span running between the anchors [spanned], if any but a turntable's spoke does. */
-    fun linkSpanning(spanned: Set<BlockPos>): Link? = links.firstOrNull { it.spanned == spanned && !isASpoke(it) }
+    fun linkSpanning(spanned: Set<BlockPos>): Link? = linksBySpan[spanned]
+
+    private val linksBySpan: Map<Set<BlockPos>, Link> by lazy {
+        links.filterNot(::isASpoke).groupBy { it.spanned }.mapValues { (_, alike) -> alike.first() }
+    }
 
     /** Where the span [support] grips holds it, for a support in [cell]; null where it no longer passes there. */
     fun supportPlaceOf(cell: BlockPos, support: RailSupport): SupportPlace? {
@@ -853,6 +878,8 @@ class TrackNetwork(
     fun withSupport(cell: BlockPos, support: RailSupport): TrackNetwork = with(supports = supports + (cell to support))
 
     fun withoutSupport(cell: BlockPos): TrackNetwork = with(supports = supports - cell)
+
+    fun withoutSupports(): TrackNetwork = if (supports.isEmpty()) this else with(supports = emptyMap())
 
     /** The support in [cell] drawn in [block]'s texture, or its own where null. */
     fun withSupportLook(cell: BlockPos, block: Block?): TrackNetwork {
@@ -893,7 +920,8 @@ class TrackNetwork(
 
     /**
      * The network with a span from [from] to [to] laid whatever would refuse it, and that span. Where [holdsLaidTrack], each
-     * end that has track already holds the aim it has, so its track keeps its shape. It leaves [from] as [leaving] says.
+     * end that has track already holds the aim it has, so its track keeps its shape. It leaves [from] as [leaving] says, and
+     * reaches [to] as [sideReached] does, [isToNew] where [to] is only now placed.
      */
     fun withLink(
         from: BlockPos,
@@ -902,9 +930,10 @@ class TrackNetwork(
         holdsLaidTrack: Boolean = true,
         leaving: Leaving = Leaving.TOWARD,
         lettingGoOf: Set<BlockPos> = emptySet(),
+        isToNew: Boolean = false,
     ): Pair<TrackNetwork, Link> {
         val holding = if (holdsLaidTrack) withAimsHeldAt(listOf(from, to).filterNot { it in lettingGoOf }) else this
-        val link = Link(End(from, holding.sideLeftBy(from, pointOf(to), leaving)), End(to, holding.sideToward(to, pointOf(from))), gauge)
+        val link = Link(End(from, holding.sideLeftBy(from, pointOf(to), leaving)), End(to, holding.sideReached(to, pointOf(from), isToNew)), gauge)
         return holding.with(links = links + link).centredOnTheirHoops(listOf(from, to)) to link
     }
 
@@ -961,10 +990,11 @@ class TrackNetwork(
         holdsLaidTrack: Boolean = true,
         leaving: Leaving = Leaving.TOWARD,
         lettingGoOf: Set<BlockPos> = emptySet(),
+        isToNew: Boolean = false,
     ): Result<TrackNetwork, LinkRefusal> {
         val isTooFar = from.distSqr(to) > longest * longest
         val isLinkedAlready = linksAt(from).any { it.touches(to) }
-        val (laid, link) = withLink(from, to, gauge, holdsLaidTrack, leaving, lettingGoOf)
+        val (laid, link) = withLink(from, to, gauge, holdsLaidTrack, leaving, lettingGoOf, isToNew)
         fun isTakenByATransfer(end: End) = transfers.any { it.from == end || it.to == end }
         fun isTakenByASpoke(end: End) = linksAt(end).any(::isASpoke)
         fun isFullAt(end: End) = linksAt(end).size >= SPANS_A_SIDE || isTakenByATransfer(end) || isTakenByASpoke(end)
@@ -1068,6 +1098,22 @@ class TrackNetwork(
         }
     }
 
+    /**
+     * The side of [anchor] a span from [point] reaches it by. One that [isNew], or that is pitched with its heading left to the
+     * track, is reached from behind however it is turned, so that turning it turns the track there and never swaps its ends.
+     */
+    private fun sideReached(anchor: BlockPos, point: Vec3, isNew: Boolean): Side {
+        val isPitchedAlongTheTrack = headsAlongItsTrack(anchor) && turnOf(anchor).pitch != null && linksAt(anchor).isEmpty()
+        return if (isNew || isPitchedAlongTheTrack) Side.BACK else sideToward(anchor, point)
+    }
+
+    /** Whether [anchor]'s heading is left to the track laid at it: neither turned nor held, nor upright, where it has none. */
+    private fun headsAlongItsTrack(anchor: BlockPos): Boolean {
+        val turn = turnOf(anchor)
+        val isUpright = abs(turn.pitch ?: 0) == Axis.PITCH.mostSteps
+        return turn.yaw == null && anchor !in heldAims && !isUpright && !isATurntable(anchor)
+    }
+
     /** The side of [anchor] that faces [point], whichever way round track was laid to it. */
     private fun sideToward(anchor: BlockPos, point: Vec3): Side {
         if (isATurntable(anchor)) return Side.FRONT
@@ -1079,10 +1125,11 @@ class TrackNetwork(
 
     /**
      * The side of [anchor], with no spans yet, that a first span [toPoint] would leave facing it by once laid, as the anchor
-     * is turned and its aim then follows that span: the front, where how it is turned leaves both sides facing it alike.
+     * is turned and its aim then follows that span: the front, where its heading is left to the track or how it is turned
+     * leaves both sides facing it alike.
      */
     private fun firstSideToward(anchor: BlockPos, toPoint: Vec3): Side {
-        if (toPoint.lengthSqr() < TOO_SHORT) return Side.FRONT
+        if (toPoint.lengthSqr() < TOO_SHORT || headsAlongItsTrack(anchor)) return Side.FRONT
         val toward = toPoint.normalize()
         fun aimLeftToTheAnchor(side: Side): Vec3 = heldAims[anchor] ?: if (side == Side.FRONT) toward else toward.reverse()
         fun leavingBy(side: Side): Vec3 = turnOf(anchor).aimed(aimLeftToTheAnchor(side)).let { if (side == Side.FRONT) it else it.reverse() }
@@ -1209,22 +1256,23 @@ class TrackNetwork(
     /** Each span of the run of track [link] lies in, from its beginning, each starting with right as the one before ended it. */
     private fun framedRunThrough(link: Link): Map<Link, Track> {
         val run = chainThrough(link.from.anchor, link.gauge) ?: return emptyMap()
-        val start = emptyMap<Link, Track>() to null as Vec3?
         val beginsAtAHoop = isAnUprightSpinnerPoint(run.anchors.first())
         val endsAtAHoop = isAnUprightSpinnerPoint(run.anchors.last())
         val framedFrom = if (endsAtAHoop && !beginsAtAHoop) run.anchors.reversed() else run.anchors
-        return framedFrom.zipWithNext().fold(start) { (framed, rightArriving), (here, next) ->
+        val framed = HashMap<Link, Track>()
+        framedFrom.zipWithNext().fold(null as Vec3?) { rightArriving, (here, next) ->
             val span = linksAt(here).first { it.touches(next) && it.gauge == run.gauge }
             val onward = trackStartingRightAs(listOf(pointAt(here, outwardOf(span, here)), pointAt(next, outwardOf(span, next).reverse())), rightArriving)
             val rightAtNext = onward.rightAt(onward.length)
             val runsWithTheRun = span.from.anchor == here
-            val track = if (runsWithTheRun) onward else trackStartingRightAs(pointsOf(span), rightAtNext.reverse())
-            framed + (span to track) to rightAtNext
-        }.first
+            framed[span] = if (runsWithTheRun) onward else trackStartingRightAs(pointsOf(span), rightAtNext.reverse())
+            rightAtNext
+        }
+        return framed
     }
 
     private fun trackStartingRightAs(points: List<TrackPoint>, right: Vec3?): Track =
-        if (right == null) Track(points) else Track(listOf(points.first().copy(rightWhereUpright = right)) + points.drop(1))
+        trackThrough(if (right == null) points else listOf(points.first().copy(rightWhereUpright = right)) + points.drop(1))
 
     /** How long the track of [link] is, worked out once for this network. */
     fun lengthOf(link: Link): Double = lengthsMade.computeIfAbsent(link) { Track(pointsOf(it)).length }

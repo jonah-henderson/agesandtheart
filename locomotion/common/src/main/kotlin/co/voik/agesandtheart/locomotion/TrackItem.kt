@@ -76,6 +76,8 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
         super.appendHoverText(stack, context, display, lines, flag)
         lines.accept(message("tooltip", Component.keybind(NEXT_AXIS_KEY), Component.keybind(NEXT_NUDGE_KEY)).withStyle(ChatFormatting.GRAY))
         lines.accept(message("tooltip_mode", Component.keybind(LAYING_MODE_KEY)).withStyle(ChatFormatting.GRAY))
+        lines.accept(message("tooltip_square", Component.keybind(SQUARE_KEY)).withStyle(ChatFormatting.GRAY))
+        lines.accept(message("tooltip_hold", Component.keybind(HOLD_PREVIEW_KEY)).withStyle(ChatFormatting.GRAY))
     }
 
     /** Aimed at a turntable's free deck end, attaches track there; sneaking, stops laying. */
@@ -118,6 +120,11 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
         private const val NEXT_AXIS_KEY = "key.${Locomotion.MOD_ID}.next_axis"
         private const val NEXT_NUDGE_KEY = "key.${Locomotion.MOD_ID}.next_nudge"
         private const val LAYING_MODE_KEY = "key.${Locomotion.MOD_ID}.laying_mode"
+        private const val SQUARE_KEY = "key.${Locomotion.MOD_ID}.square_to_the_world"
+        private const val HOLD_PREVIEW_KEY = "key.${Locomotion.MOD_ID}.hold_preview"
+
+        /** How far from a player the anchor of a preview they hold in place may be, in blocks. */
+        const val HELD_WITHIN = 32.0
 
         fun message(what: String, vararg about: Any): MutableComponent = Component.translatable("track.${Locomotion.MOD_ID}.$what", *about)
 
@@ -171,15 +178,15 @@ class TrackItem(val gauge: Gauge, properties: Properties) : Item(properties) {
 
         /**
          * How an anchor placed at [target] for track at [gauge] starts out, turned as [turn] says. One placed [isLone], with
-         * nothing being laid to it, faces the way the player does unless they turned its yaw, and a wide one's track is moved
+         * nothing being laid to it, faces the way the player does, [yRot], unless they turned its yaw, and a wide one's track is moved
          * half a block to whichever side of the player's way [hit] fell, as its rails run along a block's edge, unless the
          * player has already moved it; one laid to is put on the edge its span runs along as [LayingPreview] does.
          */
-        fun startingTurn(gauge: Gauge, player: Player, hit: BlockHitResult, target: BlockPos, turn: AnchorTurn, isLone: Boolean): AnchorTurn {
-            val faced = if (isLone) turn.facing(player.yRot.toDouble(), LOOK_STRIDE_DEGREES) else turn
+        fun startingTurn(gauge: Gauge, yRot: Float, hit: BlockHitResult, target: BlockPos, turn: AnchorTurn, isLone: Boolean): AnchorTurn {
+            val faced = if (isLone) turn.facing(yRot.toDouble(), LOOK_STRIDE_DEGREES) else turn
             val isMovedAlready = turn.east != null || turn.south != null
             if (!gauge.runsAlongAnEdge || isMovedAlready || !isLone) return faced
-            val right = Direction.fromYRot(player.yRot.toDouble()).clockWise.unitVec3
+            val right = Direction.fromYRot(yRot.toDouble()).clockWise.unitVec3
             val isRightOfMiddle = hit.location.subtract(Vec3.atCenterOf(target)).dot(right) >= 0
             return WideEdges.movedAcross(faced, right, if (isRightOfMiddle) HALF_A_BLOCK else -HALF_A_BLOCK)
         }
@@ -225,7 +232,8 @@ object TrackLaying {
 
     private fun isSquaring(player: ServerPlayer): Boolean = player.uuid in squaring
 
-    fun used(player: ServerPlayer, hand: InteractionHand, hit: BlockHitResult, gauge: Gauge, level: ServerLevel) {
+    /** [player] using track in [hand] where [hit] is, looking [yRot] round. */
+    fun used(player: ServerPlayer, hand: InteractionHand, hit: BlockHitResult, gauge: Gauge, level: ServerLevel, yRot: Float = player.yRot) {
         letGoOfAGoneAnchor(player, level)
         val known = laying[player.uuid]
         val from = known?.anchor?.takeIf { known.dimension == level.dimension() && known.gauge == gauge }
@@ -257,7 +265,7 @@ object TrackLaying {
         val placement = TrackItem.placementFor(player, hand, hit)
         if (!placement.canPlace()) return player.sendOverlayMessage(TrackItem.message("cannot_place"))
         val target = placement.clickedPos
-        val startingTurn = TrackItem.startingTurn(gauge, player, hit, target, turnSet, isLone = from == null)
+        val startingTurn = TrackItem.startingTurn(gauge, yRot, hit, target, turnSet, isLone = from == null)
         val side = from?.let { WideEdges.sideOf(it, target, hit.location) } ?: 1
         val preview = from?.let { previewOf(it, target, gauge, startingTurn, level, known.leaving, side, isSquaring(player)) }
         preview?.problem?.let { return TrackItem.tellOf(player, it) }
@@ -265,7 +273,7 @@ object TrackLaying {
         if (preview != null && !TrackSpent.hasEnough(player, gauge, preview.spansLaid)) return player.sendOverlayMessage(TrackItem.message("no_track"))
         if (!placeAnchor(player, hand, hit, target, level)) return player.sendOverlayMessage(TrackItem.message("cannot_place"))
         Tracks.of(level).turn(target, turn, level)
-        if (startsAfresh || from == null) layFrom(player, target, gauge, level) else layTo(player, hand, from, target, gauge, level, turn, known.leaving, side)
+        if (startsAfresh || from == null) layFrom(player, target, gauge, level) else layTo(player, hand, from, target, gauge, level, turn, known.leaving, side, isToNew = true)
     }
 
     /**
@@ -306,10 +314,12 @@ object TrackLaying {
         leaving: Leaving,
         side: Int = 1,
         squaresEnds: Boolean = false,
+        isToNew: Boolean = false,
     ): LayingPreview {
         val lines = RailLines.of(level)
         val car = TrackItem.carThrough(lines.all, from) { lines.bodyOf(it, level) }
-        return LayingPreview.of(Tracks.of(level).network, from, to, gauge, turn, level, car, leaving, side = side, squaresEnds = squaresEnds)
+        val network = Tracks.of(level).network
+        return LayingPreview.of(network, from, to, gauge, turn, level, car, leaving, side = side, squaresEnds = squaresEnds, isToNew = isToNew || to !in network.anchors)
     }
 
     /**
@@ -386,7 +396,8 @@ object TrackLaying {
         var start = preview.from
         fun linkedOn(to: BlockPos): String? {
             val leavingHere = if (start == preview.from) leaving else Leaving.FREE_SIDE
-            return tracks.link(start, to, gauge, level, leaving = leavingHere, lettingGoOf = lettingGoOf)?.key.also { start = to }
+            val isToNew = to == preview.to && preview.isToNew
+            return tracks.link(start, to, gauge, level, leaving = leavingHere, lettingGoOf = lettingGoOf, isToNew = isToNew)?.key.also { start = to }
         }
         for (anchor in preview.inBetween) {
             val hit = BlockHitResult(Vec3.atCenterOf(anchor.at), Direction.UP, anchor.at, false)
@@ -398,7 +409,10 @@ object TrackLaying {
         return linkedOn(preview.to)
     }
 
-    /** Lays track from [from] to [to], wide track on the edge of the blocks to [side] of it where neither end says which. */
+    /**
+     * Lays track from [from] to [to], wide track on the edge of the blocks to [side] of it where neither end says which;
+     * [isToNew] where the anchor at [to] was placed by the same click.
+     */
     private fun layTo(
         player: ServerPlayer,
         hand: InteractionHand,
@@ -409,10 +423,11 @@ object TrackLaying {
         turn: AnchorTurn,
         leaving: Leaving,
         side: Int = 1,
+        isToNew: Boolean = false,
     ) {
         val tracks = Tracks.of(level)
         val squares = isSquaring(player)
-        val preview = previewOf(from, to, gauge, turn, level, leaving, side, squares)
+        val preview = previewOf(from, to, gauge, turn, level, leaving, side, squares, isToNew)
         preview.problem?.let { return TrackItem.tellOf(player, it) }
         if (!TrackSpent.hasEnough(player, gauge, preview.spansLaid)) return player.sendOverlayMessage(TrackItem.message("no_track"))
         for ((anchor, edgeTurn) in preview.edgeTurns) tracks.turn(anchor, edgeTurn, level)

@@ -1,7 +1,6 @@
 package co.voik.agesandtheart.locomotion.client
 
 import com.mojang.blaze3d.vertex.PoseStack
-import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.world.phys.Vec3
 
@@ -11,12 +10,11 @@ import net.minecraft.world.phys.Vec3
  */
 object LooseAnchorGhost {
     fun submit(poseStack: PoseStack, collector: SubmitNodeCollector, camera: Vec3) {
-        val level = Minecraft.getInstance().level ?: return
         val ghost = TrackLayingView.ghost ?: return
         val isLoose = ghost.newAnchor != null && ghost.newAnchor == ghost.from
         if (!isLoose) return
         TrackAnchorRenderer.submitGhost(ghost, camera, poseStack, collector)
-        TrackLayingView.turningMarker(level)?.takeIf { it.anchor == ghost.from }?.let {
+        TrackLayingView.marker?.takeIf { it.anchor == ghost.from }?.let {
             TrackAnchorRenderer.submitMarker(it, camera, poseStack, collector)
         }
     }

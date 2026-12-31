@@ -44,6 +44,7 @@ object ArcHoverLooks {
 
     private fun hoverHere(level: ClientLevel, player: LocalPlayer) {
         if (!ArcHover.isHovering(player)) return
+        if (ArcHover.isAfloat(player)) return letFall(player)
         val support = ArcHover.supportOf(player)
         if (support == null || !support.holdsThemUp) return letFall(player)
         if (support.margin < ArcHover.WARNS_WITHIN) crackle(level, player, support.margin / ArcHover.WARNS_WITHIN)

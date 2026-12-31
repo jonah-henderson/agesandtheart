@@ -46,6 +46,7 @@ object LocomotionPayloads {
         Payloads.Serverbound(TurnAnchorPayload.TYPE, TurnAnchorPayload.STREAM_CODEC, TurnAnchorPayload::handle),
         Payloads.Serverbound(SwitchSidePayload.TYPE, SwitchSidePayload.STREAM_CODEC, SwitchSidePayload::handle),
         Payloads.Serverbound(LayingModePayload.TYPE, LayingModePayload.STREAM_CODEC, LayingModePayload::handle),
+        Payloads.Serverbound(PlaceHeldPreviewPayload.TYPE, PlaceHeldPreviewPayload.STREAM_CODEC, PlaceHeldPreviewPayload::handle),
         Payloads.Serverbound(SquaringPayload.TYPE, SquaringPayload.STREAM_CODEC, SquaringPayload::handle),
         Payloads.Serverbound(MineSpanPayload.TYPE, MineSpanPayload.STREAM_CODEC, MineSpanPayload::handle),
         Payloads.Serverbound(TurnBogeyPayload.TYPE, TurnBogeyPayload.STREAM_CODEC, TurnBogeyPayload::handle),
@@ -146,6 +147,7 @@ object LinesSeen {
             val before = known[line.id]?.legs.orEmpty()
             line.id to line.copy(legs = line.legs.map { keptMeasured(it, before) })
         }
+        networks[payload.dimension]?.let(payload.network::keepingTheTracksOf)
         networks[payload.dimension] = payload.network
         val knownSpans = spans[payload.dimension].orEmpty()
         spans[payload.dimension] = payload.network.links.associateWith { link ->

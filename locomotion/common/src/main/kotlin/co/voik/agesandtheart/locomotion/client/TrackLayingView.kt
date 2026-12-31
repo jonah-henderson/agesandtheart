@@ -10,6 +10,7 @@ import co.voik.agesandtheart.locomotion.TrackWrench
 import co.voik.agesandtheart.locomotion.LayingPayload
 import co.voik.agesandtheart.locomotion.LayingPreview
 import co.voik.agesandtheart.locomotion.LinesSeen
+import co.voik.agesandtheart.locomotion.PlaceHeldPreviewPayload
 import co.voik.agesandtheart.locomotion.StraightCourses
 import co.voik.agesandtheart.locomotion.SquaringPayload
 import co.voik.agesandtheart.locomotion.SwitchSidePayload
@@ -139,6 +140,21 @@ object TrackLayingView {
 
     private var previewed: Pair<PreviewKey, LayingPreview>? = null
 
+    /** The last preview drawn, as drawn. */
+    private var ghostMade: Pair<LayingPreview, Ghost>? = null
+
+    /** The anchor being turned as it is drawn. */
+    var marker: TurningMarker? = null
+        private set
+
+    /** Where the player looked when they held the preview in place, how far round they faced and the track they held. */
+    private class Held(val hit: BlockHitResult, val yRot: Float, val gauge: Gauge)
+
+    private var held: Held? = null
+
+    /** Whether the use button is still down from placing a held preview, and does nothing more until let up. */
+    private var isUseSpent = false
+
     /** Whether the server was last told the squaring key is held. */
     private var wasSquaring = false
     private var previewedAt = 0L
@@ -184,6 +200,10 @@ object TrackLayingView {
         ghost = null
         turning = null
         previewed = null
+        ghostMade = null
+        marker = null
+        held = null
+        isUseSpent = false
         nextAnchorNetwork = null
         aimedDeckEnd = null
         mode = LayingMode.SMOOTH
@@ -198,8 +218,10 @@ object TrackLayingView {
         if (player == null || level == null) return forget()
         val hand = InteractionHand.entries.firstOrNull { player.getItemInHand(it).item is TrackItem }
         val gauge = hand?.let { (player.getItemInHand(it).item as TrackItem).gauge }
+        if (!minecraft.options.keyUse.isDown) isUseSpent = false
+        if (held?.let { it.gauge != gauge || !it.hit.location.closerThan(player.eyePosition, TrackItem.HELD_WITHIN) } == true) held = null
         val seen = LinesSeen.networkIn(level)
-        val deckEnd = if (gauge != null) DeckEnds.aimed(Aim.of(player), seen, reachedABlockAt(minecraft, player), gauge) else null
+        val deckEnd = if (gauge != null && held == null) DeckEnds.aimed(Aim.of(player), seen, reachedABlockAt(minecraft, player), gauge) else null
         aimedDeckEnd = deckEnd
         val target = deckEnd?.anchor ?: if (hand != null) targetOf(minecraft, player, hand, level) else null
         val network = if (deckEnd != null && gauge != null) DeckEnds.networkWith(seen, deckEnd, gauge) else seen
@@ -220,6 +242,7 @@ object TrackLayingView {
         spansNeeded = if (gauge != null && preview != null && (mode.isStraight || preview.spansLaid > 1)) gauge to preview.spansLaid else null
         BogeyAimSeen.tick(player)
         pressKeys(player, level)
+        marker = markerOf(level)
         sayWhatIsSeen(minecraft, preview, level)
     }
 
@@ -229,9 +252,9 @@ object TrackLayingView {
         return if (hit.type == HitResult.Type.BLOCK) hit.location.distanceTo(player.eyePosition) else null
     }
 
-    /** The block the player looks at, or the cell beneath a crystaliser where gravity track held would snap to it. */
+    /** The block the player looks at, or looked at as they held the preview, or the cell beneath a crystaliser where gravity track held would snap to it. */
     private fun lookedAt(minecraft: Minecraft, level: Level): BlockHitResult? {
-        val hit = minecraft.hitResult as? BlockHitResult ?: return null
+        val hit = held?.hit ?: minecraft.hitResult as? BlockHitResult ?: return null
         val gauge = minecraft.player?.let(TrackItem::gaugeHeldBy) ?: return hit
         return TrackItem.snappedBeneathACrystaliser(hit, gauge, level)
     }
@@ -276,7 +299,7 @@ object TrackLayingView {
     private fun startingTurnAt(minecraft: Minecraft, player: LocalPlayer, gauge: Gauge, target: BlockPos, level: Level): AnchorTurn {
         val hit = lookedAt(minecraft, level)
         if (hit == null || TrackItem.isAnAnchor(level, target)) return nextTurn
-        return TrackItem.startingTurn(gauge, player, hit, target, nextTurn, isLone = layingFrom == null)
+        return TrackItem.startingTurn(gauge, held?.yRot ?: player.yRot, hit, target, nextTurn, isLone = layingFrom == null)
     }
 
     /** The preview, worked out again only when what it is of changes, or now and then for the blocks about it. */
@@ -310,10 +333,15 @@ object TrackLayingView {
     private fun bodyOf(line: RailLine, level: Level): CarBody = CarBodyOf.line(level, line)
 
     private fun ghostOf(preview: LayingPreview, level: Level): Ghost {
+        ghostMade?.let { (drawn, ghost) -> if (drawn === preview) return ghost }
+        return makeGhost(preview, level).also { ghostMade = preview to it }
+    }
+
+    private fun makeGhost(preview: LayingPreview, level: Level): Ghost {
         val isNewAnchor = !TrackItem.isAnAnchor(level, preview.to)
+        val hold = TrackItem.carThrough(LinesSeen.linesIn(level), preview.from) { bodyOf(it, level) }?.holding?.mounting?.hold
         val spans = preview.spans.map { span ->
             val isWrong = span.isWrong || preview.courseProblem != null || (preview.refusal != null && span.link.touches(preview.to) && span.link.touches(preview.from))
-            val hold = TrackItem.carThrough(LinesSeen.linesIn(level), preview.from) { bodyOf(it, level) }?.holding?.mounting?.hold
             GhostSpan(span.link.gauge, hold, TrackDrawing.piecesOf(span.track, level), TrackLook.of(isGhost = true, isWrong = isWrong))
         }
         val blockedCars = preview.spans.mapNotNull { span ->
@@ -346,10 +374,44 @@ object TrackLayingView {
             wasSquaring = isSquaring
             sendToServer(SquaringPayload(isSquaring))
         }
+        while (TrackKeys.HOLD_PREVIEW.consumeClick()) holdOrLetGo(player)
         while (TrackKeys.TRACK_VIEW.consumeClick()) {
             TrackView.isToggledOn = !TrackView.isToggledOn
         }
         while (TrackKeys.LAYING_MODE.consumeClick()) if (TrackItem.gaugeHeldBy(player) != null) changeMode(player, level)
+    }
+
+    /** Holds what is previewed now where it is, or lets go of what is held. A turntable's deck end is not held, having no anchor to turn. */
+    private fun holdOrLetGo(player: LocalPlayer) {
+        if (held != null) return letGo(player)
+        val gauge = TrackItem.gaugeHeldBy(player) ?: return
+        val hit = Minecraft.getInstance().hitResult as? BlockHitResult ?: return
+        if (turning == null) return
+        held = Held(hit, player.yRot, gauge)
+        player.sendOverlayMessage(TrackItem.message("preview_held"))
+    }
+
+    private fun letGo(player: LocalPlayer) {
+        held = null
+        player.sendOverlayMessage(TrackItem.message("preview_let_go"))
+    }
+
+    /** The use button pressed: a held preview is placed where it is, or sneaking, let go of. True where that is all it does. */
+    @JvmStatic
+    fun usePressed(): Boolean {
+        if (isUseSpent) return true
+        val held = held ?: return false
+        val player = Minecraft.getInstance().player ?: return false
+        if (TrackItem.gaugeHeldBy(player) != held.gauge) return false
+        isUseSpent = true
+        if (player.isSecondaryUseActive) {
+            letGo(player)
+            return true
+        }
+        this.held = null
+        sendToServer(PlaceHeldPreviewPayload(held.hit.blockPos, held.hit.direction, held.hit.location, held.yRot))
+        InteractionHand.entries.firstOrNull { player.getItemInHand(it).item is TrackItem }?.let { player.swing(it, player.getItemInHand(it).interactAnimation, false) }
+        return true
     }
 
     /** Goes on to the next way of laying, and names it above the hotbar. */
@@ -389,12 +451,19 @@ object TrackLayingView {
         return true
     }
 
-    private fun turn(level: Level, presses: Int) =
-        turnTo(level) { turn -> turn.turnedInStrides(axis, presses, strideOn(axis), aimOfTarget(level)) }
+    private fun turn(level: Level, presses: Int) = turnTo(level) { turn ->
+        val aim = aimOfTarget(level)
+        if (choosesTheCoursesEnd) turn.turnedAQuarter(aim) else turn.turnedInStrides(axis, presses, strideOn(axis), aim)
+    }
+
+    /** Whether turning the anchor chooses which of the two ways a straight course may end, and no more. */
+    private val choosesTheCoursesEnd: Boolean
+        get() = mode.isStraight && axis == Axis.YAW && layingFrom != null && turning is TurnTarget.Next
 
     /** How many of [axis]'s steps a press takes: the step chosen for turning, or for moving the track. */
     private fun strideOn(axis: Axis): Int {
         if (axis.isOffset) return MOVE_STEPS[moveStep]
+        if (choosesTheCoursesEnd) return (QUARTER_TURN / axis.stepDegrees).roundToInt()
         return (TURN_STEPS[turnStep] / axis.stepDegrees).roundToInt().coerceAtLeast(1)
     }
 
@@ -419,19 +488,20 @@ object TrackLayingView {
         null -> SOUTH
     }
 
-    fun turningMarker(level: Level): TurningMarker? {
+    private fun markerOf(level: Level): TurningMarker? {
         val target = turning ?: return null
         val turn = turnOfTarget(level)
         val aim = aimOfTarget(level)
         val steps = turn.standingOn(axis, aim)
         val movedLine = if (axis.isOffset) listOf(readingOf(turn, steps)) else emptyList()
-        val lines = bearingLines(level, target, turn, aim) + movedLine + stepLine()
+        val lines = bearingLines(level, target, turn, aim) + movedLine + listOfNotNull(stepLine().takeUnless { choosesTheCoursesEnd })
         return TurningMarker(target.anchor, pointOfTarget(level), aim, turn.rollRadians, axis, strideOn(axis), steps, lines)
     }
 
     /**
      * The anchor's pitch, roll and yaw, each in its axis's colour, the one worked in bold: as it stands, and beside it, darker,
-     * how far that is from the anchor being laid from. Both are taken facing the way the track runs from that anchor to this.
+     * how far that is from the anchor being laid from. Both are taken facing the way the track runs from that anchor to this, but
+     * for one not placed yet, which faces on along the track however it is turned.
      */
     private fun bearingLines(level: Level, target: TurnTarget, turn: AnchorTurn, aim: Vec3): List<Component> {
         val network = (if (target is TurnTarget.Next) nextAnchorNetwork else null) ?: LinesSeen.networkIn(level)
@@ -441,7 +511,7 @@ object TrackLayingView {
             val facesBack = travel != null && aim.dot(travel) < 0
             return if (facesBack) Bearing.of(aim.reverse(), -rollRadians) else Bearing.of(aim, rollRadians)
         }
-        val own = bearingTheWayItRuns(aim, turn.rollRadians)
+        val own = if (target is TurnTarget.Next) Bearing.of(aim, turn.rollRadians) else bearingTheWayItRuns(aim, turn.rollRadians)
         val last = from?.let { bearingTheWayItRuns(network.aimOf(it), network.turnOf(it).rollRadians) }
         return listOf(
             bearingLine(Axis.PITCH, own.pitch, last?.let { own.pitch - it.pitch }),
@@ -519,6 +589,7 @@ object TrackLayingView {
     /** The steps a press may turn an anchor by, in degrees, and move its track by, in sixteenths, each in the order the step key goes through them. */
     private val TURN_STEPS = listOf(45.0, 30.0, 15.0)
     private val MOVE_STEPS = listOf(1, 4, 16)
+    private const val QUARTER_TURN = 90.0
 
     private const val LOOKED_AGAIN_EVERY = 10L
     private const val SAID_AGAIN_EVERY = 30L

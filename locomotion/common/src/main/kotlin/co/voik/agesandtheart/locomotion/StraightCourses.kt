@@ -45,7 +45,8 @@ enum class LayingMode(private val key: String) : StringRepresentable {
  * Track laid straight, for building on flat ground: from the anchor laid from, along the nearest of the eight headings it
  * leaves by, on to the place looked at, turning at most once and by a quarter turn that enters and leaves straight. A wide
  * course turns as widely as the place allows; a tight one runs straight as far as it can and turns at the smallest corner
- * that rides. A place higher or lower is climbed to evenly over the course, which ends level and headed along it again. Wide
+ * that rides. It ends across the way it set off, or along it where the anchor it ends at is turned nearer that way
+ * ([endsAlong]): then it goes across first and turns back. A place higher or lower is climbed to evenly over the course, which ends level and headed along it again. Wide
  * track running square keeps to the edge of the blocks on one side of the way it goes, its right where the anchor laid from
  * leaves it free to choose.
  */
@@ -85,7 +86,8 @@ object StraightCourses {
 
     /**
      * The straight course from [from] toward [target] on [network], wide or tight as [mode] says. The anchor it ends at is
-     * turned as [nextTurn] says but headed along the course and level; those on its way are headed along it, rolled as
+     * turned as [nextTurn] says but headed along the course and level, across the way it set off or along it, whichever is
+     * nearer the yaw [nextTurn] has; those on its way are headed along it, rolled as
      * [nextTurn] says and raised to the height the climb has reached there.
      */
     fun of(
@@ -101,14 +103,15 @@ object StraightCourses {
     ): Course {
         val outward = network.outwardLeaving(from, Vec3.atCenterOf(target), leaving)
         val heading = TrackNetwork.headingOf(TrackNetwork.nearestHeadingIndex(outward))
-        val ahead = Step(heading.x.roundToInt(), heading.z.roundToInt())
-        val across = Step(-ahead.z, ahead.x)
+        val setsOff = Step(heading.x.roundToInt(), heading.z.roundToInt())
         val offset = Step(target.x - from.x, target.z - from.z)
-        val squaredLength = ahead.dot(ahead)
-        val along = (offset.dot(ahead).toDouble() / squaredLength).roundToInt()
-        val aside = (offset.dot(across).toDouble() / squaredLength).roundToInt()
-        if (along <= 0) return Course(null, emptyList(), emptyList(), "straight_not_ahead")
+        val facing = Way.toward(offset, setsOff)
+        if (facing.along <= 0) return Course(null, emptyList(), emptyList(), "straight_not_ahead")
         val isLone = network.linksAt(from).isEmpty()
+        val endsAlong = facing.aside != 0 && endsAlong(nextTurn, setsOff)
+        // With no track at the anchor laid from, the course may set off the other way instead.
+        val way = if (endsAlong && isLone) Way.toward(offset, facing.across.times(facing.aside.sign)) else facing
+        val (ahead, across, along, aside) = way
         val fromTurn = network.turnOf(from)
         val levelled = if (isLone) levelAlong(fromTurn, ahead.heading) else null
         val isSquare = ahead.x == 0 || ahead.z == 0
@@ -125,14 +128,21 @@ object StraightCourses {
         }
         val start = startTurn?.let { network.withTurn(from, it) } ?: network
         val climb = target.y - from.y
+        val turnsBack = endsAlong && !isLone && min(along, abs(aside)) >= 2
         fun courseTurning(radius: Int): Course {
-            val stops = stopsOf(from, Plan(ahead, across, along, aside, radius, climb), nextTurn, standsToTheRight)
+            val stops = stopsOf(from, Plan(way, radius, climb, turnsBack), nextTurn, standsToTheRight)
             return laid(start, startTurn, from, stops, gauge, level, car, leaving)
         }
         if (aside == 0) return courseTurning(0)
-        val widest = min(along, abs(aside))
+        val widest = min(along, abs(aside)) / (if (turnsBack) 2 else 1)
         if (mode == LayingMode.STRAIGHT_WIDE) return courseTurning(widest)
         return (1..widest).asSequence().map(::courseTurning).firstOrNull { it.problem == null } ?: courseTurning(widest)
+    }
+
+    /** Whether [turn]'s yaw is nearer the way [setsOff] runs, either way along it, than square across it; not where it has none. */
+    private fun endsAlong(turn: AnchorTurn, setsOff: Step): Boolean {
+        val heading = turn.headingIfTurned ?: return false
+        return abs(heading.dot(setsOff.heading)) > HALFWAY_ROUND
     }
 
     /** A step across the grid, in whole blocks east and south. */
@@ -144,15 +154,30 @@ object StraightCourses {
         val heading: Vec3 get() = Vec3(x.toDouble(), 0.0, z.toDouble()).normalize()
     }
 
-    /** A course going [along] steps [ahead] and [aside] steps [across], turning once by a quarter turn of [radius] steps, and [climb] blocks up. */
-    private data class Plan(val ahead: Step, val across: Step, val along: Int, val aside: Int, val radius: Int, val climb: Int)
+    /** Going [along] steps [ahead] and [aside] steps [across]. */
+    private data class Way(val ahead: Step, val across: Step, val along: Int, val aside: Int) {
+        companion object {
+            /** The way that covers [offset], as nearly as it can, setting off [ahead]. */
+            fun toward(offset: Step, ahead: Step): Way {
+                val across = Step(-ahead.z, ahead.x)
+                fun stepsOn(axis: Step) = (offset.dot(axis).toDouble() / axis.dot(axis)).roundToInt()
+                return Way(ahead, across, stepsOn(ahead), stepsOn(across))
+            }
+        }
+    }
+
+    /**
+     * A course going [way], turning once by a quarter turn of [radius] steps, or where it [turnsBack], across at once and then
+     * back to the way it set off, by two of them; and [climb] blocks up.
+     */
+    private data class Plan(val way: Way, val radius: Int, val climb: Int, val turnsBack: Boolean)
 
     /** Where a stop stands on the grid from the course's start, the way its track leaves it, and how far along the course it is, in blocks. */
     private class Reached(val step: Step, val heading: Vec3, val travelled: Double)
 
     /**
-     * The stops of [plan] from [from]: a straight run where there is room before the turn, the turn's end, and a straight run
-     * where there is room after it; each raised as far up the climb as it is along the course, and its track moved
+     * The stops of [plan] from [from]: the end of each turn, and of each straight run there is room for before or after one;
+     * each raised as far up the climb as it is along the course, and its track moved
      * [standsToTheRight] blocks to the right of the way it goes, where that is given.
      */
     private fun stopsOf(from: BlockPos, plan: Plan, nextTurn: AnchorTurn, standsToTheRight: Double?): List<Stop> {
@@ -170,19 +195,36 @@ object StraightCourses {
     }
 
     private fun reachedOf(plan: Plan): List<Reached> {
-        val ahead = plan.ahead
-        if (plan.radius == 0) return listOf(Reached(ahead.times(plan.along), ahead.heading, plan.along * ahead.length))
-        val turned = plan.across.times(plan.aside.sign)
-        val straightBefore = (plan.along - plan.radius) * ahead.length
-        val turning = PI / 2 * plan.radius * ahead.length
-        val straightAfter = (abs(plan.aside) - plan.radius) * ahead.length
-        val endOfTheTurn = ahead.times(plan.along) + turned.times(plan.radius)
-        val end = ahead.times(plan.along) + plan.across.times(plan.aside)
-        return buildList {
-            if (plan.along > plan.radius) add(Reached(ahead.times(plan.along - plan.radius), ahead.heading, straightBefore))
-            add(Reached(endOfTheTurn, turned.heading, straightBefore + turning))
-            if (abs(plan.aside) > plan.radius) add(Reached(end, turned.heading, straightBefore + turning + straightAfter))
+        val (ahead, across, along, aside) = plan.way
+        val turned = across.times(aside.sign)
+        val radius = plan.radius
+        val reached = mutableListOf<Reached>()
+        var step = Step(0, 0)
+        var travelled = 0.0
+        fun runOn(way: Step, steps: Int) {
+            if (steps <= 0) return
+            step += way.times(steps)
+            travelled += steps * way.length
+            reached += Reached(step, way.heading, travelled)
         }
+        fun turnTo(way: Step, leaving: Step) {
+            step += leaving.times(radius) + way.times(radius)
+            travelled += PI / 2 * radius * way.length
+            reached += Reached(step, way.heading, travelled)
+        }
+        if (radius == 0) {
+            runOn(ahead, along)
+        } else if (plan.turnsBack) {
+            turnTo(turned, leaving = ahead)
+            runOn(turned, abs(aside) - 2 * radius)
+            turnTo(ahead, leaving = turned)
+            runOn(ahead, along - 2 * radius)
+        } else {
+            runOn(ahead, along - radius)
+            turnTo(turned, leaving = ahead)
+            runOn(turned, abs(aside) - radius)
+        }
+        return reached
     }
 
     /** Each span of a course through [stops] previewed in turn, each on the network the one before it would leave. */
@@ -232,4 +274,7 @@ object StraightCourses {
     private const val DEGREES = 180 / PI
     private const val EIGHTH_OF_A_TURN = 45.0
     private const val SIXTEENTHS = 16.0
+
+    /** The cosine of an eighth of a turn, and a little more so that halfway counts as across. */
+    private const val HALFWAY_ROUND = 0.7072
 }

@@ -6,6 +6,7 @@ import net.minecraft.core.Direction
 import net.minecraft.core.SectionPos
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.tags.FluidTags
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.LivingEntity
@@ -20,7 +21,7 @@ import kotlin.math.sqrt
  * double-tapped jump and all, at a builder's pace ([HOVER_SPEED]), wherever a solid block lies within [REACH] in any
  * direction, sprinting no faster. A hover holds its height anywhere in that reach and **gains it only over a block within
  * the reach straight below** ([mayRise]), so the boots build a wall and never climb one (Jonah). Supercharged crystal holds them from [SUPERCHARGED_REACH], and spends no charge doing
- * it. Hovering wears the boots a point a second, unless arc crystal is what holds them up. A fall hurts as ever unless
+ * it. In water too deep to wade they give way to swimming ([isAfloat]). Hovering wears the boots a point a second, unless arc crystal is what holds them up. A fall hurts as ever unless
  * they are hovering (Jonah), which `PlayerMixin` sees to.
  *
  * The server grants the flight and takes it back, and tells whoever can see a wearer whether they are hovering; the
@@ -104,6 +105,10 @@ object ArcHover {
             if (granted) takeBack(player)
             return
         }
+        if (isAfloat(player)) {
+            if (granted) takeBack(player)
+            return
+        }
         // Allowed to fly and not flying, there is nothing to grant, take back or wear, and no reason to look around.
         if (player.abilities.mayfly && !player.abilities.flying) return
         val support = supportOf(player)
@@ -139,6 +144,10 @@ object ArcHover {
         player.removeTag(GRANTED)
         player.onUpdateAbilities()
     }
+
+    /** Whether [player] is in water too deep to wade, where they swim rather than hover. */
+    fun isAfloat(player: Player): Boolean =
+        player.isEyeInFluid(FluidTags.WATER) || player.getFluidHeight(FluidTags.WATER) > DEEPEST_WADED
 
     fun isHovering(player: Player): Boolean {
         val flightIsTheirsAnyway = player.isCreative || player.isSpectator
@@ -256,6 +265,9 @@ object ArcHover {
 
     /** How far into a block's top the feet may read and still stand on it. */
     private const val ON_THE_GROUND = 0.01
+
+    /** The deepest water a wearer hovers from, in blocks: a single block of it, and no more. */
+    private const val DEEPEST_WADED = 1.0
 
     /** How far past the reach the server lets a wearer be before taking the flight back. */
     private const val OUT_OF_REACH_TOLERANCE = 0.5

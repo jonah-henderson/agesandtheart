@@ -200,7 +200,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         extractDeck(anchor.blockPos, state, level, LinesSeen.clock.timeAt(partialTicks))
         extractBogeyGhosts(anchor, state, isBuildingACar(), level)
         state.ghost = TrackLayingView.ghost?.takeIf { it.from == anchor.blockPos }
-        val marker = TrackLayingView.turningMarker(level)
+        val marker = TrackLayingView.marker
         val drawsTheMarker = marker != null && (marker.anchor == anchor.blockPos || state.ghost?.newAnchor == marker.anchor)
         state.marker = marker.takeIf { drawsTheMarker }
     }
