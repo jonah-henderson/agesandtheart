@@ -13,16 +13,12 @@ import co.voik.agesandtheart.locomotion.track.Routes
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
-import kotlin.math.ceil
 
 /**
  * How a car stands at each place along all the track it can reach, riding every way there is from where it is: across the
  * transfers its bogeys can take, and its orientation locked and unlocked by the anchors it passes.
  */
 object TrackSweep {
-    /** How far apart the places along a track are, in blocks. */
-    private const val SAMPLE_LENGTH = 1.0
-
     /** A span as a car goes along it, between the anchors on either side of it, which bend it; held, facing and locked as it is. */
     private data class SpanRidden(
         val anchors: List<BlockPos?>,
@@ -71,10 +67,7 @@ object TrackSweep {
                 val lockThere = planned.lockAlong.lockAt((start + finish) / 2)
                 val isNew = ridden.add(SpanRidden(anchors, leg.mounting, leg.besideFacing, line.car.facesOnward, lockThere))
                 if (!isNew) continue
-                val samples = ceil((finish - start) / SAMPLE_LENGTH).toInt()
-                for (sample in 0..samples) {
-                    yield(CarRoom.poseAt(leg.track, car, start + (finish - start) * sample / samples, planned.lockAlong))
-                }
+                for (along in CarRoom.placesBetween(leg.track, start, finish)) yield(CarRoom.poseAt(leg.track, car, along, planned.lockAlong))
             }
             if (isTheLast) break
             val atTheEnd = CarState(facesOnward = line.car.facesOnward, standingAt = to)

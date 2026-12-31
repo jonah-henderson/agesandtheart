@@ -46,6 +46,24 @@ class Track(val points: List<TrackPoint>) {
 
     val length: Double get() = starts.last()
 
+    /**
+     * The places along it a car's room is looked for at: each span's own, evenly spaced from end to end, so that they are the
+     * same whichever way a car runs and wherever on it the car sets off. Less than a block apart, so that a thin block between
+     * two of the car's points at one is not between them at the next.
+     */
+    val roomPlaces: DoubleArray by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        starts.toList().zipWithNext().flatMap { (start, end) ->
+            val steps = ceil((end - start) / ROOM_PLACES_APART).toInt().coerceAtLeast(1)
+            (0..<steps).map { start + (end - start) * it / steps }
+        }.plus(length).toDoubleArray()
+    }
+
+    /** Whether it runs along an axis of the world at [distance]. */
+    fun isSquareAt(distance: Double): Boolean {
+        val toward = towardAt(distance)
+        return maxOf(abs(toward.x), abs(toward.y), abs(toward.z)) > 1 - OFF_AN_AXIS
+    }
+
     /** How far along the point at [index] is. */
     fun distanceToPoint(index: Int): Double = starts[index]
 
@@ -120,6 +138,12 @@ class Track(val points: List<TrackPoint>) {
 
         private const val RIGHT_SAMPLED_EVERY = 0.25
         private const val NONE = 1.0e-12
+
+        /** How far apart the places a car's room is looked for at are at most, in blocks. */
+        private const val ROOM_PLACES_APART = 0.9
+
+        /** How far off an axis of the world it may run and still be square to it, as a direction. */
+        private const val OFF_AN_AXIS = 1.0e-3
 
         /** How far off upright the way on is, as its level part, where right begins to be level, and where it is wholly. */
         private const val LEVEL_BEGINS = 0.02

@@ -11,8 +11,6 @@ import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.LevelHeightAccessor
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.VoxelShape
-import kotlin.math.abs
-import kotlin.math.ceil
 
 /**
  * A car's body, how it is held on the track it is on, the way it faces there where it is held beside it, and whether it
@@ -25,8 +23,16 @@ data class CarOnTrack(val body: CarBody, val holding: Holding, val besideFacing:
  * size passes it and a block that cuts well into it does not.
  */
 object CarRoom {
-    /** How far apart the places along a track a car's room is looked for are, in blocks. */
-    private const val SAMPLE_LENGTH = 1.0
+    /**
+     * The places between [from] and [to] along [track] a car's room is looked for at, in the order it comes to them: the
+     * track's own, so that what is in its way does not depend on where it set off, and [to] itself where the track is square to
+     * the world, for a block just before a car that comes to rest there.
+     */
+    fun placesBetween(track: Track, from: Double, to: Double): List<Double> {
+        val between = track.roomPlaces.filter { it in minOf(from, to)..maxOf(from, to) }
+        val onTheWay = if (to < from) between.asReversed() else between
+        return if (track.isSquareAt(to) && onTheWay.lastOrNull() != to) onTheWay + to else onTheWay
+    }
 
     /**
      * Where [car] going along [track] from [from] to [to] first meets a block in its room, and the last place before it that it
@@ -43,14 +49,12 @@ object CarRoom {
         lockAlong: LockAlong? = null,
         probe: BlockProbe = BlockProbe(level, isLoaded),
     ): Blocked? {
-        val samples = ceil(abs(to - from) / SAMPLE_LENGTH).toInt().coerceAtLeast(1)
-        var lastClear: Double? = null
-        var mayStandOut = 0.0
-        for (sample in 0..samples) {
-            val along = from + (to - from) * sample / samples
+        val places = placesBetween(track, from, to)
+        var lastClear: Double? = from.takeIf { places.firstOrNull() != from }
+        val mayStandOut = standsOutOfTheWorld(car.body, poseAt(track, car, from, lockAlong), level)
+        for (along in places) {
             probe.along = along
             val pose = poseAt(track, car, along, lockAlong)
-            if (sample == 0) mayStandOut = standsOutOfTheWorld(car.body, pose, level)
             val isBlocked = car.body.roomPoints.any { point ->
                 val placed = pose.placeFromFloor(point)
                 outOfTheWorld(placed, level) > mayStandOut || probe.isInsideABlock(placed)

@@ -99,10 +99,7 @@ object RestingPlaces {
     }
 
     /** Whether the track [at] along the leg [line] is on runs along an axis of the world. */
-    fun isTrackSquareAt(line: RailLine, at: Double): Boolean {
-        val toward = line.track.towardAt(at)
-        return abs(toward.get(Direction.getApproximateNearest(toward).axis)) > 1 - OFF_AN_AXIS
-    }
+    fun isTrackSquareAt(line: RailLine, at: Double): Boolean = line.track.isSquareAt(at)
 
     private fun poseStandingAt(line: RailLine, at: Double): CarPose =
         line.copy(car = CarState(standingAt = at, facesOnward = line.car.facesOnward)).poseAt(0.0)
