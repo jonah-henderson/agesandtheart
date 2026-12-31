@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.Aim
 import co.voik.agesandtheart.locomotion.body.BogeyBlock
+import co.voik.agesandtheart.locomotion.body.CarriedBlocks
 import co.voik.agesandtheart.locomotion.body.WideBogeyBlock
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Link
@@ -281,14 +282,18 @@ object TrackWrench {
 
     private fun <T : Comparable<T>> BlockState.withValueOf(property: Property<T>, other: BlockState): BlockState = setValue(property, other.getValue(property))
 
-    /** The anchor made the kind [use] says, its track kept; a dock's platform toward [player]. */
+    /** The anchor made the kind [use] says, its track and the car's block it carries kept; a dock's platform toward [player]. */
     private fun remake(use: WrenchUse.MakeAnchor, player: ServerPlayer, level: ServerLevel) {
         val made = when (use.kind) {
             AnchorKind.DOCK -> LocomotionContent.DOCK_BLOCK.defaultBlockState().setValue(DockBlock.FACING, player.direction.opposite)
             AnchorKind.HOLDING_DOCK -> LocomotionContent.HOLDING_DOCK_BLOCK.defaultBlockState()
             AnchorKind.PLAIN -> LocomotionContent.TRACK_ANCHOR_BLOCK.defaultBlockState()
         }
-        level.setBlock(use.anchor, made, Block.UPDATE_ALL)
+        val carried = CarriedBlocks.letGo(level, use.anchor)
+        // A wide bogey's other half looks for the carried one as shapes are updated, so that waits until it is carried again.
+        level.setBlock(use.anchor, made, Block.UPDATE_ALL or Block.UPDATE_KNOWN_SHAPE)
+        carried?.let { (state, data) -> CarriedBlocks.carry(level, use.anchor, state, data) }
+        made.updateNeighbourShapes(level, use.anchor, Block.UPDATE_ALL)
         made.block.setPlacedBy(level, use.anchor, made, player, ItemStack.EMPTY)
         val sound = made.soundType
         level.playSound(null, use.anchor, sound.placeSound, SoundSource.BLOCKS, (sound.volume + 1) / 2, sound.pitch * REMADE_PITCH)
