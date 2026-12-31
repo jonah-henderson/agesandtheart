@@ -21,7 +21,8 @@ import kotlin.math.sqrt
  * double-tapped jump and all, at a builder's pace ([HOVER_SPEED]), wherever a solid block lies within [REACH] in any
  * direction, sprinting no faster. A hover holds its height anywhere in that reach and **gains it only over a block within
  * the reach straight below** ([mayRise]), so the boots build a wall and never climb one (Jonah). Supercharged crystal holds them from [SUPERCHARGED_REACH], and spends no charge doing
- * it. In water too deep to wade they give way to swimming ([isAfloat]). Hovering wears the boots a point a second, unless arc crystal is what holds them up. A fall hurts as ever unless
+ * it. In water too deep to wade they give way to swimming ([isAfloat]). Hovering wears the boots by how far they go, as climbing
+ * wears [Temperstone]'s, and not at all in one place or where arc crystal is what holds them up. A fall hurts as ever unless
  * they are hovering (Jonah), which `PlayerMixin` sees to.
  *
  * The server grants the flight and takes it back, and tells whoever can see a wearer whether they are hovering; the
@@ -120,7 +121,8 @@ object ArcHover {
             hasLeftTheReach && granted -> takeBack(player)
         }
         val isWearing = isHeld && support?.crystal == null && player.abilities.flying
-        if (isWearing && player.random.nextInt(TICKS_PER_POINT) == 0) {
+        val hovered = player.knownMovement.length()
+        if (isWearing && player.random.nextDouble() * Temperstone.BLOCKS_PER_POINT < hovered) {
             player.getItemBySlot(EquipmentSlot.FEET).hurtAndBreak(1, player, EquipmentSlot.FEET)
         }
     }
@@ -256,9 +258,6 @@ object ArcHover {
 
     /** Vanilla's flying speed for creative. */
     private const val CREATIVE_SPEED = 0.05f
-
-    /** A point a second, drawn rather than counted, as the skates' wear is. */
-    private const val TICKS_PER_POINT = 20
 
     /** How much of the feet's edges are left out of what lies straight below them, so a wall brushed against is not underfoot. */
     private const val BESIDE_THE_FEET = 0.05

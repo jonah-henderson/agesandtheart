@@ -188,9 +188,9 @@ object Temperstone {
 
     /**
      * How far a climber climbs something other than temperstone per point of durability: some eight hundred
-     * blocks to a pair, a few dozen cliffs.
+     * blocks to a pair, a few dozen cliffs. The repulsors wear by it too ([ArcHover]).
      */
-    private const val BLOCKS_PER_POINT = 4.0
+    const val BLOCKS_PER_POINT = 4.0
 
     private const val ONE_POINT = 1
 
