@@ -27,14 +27,16 @@ import net.minecraft.client.renderer.rendertype.RenderSetup
 import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
+import net.minecraft.core.SectionPos
 import net.minecraft.resources.ResourceKey
+import net.minecraft.util.Mth
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 
 /**
  * The blocks in a car's way along all the track it can reach, marked red and seen through the ground, for each car a player
  * asked it of. The track is gone along a little each frame, over and over, so that what is built in the way later is marked
- * too; where it is not loaded, what was marked there stays. A client's own, kept until it leaves the world.
+ * too; where it is not loaded, what was marked there is kept, and drawn once back within the render distance. A client's own, kept until it leaves the world.
  */
 object TrackObstructions {
     private data class Key(val dimension: ResourceKey<Level>, val lineId: Int)
@@ -74,7 +76,7 @@ object TrackObstructions {
             val line = LinesSeen.line(level, key.lineId) ?: continue
             goOn(marked, line, level)
             if (level.gameTime >= marked.drawnAgainAt) {
-                marked.faces = facesOf(stillInTheWay(marked, level))
+                marked.faces = facesOf(stillInTheWay(marked, level, camera))
                 marked.drawnAgainAt = level.gameTime + DRAWN_AGAIN_EVERY
             }
             submitFaces(marked.faces, poseStack, collector, camera)
@@ -108,12 +110,17 @@ object TrackObstructions {
         }
     }
 
-    /** The blocks found that have not gone since, leaving out those that are cars standing as blocks. */
-    private fun stillInTheWay(marked: Marks, level: Level): Set<BlockPos> {
+    /** The blocks found within the render distance of [camera] that have not gone since, leaving out those that are cars standing as blocks. */
+    private fun stillInTheWay(marked: Marks, level: Level, camera: Vec3): Set<BlockPos> {
+        val furthest = SectionPos.sectionToBlockCoord(Minecraft.getInstance().options.effectiveRenderDistance).toDouble()
+        fun isWithinTheRenderDistance(position: BlockPos) =
+            Mth.lengthSquared(position.x + 0.5 - camera.x, position.z + 0.5 - camera.z) <= furthest * furthest
+        val near = (marked.foundLastTime + marked.foundThisTime).filter(::isWithinTheRenderDistance)
+        if (near.isEmpty()) return emptySet()
         val ofCars = LinesSeen.linesIn(level).flatMapTo(HashSet()) { blocksOfCar(it, level) }
         fun isStillThere(position: BlockPos) =
             !level.isLoaded(position) || !level.getBlockState(position).getCollisionShape(level, position).isEmpty
-        return (marked.foundLastTime + marked.foundThisTime).filterTo(HashSet()) { it !in ofCars && isStillThere(it) }
+        return near.filterTo(HashSet()) { it !in ofCars && isStillThere(it) }
     }
 
     /** The blocks the car on [line] stands as, if it does. */
