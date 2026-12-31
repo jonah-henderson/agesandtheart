@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.ride.BesideACar
+import co.voik.agesandtheart.locomotion.ride.CarFrame
 import co.voik.agesandtheart.locomotion.ride.CarPose
 import io.kotest.core.spec.style.FunSpec
 import net.minecraft.SharedConstants
@@ -48,6 +49,21 @@ class BesideACarCheck : FunSpec({
                 check(isAtTheDoor) { "turned $turned and leaning $leaning, one walking in from $angle, $askew askew, came in at $cameIn" }
             }
         }
+    }
+
+    test("one who walks into an empty corner of a car's box is not over its floor, and one inside is") {
+        val stone = Blocks.STONE.defaultBlockState()
+        val nose = BlockPos(1, 1, -1)
+        val nosed = CarBody((0..2).flatMap { x -> (0..2).flatMap { z -> (0..2).map { y -> BlockPos(x, y, z) } } }.plus(nose).associateWith { stone })
+        val pose = standing(PI / 4, leaning = 0.0)
+        val ground = nosed.bounds.minY + 0.5
+        val corner = generateSequence(pose.placeFromFloor(Vec3(nosed.bounds.minX + 0.5, ground, nosed.bounds.minZ - 2))) { feet ->
+            feet.add(BesideACar(pose, nosed, feet, WIDE, TALL, reach = 1.0).allowed(pose.turned(Vec3(0.0, 0.0, WALKS)), stepUp = 0.0, isOnGround = true))
+        }.take(40).map(pose::fromFloorOf).last()
+        check(corner in nosed.bounds) { "walked only to $corner" }
+        check(CarFrame.dropToTheFloor(nosed, corner) == null) { "the car's floor is under $corner" }
+        val inside = Vec3(0.0, room.bounds.minY + 1.5, 0.0)
+        check(CarFrame.dropToTheFloor(room, inside) == 0.5) { "it is not half a block down to the floor from $inside" }
     }
 
     test("a way in at an angle is walked in at, and a floor within a step is stepped up onto") {

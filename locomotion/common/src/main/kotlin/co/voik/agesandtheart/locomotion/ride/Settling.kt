@@ -7,7 +7,7 @@ import kotlin.math.abs
 /** Getting a box a little sunk into solid ones clear of them. */
 object Settling {
     /** The most it is lifted onto what it is sunk into, and moved sideways out of what it is beside, in blocks. */
-    private const val LIFTED_AT_MOST = 0.5
+    const val LIFTED_AT_MOST = 0.5
     private const val MOVED_ASIDE_AT_MOST = 0.1
 
     /**

@@ -2,6 +2,7 @@ package co.voik.agesandtheart.locomotion.ride
 
 import co.voik.agesandtheart.locomotion.MovingCarCollision
 import co.voik.agesandtheart.locomotion.RailCar
+import co.voik.agesandtheart.locomotion.body.CarBody
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.util.Mth
 import net.minecraft.world.entity.Entity
@@ -41,6 +42,9 @@ object CarFrame {
     /** How far beyond a car's box what was in it a tick ago may have got, to be let go of. */
     private const val LEFT_WITHIN_A_TICK = 4.0
 
+    /** How far into the world's blocks someone boarding may be, in blocks, as where a platform is a hair above the car's floor. */
+    private const val TOUCHED_BY_THE_WORLD = 0.05
+
     /** The car [entity] stands in, if any. */
     @JvmStatic
     fun carOf(entity: Entity): RailCar? = (entity as? StandsInACar)?.locomotionCar?.takeUnless { it.isRemoved }
@@ -71,11 +75,30 @@ object CarFrame {
         }
     }
 
-    /** Whether [entity]'s feet were in [car]'s box, or on its roof, a tick ago. */
+    /**
+     * Whether [entity] was in [car] or on its roof a tick ago: its feet in the car's box, and over some block of the car. The
+     * box takes in empty corners a car's blocks leave, where it is the world's ground that holds whoever walks into one.
+     */
     private fun wasIn(entity: Entity, car: RailCar): Boolean {
         val before = car.solidPoseBefore() ?: return false
         if (!car.canBeStoodIn()) return false
-        return car.body().bounds.expandTowards(0.0, ON_ITS_ROOF, 0.0).contains(before.fromFloorOf(entity.position()))
+        val feet = before.fromFloorOf(entity.position())
+        if (!car.body().bounds.expandTowards(0.0, ON_ITS_ROOF, 0.0).contains(feet)) return false
+        val drop = dropToTheFloor(car.body(), feet) ?: return false
+        return carOf(entity) === car || !isHeldByTheWorld(entity, before, drop)
+    }
+
+    /** How far below [feet], in the car's space, the nearest block of [body] straight under them is, less than nothing where they are a little sunk into it; null where there is none. */
+    internal fun dropToTheFloor(body: CarBody, feet: Vec3): Double? = body.solidBoxes
+        .filter { feet.x in it.minX..it.maxX && feet.z in it.minZ..it.maxZ && it.maxY <= feet.y + Settling.LIFTED_AT_MOST }
+        .maxOfOrNull { it.maxY }
+        ?.let { feet.y - it }
+
+    /** Whether the world's blocks would stop [entity] before it fell [drop] to the floor of the car standing as [pose]: aboard, it would sink into them. */
+    private fun isHeldByTheWorld(entity: Entity, pose: CarPose, drop: Double): Boolean {
+        val fall = pose.turned(Vec3(0.0, -drop.coerceAtLeast(0.0), 0.0))
+        val passed = entity.boundingBox.deflate(TOUCHED_BY_THE_WORLD).expandTowards(fall)
+        return entity.level().getBlockCollisions(entity, passed).iterator().hasNext()
     }
 
     /** Moves [entity] with [car] from where it was a tick ago to where it is, turned as it turned; aboard from now if not already. */
