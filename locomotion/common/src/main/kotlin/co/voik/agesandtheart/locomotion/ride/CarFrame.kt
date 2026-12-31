@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.ride
 
+import co.voik.agesandtheart.locomotion.LocomotionClientLook
 import co.voik.agesandtheart.locomotion.MovingCarCollision
 import co.voik.agesandtheart.locomotion.RailCar
 import co.voik.agesandtheart.locomotion.body.CarBody
@@ -11,12 +12,16 @@ import net.minecraft.world.entity.MoverType
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
-import kotlin.math.atan2
+import org.joml.Quaterniond
 
-/** Carried on every entity by a Mixin: the car it stands in, while it does, and whether it is moving in it now. */
+/**
+ * Carried on every entity by a Mixin: the car it stands in, while it does, and whether it is moving in it now; and on the
+ * server, the car a player stands in, whom their own client carries.
+ */
 interface StandsInACar {
     var locomotionCar: RailCar?
     var isLocomotionMovingInCar: Boolean
+    var locomotionCarOnItsClient: RailCar?
 }
 
 /**
@@ -27,6 +32,7 @@ interface StandsInACar {
  * - the way it walks is reckoned from where it looks in the car;
  * - its move is stopped by the car's blocks, in the car's space, and nothing else;
  * - and where the move puts it is turned back into the world.
+ * Its eyes are above its feet the way the car's up is, so they stay in the car upside down.
  *
  * Each tick, before it moves, whoever was in a car a tick ago is carried with it, turned as it turned. A player is their own
  * client's to move, so a client carries its own player and the server everything else.
@@ -34,7 +40,6 @@ interface StandsInACar {
 object CarFrame {
     /** How far above a car's box what stands on its roof may be, and still be in it. */
     private const val ON_ITS_ROOF = 0.1
-    private const val DEGREES = 180.0 / Math.PI
 
     /** The most a car's own motion is handed to whoever steps off it, in blocks a tick; more is a car put somewhere, not moving. */
     private const val CARRIED_AT_MOST = 2.0
@@ -112,7 +117,8 @@ object CarFrame {
             holder.locomotionCar = car
         }
         entity.setPos(now.placeFromFloor(before.fromFloorOf(entity.position())))
-        turnWith(entity, Mth.wrapDegrees(now.yaw - before.yaw))
+        val isAViewHeldToTheCar = entity is Player && entity.level().isClientSide && LocomotionClientLook.turnsView.get()
+        if (isAViewHeldToTheCar) carryLook(entity, before, now) else turnWith(entity, Mth.wrapDegrees(now.yaw - before.yaw))
         settle(entity, car, now)
     }
 
@@ -132,6 +138,41 @@ object CarFrame {
     private fun boxAt(entity: Entity, feet: Vec3): AABB {
         val half = entity.bbWidth / 2.0
         return AABB(feet.x - half, feet.y, feet.z - half, feet.x + half, feet.y + entity.bbHeight, feet.z + half)
+    }
+
+    /** Turns where [entity] looks as its car turned from [before] to [now]. */
+    fun carryLook(entity: Entity, before: CarPose, now: CarPose) {
+        val look = LookInACar.directionOf(entity.yRot.toDouble(), entity.xRot.toDouble())
+        val (yaw, pitch) = LookInACar.anglesOf(now.turned(before.turnedBack(look)), nearYaw = entity.yRot)
+        entity.yRot = yaw
+        entity.xRot = pitch
+    }
+
+    /** Notes on the server the car [player] stands in as their own client has it; null where they are in none. */
+    fun noteStanding(player: Player, car: RailCar?) {
+        (player as? StandsInACar)?.locomotionCarOnItsClient = car
+    }
+
+    private fun carAboutTheEyesOf(entity: Entity): RailCar? {
+        val holder = entity as? StandsInACar ?: return null
+        return (holder.locomotionCar ?: holder.locomotionCarOnItsClient)?.takeUnless { it.isRemoved || it.level() !== entity.level() }
+    }
+
+    /** How far from its feet the eye of [entity] is, as this tick has it, where it stands in a car; null where it does not. */
+    @JvmStatic
+    fun eyeAboveFeet(entity: Entity): Vec3? {
+        val pose = carAboutTheEyesOf(entity)?.solidPose() ?: return null
+        return pose.turned(Vec3(0.0, entity.eyeHeight.toDouble(), 0.0))
+    }
+
+    /** The same for an eye [height] up as it is drawn, [partialTick] of the way from the last tick to this. */
+    @JvmStatic
+    fun eyeAboveFeet(entity: Entity, height: Double, partialTick: Float): Vec3? {
+        val car = carAboutTheEyesOf(entity) ?: return null
+        val now = car.pose ?: return null
+        val before = car.poseBefore ?: return null
+        val up = Vec3(0.0, height, 0.0)
+        return if (partialTick == 1f) now.turned(up) else CarPose.turnedAs(now, Quaterniond(before.turned).slerp(now.turned, partialTick.toDouble())).turned(up)
     }
 
     private fun turnWith(entity: Entity, degrees: Float) {
@@ -218,8 +259,7 @@ object CarFrame {
     @JvmStatic
     fun yawForWalking(entity: Entity, yaw: Float): Float {
         val pose = poseFor(entity) ?: return yaw
-        val looking = pose.turnedBack(Vec3.directionFromRotation(0f, yaw))
-        return (atan2(-looking.x, looking.z) * DEGREES).toFloat()
+        return LookInACar.of(pose, yaw, entity.xRot).yaw.toFloat()
     }
 
     /** Whether [entity]'s backing off an edge as it sneaks is left alone: in a car, whose floor the world cannot see. */

@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarBody
+import co.voik.agesandtheart.locomotion.ride.CarFrame
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.core.UUIDUtil
@@ -69,6 +70,7 @@ class StandingRiders private constructor(saved: List<StandingRider>) : SavedData
 
     private fun note(player: ServerPlayer, lines: RailLines, level: ServerLevel) {
         val now = if (mayStandInACar(player)) standingIn(player, lines, level) else null
+        CarFrame.noteStanding(player, now?.let { lines.carOn(it.lineId) })
         if (now == null) {
             forget(player.uuid)
             return

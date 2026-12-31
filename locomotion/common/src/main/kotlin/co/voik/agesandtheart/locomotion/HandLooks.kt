@@ -44,10 +44,10 @@ sealed interface LookTarget {
 }
 
 /**
- * Looks set by hand: a full block used on a span of rails, on a turntable's platform, pin or ring, or on a rail support's
- * block, draws it in that block's texture, taking nothing; an axe puts its own look back. It is the last thing a use does,
- * but for placing a plain block, which sneaking does. Both sides work out the same aim, from the player's eye, as a bogey's
- * is.
+ * Looks set by hand: a full block used by a player sneaking on a span of rails, on a turntable's platform, pin or ring, or on
+ * a rail support's block, draws it in that block's texture, taking nothing; an axe puts its own look back, sneaking or not.
+ * It is the last thing a use does, but for placing a plain block. Both sides work out the same aim, from the player's eye, as
+ * a bogey's is.
  */
 object HandLooks {
     /** How far behind the face of the block aimed at the part may be, and how finely the aim is stepped through a deck. */
@@ -73,7 +73,8 @@ object HandLooks {
         val shown = blockShownBy(stack)
         val isResetting = isResetting(stack)
         val usesNothingOfOurs = shown == null && !isResetting
-        val mayNot = player.isSecondaryUseActive || player.isSpectator || !player.abilities.mayBuild
+        val isForPlacing = shown != null && !player.isSecondaryUseActive
+        val mayNot = isForPlacing || player.isSpectator || !player.abilities.mayBuild
         if (usesNothingOfOurs || mayNot) return null
         val level = player.level()
         val network = if (level is ServerLevel) Tracks.of(level).network else LinesSeen.networkIn(level)
@@ -91,8 +92,8 @@ object HandLooks {
     }
 
     /**
-     * Asked as an item is about to be used on a block, once that block has had no use for it: a plain block sets a look rather
-     * than being placed.
+     * Asked as an item is about to be used on a block, once that block has had no use for it: a plain block used
+     * sneaking sets a look rather than being placed.
      */
     @JvmStatic
     fun beforePlacing(stack: ItemStack, player: Player?, hand: InteractionHand): InteractionResult? {

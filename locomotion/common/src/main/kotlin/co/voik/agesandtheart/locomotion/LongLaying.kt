@@ -2,7 +2,6 @@ package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.ride.CarOnTrack
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
-import co.voik.agesandtheart.locomotion.track.Axis
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Leaving
 import co.voik.agesandtheart.locomotion.track.Track
@@ -94,8 +93,7 @@ object LongLaying {
             val near = (-MOVES_ALONG..MOVES_ALONG).sortedBy(::abs).map { distance + it / SIXTEENTHS }
             val nearest = near.minBy { (missesBy(it) * TOLD_APART).roundToInt() }
             val cell = cellAt(nearest)
-            val roll = (Math.toDegrees(track.rollAt(nearest)) / Axis.ROLL.stepDegrees).roundToInt().takeIf { it != 0 }
-            val turn = AnchorTurn(roll = roll).movedTo(track.pointAt(nearest).subtract(Vec3.atCenterOf(cell)))
+            val turn = AnchorTurn(roll = AnchorTurn.rollOf(track.rollAt(nearest))).movedTo(track.pointAt(nearest).subtract(Vec3.atCenterOf(cell)))
             return InBetween(cell, turn, track.towardAt(nearest))
         }
         fun splitInto(spans: Int) = (1..<spans).map { anchorAt(track.length * it / spans) }

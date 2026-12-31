@@ -23,6 +23,7 @@ import co.voik.agesandtheart.locomotion.body.CarBody
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
 import co.voik.agesandtheart.locomotion.track.AnchorTurn
 import co.voik.agesandtheart.locomotion.track.Axis
+import co.voik.agesandtheart.locomotion.track.Span
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Hold
@@ -513,7 +514,7 @@ object TrackLayingView {
         val last = from?.let { bearingTheWayItRuns(network.aimOf(it), network.turnOf(it).rollRadians) }
         return listOf(
             bearingLine(Axis.PITCH, own.pitch, last?.let { own.pitch - it.pitch }),
-            bearingLine(Axis.ROLL, own.roll, last?.let { own.roll - it.roll }),
+            bearingLine(Axis.ROLL, own.roll, last?.let { Math.toDegrees(Span.shorterWayRound(Math.toRadians(own.roll - it.roll))) }),
             bearingLine(Axis.YAW, own.yaw, last?.let { Bearing.turnBetween(it.yaw, own.yaw) }),
         )
     }

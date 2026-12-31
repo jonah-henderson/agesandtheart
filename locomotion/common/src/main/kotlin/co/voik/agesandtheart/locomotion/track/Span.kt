@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion.track
 
 import net.minecraft.world.phys.Vec3
+import kotlin.math.PI
 import kotlin.math.acos
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -13,7 +14,7 @@ class Span(from: TrackPoint, to: TrackPoint) {
     private val start = from.at
     private val end = to.at
     private val rollLeaving = from.roll
-    private val rollArriving = to.roll
+    private val rollArriving = from.roll + shorterWayRound(to.roll - from.roll)
     private val leaving: Vec3
     private val arriving: Vec3
 
@@ -40,7 +41,7 @@ class Span(from: TrackPoint, to: TrackPoint) {
     /** The way the curve runs at [distance], a unit long. */
     fun towardAt(distance: Double): Vec3 = slope(parameterAt(distance)).normalize()
 
-    /** How far it is rolled at [distance]: from one end's roll to the other's, easing out of the first and into the second. */
+    /** How far it is rolled at [distance]: from one end's roll to the other's, the shorter way round, easing out of the first and into the second. */
     fun rollAt(distance: Double): Double {
         if (rollLeaving == rollArriving) return rollLeaving
         val share = if (length > 0) (distance / length).coerceIn(0.0, 1.0) else 0.0
@@ -85,18 +86,28 @@ class Span(from: TrackPoint, to: TrackPoint) {
             .add(end.subtract(arriving).scale(3 * t * t))
     }
 
-    private companion object {
+    companion object {
         /** How long each piece of the table is, in blocks, and how many there may be. */
-        const val PIECE_LENGTH = 0.5
-        const val FEWEST_PIECES = 8
-        const val MOST_PIECES = 1024
-        const val CORRECTIONS = 2
+        private const val PIECE_LENGTH = 0.5
+        private const val FEWEST_PIECES = 8
+        private const val MOST_PIECES = 1024
+        private const val CORRECTIONS = 2
+
+        /** How far past half a turn a roll may be and still be taken as half a turn. */
+        private const val HALF_A_TURN_WITHIN = 1.0e-6
+
+        /** A roll of [radians] as the shorter way round to the same place; half a turn is kept the way it is. */
+        fun shorterWayRound(radians: Double): Double = when {
+            radians > PI + HALF_A_TURN_WITHIN -> radians - 2 * PI
+            radians < -PI - HALF_A_TURN_WITHIN -> radians + 2 * PI
+            else -> radians
+        }
 
         /**
          * How far each end runs on straight, as a share of the distance between them: what makes a circle's arc of two
          * points on a circle, and an even straight line of two in a line.
          */
-        fun handleShare(from: Vec3, to: Vec3): Double {
+        private fun handleShare(from: Vec3, to: Vec3): Double {
             val turn = acos(from.dot(to).coerceIn(-1.0, 1.0))
             val half = cos(turn / 4)
             return 1 / (3 * half * half)

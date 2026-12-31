@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Whoever stands in a moving car moves in the car's own space ({@link CarFrame}), each hook handing vanilla's own values
  * to it and taking back what it says: the car an entity stands in, kept on the entity; its own moves marked as made in the
  * car; the move stopped by the car's blocks alone; where the move puts it turned back into the world; and the way it walks
- * reckoned from where it looks in the car. A push from the world (motion a server sends, a boost, a shove) is turned into
+ * reckoned from where it looks in the car; and its eyes the car's way up from its feet. A push from the world (motion a server sends, a boost, a shove) is turned into
  * the car's axes as it is added. Anything not in a car passes through untouched.
  *
  * <p>Neither loader has an event for any of these: they are the inside of {@code move}, {@code collide} and {@code
@@ -54,6 +54,40 @@ public abstract class EntityStandsInACarMixin implements StandsInACar {
     @Override
     public void setLocomotionMovingInCar(boolean moving) {
         agesandtheart_locomotion$movingInCar = moving;
+    }
+
+    @Unique
+    private RailCar agesandtheart_locomotion$carOnItsClient;
+
+    @Override
+    public RailCar getLocomotionCarOnItsClient() {
+        return agesandtheart_locomotion$carOnItsClient;
+    }
+
+    @Override
+    public void setLocomotionCarOnItsClient(RailCar car) {
+        agesandtheart_locomotion$carOnItsClient = car;
+    }
+
+    @Inject(method = "getEyePosition()Lnet/minecraft/world/phys/Vec3;", at = @At("RETURN"), cancellable = true)
+    private void agesandtheart_locomotion$eyeInCar(CallbackInfoReturnable<Vec3> eye) {
+        Entity self = (Entity) (Object) this;
+        Vec3 aboveFeet = CarFrame.eyeAboveFeet(self);
+        if (aboveFeet != null) eye.setReturnValue(self.position().add(aboveFeet));
+    }
+
+    @Inject(method = "getEyePosition(F)Lnet/minecraft/world/phys/Vec3;", at = @At("RETURN"), cancellable = true)
+    private void agesandtheart_locomotion$eyeInCarBetweenTicks(float partialTick, CallbackInfoReturnable<Vec3> eye) {
+        Entity self = (Entity) (Object) this;
+        Vec3 aboveFeet = CarFrame.eyeAboveFeet(self, self.getEyeHeight(), partialTick);
+        if (aboveFeet != null) eye.setReturnValue(self.getPosition(partialTick).add(aboveFeet));
+    }
+
+    @Inject(method = "getEyeY", at = @At("RETURN"), cancellable = true)
+    private void agesandtheart_locomotion$eyeHeightInCar(CallbackInfoReturnable<Double> eyeY) {
+        Entity self = (Entity) (Object) this;
+        Vec3 aboveFeet = CarFrame.eyeAboveFeet(self);
+        if (aboveFeet != null) eyeY.setReturnValue(self.getY() + aboveFeet.y);
     }
 
     @ModifyVariable(method = "lerpMotion", at = @At("HEAD"), argsOnly = true)

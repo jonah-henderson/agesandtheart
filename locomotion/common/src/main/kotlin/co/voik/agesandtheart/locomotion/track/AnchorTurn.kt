@@ -24,7 +24,7 @@ private const val SIXTEENTHS_A_BLOCK = 16
 enum class Axis(private val key: String, val stepDegrees: Double, val mostSteps: Int) : StringRepresentable {
     YAW("yaw", 15.0, Int.MAX_VALUE),
     PITCH("pitch", 5.0, 18),
-    ROLL("roll", 5.0, 18),
+    ROLL("roll", 5.0, 36),
     EAST("east", 0.0, SIXTEENTHS_A_BLOCK),
     UP("up", 0.0, SIXTEENTHS_A_BLOCK),
     SOUTH("south", 0.0, SIXTEENTHS_A_BLOCK),
@@ -79,7 +79,8 @@ data class AnchorTurn(
         val from = stepsOn(axis) ?: stepsOf(axis, aim)
         val isOnward = presses > 0
         fun nextStride(at: Int): Int = if (isOnward) (Math.floorDiv(at, stride) + 1) * stride else -(Math.floorDiv(-at, stride) + 1) * stride
-        val turnedTo = (1..abs(presses)).fold(from) { at, _ -> nextStride(at) }.coerceIn(-axis.mostSteps, axis.mostSteps)
+        fun kept(at: Int): Int = if (axis == Axis.ROLL) wrappedRoll(at) else at.coerceIn(-axis.mostSteps, axis.mostSteps)
+        val turnedTo = (1..abs(presses)).fold(from) { at, _ -> kept(nextStride(at)) }
         return with(axis, turnedTo)
     }
 
@@ -161,6 +162,16 @@ data class AnchorTurn(
         }
 
         private fun wrappedYaw(steps: Int): Int = Mth.positiveModulo(steps, STEPS_ROUND)
+
+        /** Upside down is kept as reached, half a turn to the right or to the left, since track twists that way to get there. */
+        private fun wrappedRoll(steps: Int): Int = when {
+            steps > Axis.ROLL.mostSteps -> steps - 2 * Axis.ROLL.mostSteps
+            steps < -Axis.ROLL.mostSteps -> steps + 2 * Axis.ROLL.mostSteps
+            else -> steps
+        }
+
+        /** The steps of roll nearest [radians]; null where that is none. */
+        fun rollOf(radians: Double): Int? = wrappedRoll((radians / RADIANS / Axis.ROLL.stepDegrees).roundToInt()).takeIf { it != 0 }
 
         val CODEC: Codec<AnchorTurn> = RecordCodecBuilder.create { instance ->
             instance.group(

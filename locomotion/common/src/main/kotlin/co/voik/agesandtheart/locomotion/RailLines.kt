@@ -2627,6 +2627,9 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     private fun isWhollyGone(standing: StandingCar, body: CarBody, level: ServerLevel): Boolean =
         body.blocks.all { (cell, state) -> CarriedBlocks.stateAt(level, standing.squared.worldOf(cell)).block != state.block }
 
+    /** The car of the line numbered [line], where it stands in the world. */
+    fun carOn(line: Int): RailCar? = bodies[line]?.takeUnless { it.isRemoved }
+
     private fun standBody(line: RailLine, pose: CarPose, level: ServerLevel): RailCar? {
         if (!isLoadedAt(pose, level)) return null
         val body = LocomotionContent.RAIL_CAR.create(level, EntitySpawnReason.LOAD) ?: return null
