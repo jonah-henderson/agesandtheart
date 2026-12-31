@@ -1,6 +1,8 @@
 package co.voik.agesandtheart.locomotion
 
 import co.voik.agesandtheart.locomotion.body.CarsAsBlocks
+import co.voik.agesandtheart.locomotion.body.GroundAtDocks
+import co.voik.agesandtheart.locomotion.track.BuildingSide
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.Side
 import co.voik.agesandtheart.locomotion.track.StopSettings
@@ -11,20 +13,40 @@ import net.minecraft.core.Direction
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import java.util.BitSet
 import java.util.Optional
 
-/** Opens the screen of the dock at [dock], showing what it says of itself now. */
-data class EditStopPayload(val dock: BlockPos, val stop: StopSettings) : CustomPacketPayload {
-    override fun type(): CustomPacketPayload.Type<EditStopPayload> = TYPE
+/** Opens the screen of the anchor at [anchor], showing what it says of itself as a [stop], or would as a dock. */
+data class OpenAnchorPayload(val anchor: BlockPos, val stop: StopSettings) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<OpenAnchorPayload> = TYPE
 
     companion object {
-        val TYPE: CustomPacketPayload.Type<EditStopPayload> = CustomPacketPayload.Type(Locomotion.id("edit_stop"))
-        val STREAM_CODEC: StreamCodec<ByteBuf, EditStopPayload> = StreamCodec.composite(
-            BlockPos.STREAM_CODEC, EditStopPayload::dock,
-            ByteBufCodecs.fromCodec(StopSettings.CODEC), EditStopPayload::stop,
-            ::EditStopPayload,
+        val TYPE: CustomPacketPayload.Type<OpenAnchorPayload> = CustomPacketPayload.Type(Locomotion.id("open_anchor"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, OpenAnchorPayload> = StreamCodec.composite(
+            BlockPos.STREAM_CODEC, OpenAnchorPayload::anchor,
+            ByteBufCodecs.fromCodec(StopSettings.CODEC), OpenAnchorPayload::stop,
+            ::OpenAnchorPayload,
         )
+    }
+}
+
+/** A player making the anchor at [anchor] of [kind], from its screen. */
+data class SetAnchorKindPayload(val anchor: BlockPos, val kind: AnchorKind) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<SetAnchorKindPayload> = TYPE
+
+    companion object {
+        val TYPE: CustomPacketPayload.Type<SetAnchorKindPayload> = CustomPacketPayload.Type(Locomotion.id("set_anchor_kind"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, SetAnchorKindPayload> = StreamCodec.composite(
+            BlockPos.STREAM_CODEC, SetAnchorKindPayload::anchor,
+            AnchorKind.STREAM_CODEC, SetAnchorKindPayload::kind,
+            ::SetAnchorKindPayload,
+        )
+
+        fun handle(player: ServerPlayer, payload: SetAnchorKindPayload) {
+            if (mayWorkTheAnchor(player, payload.anchor)) TrackWrench.setKind(payload.anchor, payload.kind, player, player.level())
+        }
     }
 }
 
@@ -46,15 +68,12 @@ data class SetStopPayload(val dock: BlockPos, val stop: StopSettings) : CustomPa
     }
 }
 
-/**
- * Whether [player] may work the dock at [dock] from its screen: it is one, within their reach and a little beyond, where they
- * may work blocks.
- */
-private fun mayWorkTheDock(player: ServerPlayer, dock: BlockPos): Boolean {
-    val level = player.level()
-    val isInReach = player.isWithinBlockInteractionRange(dock, DOCK_REACH_TO_SPARE) && level.mayInteract(player, dock)
-    return isInReach && DockBlock.exitSideOf(level.getBlockState(dock)) != null
-}
+/** Whether [player] may work the anchor at [anchor] from its screen: within their reach and a little beyond, where they may work blocks. */
+private fun mayWorkTheAnchor(player: ServerPlayer, anchor: BlockPos): Boolean =
+    player.isWithinBlockInteractionRange(anchor, DOCK_REACH_TO_SPARE) && player.level().mayInteract(player, anchor)
+
+private fun mayWorkTheDock(player: ServerPlayer, dock: BlockPos): Boolean =
+    mayWorkTheAnchor(player, dock) && SettableAnchorBlock.isADock(player.level().getBlockState(dock))
 
 private const val DOCK_REACH_TO_SPARE = 2.0
 
@@ -170,6 +189,7 @@ data class MarkSceneryPayload(val dock: BlockPos) : CustomPacketPayload {
             val refusal = MakingACar.markScenery(payload.dock, player.level())
             val message = refusal?.let { CallButtonBlock.message("cannot_mark_scenery.${it.reason}", *it.about) } ?: CallButtonBlock.message("scenery_marked")
             player.sendOverlayMessage(message)
+            Services.NETWORK.sendToPlayer(player, SceneryPayload.of(payload.dock, player.level()))
         }
     }
 }
@@ -191,8 +211,7 @@ data class SetOrientationBoundaryPayload(val anchor: BlockPos, val locksOn: Opti
 
         fun handle(player: ServerPlayer, payload: SetOrientationBoundaryPayload) {
             val level = player.level()
-            val mayWorkIt = player.isWithinBlockInteractionRange(payload.anchor, DOCK_REACH_TO_SPARE) && level.mayInteract(player, payload.anchor)
-            if (!mayWorkIt) return
+            if (!mayWorkTheAnchor(player, payload.anchor)) return
             val block = level.getBlockState(payload.anchor).block
             val isAnAnchor = block is TrackAnchorBlock && block !is TurntableBlock
             if (isAnAnchor) Tracks.of(level).setOrientationBoundary(payload.anchor, payload.locksOn.orElse(null), level)
@@ -200,12 +219,75 @@ data class SetOrientationBoundaryPayload(val anchor: BlockPos, val locksOn: Opti
     }
 }
 
-/** Opens the screen of the anchor at [anchor], which shows a car on a line through it standing there. */
-data class ShowCarPayload(val anchor: BlockPos) : CustomPacketPayload {
-    override fun type(): CustomPacketPayload.Type<ShowCarPayload> = TYPE
+/** A player having the dock at [dock] take nothing for its scenery, from its screen. */
+data class ClearSceneryPayload(val dock: BlockPos) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<ClearSceneryPayload> = TYPE
 
     companion object {
-        val TYPE: CustomPacketPayload.Type<ShowCarPayload> = CustomPacketPayload.Type(Locomotion.id("show_car"))
-        val STREAM_CODEC: StreamCodec<ByteBuf, ShowCarPayload> = BlockPos.STREAM_CODEC.map(::ShowCarPayload, ShowCarPayload::anchor)
+        val TYPE: CustomPacketPayload.Type<ClearSceneryPayload> = CustomPacketPayload.Type(Locomotion.id("clear_scenery"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, ClearSceneryPayload> = BlockPos.STREAM_CODEC.map(::ClearSceneryPayload, ClearSceneryPayload::dock)
+
+        fun handle(player: ServerPlayer, payload: ClearSceneryPayload) {
+            if (!mayWorkTheDock(player, payload.dock)) return
+            GroundAtDocks.of(player.level()).forget(payload.dock)
+            player.sendOverlayMessage(CallButtonBlock.message("scenery_cleared"))
+            Services.NETWORK.sendToPlayer(player, SceneryPayload.of(payload.dock, player.level()))
+        }
+    }
+}
+
+/** A client shown the scenery of the dock at [dock] asking what it is now. */
+data class WantSceneryPayload(val dock: BlockPos) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<WantSceneryPayload> = TYPE
+
+    companion object {
+        /** How near a player must be to a dock to be told its scenery, in blocks. */
+        const val TOLD_WITHIN = 64.0
+
+        val TYPE: CustomPacketPayload.Type<WantSceneryPayload> = CustomPacketPayload.Type(Locomotion.id("want_scenery"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, WantSceneryPayload> = BlockPos.STREAM_CODEC.map(::WantSceneryPayload, WantSceneryPayload::dock)
+
+        fun handle(player: ServerPlayer, payload: WantSceneryPayload) {
+            val level = player.level()
+            val isNear = payload.dock.closerToCenterThan(player.position(), TOLD_WITHIN) && level.isLoaded(payload.dock)
+            if (!isNear || !SettableAnchorBlock.isADock(level.getBlockState(payload.dock))) return
+            Services.NETWORK.sendToPlayer(player, SceneryPayload.of(payload.dock, level))
+        }
+    }
+}
+
+/** The blocks about the dock at [dock] that are its scenery now: a bit for each block of its reach, in [packed]. */
+class SceneryPayload private constructor(val dock: BlockPos, private val packed: ByteArray) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<SceneryPayload> = TYPE
+
+    val blocks: Set<BlockPos> get() {
+        val reach = BuildingSide.reachAbout(dock)
+        return BitSet.valueOf(packed).stream().mapToObj { index ->
+            val alongZ = index / reach.xSpan
+            BlockPos(reach.minX() + index % reach.xSpan, reach.minY() + alongZ / reach.zSpan, reach.minZ() + alongZ % reach.zSpan)
+        }.toList().filterTo(HashSet(), reach::isInside)
+    }
+
+    companion object {
+        /** More than a bit for each block of the reach takes. */
+        private const val MOST_BYTES = 8192
+
+        val TYPE: CustomPacketPayload.Type<SceneryPayload> = CustomPacketPayload.Type(Locomotion.id("scenery"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, SceneryPayload> = StreamCodec.composite(
+            BlockPos.STREAM_CODEC, SceneryPayload::dock,
+            ByteBufCodecs.byteArray(MOST_BYTES), SceneryPayload::packed,
+            ::SceneryPayload,
+        )
+
+        fun of(dock: BlockPos, level: ServerLevel): SceneryPayload = of(dock, MakingACar.sceneryStandingAt(dock, level))
+
+        fun of(dock: BlockPos, blocks: Collection<BlockPos>): SceneryPayload {
+            val reach = BuildingSide.reachAbout(dock)
+            val held = BitSet()
+            for (block in blocks) {
+                if (reach.isInside(block)) held.set(((block.y - reach.minY()) * reach.zSpan + (block.z - reach.minZ())) * reach.xSpan + (block.x - reach.minX()))
+            }
+            return SceneryPayload(dock, held.toByteArray())
+        }
     }
 }

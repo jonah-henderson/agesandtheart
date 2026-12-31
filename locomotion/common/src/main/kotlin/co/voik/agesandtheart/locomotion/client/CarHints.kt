@@ -3,7 +3,7 @@ package co.voik.agesandtheart.locomotion.client
 import net.minecraft.client.renderer.state.level.CameraRenderState
 import co.voik.agesandtheart.locomotion.BogeysWanted
 import co.voik.agesandtheart.locomotion.Bound
-import co.voik.agesandtheart.locomotion.DockBlock
+import co.voik.agesandtheart.locomotion.SettableAnchorBlock
 import co.voik.agesandtheart.locomotion.LineRoutes
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.LocomotionContent
@@ -166,7 +166,7 @@ object CarHints {
         val index = leg.route.indexOf(anchor)
         val anchorAt = leg.track.distanceToPoint(index)
         val time = LinesSeen.clock.time
-        val isADock = level.getBlockState(anchor).block is DockBlock
+        val isADock = SettableAnchorBlock.isADock(level.getBlockState(anchor))
         val standsHereAt = if (isADock) {
             val here = line.car.distanceAt(line.track, time)
             val dock = Bound(legIndex, anchorAt)

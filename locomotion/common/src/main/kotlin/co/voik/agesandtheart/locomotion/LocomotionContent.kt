@@ -30,6 +30,7 @@ import co.voik.agesandtheart.locomotion.panel.PanelLayout
 import co.voik.agesandtheart.locomotion.track.DoorSide
 import co.voik.agesandtheart.locomotion.track.Gauge
 import co.voik.agesandtheart.locomotion.track.StopSettings
+import com.mojang.serialization.Codec
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.core.GlobalPos
 import net.minecraft.core.component.DataComponentType
@@ -156,9 +157,9 @@ object LocomotionContent {
         .dynamicShape()
         .pushReaction(PushReaction.IMMOVEABLE)
 
-    val TRACK_ANCHOR_BLOCK: Block = TrackAnchorBlock(anchorProperties(TRACK_ANCHOR_ID))
-    val DOCK_BLOCK: Block = DockBlock(anchorProperties(DOCK_ID))
-    val HOLDING_DOCK_BLOCK: Block = HoldingDockBlock(anchorProperties(HOLDING_DOCK_ID))
+    val TRACK_ANCHOR_BLOCK: Block = SettableAnchorBlock(anchorProperties(TRACK_ANCHOR_ID))
+    private val OLD_DOCK_BLOCK: Block = OldStopBlock(anchorProperties(DOCK_ID), AnchorKind.DOCK)
+    private val OLD_HOLDING_DOCK_BLOCK: Block = OldStopBlock(anchorProperties(HOLDING_DOCK_ID), AnchorKind.HOLDING_DOCK)
     val DISMOUNT_STATION_BLOCK: Block = DismountStationBlock(anchorProperties(DISMOUNT_STATION_ID))
     val CATCH_CONE_BLOCK: Block = CatchConeBlock(anchorProperties(CATCH_CONE_ID))
     val GRAVITY_TRACK_SWITCH_BLOCK: Block = SwitchBlock(anchorProperties(GRAVITY_TRACK_SWITCH_ID))
@@ -200,7 +201,7 @@ object LocomotionContent {
 
 
     val TRACK_ANCHOR_ENTITY: BlockEntityType<TrackAnchorBlockEntity> =
-        BlockEntityType({ pos, state -> TrackAnchorBlockEntity(pos, state) }, setOf(TRACK_ANCHOR_BLOCK, DOCK_BLOCK, HOLDING_DOCK_BLOCK, TURNTABLE_BLOCK, SUSPENDED_TURNTABLE_BLOCK, DISMOUNT_STATION_BLOCK, CATCH_CONE_BLOCK, GRAVITY_TRACK_SWITCH_BLOCK, SPINNER_BLOCK))
+        BlockEntityType({ pos, state -> TrackAnchorBlockEntity(pos, state) }, setOf(TRACK_ANCHOR_BLOCK, OLD_DOCK_BLOCK, OLD_HOLDING_DOCK_BLOCK, TURNTABLE_BLOCK, SUSPENDED_TURNTABLE_BLOCK, DISMOUNT_STATION_BLOCK, CATCH_CONE_BLOCK, GRAVITY_TRACK_SWITCH_BLOCK, SPINNER_BLOCK))
 
     /** The dock a call button was paired with, on the item and so on the button placed from it. */
     val PAIRED_DOCK: DataComponentType<GlobalPos> = DataComponentType.builder<GlobalPos>()
@@ -315,10 +316,10 @@ object LocomotionContent {
 
     val TRACK_WRENCH: Item = TrackWrenchItem(properties(TRACK_WRENCH_ID).stacksTo(1))
 
-    /** The mode a track wrench is in, where not its first. */
-    val WRENCH_MODE: DataComponentType<WrenchMode> = DataComponentType.builder<WrenchMode>()
-        .persistent(WrenchMode.CODEC)
-        .networkSynchronized(WrenchMode.STREAM_CODEC)
+    /** The mode a track wrench once had, which nothing reads: a wrench saved with one could not be loaded were it unknown. */
+    private val OLD_WRENCH_MODE: DataComponentType<String> = DataComponentType.builder<String>()
+        .persistent(Codec.STRING)
+        .networkSynchronized(ByteBufCodecs.STRING_UTF8)
         .build()
 
     /** The anchor a track wrench began a transfer at, until it is laid. */
@@ -379,8 +380,8 @@ object LocomotionContent {
     val blocks: List<Pair<Identifier, Block>> =
         listOf(
             TRACK_ANCHOR_ID to TRACK_ANCHOR_BLOCK,
-            DOCK_ID to DOCK_BLOCK,
-            HOLDING_DOCK_ID to HOLDING_DOCK_BLOCK,
+            DOCK_ID to OLD_DOCK_BLOCK,
+            HOLDING_DOCK_ID to OLD_HOLDING_DOCK_BLOCK,
             TURNTABLE_ID to TURNTABLE_BLOCK,
             SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE_BLOCK,
             CALL_BUTTON_ID to CALL_BUTTON_BLOCK,
@@ -405,7 +406,7 @@ object LocomotionContent {
 
     val menus: List<Pair<Identifier, MenuType<*>>> = listOf(CARGO_PORT_ID to CARGO_PORT_MENU, BOOSTER_ID to BOOSTER_MENU)
 
-    val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, PAIRED_SPINNER_ID to PAIRED_SPINNER, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT, GUY_WIRE_FROM_ID to GUY_WIRE_FROM, WRENCH_MODE_ID to WRENCH_MODE, TRANSFER_FROM_ID to TRANSFER_FROM)
+    val dataComponents: List<Pair<Identifier, DataComponentType<*>>> = listOf(PAIRED_DOCK_ID to PAIRED_DOCK, PAIRED_SPINNER_ID to PAIRED_SPINNER, STOP_DOORS_ID to STOP_DOORS, PANEL_LAYOUT_ID to PANEL_LAYOUT, GUY_WIRE_FROM_ID to GUY_WIRE_FROM, WRENCH_MODE_ID to OLD_WRENCH_MODE, TRANSFER_FROM_ID to TRANSFER_FROM)
 
     val items: List<Pair<Identifier, Item>> =
         listOf(TRACK_ANCHOR_ID to TRACK_ANCHOR, TRACK_WRENCH_ID to TRACK_WRENCH, TURNTABLE_ID to TURNTABLE, SUSPENDED_TURNTABLE_ID to SUSPENDED_TURNTABLE, CALL_BUTTON_ID to CALL_BUTTON, INSTRUMENT_PANEL_ID to INSTRUMENT_PANEL, FLAT_INSTRUMENT_PANEL_ID to FLAT_INSTRUMENT_PANEL, STOP_PLATE_ID to STOP_PLATE, CARGO_PORT_ID to CARGO_PORT, IRON_WIRE_ID to IRON_WIRE, IRON_WIRE_SPOOL_ID to IRON_WIRE_SPOOL, COPPER_WIRE_ID to COPPER_WIRE, COPPER_WIRE_SPOOL_ID to COPPER_WIRE_SPOOL, RAIL_SUPPORT_ID to RAIL_SUPPORT, CRYSTALISER_ID to CRYSTALISER, CRYSTALISER_HARNESS_ID to CRYSTALISER_HARNESS, DISMOUNT_STATION_ID to DISMOUNT_STATION, CATCH_CONE_ID to CATCH_CONE, GRAVITY_TRACK_SWITCH_ID to GRAVITY_TRACK_SWITCH, BOOSTER_ID to BOOSTER, DETECTOR_ID to DETECTOR, SPINNER_ID to SPINNER, SPINNER_REMOTE_ID to SPINNER_REMOTE) +

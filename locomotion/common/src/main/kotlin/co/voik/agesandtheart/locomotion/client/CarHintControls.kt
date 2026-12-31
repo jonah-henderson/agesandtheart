@@ -3,6 +3,7 @@ package co.voik.agesandtheart.locomotion.client
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.Locomotion
 import co.voik.agesandtheart.locomotion.RailLine
+import co.voik.agesandtheart.locomotion.SettableAnchorBlock
 import co.voik.agesandtheart.locomotion.body.CarBodyOf
 import co.voik.agesandtheart.locomotion.track.Routes
 import kotlin.math.roundToInt
@@ -20,7 +21,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.level.Level
 
 /**
- * What every anchor's screen holds, a dock's just the same: which car is picked, paged through beside a hologram of it; what
+ * What every anchor's screen holds of its cars: which car is picked, paged through beside a hologram of it; what
  * is shown of it standing there, the car and the bogeys it lacks beyond a transfer, each by itself; and
  * how far toward the next anchor or the one before. And whether a car's orientation locks there, and whether what is
  * in a car's way is marked along all its track. Each change is shown at once.
@@ -57,7 +58,7 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos) {
         if (cars.isEmpty()) return column
         val flip = toggle("faces_the_other_way", "faces_as_it_does", { it.isTurnedRound }, { it.showsAnything && mayTurnRound(it) }) { it.copy(isTurnedRound = !it.isTurnedRound) }
         column.addChild(flip)
-        val isADock = LinesSeen.networkIn(level).isADock(anchor)
+        val isADock = SettableAnchorBlock.isADock(level.getBlockState(anchor))
         if (isADock) column.addChild(toggle("arrives_from_the_other_side", "arrives_from_here", { it.comesFromTheOtherSide }, { it.showsAnything }) { it.copy(comesFromTheOtherSide = !it.comesFromTheOtherSide) })
         return column
     }
@@ -220,6 +221,9 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos) {
         private const val PAGE_BUTTON = 14
         const val PREVIEW_WIDE = 110
         const val PREVIEW_HIGH = 84
+
+        /** How wide the whole of it is. */
+        const val WIDE = PREVIEW_WIDE + 2 * (PAGE_BUTTON + LINE_GAP) + COLUMN_GAP + WHOLE_ROW
         private const val PAGE_BACK = "<"
         private const val PAGE_ON = ">"
         private const val PERCENT = 100

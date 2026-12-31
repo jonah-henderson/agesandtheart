@@ -223,7 +223,7 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
         val level = level() as? ServerLevel ?: return null
         val lines = RailLines.of(level)
         val dock = lines[lineId]?.let { lines.dockStoodAt(it, level) } ?: return null
-        return DockBlock.exitSideOf(level.getBlockState(dock))?.unitVec3
+        return SettableAnchorBlock.exitSideOf(level.getBlockState(dock))?.unitVec3
     }
 
     private fun hasRoom(passenger: LivingEntity, feet: Vec3): Boolean = level().noCollision(passenger, bodyAt(passenger, feet, 0.0))

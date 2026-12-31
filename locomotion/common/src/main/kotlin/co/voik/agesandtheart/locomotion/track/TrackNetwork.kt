@@ -961,6 +961,14 @@ class TrackNetwork(
         }
     }
 
+    /** Why no transfer can leave [anchor], whatever it would go to: only the end of a run of car track with none already may have one. */
+    fun transferRefusalAt(anchor: BlockPos): LinkRefusal? = when {
+        anchor !in anchors -> LinkRefusal.NOT_AN_ANCHOR
+        linksAt(anchor).any { it.gauge.isGravity } -> LinkRefusal.TRANSFER_ON_GRAVITY_TRACK
+        freeSideOf(anchor) == null || transferAt(anchor) != null -> LinkRefusal.NOT_A_TRACK_END
+        else -> null
+    }
+
     /** [from] and [to], each the end of a run of track, joined by a transfer, or why they cannot be. */
     fun transferred(from: BlockPos, to: BlockPos): Result<TrackNetwork, LinkRefusal> {
         val fromSide = freeSideOf(from)

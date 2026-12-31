@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.locomotion.ball
 
 import co.voik.agesandtheart.locomotion.LinesSeen
+import co.voik.agesandtheart.locomotion.AnchorKind
 import co.voik.agesandtheart.locomotion.LocomotionContent
 import co.voik.agesandtheart.locomotion.TrackAnchorBlock
 import co.voik.agesandtheart.locomotion.Tracks
@@ -176,7 +177,7 @@ object CatchConePlacing {
     /** The plain anchors within [aim]'s reach where gravity track ends in the open. */
     fun openEndsNear(aim: Aim, network: TrackNetwork, level: Level): List<BlockPos> {
         fun isNear(anchor: BlockPos) = network.pointOf(anchor).distanceTo(aim.eye) < aim.reach + 1
-        fun isPlain(anchor: BlockPos) = level.getBlockState(anchor).block === LocomotionContent.TRACK_ANCHOR_BLOCK
+        fun isPlain(anchor: BlockPos) = AnchorKind.of(level.getBlockState(anchor)) == AnchorKind.PLAIN
         return network.anchors.filter { isNear(it) && network.isAnOpenGravityEnd(it) && isPlain(it) }
     }
 

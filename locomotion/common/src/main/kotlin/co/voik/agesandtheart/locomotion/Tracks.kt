@@ -203,6 +203,24 @@ class Tracks private constructor(network: TrackNetwork) : SavedData() {
         setDirty()
     }
 
+    /** Docks and holding docks met as the blocks of their own they once were, to be made anchors of those kinds. */
+    private val oldStops = mutableSetOf<BlockPos>()
+
+    fun metOldStop(at: BlockPos) {
+        oldStops += at.immutable()
+    }
+
+    /** Makes each old stop met the anchor it stands for, which the track knows it as already; one not loaded yet waits. */
+    fun renewOldStops(level: ServerLevel) {
+        val loaded = oldStops.filter(level::isLoaded)
+        oldStops -= loaded.toSet()
+        for (at in loaded) {
+            val state = level.getBlockState(at)
+            val old = state.block as? OldStopBlock ?: continue
+            level.setBlock(at, old.renewed(state), Block.UPDATE_CLIENTS or Block.UPDATE_KNOWN_SHAPE)
+        }
+    }
+
     /** Why no turntable can be placed over the anchor at [pivot]; null where one can. */
     fun turntableRefusal(pivot: BlockPos): TurntableRefusal? =
         (network.withTurntablePlaced(pivot) as? TrackNetwork.Result.Refused)?.why

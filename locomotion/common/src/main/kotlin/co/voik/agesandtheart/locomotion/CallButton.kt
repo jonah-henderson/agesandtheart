@@ -82,7 +82,7 @@ class CallButtonBlock(properties: Properties) : ButtonBlock(BlockSetType.POLISHE
         val dock = when {
             paired == null -> nearestDock(level, pos)
             paired.dimension() != level.dimension() -> return presser?.sendOverlayMessage(message("dock_elsewhere")) ?: Unit
-            else -> paired.pos().takeIf { DockBlock.exitSideOf(level.getBlockState(it)) != null }
+            else -> paired.pos().takeIf { SettableAnchorBlock.exitSideOf(level.getBlockState(it)) != null }
         } ?: return presser?.sendOverlayMessage(message("no_dock")) ?: Unit
         val called = RailLines.of(level).callTo(dock, level)
         called.key?.let { presser?.sendOverlayMessage(message(it)) }
@@ -94,7 +94,7 @@ class CallButtonBlock(properties: Properties) : ButtonBlock(BlockSetType.POLISHE
 
     /** The dock nearest [pos] within reach, of those the track knows. */
     private fun nearestDock(level: ServerLevel, pos: BlockPos): BlockPos? = Tracks.of(level).network.anchors
-        .filter { it.closerThan(pos, AUTOMATIC_REACH) && DockBlock.exitSideOf(level.getBlockState(it)) != null }
+        .filter { it.closerThan(pos, AUTOMATIC_REACH) && SettableAnchorBlock.exitSideOf(level.getBlockState(it)) != null }
         .minByOrNull { it.distSqr(pos) }
 
     companion object {
@@ -162,7 +162,7 @@ class CallButtonItem(block: Block, properties: Properties) : BlockItem(block, pr
 
     override fun useOn(context: UseOnContext): InteractionResult {
         val level = context.level
-        val isADock = DockBlock.exitSideOf(level.getBlockState(context.clickedPos)) != null
+        val isADock = SettableAnchorBlock.exitSideOf(level.getBlockState(context.clickedPos)) != null
         if (!isADock) return super.useOn(context)
         if (!level.isClientSide) {
             context.itemInHand.set(LocomotionContent.PAIRED_DOCK, GlobalPos.of(level.dimension(), context.clickedPos))

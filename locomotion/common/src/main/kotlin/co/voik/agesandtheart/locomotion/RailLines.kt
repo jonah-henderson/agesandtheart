@@ -1801,7 +1801,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val standsInTheWorld = box.minY() >= level.minY && box.maxY() <= level.maxY
         val mayStandAsBlocks = standsInTheWorld && !CarsAsBlocks.overlapsASupport(body, squared, level)
         if (mayStandAsBlocks) {
-            val platform = dock?.let { DockBlock.exitSideOf(level.getBlockState(it)) }
+            val platform = dock?.let { SettableAnchorBlock.exitSideOf(level.getBlockState(it)) }
             standingCars.keep(CarsAsBlocks.setDown(line.id, body, squared, line::panelAt, platform, level))
             savedTogether.carChanged(body.blocks.keys.map(squared::worldOf))
             seenStanding += line.id
@@ -2015,7 +2015,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     fun dockStoodAt(line: RailLine, level: ServerLevel): BlockPos? {
         val time = level.gameTime.toDouble()
         if (!line.isAtRest(time)) return null
-        fun isADock(at: BlockPos) = level.isLoaded(at) && DockBlock.exitSideOf(level.getBlockState(at)) != null
+        fun isADock(at: BlockPos) = level.isLoaded(at) && SettableAnchorBlock.exitSideOf(level.getBlockState(at)) != null
         val here = line.car.distanceAt(line.track, time)
         return dockUnder(line, line.onLeg, here, level, ::isADock) ?: dockTurnedAt(line, here)?.takeIf(::isADock)
     }
@@ -2542,6 +2542,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
     }
 
     private fun tickLines(level: ServerLevel) {
+        Tracks.of(level).renewOldStops(level)
         planLocksNotYetPlanned()
         if (revision != bodiesKeptAt) {
             keepBodies(level)

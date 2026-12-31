@@ -177,6 +177,15 @@ object MakingACar {
         return if (holdsACar) emptyMap() else remembered
     }
 
+    /** The blocks about [dock] that stand there as its scenery now, and so are never its car's. */
+    fun sceneryStandingAt(dock: BlockPos, level: ServerLevel): Set<BlockPos> {
+        val plan = DockPlans.of(dock, Tracks.of(level).network, level) ?: return emptySet()
+        val carCells = RailLines.of(level).cellsStandingAsBlocks(level)
+        fun isStillThere(position: BlockPos, state: BlockState) =
+            CarsAsBlocks.isSomething(state) && level.isLoaded(position) && CarriedBlocks.carsStateAt(level, position) == state
+        return sceneryAt(plan, level).filter { (position, state) -> position !in carCells && isStillThere(position, state) }.keys
+    }
+
     /** Whether the car on [line] stands as blocks at [dock]. */
     private fun isStandingAt(line: RailLine, dock: BlockPos, level: ServerLevel): Boolean =
         StandingCars.of(level)[line.id] != null && RailLines.of(level).dockStoodAt(line, level) == dock

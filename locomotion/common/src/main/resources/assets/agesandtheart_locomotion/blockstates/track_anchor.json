@@ -1,8 +1,26 @@
 {
-  "_comment": "minecraft:block/iron_block stands in until the model pass.",
+  "_comment": "Iron, copper and gold blocks stand in until the model pass; a station's tongue points to the platform.",
   "variants": {
-    "": {
+    "kind=plain": {
       "model": "agesandtheart_locomotion:block/track_anchor"
+    },
+    "kind=holding_point": {
+      "model": "agesandtheart_locomotion:block/holding_dock"
+    },
+    "facing=north,kind=station": {
+      "model": "agesandtheart_locomotion:block/dock"
+    },
+    "facing=east,kind=station": {
+      "model": "agesandtheart_locomotion:block/dock",
+      "y": 90
+    },
+    "facing=south,kind=station": {
+      "model": "agesandtheart_locomotion:block/dock",
+      "y": 180
+    },
+    "facing=west,kind=station": {
+      "model": "agesandtheart_locomotion:block/dock",
+      "y": 270
     }
   }
 }

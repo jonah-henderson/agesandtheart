@@ -17,7 +17,7 @@ import co.voik.agesandtheart.locomotion.client.GravityBallRenderer
 import co.voik.agesandtheart.locomotion.client.CrystaliserRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
 import co.voik.agesandtheart.locomotion.client.CarControlsView
-import co.voik.agesandtheart.locomotion.client.DockScreen
+import co.voik.agesandtheart.locomotion.client.ScenerySeen
 import co.voik.agesandtheart.locomotion.client.InstrumentPanelRenderer
 import co.voik.agesandtheart.locomotion.client.GuyWireRenderer
 import co.voik.agesandtheart.locomotion.client.WireColours
@@ -78,8 +78,8 @@ fun initClient() {
     ClientTickEvents.START_CLIENT_TICK.register(CarControlsView::beforeTick)
     ClientPlayNetworking.registerGlobalReceiver(LinesHerePayload.TYPE) { payload, _ -> LinesSeen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(LayingPayload.TYPE) { payload, _ -> TrackLayingView.received(payload) }
-    ClientPlayNetworking.registerGlobalReceiver(EditStopPayload.TYPE) { payload, _ -> DockScreen.received(payload) }
-    ClientPlayNetworking.registerGlobalReceiver(ShowCarPayload.TYPE) { payload, _ -> AnchorScreen.received(payload) }
+    ClientPlayNetworking.registerGlobalReceiver(OpenAnchorPayload.TYPE) { payload, _ -> AnchorScreen.received(payload) }
+    ClientPlayNetworking.registerGlobalReceiver(SceneryPayload.TYPE) { payload, _ -> ScenerySeen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(CarDetectedPayload.TYPE) { payload, _ -> CarDetections.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(EditPanelPayload.TYPE) { payload, _ -> PanelScreen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(EditCarPanelPayload.TYPE) { payload, _ -> PanelScreen.receivedForACar(payload) }
@@ -99,6 +99,7 @@ fun initClient() {
         CarHints.forget()
         TrackObstructions.forget()
         CarDetections.forget()
+        ScenerySeen.forget()
         DecksSeen.forget()
         CarSounds.forget()
         WireColours.forget()

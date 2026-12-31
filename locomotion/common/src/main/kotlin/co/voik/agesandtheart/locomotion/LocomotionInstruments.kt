@@ -122,7 +122,7 @@ object LocomotionInstruments {
         val tracks = Tracks.of(level)
         val lines = RailLines.of(level)
         val mounting = Mounting(Gauge.ONE_RAIL, Hold.HANGING)
-        val dock = LocomotionContent.DOCK_BLOCK.defaultBlockState().setValue(DockBlock.FACING, Direction.SOUTH)
+        val dock = SettableAnchorBlock.stateOf(AnchorKind.DOCK, Direction.SOUTH)
         val docks = maxOf(LEAST_DOCKS, carsPerLine * DOCKS_PER_CAR)
         val origin = BlockPos.containing(source.position)
         val isBackwards = HashMap<Int, Boolean>()

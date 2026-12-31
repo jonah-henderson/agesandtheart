@@ -94,7 +94,7 @@ object LocomotionCommand {
         val anchors = course.anchorsFrom(start, ahead).map(BlockPos::containing)
         val inTheWay = anchors.firstOrNull { !level.getBlockState(it).canBeReplaced() && !isAnAnchor(source, it) }
         if (inTheWay != null) return source.refuse("in_the_way", inTheWay.toShortString())
-        val dock = LocomotionContent.DOCK_BLOCK.defaultBlockState().setValue(DockBlock.FACING, Direction.fromYRot(source.rotation.y + RIGHT_TURN))
+        val dock = SettableAnchorBlock.stateOf(AnchorKind.DOCK, Direction.fromYRot(source.rotation.y + RIGHT_TURN))
         val ends = setOf(anchors.first(), anchors.last())
         anchors.forEach { level.setBlockAndUpdate(it, if (it in ends) dock else LocomotionContent.TRACK_ANCHOR_BLOCK.defaultBlockState()) }
         val tracks = Tracks.of(level)

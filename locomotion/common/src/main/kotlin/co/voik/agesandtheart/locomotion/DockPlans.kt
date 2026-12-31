@@ -181,7 +181,7 @@ object DockPlans {
         val onward = track.pointAt(dockAt + LOOKED_ALONG).subtract(track.pointAt(dockAt - LOOKED_ALONG)).normalize()
         val runs = Direction.getApproximateNearest(onward)
         if (onward.dot(runs.unitVec3) < 1 - TURNED_OFF) return null
-        val platform = DockBlock.exitSideOf(level.getBlockState(dock))
+        val platform = SettableAnchorBlock.exitSideOf(level.getBlockState(dock))
         val reach = BuildingSide.reachAbout(dock)
         val line = LineOfTheDock(legs.chains, network, reach)
         val bogeysAbout = bogeysIn(reach, level)

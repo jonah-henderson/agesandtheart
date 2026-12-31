@@ -12,7 +12,10 @@ import net.minecraft.util.ProblemReporter
 import net.minecraft.world.level.storage.TagValueOutput
 import net.minecraft.sounds.SoundSource
 import net.minecraft.core.Direction
-import net.minecraft.world.item.context.BlockPlaceContext
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.util.StringRepresentable
+import io.netty.buffer.ByteBuf
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Rotation
 import net.minecraft.world.level.block.Mirror
@@ -51,8 +54,7 @@ import net.minecraft.world.phys.shapes.VoxelShape
 /**
  * Where track is held. Placed anywhere a block may be; its spans are kept in [Tracks], which hears of it being placed and
  * taken away however that happens. It is drawn by its renderer, as a clamp on its track, and only a player holding track or
- * an anchor sees its block or can pick it out to work it. Used with an anchor in hand, it opens its screen, which shows a car
- * standing there; a dock's own screen does the same.
+ * an anchor sees its block or can pick it out to work it.
  */
 open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties) {
 
@@ -155,7 +157,7 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
          * go over it, or a name tag to name a dock, or with the track view on.
          */
         fun isShownTo(player: Player, state: BlockState, pos: BlockPos): Boolean {
-            val isNamingADock = state.block is DockBlock && InteractionHand.entries.any { player.getItemInHand(it).`is`(Items.NAME_TAG) }
+            val isNamingADock = SettableAnchorBlock.isADock(state) && InteractionHand.entries.any { player.getItemInHand(it).`is`(Items.NAME_TAG) }
             val hasTheViewOn = player.level().isClientSide && TrackView.isToggledOn
             val isWhereAHeldTurntableGoes = holdsATurntable(player) && networkSeenBy(player).takesATurntable(pos)
             return holdsWhatWorksEveryAnchor(player) || isWhereAHeldTurntableGoes || isNamingADock || hasTheViewOn
@@ -181,55 +183,88 @@ open class TrackAnchorBlock(properties: Properties) : BaseEntityBlock(properties
     }
 }
 
+/** What an anchor is to the cars on its track: only an anchor, a dock they stop at, or a holding dock they may wait at. */
+enum class AnchorKind(private val key: String) : StringRepresentable {
+    PLAIN("plain"),
+    DOCK("station"),
+    HOLDING_DOCK("holding_point"),
+    ;
+
+    override fun getSerializedName(): String = key
+
+    companion object {
+        val STREAM_CODEC: StreamCodec<ByteBuf, AnchorKind> = ByteBufCodecs.idMapper({ entries[it] }, AnchorKind::ordinal)
+
+        /** The kind of the anchor [state] is; null for one that is something else of its own, as a turntable's pivot, or no anchor. */
+        fun of(state: BlockState): AnchorKind? = when (val block = state.block) {
+            is SettableAnchorBlock -> state.getValue(SettableAnchorBlock.KIND)
+            is OldStopBlock -> block.kind
+            else -> null
+        }
+    }
+}
+
 /**
- * An anchor where a car stops and lets its riders out, on the side [FACING] says: toward whoever placed it, who stood on
- * the platform. It is a stop, named and with the doors that open there set on its own screen, opened by using it with a
- * dock in hand; it is also named by a name tag used on it, and takes both from the dock it was placed from. A comparator
- * reads it full while a car stands at it, and powered, it holds that car there.
+ * The anchor track is laid to, whose [KIND] is set on its screen. A dock is where a car stops and lets its riders out, on the
+ * side [FACING] says: toward whoever made it one, who stood on the platform. It is a stop, named and with the doors that open
+ * there set on its screen; it is also named by a name tag used on it. A comparator reads it full while a car stands at it, and
+ * powered, it holds that car there. A holding dock is where a car may wait for its way to clear, out of the way of others: no
+ * stop, letting no one out. A car whose way is booked goes to one to wait nearer where it is going, and a car making way goes
+ * to one first.
  */
-class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
+class SettableAnchorBlock(properties: Properties) : TrackAnchorBlock(properties) {
 
     init {
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH))
+        registerDefaultState(stateDefinition.any().setValue(KIND, AnchorKind.PLAIN).setValue(FACING, Direction.NORTH))
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
-        builder.add(FACING)
+        builder.add(KIND, FACING)
     }
-
-    override fun getStateForPlacement(context: BlockPlaceContext): BlockState =
-        defaultBlockState().setValue(FACING, context.horizontalDirection.opposite)
 
     override fun rotate(state: BlockState, rotation: Rotation): BlockState = state.setValue(FACING, rotation.rotate(state.getValue(FACING)))
 
     override fun mirror(state: BlockState, mirror: Mirror): BlockState = state.rotate(mirror.getRotation(state.getValue(FACING)))
 
+    /** One made from the block a dock or a holding dock once was keeps all that held. */
+    override fun shouldChangedStateKeepBlockEntity(oldState: BlockState): Boolean = oldState.block is OldStopBlock
+
     /**
-     * Remembers the ground about it as it is placed, however that happens, which is never part of a car made here; and makes
-     * it a stop on the track.
+     * Makes it known to the track as the kind it is now, and no longer as the kind it was. One made a dock remembers the ground
+     * about it, which is never part of a car made here.
      */
     override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
         super.onPlace(state, level, pos, oldState, movedByPiston)
-        val wasADockAlready = oldState.block is DockBlock
-        if (level !is ServerLevel || wasADockAlready) return
-        GroundAtDocks.of(level).remember(pos, level, except = RailLines.of(level).cellsStandingAsBlocks(level))
-        val stop = (level.getBlockEntity(pos) as? TrackAnchorBlockEntity)?.stop ?: StopSettings.PLAIN
-        Tracks.of(level).learnOfDock(pos, stop)
+        if (level !is ServerLevel) return
+        val was = AnchorKind.of(oldState)
+        val now = state.getValue(KIND)
+        if (was == now) return
+        if (was != null) noLongerA(was, pos, level)
+        when (now) {
+            AnchorKind.PLAIN -> Unit
+            AnchorKind.DOCK -> {
+                GroundAtDocks.of(level).remember(pos, level, except = RailLines.of(level).cellsStandingAsBlocks(level))
+                val stop = (level.getBlockEntity(pos) as? TrackAnchorBlockEntity)?.stop ?: StopSettings.PLAIN
+                Tracks.of(level).learnOfDock(pos, stop)
+            }
+            AnchorKind.HOLDING_DOCK -> Tracks.of(level).addHoldingDock(pos, level)
+        }
     }
 
     override fun affectNeighborsAfterRemoval(state: BlockState, level: ServerLevel, pos: BlockPos, movedByPiston: Boolean) {
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston)
-        val isStillADock = level.getBlockState(pos).block is DockBlock
-        if (isStillADock) return
-        GroundAtDocks.of(level).forget(pos)
-        Tracks.of(level).removeStop(pos, level)
+        noLongerA(state.getValue(KIND), pos, level)
     }
 
-    override fun setPlacedBy(level: Level, pos: BlockPos, state: BlockState, placer: LivingEntity?, stack: ItemStack) {
-        super.setPlacedBy(level, pos, state, placer, stack)
-        val name = stack.get(DataComponents.CUSTOM_NAME)?.string
-        val doors = stack.get(LocomotionContent.STOP_DOORS) ?: StopSettings.ALL_DOORS
-        if (level is ServerLevel) Docks.setStop(level, pos, StopSettings(name, doors))
+    private fun noLongerA(kind: AnchorKind, pos: BlockPos, level: ServerLevel) {
+        when (kind) {
+            AnchorKind.PLAIN -> Unit
+            AnchorKind.DOCK -> {
+                GroundAtDocks.of(level).forget(pos)
+                Tracks.of(level).removeStop(pos, level)
+            }
+            AnchorKind.HOLDING_DOCK -> Tracks.of(level).removeHoldingDock(pos, level)
+        }
     }
 
     override fun useItemOn(
@@ -242,7 +277,8 @@ class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
         hit: BlockHitResult,
     ): InteractionResult {
         val name = stack.get(DataComponents.CUSTOM_NAME)
-        if (!stack.`is`(Items.NAME_TAG) || name == null) return super.useItemOn(stack, state, level, pos, player, hand, hit)
+        val isNamingADock = isADock(state) && stack.`is`(Items.NAME_TAG) && name != null
+        if (!isNamingADock || name == null) return super.useItemOn(stack, state, level, pos, player, hand, hit)
         if (level is ServerLevel) {
             Docks.setStop(level, pos, Tracks.of(level).network.stopAt(pos).copy(name = name.string))
             stack.consume(1, player)
@@ -250,41 +286,43 @@ class DockBlock(properties: Properties) : TrackAnchorBlock(properties) {
         return InteractionResult.SUCCESS
     }
 
-    override fun hasAnalogOutputSignal(state: BlockState): Boolean = true
+    override fun hasAnalogOutputSignal(state: BlockState): Boolean = isADock(state)
 
     /** Full while a car stands at it, as a comparator reads it. */
     override fun getAnalogOutputSignal(state: BlockState, level: Level, pos: BlockPos, direction: Direction): Int {
-        val isStoodAt = level is ServerLevel && RailLines.of(level).isStoodAt(pos)
+        val isStoodAt = isADock(state) && level is ServerLevel && RailLines.of(level).isStoodAt(pos)
         return if (isStoodAt) FULL_SIGNAL else 0
     }
 
     companion object {
         private const val FULL_SIGNAL = 15
 
+        val KIND: EnumProperty<AnchorKind> = EnumProperty.create("kind", AnchorKind::class.java)
         val FACING: EnumProperty<Direction> = BlockStateProperties.HORIZONTAL_FACING
 
+        fun isADock(state: BlockState): Boolean = AnchorKind.of(state) == AnchorKind.DOCK
+
         /** The way riders get out of a car at [state], if it is a dock. */
-        fun exitSideOf(state: BlockState): Direction? = if (state.block is DockBlock) state.getValue(FACING) else null
+        fun exitSideOf(state: BlockState): Direction? = if (isADock(state)) state.getValue(FACING) else null
+
+        /** An anchor of [kind], a dock letting riders out toward [facing]. */
+        fun stateOf(kind: AnchorKind, facing: Direction = Direction.NORTH): BlockState =
+            LocomotionContent.TRACK_ANCHOR_BLOCK.defaultBlockState().setValue(KIND, kind).setValue(FACING, facing)
     }
 }
 
 /**
- * An anchor where a car may wait for its way to clear, out of the way of others: no stop, letting no one out, and placed on
- * its own or over a plain anchor. A car whose way is booked goes to one to wait nearer where it is going, and a car making
- * way goes to one first.
+ * The block of its own a dock or a holding dock was in worlds saved before they were kinds of anchor. Each met is made the anchor
+ * it stands for the next tick ([Tracks.renewOldStops]), and counts as that until then.
  */
-class HoldingDockBlock(properties: Properties) : TrackAnchorBlock(properties) {
+class OldStopBlock(properties: Properties, val kind: AnchorKind) : TrackAnchorBlock(properties) {
 
-    override fun onPlace(state: BlockState, level: Level, pos: BlockPos, oldState: BlockState, movedByPiston: Boolean) {
-        super.onPlace(state, level, pos, oldState, movedByPiston)
-        if (level is ServerLevel) Tracks.of(level).addHoldingDock(pos, level)
+    override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
+        builder.add(SettableAnchorBlock.FACING)
     }
 
-    override fun affectNeighborsAfterRemoval(state: BlockState, level: ServerLevel, pos: BlockPos, movedByPiston: Boolean) {
-        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston)
-        val isStillAHoldingDock = level.getBlockState(pos).block is HoldingDockBlock
-        if (!isStillAHoldingDock) Tracks.of(level).removeHoldingDock(pos, level)
-    }
+    /** The anchor [state] stands for. */
+    fun renewed(state: BlockState): BlockState = SettableAnchorBlock.stateOf(kind, state.getValue(SettableAnchorBlock.FACING))
 }
 
 /**
@@ -363,7 +401,9 @@ class TrackAnchorBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Loc
     /** A dock met as its chunk loads is made known to the track, where it was kept before every dock was. */
     override fun setLevel(level: Level) {
         super.setLevel(level)
-        if (level is ServerLevel && blockState.block is DockBlock) Tracks.of(level).learnOfDock(blockPos, stop)
+        if (level !is ServerLevel) return
+        if (SettableAnchorBlock.isADock(blockState)) Tracks.of(level).learnOfDock(blockPos, stop)
+        if (blockState.block is OldStopBlock) Tracks.of(level).metOldStop(blockPos)
     }
 
     override fun saveAdditional(output: ValueOutput) {

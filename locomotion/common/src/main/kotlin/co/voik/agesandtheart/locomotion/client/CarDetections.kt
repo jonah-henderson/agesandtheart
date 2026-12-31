@@ -49,11 +49,11 @@ object CarDetections {
         val wasMade = payload.afterMaking && payload.blocks.isEmpty() && payload.problems.isEmpty()
         if (wasMade) {
             detected -= key
-            (minecraft.gui.screen() as? DockScreen)?.takeIf { it.dock == payload.dock }?.onClose()
+            (minecraft.gui.screen() as? AnchorScreen)?.takeIf { it.anchor == payload.dock }?.onClose()
             return
         }
         detected[key] = Detected(payload.blocks.toSet(), payload.problems, payload.stamp, payload.afterMaking, payload.facing.orElse(null), payload.isFlipped)
-        (minecraft.gui.screen() as? DockScreen)?.takeIf { it.dock == payload.dock }?.refresh()
+        (minecraft.gui.screen() as? AnchorScreen)?.takeIf { it.anchor == payload.dock }?.refresh()
     }
 
     fun forget() {
@@ -106,8 +106,8 @@ object CarDetections {
         }
     }
 
-    private const val CAR = 0x6040FF60
-    private const val WRONG = 0x90FF4040.toInt()
+    private const val CAR = 0x4040FF60
+    private const val WRONG = 0x60FF4040
     private const val OUTSET = 0.01
     private const val FACE_THICKNESS = 0.02
     private const val SHOWN_WITHIN = 160.0

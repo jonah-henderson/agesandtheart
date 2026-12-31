@@ -12,7 +12,7 @@ import co.voik.agesandtheart.locomotion.client.DetachedBlockEntities
 import co.voik.agesandtheart.locomotion.client.DecksSeen
 import co.voik.agesandtheart.locomotion.client.StandingSeen
 import co.voik.agesandtheart.locomotion.client.TrackObstructions
-import co.voik.agesandtheart.locomotion.client.DockScreen
+import co.voik.agesandtheart.locomotion.client.ScenerySeen
 import co.voik.agesandtheart.locomotion.client.InstrumentPanelRenderer
 import co.voik.agesandtheart.locomotion.client.GuyWireRenderer
 import co.voik.agesandtheart.locomotion.client.WireColours
@@ -77,8 +77,8 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
         eventBus.addListener { event: RegisterClientPayloadHandlersEvent ->
             event.register(LinesHerePayload.TYPE) { payload, _ -> LinesSeen.received(payload) }
             event.register(LayingPayload.TYPE) { payload, _ -> TrackLayingView.received(payload) }
-            event.register(EditStopPayload.TYPE) { payload, _ -> DockScreen.received(payload) }
-            event.register(ShowCarPayload.TYPE) { payload, _ -> AnchorScreen.received(payload) }
+            event.register(OpenAnchorPayload.TYPE) { payload, _ -> AnchorScreen.received(payload) }
+            event.register(SceneryPayload.TYPE) { payload, _ -> ScenerySeen.received(payload) }
             event.register(CarDetectedPayload.TYPE) { payload, _ -> CarDetections.received(payload) }
             event.register(EditPanelPayload.TYPE) { payload, _ -> PanelScreen.received(payload) }
             event.register(EditCarPanelPayload.TYPE) { payload, _ -> PanelScreen.receivedForACar(payload) }
@@ -119,6 +119,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             CarHints.forget()
             TrackObstructions.forget()
             CarDetections.forget()
+            ScenerySeen.forget()
             DecksSeen.forget()
             CarSounds.forget()
             WireColours.forget()

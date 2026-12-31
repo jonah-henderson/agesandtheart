@@ -304,9 +304,9 @@ object StressOverworld {
             placed += position
             val state = if (isADock && facingFrom != null) {
                 val side = across(facingFrom)
-                LocomotionContent.DOCK_BLOCK.defaultBlockState().setValue(DockBlock.FACING, Direction.getApproximateNearest(side))
+                SettableAnchorBlock.stateOf(AnchorKind.DOCK, Direction.getApproximateNearest(side))
             } else if (isAHoldingDock) {
-                LocomotionContent.HOLDING_DOCK_BLOCK.defaultBlockState()
+                SettableAnchorBlock.stateOf(AnchorKind.HOLDING_DOCK)
             } else {
                 LocomotionContent.TRACK_ANCHOR_BLOCK.defaultBlockState()
             }

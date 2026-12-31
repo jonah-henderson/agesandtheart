@@ -2,10 +2,10 @@ package co.voik.agesandtheart.locomotion.client
 
 import net.minecraft.world.level.block.entity.BlockEntity
 import co.voik.agesandtheart.client.RendersBeyondItsBlock
-import co.voik.agesandtheart.locomotion.DockBlock
+import co.voik.agesandtheart.locomotion.SettableAnchorBlock
 import co.voik.agesandtheart.locomotion.DockPlan
 import co.voik.agesandtheart.locomotion.DockPlans
-import co.voik.agesandtheart.locomotion.HoldingDockBlock
+import co.voik.agesandtheart.locomotion.AnchorKind
 import co.voik.agesandtheart.locomotion.DeckEnds
 import co.voik.agesandtheart.locomotion.KnownMounting
 import co.voik.agesandtheart.locomotion.TrackItem
@@ -188,11 +188,11 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         state.station = if (isAStation) DismountStationDrawing.shownAt(anchor.blockPos, network, level, state.origin, partialTicks, state.lightCoords) else null
         state.cone = if (anchor.blockState.block is CatchConeBlock) ConeMouth.of(network, anchor.blockPos) else null
         state.shownHolding = if (isShown) LinesSeen.networkIn(level).pointOf(anchor.blockPos).subtract(state.origin) else null
-        state.platformSide = if (isShown) DockBlock.exitSideOf(anchor.blockState) else null
-        val isADockInTheView = state.isInTheTrackView && anchor.blockState.block is DockBlock
+        state.platformSide = if (isShown) SettableAnchorBlock.exitSideOf(anchor.blockState) else null
+        val isADockInTheView = state.isInTheTrackView && SettableAnchorBlock.isADock(anchor.blockState)
         state.dockName = if (isADockInTheView) network.stops[anchor.blockPos]?.name?.let(Component::literal) else null
         state.dockNameAt = network.pointOf(anchor.blockPos).subtract(state.origin).add(0.0, DOCK_NAME_ABOVE, 0.0)
-        state.isAHoldingDock = anchor.blockState.block is HoldingDockBlock
+        state.isAHoldingDock = AnchorKind.of(anchor.blockState) == AnchorKind.HOLDING_DOCK
         state.isASwitch = anchor.blockState.block is SwitchBlock
         state.carried = anchor.carried?.let { carriedBlock -> (level as? ClientLevel)?.let { carriedDrawn(anchor.blockPos, carriedBlock, it) } }
         state.carriedByItsRenderer = (level as? ClientLevel)?.let { DetachedBlockEntities.carriedBy(anchor, it) }
@@ -279,7 +279,7 @@ class TrackAnchorRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
      * which side the car is built on is for the first to say.
      */
     private fun extractBogeyGhosts(anchor: TrackAnchorBlockEntity, state: TrackAnchorRenderState, isShown: Boolean, level: Level) {
-        val isADock = anchor.blockState.block is DockBlock
+        val isADock = SettableAnchorBlock.isADock(anchor.blockState)
         state.bogeyGhosts = emptyList()
         if (!isADock || !isShown) return
         val plan = planOf(anchor.blockPos, level) ?: return

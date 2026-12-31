@@ -5,7 +5,6 @@ import co.voik.agesandtheart.locomotion.DeckEnd
 import co.voik.agesandtheart.locomotion.DeckEnds
 import co.voik.agesandtheart.locomotion.LayingMode
 import co.voik.agesandtheart.locomotion.LayingModePayload
-import co.voik.agesandtheart.locomotion.NextWrenchModePayload
 import co.voik.agesandtheart.locomotion.TrackWrench
 import co.voik.agesandtheart.locomotion.LayingPayload
 import co.voik.agesandtheart.locomotion.LayingPreview
@@ -355,7 +354,6 @@ object TrackLayingView {
     private fun pressKeys(player: LocalPlayer, level: Level) {
         while (TrackKeys.NEXT_AXIS.consumeClick()) {
             when {
-                TrackWrench.heldBy(player) != null -> sendToServer(NextWrenchModePayload)
                 BogeyTurns.holdsABogey(player) -> BogeyAimSeen.turn(player, level)
                 else -> workAxis(isMoving = false)
             }

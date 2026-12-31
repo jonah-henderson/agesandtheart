@@ -205,7 +205,7 @@ object CarsAsBlocks {
     }
 
     /** Whether [state] may be a car's: not air or liquid, nor a rail support, which is the track's. */
-    private fun isSomething(state: BlockState): Boolean = !state.isAir && state.block !is LiquidBlock && state.block !is RailSupportBlock
+    fun isSomething(state: BlockState): Boolean = !state.isAir && state.block !is LiquidBlock && state.block !is RailSupportBlock
 
     /** Whether there is a block at [position] that may be a car's: one an anchor carries, or any but an anchor. */
     private fun isACarsBlock(position: BlockPos, level: ServerLevel): Boolean = CarriedBlocks.carsStateAt(level, position)?.let(::isSomething) == true

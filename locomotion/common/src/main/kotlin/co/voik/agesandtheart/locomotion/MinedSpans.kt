@@ -59,7 +59,7 @@ object MinedSpans {
 
     private fun isLeftBare(anchor: BlockPos, network: TrackNetwork, level: ServerLevel): Boolean {
         if (network.linksAt(anchor).isNotEmpty() || !level.isLoaded(anchor)) return false
-        val isPlain = level.getBlockState(anchor).block === LocomotionContent.TRACK_ANCHOR_BLOCK
+        val isPlain = AnchorKind.of(level.getBlockState(anchor)) == AnchorKind.PLAIN
         val carriesABlock = (level.getBlockEntity(anchor) as? TrackAnchorBlockEntity)?.carried != null
         return isPlain && !carriesABlock
     }
