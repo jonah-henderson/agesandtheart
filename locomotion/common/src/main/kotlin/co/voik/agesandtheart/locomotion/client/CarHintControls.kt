@@ -19,9 +19,9 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.level.Level
 
 /**
- * What every anchor's screen holds, a dock's just the same: which car is shown standing there, paged through beside a
- * hologram of it, and how: how far toward the next anchor or the one before, the whole car or only what is in its way, the
- * bogeys it lacks beyond a transfer, and what is in its way. And whether a car's orientation locks there, and whether what is
+ * What every anchor's screen holds, a dock's just the same: which car is picked, paged through beside a hologram of it; what
+ * is shown of it standing there, the car, the bogeys it lacks beyond a transfer and what is in its way, each by itself; and
+ * how far toward the next anchor or the one before. And whether a car's orientation locks there, and whether what is
  * in a car's way is marked along all its track. Each change is shown at once.
  */
 class CarHintControls(private val level: Level, private val anchor: BlockPos) {
@@ -54,22 +54,22 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos) {
         labels += { name.message = carLabel() }
         column.addChild(name)
         if (cars.isEmpty()) return column
-        val flip = toggle("faces_the_other_way", "faces_as_it_does", { it.isTurnedRound }, ::mayTurnRound) { it.copy(isTurnedRound = !it.isTurnedRound) }
+        val flip = toggle("faces_the_other_way", "faces_as_it_does", { it.isTurnedRound }, { it.showsAnything && mayTurnRound(it) }) { it.copy(isTurnedRound = !it.isTurnedRound) }
         column.addChild(flip)
         val isADock = LinesSeen.networkIn(level).isADock(anchor)
-        if (isADock) column.addChild(toggle("arrives_from_the_other_side", "arrives_from_here", { it.comesFromTheOtherSide }) { it.copy(comesFromTheOtherSide = !it.comesFromTheOtherSide) })
+        if (isADock) column.addChild(toggle("arrives_from_the_other_side", "arrives_from_here", { it.comesFromTheOtherSide }, { it.showsAnything }) { it.copy(comesFromTheOtherSide = !it.comesFromTheOtherSide) })
         return column
     }
 
-    /** Whether a car's orientation locks here, and how the car shown is shown. */
+    /** Whether a car's orientation locks here, and what is shown of the car picked, and where. */
     private fun settingsColumn(font: Font): LinearLayout {
         val layout = LinearLayout.vertical().spacing(SPACING)
         layout.addChild(OrientationBoundaryButton.of(level, anchor, WHOLE_ROW))
         if (cars.isEmpty()) return layout
-        layout.addChild(labelled("preview_position", PositionSlider(), font))
-        layout.addChild(toggle("whole_car", "only_in_the_way", { it.showsTheWholeCar }) { it.copy(showsTheWholeCar = !it.showsTheWholeCar) })
+        layout.addChild(toggle("car_shown", "car_hidden", { it.showsTheCar }) { it.copy(showsTheCar = !it.showsTheCar) })
         layout.addChild(toggle("missing_bogeys", "no_missing_bogeys", { it.showsMissingBogeys }) { it.copy(showsMissingBogeys = !it.showsMissingBogeys) })
         layout.addChild(toggle("in_the_way", "not_in_the_way", { it.showsWhatIsInTheWay }) { it.copy(showsWhatIsInTheWay = !it.showsWhatIsInTheWay) })
+        layout.addChild(labelled("preview_position", PositionSlider(), font))
         layout.addChild(labelled("track_obstructions", trackObstructionsButton(), font))
         return layout
     }
@@ -95,7 +95,7 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos) {
         mayBeChosen: (CarHint) -> Boolean = { true },
         toggled: (CarHint) -> CarHint,
     ): Button {
-        val made = button({ hint?.let { text(if (isOn(it)) onKey else offKey) } ?: text(onKey) }) { hint?.let { setHint(toggled(it)) } }
+        val made = button({ hint?.let { text(if (isOn(it)) onKey else offKey) } ?: text(offKey) }) { hint?.let { setHint(toggled(it)) } }
         fun mayBePressed() = hint?.let(mayBeChosen) == true
         labels += { made.active = mayBePressed() }
         made.active = mayBePressed()
@@ -139,7 +139,7 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos) {
         private fun showTheHint() {
             val percent = ((hint?.towardTheNext ?: 0.0) * PERCENT).roundToInt()
             value = (percent + PERCENT).toDouble() / POSITIONS
-            active = hint != null
+            active = hint?.showsAnything == true
             message = Component.literal("$percent%")
         }
 
@@ -165,7 +165,7 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos) {
         val choices = cars.size + 1
         val index = Math.floorMod(shownIndex + 1 + step, choices) - 1
         val next = cars.getOrNull(index) ?: return null
-        return (hint ?: CarHint(next.id)).copy(lineId = next.id)
+        return hint?.copy(lineId = next.id) ?: CarHints.picked(next.id)
     }
 
     /** The car shown, as the hologram draws it. */

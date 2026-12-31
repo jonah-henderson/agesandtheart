@@ -34,20 +34,22 @@ import org.joml.Quaternionf
 import kotlin.math.abs
 
 /**
- * What a dock or an anchor shows of the car loaded into it: the car on line [lineId], the whole of it or only what is wrong,
- * where it lacks bogeys for the track beyond a transfer, and what is in its way. It stands [towardTheNext] of the way on to
+ * What a dock or an anchor shows of the car picked there, the one on line [lineId], each by itself and none until it is chosen:
+ * the car, where it lacks bogeys for the track beyond a transfer, and what is in its way. It stands [towardTheNext] of the way on to
  * the next anchor along its line, or where negative, back to the one before. It is shown facing as it would come there, or the
  * other way where [isTurnedRound], and at a dock come from where it is, or from the other side where [comesFromTheOtherSide].
  */
 data class CarHint(
     val lineId: Int,
-    val showsTheWholeCar: Boolean = true,
-    val showsMissingBogeys: Boolean = true,
-    val showsWhatIsInTheWay: Boolean = true,
+    val showsTheCar: Boolean = false,
+    val showsMissingBogeys: Boolean = false,
+    val showsWhatIsInTheWay: Boolean = false,
     val towardTheNext: Double = 0.0,
     val isTurnedRound: Boolean = false,
     val comesFromTheOtherSide: Boolean = false,
-)
+) {
+    val showsAnything: Boolean get() = showsTheCar || showsMissingBogeys || showsWhatIsInTheWay
+}
 
 /**
  * The cars loaded into docks and anchors, each drawn where it would stand: at a dock, as it comes to rest there, and at an
@@ -70,11 +72,21 @@ object CarHints {
     private val hints = mutableMapOf<Key, CarHint>()
     private val worked = mutableMapOf<Key, Worked>()
 
+    /** The hint last set anywhere, whose choice of what to show the next car picked starts with. */
+    private var lastSet: CarHint? = null
+
+    /** A hint for the car on line [lineId], just picked, showing what was last chosen to be shown. */
+    fun picked(lineId: Int): CarHint {
+        val last = lastSet ?: return CarHint(lineId)
+        return CarHint(lineId, last.showsTheCar, last.showsMissingBogeys, last.showsWhatIsInTheWay)
+    }
+
     fun of(level: Level, anchor: BlockPos): CarHint? = hints[Key(level.dimension(), anchor)]
 
     fun set(level: Level, anchor: BlockPos, hint: CarHint?) {
         val key = Key(level.dimension(), anchor)
         if (hint == null) hints.remove(key) else hints[key] = hint
+        if (hint != null) lastSet = hint
         worked.remove(key)
     }
 
@@ -86,6 +98,7 @@ object CarHints {
 
     fun forget() {
         hints.clear()
+        lastSet = null
         worked.clear()
     }
 
@@ -93,9 +106,9 @@ object CarHints {
         val level = Minecraft.getInstance().level ?: return
         for ((key, hint) in hints) {
             val isNear = key.dimension == level.dimension() && key.anchor.distToCenterSqr(view.pos) < SHOWN_WITHIN * SHOWN_WITHIN
-            if (!isNear) continue
+            if (!isNear || !hint.showsAnything) continue
             val shown = shownFor(key, hint, level) ?: continue
-            val fittings = LinesSeen.line(level, hint.lineId)?.takeIf { hint.showsTheWholeCar }?.let { CarFittings.ofLine(it, shown.body, level) }
+            val fittings = LinesSeen.line(level, hint.lineId)?.takeIf { hint.showsTheCar }?.let { CarFittings.ofLine(it, shown.body, level) }
             submitShown(shown, hint, fittings ?: CarFittings.NONE, poseStack, collector, view)
         }
     }
@@ -225,7 +238,7 @@ object CarHints {
     private fun submitShown(shown: Shown, hint: CarHint, fittings: CarFittings, poseStack: PoseStack, collector: SubmitNodeCollector, view: CameraRenderState) {
         val camera = view.pos
         val body = shown.body
-        val drawnCells = if (hint.showsTheWholeCar) body.blocks.keys else shown.cellsInTheWay
+        val drawnCells = if (hint.showsTheCar) body.blocks.keys else shown.cellsInTheWay
         val ghosts = drawnCells.map { cell -> GhostBlock(body.fromFloor(cell), body.blocks.getValue(cell), isWrong = cell in shown.cellsInTheWay) } +
             shown.missingBogeys
         val floor = shown.pose.placeFromFloor().subtract(camera)
