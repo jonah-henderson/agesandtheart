@@ -1,0 +1,15 @@
+[feature] track preview can now be locked with H for easier building
+[feature] straight track mode endpoints can now be toggled/rotated
+[feature] track compass now gets drawn on crosshair when it would be too hard to see in world
+[feature] station preview screen: hints and previews can now be toggled independently
+[balance] buffed arc repulsor durability
+[bugfix] you can use seats and doors inside cars while holding the track wrench
+[bugfix] improved car hitbox handling to make it less likely to prevent mining nearby blocks
+[bugfix] fixed some problems with inconsistent car obstruction detection
+[bugfix] fixed some cases where you could walk into a car and get stuck "pinched" between terrain
+[bugfix] fixed arc repulsors preventing you from swimming upwards in water while hover is engaged
+[bugfix] fixed glass block rendering on cars
+[bugfix] fixed some block textures turning on cars
+[bugfix] fixed some glitches while rotating track that made some angles impossible to select
+[performance] improved performance on long track previews
+[performance] don't draw track obstruction highlights outside of render distance

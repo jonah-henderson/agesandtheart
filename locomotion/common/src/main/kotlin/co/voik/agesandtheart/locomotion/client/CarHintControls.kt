@@ -10,6 +10,7 @@ import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.components.AbstractSliderButton
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.Checkbox
 import net.minecraft.client.gui.components.StringWidget
 import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.layouts.LinearLayout
@@ -20,7 +21,7 @@ import net.minecraft.world.level.Level
 
 /**
  * What every anchor's screen holds, a dock's just the same: which car is picked, paged through beside a hologram of it; what
- * is shown of it standing there, the car, the bogeys it lacks beyond a transfer and what is in its way, each by itself; and
+ * is shown of it standing there, the car and the bogeys it lacks beyond a transfer, each by itself; and
  * how far toward the next anchor or the one before. And whether a car's orientation locks there, and whether what is
  * in a car's way is marked along all its track. Each change is shown at once.
  */
@@ -66,11 +67,12 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos) {
         val layout = LinearLayout.vertical().spacing(SPACING)
         layout.addChild(OrientationBoundaryButton.of(level, anchor, WHOLE_ROW))
         if (cars.isEmpty()) return layout
-        layout.addChild(toggle("car_shown", "car_hidden", { it.showsTheCar }) { it.copy(showsTheCar = !it.showsTheCar) })
-        layout.addChild(toggle("missing_bogeys", "no_missing_bogeys", { it.showsMissingBogeys }) { it.copy(showsMissingBogeys = !it.showsMissingBogeys) })
-        layout.addChild(toggle("in_the_way", "not_in_the_way", { it.showsWhatIsInTheWay }) { it.copy(showsWhatIsInTheWay = !it.showsWhatIsInTheWay) })
+        layout.addChild(hintCheckbox("show_car", font, { it.showsTheCar }) { hint, isShown -> hint.copy(showsTheCar = isShown) })
+        val missingBogeys = hintCheckbox("show_missing_bogeys", font, { it.showsMissingBogeys }) { hint, isShown -> hint.copy(showsMissingBogeys = isShown) }
+        missingBogeys.setTooltip(Tooltip.create(text("missing_bogeys_explained")))
+        layout.addChild(missingBogeys)
+        layout.addChild(trackObstructionsCheckbox(font))
         layout.addChild(labelled("preview_position", PositionSlider(), font))
-        layout.addChild(labelled("track_obstructions", trackObstructionsButton(), font))
         return layout
     }
 
@@ -102,20 +104,36 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos) {
         return made
     }
 
-    /** Marks what is in the way of the car shown, along all its track; or, where any car through here has its own marked, unmarks them all. */
-    private fun trackObstructionsButton(): Button {
+    /** A checkbox named [key], checked as [isOn] says and [set] as it is clicked; idle and faint while it may not be ([mayBeSet]). */
+    private fun checkbox(key: String, font: Font, isOn: () -> Boolean, mayBeSet: () -> Boolean, set: (Boolean) -> Unit): Checkbox {
+        val box = Checkbox.builder(text(key), font)
+            .maxWidth(WHOLE_ROW)
+            .selected(isOn())
+            .onValueChange { _, isChecked -> if (isChecked != isOn()) set(isChecked) }
+            .build()
+        fun followWhatIsSet() {
+            if (box.selected() != isOn()) box.onPress(NO_KEY)
+            box.active = mayBeSet()
+            box.setAlpha(if (box.active) 1f else FAINT)
+        }
+        followWhatIsSet()
+        labels += ::followWhatIsSet
+        return box
+    }
+
+    /** A checkbox for one of the things shown of the car picked, idle while none is. */
+    private fun hintCheckbox(key: String, font: Font, isOn: (CarHint) -> Boolean, set: (CarHint, Boolean) -> CarHint): Checkbox =
+        checkbox(key, font, { hint?.let(isOn) == true }, { hint != null }) { isShown -> hint?.let { setHint(set(it, isShown)) } }
+
+    /** Marks what is in the way of the car picked, along all its track; or, where any car through here has its own marked, unmarks them all. */
+    private fun trackObstructionsCheckbox(font: Font): Checkbox {
         fun marked() = cars.filter { TrackObstructions.isMarkedFor(level, it.id) }
-        val made = button({ text(if (marked().isEmpty()) "track_not_marked" else "track_marked") }) {
-            val nowMarked = marked()
-            if (nowMarked.isEmpty()) hint?.let { TrackObstructions.mark(level, it.lineId) }
-            nowMarked.forEach { TrackObstructions.unmark(level, it.id) }
+        val box = checkbox("show_track_obstructions", font, { marked().isNotEmpty() }, { hint != null || marked().isNotEmpty() }) { isShown ->
+            if (isShown) hint?.let { TrackObstructions.mark(level, it.lineId) } else marked().forEach { TrackObstructions.unmark(level, it.id) }
             labels.forEach { it() }
         }
-        fun mayBePressed() = hint != null || marked().isNotEmpty()
-        labels += { made.active = mayBePressed() }
-        made.active = mayBePressed()
-        made.setTooltip(Tooltip.create(text("track_marked_explained")))
-        return made
+        box.setTooltip(Tooltip.create(text("track_marked_explained")))
+        return box
     }
 
     /** [control] under what it sets, named [key]. */
@@ -205,6 +223,10 @@ class CarHintControls(private val level: Level, private val anchor: BlockPos) {
         private const val PAGE_BACK = "<"
         private const val PAGE_ON = ">"
         private const val PERCENT = 100
+        private const val FAINT = 0.5f
+
+        /** A press by no key, for turning a checkbox over from here: vanilla's has no way to set it. */
+        private val NO_KEY = KeyEvent(0, 0, 0)
 
         /** How many steps the position slider has, from the anchor before to the next, and where on it this anchor is. */
         private const val POSITIONS = 2 * PERCENT

@@ -27,15 +27,14 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.ResourceKey
-import net.minecraft.util.LightCoordsUtil
 import net.minecraft.world.level.Level
-import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 import org.joml.Quaternionf
 import kotlin.math.abs
 
 /**
  * What a dock or an anchor shows of the car picked there, the one on line [lineId], each by itself and none until it is chosen:
- * the car, where it lacks bogeys for the track beyond a transfer, and what is in its way. It stands [towardTheNext] of the way on to
+ * the car, red where something is in its way, and where it lacks bogeys for the track beyond a transfer. It stands [towardTheNext] of the way on to
  * the next anchor along its line, or where negative, back to the one before. It is shown facing as it would come there, or the
  * other way where [isTurnedRound], and at a dock come from where it is, or from the other side where [comesFromTheOtherSide].
  */
@@ -43,12 +42,11 @@ data class CarHint(
     val lineId: Int,
     val showsTheCar: Boolean = false,
     val showsMissingBogeys: Boolean = false,
-    val showsWhatIsInTheWay: Boolean = false,
     val towardTheNext: Double = 0.0,
     val isTurnedRound: Boolean = false,
     val comesFromTheOtherSide: Boolean = false,
 ) {
-    val showsAnything: Boolean get() = showsTheCar || showsMissingBogeys || showsWhatIsInTheWay
+    val showsAnything: Boolean get() = showsTheCar || showsMissingBogeys
 }
 
 /**
@@ -58,12 +56,11 @@ data class CarHint(
 object CarHints {
     private data class Key(val dimension: ResourceKey<Level>, val anchor: BlockPos)
 
-    /** A hint as worked out to draw: the car's body standing as [pose], its cells in the way, what they are in, and the bogeys it lacks. */
+    /** A hint as worked out to draw: the car's body standing as [pose], its cells in the way, and the bogeys it lacks. */
     private class Shown(
         val body: CarBody,
         val pose: CarPose,
         val cellsInTheWay: Set<BlockPos>,
-        val worldInTheWay: Set<BlockPos>,
         val missingBogeys: List<GhostBlock>,
     )
 
@@ -78,7 +75,7 @@ object CarHints {
     /** A hint for the car on line [lineId], just picked, showing what was last chosen to be shown. */
     fun picked(lineId: Int): CarHint {
         val last = lastSet ?: return CarHint(lineId)
-        return CarHint(lineId, last.showsTheCar, last.showsMissingBogeys, last.showsWhatIsInTheWay)
+        return CarHint(lineId, last.showsTheCar, last.showsMissingBogeys)
     }
 
     fun of(level: Level, anchor: BlockPos): CarHint? = hints[Key(level.dimension(), anchor)]
@@ -192,35 +189,26 @@ object CarHints {
         val stood = stoodAt(anchor, hint, seen, body, level) ?: return null
         val line = stood.line
         val pose = stood.pose
-        val (cells, world) = if (hint.showsWhatIsInTheWay) inTheWay(line, body, pose, level) else emptySet<BlockPos>() to emptySet()
+        val cells = if (hint.showsTheCar) cellsInTheWay(line, body, pose, level) else emptySet()
         val missing = if (hint.showsMissingBogeys) missingBogeys(anchor, line, stood.legIndex, body, level) else emptyList()
-        return Shown(body, pose, cells, world, missing)
+        return Shown(body, pose, cells, missing)
     }
 
     /**
-     * The cells of [body] standing as [pose] that a block in [level] cuts into as [CarRoom] judges it, and the blocks that do;
-     * the car's own blocks, where it stands as them, are not in its way.
+     * The cells of [body] standing as [pose] that a block in [level] cuts into as [CarRoom] judges it; the car's own blocks, where it stands as them, are not in its way.
      */
-    private fun inTheWay(line: RailLine, body: CarBody, pose: CarPose, level: Level): Pair<Set<BlockPos>, Set<BlockPos>> {
+    private fun cellsInTheWay(line: RailLine, body: CarBody, pose: CarPose, level: Level): Set<BlockPos> {
         val time = LinesSeen.clock.time
         val ownBlocks = if (StandingSeen.isStanding(level, line, body)) {
             Squared.of(line.poseAt(time), body)?.let { squared -> body.blocks.keys.map(squared::worldOf).toSet() }.orEmpty()
         } else {
             emptySet()
         }
-        val cells = mutableSetOf<BlockPos>()
-        val world = mutableSetOf<BlockPos>()
-        for (cell in body.blocks.keys) {
-            for (point in body.roomPointsIn(cell)) {
-                val placed = pose.placeFromFloor(point)
-                val position = BlockPos.containing(placed)
-                val isInTheWay = position !in ownBlocks && CarRoom.isInsideABlock(placed, level, level::isLoaded)
-                if (!isInTheWay) continue
-                cells += cell
-                world += position
-            }
+        fun isBlockedAt(point: Vec3): Boolean {
+            val placed = pose.placeFromFloor(point)
+            return BlockPos.containing(placed) !in ownBlocks && CarRoom.isInsideABlock(placed, level, level::isLoaded)
         }
-        return cells to world
+        return body.blocks.keys.filterTo(HashSet()) { cell -> body.roomPointsIn(cell).any(::isBlockedAt) }
     }
 
     /** Ghosts of the bogeys [body] lacks to go on from [anchor], on leg [legIndex] of [line], across the transfers it can reach, in its cells. */
@@ -238,7 +226,7 @@ object CarHints {
     private fun submitShown(shown: Shown, hint: CarHint, fittings: CarFittings, poseStack: PoseStack, collector: SubmitNodeCollector, view: CameraRenderState) {
         val camera = view.pos
         val body = shown.body
-        val drawnCells = if (hint.showsTheCar) body.blocks.keys else shown.cellsInTheWay
+        val drawnCells = if (hint.showsTheCar) body.blocks.keys else emptySet()
         val ghosts = drawnCells.map { cell -> GhostBlock(body.fromFloor(cell), body.blocks.getValue(cell), isWrong = cell in shown.cellsInTheWay) } +
             shown.missingBogeys
         val floor = shown.pose.placeFromFloor().subtract(camera)
@@ -248,13 +236,6 @@ object CarHints {
         GhostBlocks.submit(ghosts, poseStack, collector)
         fittings.submit(poseStack, collector, view)
         poseStack.popPose()
-        if (shown.worldInTheWay.isEmpty()) return
-        val look = TrackLook.GHOST_WRONG
-        collector.submitCustomGeometry(poseStack, TrackDrawing.renderTypeFor(look)) { pose, buffer ->
-            for (position in shown.worldInTheWay) {
-                Boxes.box(pose, buffer, LightCoordsUtil.FULL_BRIGHT, AABB(position).inflate(BLOCK_OUTSET).move(camera.reverse()), look.colour)
-            }
-        }
     }
 
     /** How near a dock or anchor the camera must be for its car to be drawn, in blocks. */
@@ -262,7 +243,4 @@ object CarHints {
 
     /** How often a hint looks again at the blocks about it, in ticks. */
     private const val WORKED_AGAIN_EVERY = 10L
-
-    /** How far past a block in the way its red box stands, so it shows over the block's own faces. */
-    private const val BLOCK_OUTSET = 0.01
 }
