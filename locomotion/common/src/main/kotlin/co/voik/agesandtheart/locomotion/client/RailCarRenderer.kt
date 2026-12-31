@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.locomotion.client
 
+import co.voik.agesandtheart.client.HidesFacesBetween
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.RailCar
 import co.voik.agesandtheart.locomotion.body.BogeyBlock
@@ -89,7 +90,7 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
         val body = lit.standing.body
         val biome = lit.level.getBiome(BlockPos.containing(lit.standing.floorAt))
         val shades = lit.standing.shades(world)
-        fun viewOf(cell: BlockPos, blockState: BlockState, shadedAs: CardinalLighting) = CellView(lit).also { drawn ->
+        fun viewOf(cell: BlockPos, blockState: BlockState, shadedAs: CardinalLighting, isTurnedApart: Boolean = false) = (if (isTurnedApart) CellView(lit) else FixedCellView(lit)).also { drawn ->
             drawn.blockPos = cell
             drawn.randomSeedPos = cell
             drawn.blockState = blockState
@@ -104,7 +105,7 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
             val wheelShades = lit.standing.turnedBy(turned).shades(world)
             listOf(
                 Drawn(corner, viewOf(cell, blockState.setValue(BogeyBlock.PART, BogeyPart.PLATE), shades)),
-                Drawn(corner, viewOf(cell, blockState.setValue(BogeyBlock.PART, BogeyPart.WHEELS), wheelShades), Turned(body.bogeyMiddle(cell), turned, stance.shifted)),
+                Drawn(corner, viewOf(cell, blockState.setValue(BogeyBlock.PART, BogeyPart.WHEELS), wheelShades, isTurnedApart = true), Turned(body.bogeyMiddle(cell), turned, stance.shifted)),
             )
         }
     }
@@ -152,11 +153,10 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
     }
 
     /**
-     * A cell that sees the rest of its body as its neighbours, so vanilla culls the faces between them and shades them
-     * together; and that takes its light from the car's, as the body would be lit standing where it is. It has no light
+     * A cell that sees the rest of its body as its neighbours, so vanilla shades them together; and that takes its light from the car's, as the body would be lit standing where it is. It has no light
      * engine: its position is its cell, and the level's light there is some other block's.
      */
-    private class CellView(val lit: CarLit) : MovingBlockRenderState() {
+    private open class CellView(val lit: CarLit) : MovingBlockRenderState() {
         override fun getBlockState(pos: BlockPos): BlockState = lit.standing.body.blocks[pos] ?: Blocks.AIR.defaultBlockState()
 
         override fun getMinY(): Int = lit.minY
@@ -165,6 +165,9 @@ class RailCarRenderer(context: EntityRendererProvider.Context) : EntityRenderer<
 
         override fun getBrightness(layer: LightLayer, pos: BlockPos): Int = lit.brightness(layer, pos)
     }
+
+    /** A cell that stays put among its neighbours, so faces between them are left out. */
+    private class FixedCellView(lit: CarLit) : CellView(lit), HidesFacesBetween
 
     private companion object {
         /** Nothing here is outlined; 26.2 asks every submitted block to say so. */

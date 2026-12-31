@@ -27,6 +27,7 @@ import co.voik.agesandtheart.locomotion.client.CarRescueScreen
 import co.voik.agesandtheart.locomotion.client.PriorityScreen
 import co.voik.agesandtheart.locomotion.client.SpeedLimitScreen
 import co.voik.agesandtheart.locomotion.client.CompensationScreen
+import co.voik.agesandtheart.locomotion.client.StandingTextures
 import co.voik.agesandtheart.locomotion.client.StopChoiceScreen
 import co.voik.agesandtheart.locomotion.client.TrackKeys
 import co.voik.agesandtheart.locomotion.client.TrackLayingView
@@ -73,6 +74,7 @@ fun initClient() {
     ClientTickEvents.END_CLIENT_TICK.register(CarSounds::tick)
     ClientTickEvents.END_CLIENT_TICK.register(DetachedBlockEntities::tick)
     ClientTickEvents.END_CLIENT_TICK.register(TrackLayingView::tick)
+    ClientTickEvents.END_CLIENT_TICK.register(StandingTextures::tick)
     ClientTickEvents.START_CLIENT_TICK.register(CarControlsView::beforeTick)
     ClientPlayNetworking.registerGlobalReceiver(LinesHerePayload.TYPE) { payload, _ -> LinesSeen.received(payload) }
     ClientPlayNetworking.registerGlobalReceiver(LayingPayload.TYPE) { payload, _ -> TrackLayingView.received(payload) }

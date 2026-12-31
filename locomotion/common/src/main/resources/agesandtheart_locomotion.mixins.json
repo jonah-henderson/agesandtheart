@@ -12,13 +12,15 @@
     "ServerGamePacketListenerImplMixin"
   ],
   "client": [
+    "client.BlockStateSeedMixin",
     "client.CameraMixin",
     "client.EntityRendererLightMixin",
     "client.GameRendererMixin",
     "client.LevelRendererMixin",
     "client.LocalPlayerMixin",
     "client.MinecraftMixin",
-    "client.MouseHandlerMixin"
+    "client.MouseHandlerMixin",
+    "client.ScreenEffectRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

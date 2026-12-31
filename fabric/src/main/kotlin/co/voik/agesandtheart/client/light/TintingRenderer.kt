@@ -1,5 +1,6 @@
 package co.voik.agesandtheart.client.light
 
+import co.voik.agesandtheart.client.HidesFacesBetween
 import net.fabricmc.fabric.api.client.renderer.v1.Renderer
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableMesh
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView
@@ -46,7 +47,10 @@ class TintingRenderer private constructor(private val inner: Renderer) : Rendere
         ambientOcclusion: Boolean,
         cull: Boolean,
         colours: BlockColors,
-    ): AltModelBlockRenderer = TintingBlockRenderer(inner.altModelBlockRenderer(ambientOcclusion, cull, colours))
+    ): AltModelBlockRenderer {
+        fun rendererCulling(cull: Boolean) = inner.altModelBlockRenderer(ambientOcclusion, cull, colours)
+        return TintingBlockRenderer(rendererCulling(cull)) { rendererCulling(cull = true) }
+    }
 
     companion object {
 
@@ -64,12 +68,18 @@ class TintingRenderer private constructor(private val inner: Renderer) : Rendere
 }
 
 /**
- * One block being tesselated, with the painter's transform on the emitter for the duration.
+ * One block being tesselated, with the painter's transform on the emitter for the duration. A block in a
+ * [HidesFacesBetween] goes through the renderer [makeCulling] makes, which leaves out the faces between.
  *
  * A fresh one of these is made per section compile, so it is owned by the mesher thread that made it and
  * the block it is aimed at is state that thread alone reads.
  */
-private class TintingBlockRenderer(private val inner: AltModelBlockRenderer) : AltModelBlockRenderer, QuadTransform {
+private class TintingBlockRenderer(
+    private val asAsked: AltModelBlockRenderer,
+    makeCulling: () -> AltModelBlockRenderer,
+) : AltModelBlockRenderer, QuadTransform {
+
+    private val culling by lazy(LazyThreadSafetyMode.NONE, makeCulling)
 
     private var at: BlockPos = BlockPos.ZERO
     private var originX = 0.0f
@@ -88,6 +98,7 @@ private class TintingBlockRenderer(private val inner: AltModelBlockRenderer) : A
         model: BlockStateModel,
         seed: Long,
     ) {
+        val inner = if (level is HidesFacesBetween) culling else asAsked
         if (TintedLightPainter.hasNothingFor(level)) {
             inner.tesselateBlock(emitter, x, y, z, level, pos, state, model, seed)
             return

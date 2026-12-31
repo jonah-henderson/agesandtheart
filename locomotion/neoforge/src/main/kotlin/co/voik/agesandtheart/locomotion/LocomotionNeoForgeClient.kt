@@ -28,6 +28,7 @@ import co.voik.agesandtheart.locomotion.client.GravityBallRenderer
 import co.voik.agesandtheart.locomotion.client.CrystaliserRenderer
 import co.voik.agesandtheart.locomotion.client.TrackAnchorRenderer
 import co.voik.agesandtheart.locomotion.client.CarControlsView
+import co.voik.agesandtheart.locomotion.client.StandingTextures
 import co.voik.agesandtheart.locomotion.client.TrackKeys
 import co.voik.agesandtheart.locomotion.client.TrackLayingView
 import co.voik.agesandtheart.locomotion.client.BoosterScreen
@@ -107,6 +108,7 @@ class LocomotionNeoForgeClient(eventBus: IEventBus) {
             CarSounds.tick(Minecraft.getInstance())
             DetachedBlockEntities.tick(Minecraft.getInstance())
             TrackLayingView.tick(Minecraft.getInstance())
+            StandingTextures.tick(Minecraft.getInstance())
         }
         NeoForge.EVENT_BUS.addListener { _: ClientPlayerNetworkEvent.LoggingOut ->
             LinesSeen.forget()

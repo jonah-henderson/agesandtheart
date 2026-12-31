@@ -1,18 +1,22 @@
 package co.voik.agesandtheart.mixin.client;
 
+import co.voik.agesandtheart.client.HidesFacesBetween;
 import co.voik.agesandtheart.client.light.TintedLightPainter;
 import com.mojang.blaze3d.vertex.QuadInstance;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.core.BlockPos;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
@@ -38,6 +42,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * <p><b>It is in a hot path and the painter knows it.</b> This runs per quad of every block in every
  * section, so {@code paint} is written to leave on a field read where nothing is registered.
+ *
+ * <p><b>The other two</b> leave out faces between moving blocks drawn in a {@link HidesFacesBetween}, which vanilla
+ * draws whatever is beside them. Fabric's renderer is told the same in {@code TintingRenderer}.
  */
 @Mixin(ModelBlockRenderer.class)
 public class ModelBlockRendererMixin {
@@ -45,6 +52,13 @@ public class ModelBlockRendererMixin {
     @Shadow
     @Final
     private QuadInstance quadInstance;
+
+    @Shadow
+    @Final
+    private boolean cull;
+
+    @Unique
+    private boolean agesandtheart$hidesFacesBetween;
 
     @Inject(method = "putQuadWithTint", at = @At("HEAD"))
     private void agesandtheart$tintByColouredLight(
@@ -58,5 +72,30 @@ public class ModelBlockRendererMixin {
             BakedQuad quad,
             CallbackInfo callback) {
         TintedLightPainter.INSTANCE.paint(level, pos, quad, this.quadInstance);
+    }
+
+    @Inject(method = "tesselateBlock", at = @At("HEAD"))
+    private void agesandtheart$noteWhatItIsDrawnIn(
+            BlockQuadOutput output,
+            float x,
+            float y,
+            float z,
+            BlockAndTintGetter level,
+            BlockPos pos,
+            BlockState blockState,
+            BlockStateModel model,
+            long seed,
+            CallbackInfo callback) {
+        this.agesandtheart$hidesFacesBetween = level instanceof HidesFacesBetween;
+    }
+
+    /** NeoForge asks a {@code shouldRenderFace} of its own beside vanilla's, and both read this field. */
+    @Redirect(
+            method = "shouldRenderFace*",
+            at = @At(
+                    value = "FIELD",
+                    target = "Lnet/minecraft/client/renderer/block/ModelBlockRenderer;cull:Z"))
+    private boolean agesandtheart$hideFacesBetweenMovingBlocks(ModelBlockRenderer renderer) {
+        return this.cull || this.agesandtheart$hidesFacesBetween;
     }
 }

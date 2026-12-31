@@ -23,8 +23,20 @@ import kotlin.math.sqrt
  */
 object TurningCompass {
 
+    /** Draws it about the anchor, its text turned to the camera. */
     fun submit(marker: TurningMarker, origin: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
         val centre = marker.at.subtract(origin)
+        val camera = Minecraft.getInstance().gameRenderer.mainCamera()
+        submitDial(marker, centre, poseStack, collector)
+        poseStack.pushPose()
+        poseStack.translate(centre.x, centre.y, centre.z)
+        poseStack.rotate(camera.rotation())
+        submitText(marker.lines, seenRadiusFrom(camera.position().distanceTo(marker.at)), poseStack, collector)
+        poseStack.popPose()
+    }
+
+    /** Its ring or ruler and its pointer, about [centre]. */
+    fun submitDial(marker: TurningMarker, centre: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
         val paint = Paint(CompassColours.of(marker.axis))
         collector.submitCustomGeometry(poseStack, TrackDrawing.renderTypeFor(TrackLook.LAID)) { pose, buffer ->
             when (marker.axis) {
@@ -34,7 +46,6 @@ object TurningCompass {
                 Axis.EAST, Axis.UP, Axis.SOUTH -> ruler(marker, centre, paint, pose, buffer)
             }
         }
-        submitText(marker.lines, marker.at, centre, poseStack, collector)
     }
 
     /** The colours a compass for one axis is drawn in: its rim darker, its ticks and pointer bright. */
@@ -116,23 +127,14 @@ object TurningCompass {
     }
 
     /**
-     * [lines] round the outside of the compass's sphere as the camera sees it, centred at [worldCentre] and drawn at [centre]:
+     * [lines] round the outside of the compass's sphere as the camera sees it, [seenRadius] wide, at a pose that faces the camera:
      * the first a [FIRST_LINE_DEGREES] turn clockwise from straight up the screen and each after it [LINE_STEP_DEGREES] on,
-     * running outward from the sphere, facing the camera and seen through what stands before them.
+     * running outward from the sphere and seen through what stands before them.
      */
-    private fun submitText(lines: List<Component>, worldCentre: Vec3, centre: Vec3, poseStack: PoseStack, collector: SubmitNodeCollector) {
-        val minecraft = Minecraft.getInstance()
-        val font = minecraft.font
-        val camera = minecraft.gameRenderer.mainCamera()
-        val reach = SPHERE_RADIUS + TEXT_CLEARANCE
-        val away = camera.position().distanceTo(worldCentre)
-        // A sphere seen from nearby looks wider than it is, in the plane through its middle.
-        val seenRadius = if (away > reach) reach * away / sqrt(away * away - reach * reach) else reach
-        poseStack.pushPose()
-        poseStack.translate(centre.x, centre.y, centre.z)
-        poseStack.rotate(camera.rotation())
+    fun submitText(lines: List<Component>, seenRadius: Double, poseStack: PoseStack, collector: SubmitNodeCollector) {
+        val font = Minecraft.getInstance().font
         for ((index, line) in lines.withIndex()) {
-            val clockwise = Math.toRadians(FIRST_LINE_DEGREES + index * LINE_STEP_DEGREES)
+            val clockwise = clockwiseOf(index)
             poseStack.pushPose()
             poseStack.translate(seenRadius * sin(clockwise), seenRadius * cos(clockwise), 0.0)
             poseStack.scale(TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE)
@@ -142,8 +144,21 @@ object TurningCompass {
             collector.submitText(poseStack, 0f, y, text, false, Font.DisplayMode.NORMAL, LightCoordsUtil.FULL_BRIGHT, TEXT, NO_BACKGROUND, NO_OUTLINE)
             poseStack.popPose()
         }
-        poseStack.popPose()
     }
+
+    /** How far right of its middle [lines] reach, standing round a sphere [seenRadius] wide, in blocks. */
+    fun reachRight(lines: List<Component>, seenRadius: Double): Double {
+        val font = Minecraft.getInstance().font
+        val ends = lines.mapIndexed { index, line -> seenRadius * sin(clockwiseOf(index)) + font.width(line) * TEXT_SCALE }
+        return ends.maxOrNull()?.coerceAtLeast(seenRadius) ?: seenRadius
+    }
+
+    /** How wide its sphere, clear of the text, looks from [away] in the plane through its middle: wider than it is from nearby. */
+    fun seenRadiusFrom(away: Double): Double =
+        if (away > CLEAR_OF_THE_DIAL) CLEAR_OF_THE_DIAL * away / sqrt(away * away - CLEAR_OF_THE_DIAL * CLEAR_OF_THE_DIAL) else CLEAR_OF_THE_DIAL
+
+    /** How far clockwise from straight up the screen the line at [index] stands, in radians. */
+    private fun clockwiseOf(index: Int): Double = Math.toRadians(FIRST_LINE_DEGREES + index * LINE_STEP_DEGREES)
 
     private val UPRIGHT = Vec3(0.0, 1.0, 0.0)
     private val SOUTH = Vec3(0.0, 0.0, 1.0)
@@ -167,12 +182,13 @@ object TurningCompass {
     private const val TICK_THICKNESS = 0.03
     private const val POINTER_THICKNESS = 0.05
 
-    private val LIGHT = LightCoordsUtil.FULL_BRIGHT
+    val LIGHT = LightCoordsUtil.FULL_BRIGHT
     private val OPAQUE = 0xFF000000.toInt()
 
     /** The sphere the text stands round: the rings with their longest ticks; how far beyond it the text begins, and where each line sits. */
-    private const val SPHERE_RADIUS = RADIUS + LONG_TICK
+    const val SPHERE_RADIUS = RADIUS + LONG_TICK
     private const val TEXT_CLEARANCE = 0.1
+    const val CLEAR_OF_THE_DIAL = SPHERE_RADIUS + TEXT_CLEARANCE
     private const val FIRST_LINE_DEGREES = 45.0
     private const val LINE_STEP_DEGREES = 15.0
     private const val TEXT_SCALE = 0.025f
