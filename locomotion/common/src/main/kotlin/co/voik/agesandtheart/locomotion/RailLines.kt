@@ -1230,7 +1230,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
      * turntable on its way is left lying as the car leaves it, which it swings to meet the car and turns with it to reach.
      */
     private fun setOff(departure: Departure, leaving: RailLine, level: ServerLevel) {
-        val headed = leaving.copy(departedFrom = dockStoodAt(departure.line, level) ?: leaving.departedFrom)
+        val headed = leaving.copy(departedFrom = dockItLeaves(departure.line, level) ?: leaving.departedFrom)
         planCosts.departures++
         turnDecksFor(headed, level)
         val found = departure.found
@@ -1839,7 +1839,7 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
      * and the open trapdoors its dock opened. None where it stands at no dock.
      */
     private fun doorsShutOnLeaving(line: RailLine, body: CarBody, level: ServerLevel): Set<BlockPos> {
-        val dock = dockStoodAt(line, level) ?: return emptySet()
+        val dock = dockItLeaves(line, level) ?: return emptySet()
         val openedByTheDock = if (line.body?.opensDoorsAtDocks == false) emptySet() else doorsOpenedAt(dock, body, level)
         return body.doors.keys.filterTo(mutableSetOf()) { cell ->
             val state = body.blocks.getValue(cell)
@@ -2019,6 +2019,9 @@ class RailLines private constructor(saved: List<RailLine>, private val savedAt: 
         val here = line.car.distanceAt(line.track, time)
         return dockUnder(line, line.onLeg, here, level, ::isADock) ?: dockTurnedAt(line, here)?.takeIf(::isADock)
     }
+
+    /** The dock the car on [line], about to leave, stands at: asked of its line as kept, since [line] is already bound for where it goes. */
+    private fun dockItLeaves(line: RailLine, level: ServerLevel): BlockPos? = byId[line.id]?.let { dockStoodAt(it, level) }
 
     /** Whether the car on [line] stood at a dock as of the last tick, though the dock may be gone since. */
     private fun stoodAtADock(line: RailLine, level: ServerLevel): Boolean {
