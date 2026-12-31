@@ -1,0 +1,9 @@
+[feature] rework track wrench to be more intuitive
+[feature] now transfers are created by sneak + use track wrench on track end
+[feature] unified anchors, stations, holding points, now can all be set from anchor options screen
+[feature] added clear scenery button and show scenery checkbox in station settings
+[feature] block highlights are more transparent
+[bugfix] fixed car doors not closing when leaving a station
+[bugfix] fixed unstuck button not returning cars to proper station
+[bugfix] fixed cars losing a bogey when converting an anchor to a station
+[bugfix] fixed cars not getting created properly when building body first, bogey last

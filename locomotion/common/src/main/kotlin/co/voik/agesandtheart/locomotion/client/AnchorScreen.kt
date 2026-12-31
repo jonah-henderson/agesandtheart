@@ -106,16 +106,18 @@ class AnchorScreen(val anchor: BlockPos, stop: StopSettings) : Screen(Component.
         val layout = LinearLayout.vertical().spacing(ROW_GAP)
         val level = Minecraft.getInstance().level
         val network = level?.let(LinesSeen::networkIn)
-        if (kindShown != null && network != null && TrackWrench.mayHaveAKind(anchor, network)) layout.addChild(kindRow(network))
+        if (kindShown != null && network != null && TrackWrench.mayHaveAKind(anchor, network)) layout.addChild(kindChoice(network))
         hints?.let { layout.addChild(it.layout(font)) }
         return layout
     }
 
     /**
-     * A button for each kind of anchor, the one it is named in yellow; a dock's idle where the track is not square to the world.
+     * Under a label, a button for each kind of anchor, the one it is named in yellow; a dock's idle where the track is not square to the world.
      * Making a dock of one again turns its platform toward the player.
      */
-    private fun kindRow(network: TrackNetwork): LinearLayout {
+    private fun kindChoice(network: TrackNetwork): LinearLayout {
+        val layout = LinearLayout.vertical().spacing(LINE_GAP)
+        layout.addChild(StringWidget(TrackWrench.message("anchor_type"), font))
         val row = LinearLayout.horizontal().spacing(SPACING)
         for (kind in listOf(AnchorKind.PLAIN, AnchorKind.DOCK, AnchorKind.HOLDING_DOCK)) {
             val label = Component.translatable("block.${Locomotion.MOD_ID}.${KIND_NAMES.getValue(kind)}")
@@ -130,7 +132,8 @@ class AnchorScreen(val anchor: BlockPos, stop: StopSettings) : Screen(Component.
             explained?.let { button.setTooltip(Tooltip.create(it)) }
             row.addChild(button)
         }
-        return row
+        layout.addChild(row)
+        return layout
     }
 
     /** The anchor made of [kind], what is set here of it as a dock kept first. */
