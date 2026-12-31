@@ -122,8 +122,14 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     }
 
     /** Whether [player] looks at a seat or a door of it they would use by clicking. */
-    fun hasSomethingToUse(player: Player): Boolean =
-        !player.isSecondaryUseActive && (canAddPassenger(player) && seatClicked(player) != null || doorClicked(player) != null)
+    fun hasSomethingToUse(player: Player): Boolean = !player.isSecondaryUseActive && usedFrom(player) != null
+
+    /** How far off, squared, what [player] would use of it by clicking is: a seat or a door, or any of its blocks where they sneak. */
+    fun usedFrom(player: Player): Double? {
+        if (player.isSecondaryUseActive) return blockLookedAt(player)?.second
+        val seat = if (canAddPassenger(player)) seatClicked(player) else null
+        return listOfNotNull(seat?.second, doorClicked(player)?.second).minOrNull()
+    }
 
     /** The free seat [player] clicks, the nearest where their look passes through more than one, and how far, squared. */
     private fun seatClicked(player: Player): Pair<Int, Double>? {
@@ -139,12 +145,14 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     }
 
     /** The door [player] clicks, where it is the nearest of the car's blocks their look meets, and how far, squared. */
-    private fun doorClicked(player: Player): Pair<BlockPos, Double>? {
+    private fun doorClicked(player: Player): Pair<BlockPos, Double>? = blockLookedAt(player)?.takeIf { it.first in body().doors }
+
+    /** The nearest of its blocks [player]'s look meets within their reach, and how far, squared. */
+    fun blockLookedAt(player: Player): Pair<BlockPos, Double>? {
         val here = pose ?: return null
-        val body = body()
         val eye = here.fromFloorOf(player.eyePosition)
         val reached = eye.add(here.turnedBack(player.lookAngle).scale(player.entityInteractionRange()))
-        return body.firstMet(eye, reached)?.takeIf { it.first in body.doors }
+        return body().firstMet(eye, reached)
     }
 
     /** The seat [passenger] sits in, where they ride it. */
@@ -313,17 +321,23 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     fun canBeStoodIn(): Boolean = !isStandingAsBlocks
 
     /** Whether it stands as blocks, which are what is clicked and stood on, as this side knows it. */
-    private val isStandingAsBlocks: Boolean
+    val isStandingAsBlocks: Boolean
         get() = when (val level = level()) {
             is ServerLevel -> StandingCars.of(level)[lineId] != null
             else -> line()?.let { StandingSeen.isStanding(level, it, body()) } == true
         }
 
-    /** Clicked where it does not stand as blocks; never by a player of this client laying track or building a car, who clicks past it to all but its seats and doors from inside. */
+    /**
+     * Clicked where it does not stand as blocks. On this client only from aboard, and there not by a player laying track or
+     * building a car, but for its seats and doors: from outside it is in the way of nothing they aim at, and what they would
+     * use of it is found as they click ([usedFrom]).
+     */
     override fun isPickable(): Boolean {
-        val isClickedPast = level().isClientSide && isClickedPastOnThisClient
-        return !isRemoved && !isStandingAsBlocks && !isClickedPast
+        val isClickedPast = level().isClientSide && id != clickedAboardOnThisClient
+        return canBeHitByProjectile() && !isClickedPast
     }
+
+    override fun canBeHitByProjectile(): Boolean = !isRemoved && !isStandingAsBlocks
 
     override fun hurtServer(level: ServerLevel, source: DamageSource, amount: Float): Boolean = false
 
@@ -342,9 +356,12 @@ class RailCar(type: EntityType<out RailCar>, level: Level) : Entity(type, level)
     override fun readAdditionalSaveData(input: ValueInput) = Unit
 
     companion object {
-        /** Whether the player of this client holds what lays track or builds a car, and is not in this one looking at a seat or a door; set each tick by the client. */
+        /**
+         * The entity id of the car the player of this client is aboard; null where they are in none, or hold what lays track or
+         * builds a car and do not look at a seat or a door of it. Set each tick by the client.
+         */
         @Volatile
-        var isClickedPastOnThisClient = false
+        var clickedAboardOnThisClient: Int? = null
 
         private val LINE_ID: EntityDataAccessor<Int> = SynchedEntityData.defineId(RailCar::class.java, EntityDataSerializers.INT)
 

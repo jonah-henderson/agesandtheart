@@ -6,6 +6,7 @@ import co.voik.agesandtheart.locomotion.InstrumentPanelBlockEntity
 import co.voik.agesandtheart.locomotion.LinesSeen
 import co.voik.agesandtheart.locomotion.Locomotion
 import co.voik.agesandtheart.locomotion.LocomotionContent
+import co.voik.agesandtheart.locomotion.MovingCarCollision
 import co.voik.agesandtheart.locomotion.RailCar
 import co.voik.agesandtheart.locomotion.RailLine
 import co.voik.agesandtheart.locomotion.SeatedDriving
@@ -30,6 +31,7 @@ import net.minecraft.world.item.Item
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.EntityHitResult
 import net.minecraft.world.phys.HitResult
+import kotlin.math.sqrt
 
 /**
  * Which control on their car's panels a rider, seated or standing in it, points at, named on their screen as they come to
@@ -55,8 +57,7 @@ object CarControlsView {
     fun beforeTick(minecraft: Minecraft) {
         val player = minecraft.player
         val car = player?.let { it.vehicle as? RailCar ?: CarFrame.carOf(it) }
-        val isBuilding = player != null && InteractionHand.entries.any { isForBuilding(player.getItemInHand(it).item) }
-        RailCar.isClickedPastOnThisClient = isBuilding && car?.hasSomethingToUse(player) != true
+        RailCar.clickedAboardOnThisClient = car?.takeIf { !isBuilding(player) || it.hasSomethingToUse(player) }?.id
         val pose = car?.pose
         val line = car?.let { LinesSeen.line(it.level(), it.lineId) }
         val seat = (player?.vehicle as? RailCar)?.seatOf(player)
@@ -82,22 +83,62 @@ object CarControlsView {
     }
 
     /**
+     * What the player's click to use something is to land on, where that is a car they stand outside: one with a seat or a door
+     * they look at, or, sneaking, any block of it, nearer than what vanilla has them aiming at. Null where it is not.
+     */
+    @JvmStatic
+    fun carUsedFromOutside(minecraft: Minecraft): EntityHitResult? {
+        val player = minecraft.player ?: return null
+        val aimedAt = minecraft.hitResult ?: return null
+        if (player.isSpectator || isBuilding(player)) return null
+        val eye = player.eyePosition
+        val nearerThan = if (aimedAt.type == HitResult.Type.MISS) Double.MAX_VALUE else aimedAt.location.distanceToSqr(eye)
+        val (car, distance) = carsOutside(player)
+            .mapNotNull { car -> car.usedFrom(player)?.let { car to it } }
+            .filter { (_, distance) -> distance < nearerThan }
+            .minByOrNull { it.second } ?: return null
+        return EntityHitResult(car, eye.add(player.lookAngle.scale(sqrt(distance))))
+    }
+
+    /** The cars near [player] that they are not aboard and that do not stand as blocks. */
+    private fun carsOutside(player: LocalPlayer): List<RailCar> {
+        val aboard = player.vehicle ?: CarFrame.carOf(player)
+        val reach = player.boundingBox.inflate(player.entityInteractionRange())
+        return MovingCarCollision.carsIn(player.level()).filter { it !== aboard && !it.isStandingAsBlocks && it.boundingBox.intersects(reach) }
+    }
+
+    /**
      * Opens the editor of a panel [player] clicks on a car that does not stand as blocks, the one they are [aboard] or one they
      * look at from outside: any panel, sneaking, or a blank one, as a panel standing in the world does. A click elsewhere is
      * left alone. It is worked out here because a moving car is not where this client has it by the server's reckoning.
      */
     private fun openTheEditorClicked(minecraft: Minecraft, player: LocalPlayer, aboard: RailCar?) {
-        val mayEdit = !player.isPassenger && !player.isSpectator && !RailCar.isClickedPastOnThisClient && minecraft.gui.screen() == null
+        val mayEdit = !player.isPassenger && !player.isSpectator && !isBuilding(player) && minecraft.gui.screen() == null
         if (!mayEdit) return
-        val car = aboard ?: (minecraft.hitResult as? EntityHitResult)?.entity as? RailCar ?: return
-        val pose = car.pose ?: return
+        val (car, cell) = panelAimedAt(minecraft, player, aboard) ?: return
         val line = LinesSeen.line(car.level(), car.lineId) ?: return
         val body = car.body()
-        val cell = CarPanels.panelAimedAt(body, line::panelAt, pose.fromFloorOf(player.getEyePosition()), pose.turnedBack(player.lookAngle)) ?: return
         val layout = line.panelAt(cell)
         val opensTheEditor = layout.isBlank || player.isSecondaryUseActive
         if (!opensTheEditor || !minecraft.options.keyUse.consumeClick()) return
         PanelScreen.receivedForACar(EditCarPanelPayload(line.id, cell, layout, line.panelAbilities.withBody(body)))
+    }
+
+    /** The panel [player] aims at, by its cell, on the car they are [aboard] or on one outside with nothing nearer in the way of it. */
+    private fun panelAimedAt(minecraft: Minecraft, player: LocalPlayer, aboard: RailCar?): Pair<RailCar, BlockPos>? {
+        val eye = player.eyePosition
+        fun panelOn(car: RailCar): BlockPos? {
+            val pose = car.pose ?: return null
+            val line = LinesSeen.line(car.level(), car.lineId) ?: return null
+            return CarPanels.panelAimedAt(car.body(), line::panelAt, pose.fromFloorOf(eye), pose.turnedBack(player.lookAngle))
+        }
+        if (aboard != null) return panelOn(aboard)?.let { aboard to it }
+        val aimedAt = minecraft.hitResult?.takeIf { it.type != HitResult.Type.MISS }?.location
+        fun isNearerThanWhatIsAimedAt(car: RailCar): Boolean {
+            val distance = car.blockLookedAt(player)?.second ?: return false
+            return aimedAt == null || distance < aimedAt.distanceToSqr(eye)
+        }
+        return carsOutside(player).filter(::isNearerThanWhatIsAimedAt).firstNotNullOfOrNull { car -> panelOn(car)?.let { car to it } }
     }
 
     /** Which of the rider's own keys drive the car. */
@@ -151,6 +192,9 @@ object CarControlsView {
     }
 
     private fun sideName(side: DoorSide): Component = Component.translatable("dock.${Locomotion.MOD_ID}.side.${side.serializedName}")
+
+    /** Whether [player] holds what lays track or builds a car. */
+    private fun isBuilding(player: LocalPlayer): Boolean = InteractionHand.entries.any { isForBuilding(player.getItemInHand(it).item) }
 
     private fun isForBuilding(item: Item): Boolean =
         item is TrackItem || item is BogeyItem || item === LocomotionContent.TRACK_ANCHOR || item === LocomotionContent.TRACK_WRENCH ||
