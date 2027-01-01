@@ -6,10 +6,10 @@ import net.minecraft.world.attribute.EnvironmentAttributeSystem
 import net.minecraft.world.attribute.EnvironmentAttributes
 
 /**
- * **The air an Age takes from the world it was written over**, laid under whatever its book said.
+ * **What an Age takes from one of vanilla's worlds**, laid under whatever its book said: the air of the world it says
+ * ([Atmosphere.worldOf]), and the rules of the one it was written over, which no word but the template's brings (Jonah).
  *
- * A template contributes its biomes, its rock, its structures, its climate and its skin. Its *air* is the
- * last of those and the only one that could not simply be read where it was wanted: a runtime level wears a
+ * Neither could simply be read where it was wanted: a runtime level wears a
  * `DimensionType` written before it existed, and ours are shared — every roofed Age wears the same one, so
  * the nether's fog distances cannot be baked into it without giving them to a sealed overworld Age too.
  *
@@ -31,6 +31,9 @@ object BorrowedAir {
      * what colour the light itself arrives as. Read from `ClientLevel`'s own attribute system, which is why
      * this half cannot be settled by a server.
      *
+     * Not how *much* light the sky gives: that is the sun's to say, and the nether's nought under a book's own sun would
+     * leave it shining on nothing.
+     *
      * Public because `BorrowedAirCheck` reads it: the list *is* the claim that these belong to the world,
      * and the check is what keeps the claim true against every biome in the game.
      */
@@ -41,36 +44,48 @@ object BorrowedAir {
         EnvironmentAttributes.CLOUD_FOG_END_DISTANCE,
         EnvironmentAttributes.AMBIENT_LIGHT_COLOR,
         EnvironmentAttributes.SKY_LIGHT_COLOR,
-        EnvironmentAttributes.SKY_LIGHT_FACTOR,
         EnvironmentAttributes.DEFAULT_DRIPSTONE_PARTICLE,
     )
 
     /**
-     * And what the world *does* to you, which the server settles alone.
+     * And what the world *does* to you, which the server settles alone — **its game rules, which come with the template
+     * and with nothing else**: beds explode in `nether age` and not under `nether landmass`, `nether sky` or `nether air`
+     * (Jonah).
      *
-     * `SKY_LIGHT_LEVEL` is the one that matters most: the nether's is 4, a dim constant that is why it is
-     * never truly black in there, where an Age with nothing overhead pins its own to zero.
-     *
-     * **How an Age handles a bed or a respawn anchor is deliberately not borrowed.** Our own types answer
-     * for that and it is the mod's policy rather than the world's flavour — a book that makes a world
-     * nether-shaped is not asking for its beds to explode.
+     * `SKY_LIGHT_LEVEL` is the nether's 4, a dim constant that is why it is never truly black in there, where an Age
+     * with nothing overhead pins its own to zero. Only for an Age that is dark ([played]).
      */
     val PLAYED: List<EnvironmentAttribute<*>> = listOf(
         EnvironmentAttributes.SKY_LIGHT_LEVEL,
+        EnvironmentAttributes.BED_RULE,
+        EnvironmentAttributes.STRAW_BED_RULE,
+        EnvironmentAttributes.RESPAWN_ANCHOR_WORKS,
+        EnvironmentAttributes.SNOW_GOLEM_MELTS,
         EnvironmentAttributes.WATER_EVAPORATES,
         EnvironmentAttributes.FAST_LAVA,
         EnvironmentAttributes.PIGLINS_ZOMBIFY,
         EnvironmentAttributes.CAN_START_RAID,
     )
 
-    /** [world]'s own look, laid on [layers] — the client's half. */
-    fun seen(layers: EnvironmentAttributeSystem.Builder, world: EnvironmentAttributeMap) {
-        for (attribute in SEEN) lay(layers, attribute, world)
+    /** [world]'s own look, laid on [layers] over what the type the level is [wearing] says — the client's half. */
+    fun seen(layers: EnvironmentAttributeSystem.Builder, world: EnvironmentAttributeMap, wearing: EnvironmentAttributeMap) {
+        for (attribute in SEEN) {
+            if (!world.contains(attribute) && wearing.contains(attribute)) layDefault(layers, attribute) else lay(layers, attribute, world)
+        }
     }
 
-    /** And what standing in it is like — the server's. */
-    fun played(layers: EnvironmentAttributeSystem.Builder, world: EnvironmentAttributeMap) {
-        for (attribute in PLAYED) lay(layers, attribute, world)
+    /** And what standing in it is like — the server's. An Age with a day of its own keeps that day's light. */
+    fun played(layers: EnvironmentAttributeSystem.Builder, world: EnvironmentAttributeMap, isLightless: Boolean) {
+        val borrowed = if (isLightless) PLAYED else PLAYED - EnvironmentAttributes.SKY_LIGHT_LEVEL
+        for (attribute in borrowed) lay(layers, attribute, world)
+    }
+
+    /**
+     * One attribute as the game has it where no world says: `overworld air` in the nether, whose fog is drawn in by the
+     * type the Age wears where the overworld says nothing of how far its own reaches.
+     */
+    private fun <Value : Any> layDefault(layers: EnvironmentAttributeSystem.Builder, attribute: EnvironmentAttribute<Value>) {
+        layers.addConstantLayer(attribute) { _ -> attribute.defaultValue() }
     }
 
     /**

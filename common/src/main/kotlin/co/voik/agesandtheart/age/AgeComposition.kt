@@ -6,6 +6,7 @@ import co.voik.agesandtheart.age.aspect.Terrain
 import co.voik.agesandtheart.age.aspect.Underground
 import co.voik.agesandtheart.age.aspect.Sea
 import co.voik.agesandtheart.age.aspect.Options
+import co.voik.agesandtheart.age.aspect.Parameter
 import co.voik.agesandtheart.age.aspect.Share
 import co.voik.agesandtheart.age.aspect.Span
 import co.voik.agesandtheart.age.aspect.Sky
@@ -313,9 +314,19 @@ data class AgeComposition(
         }
     }
 
+    /**
+     * Whether this composition took [aspect] from another world than [beneath] does: `overworld sky` over the nether,
+     * which takes the nether's roof off with the rest of its sky.
+     */
+    private fun isOfAnotherWorldThan(aspect: Aspect, beneath: Options): Boolean {
+        if (aspect != Aspect.SKY) return false
+        val named = options.of(aspect).of(Sky.WORLD)
+        return named != Parameter.DEFAULT && named != beneath.of(Sky.WORLD)
+    }
+
     /** [aspect]'s options with [beneath]'s filled in wherever this composition said nothing. */
     private fun underlaidWith(aspect: Aspect, beneath: Options): AgeComposition {
-        if (beneath.chosen.isEmpty()) return this
+        if (beneath.chosen.isEmpty() || isOfAnotherWorldThan(aspect, beneath)) return this
         val members = maxOf(membersIn(aspect), 1)
         val laid = options.expanded(aspect, members).map { mine -> Options(beneath.chosen + mine.chosen) }
         return copy(options = options.with(aspect, laid))

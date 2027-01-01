@@ -1337,35 +1337,30 @@ object AgeGeneration {
      * every one of those colours better, so the palette moved to a [co.voik.ephemeris.sky.Look] and
      * what is left here is the two things only a pre-authored file can carry.
      *
-     * The band of world is deliberately *not* here. All four types carry the same one —
+     * The band of world is deliberately *not* here. Every type an Age on ground of ours may wear carries the same one —
      * [VerticalWindow.DEFAULT] — so a sky cannot move an Age's ground, which is exactly what it used to do,
      * to any landform reaching below y=0 that drew the Spire's sky by chance.
      */
     fun dimensionType(recipe: AgeRecipe): Identifier = when (val world = recipe.world) {
-        is AgeWorld.Composed -> typeFor(world.composition)
+        is AgeWorld.Composed -> typeFor(world.composition, recipe.template)
         is AgeWorld.Bespoke -> Sky.AGE_DIMENSION_TYPE
     }
 
     /**
-     * **A world wearing vanilla's rock wears that rock's world's type too.**
+     * **A world on vanilla's rock, and written over the world it is from, wears that world's own type**, with every
+     * number in it vanilla's: the fog's reach, the glow of the nether, its height and its rules.
      *
-     * Ours are three re-statements of vanilla's three, and every number in them is one somebody had to
-     * write down — which is how an infernal Age came to have fog reaching to an overworld horizon, a flat
-     * ambient dark where the nether glows, and a −64..320 band around rock that generates 0..128.
-     *
-     * **Until the book says otherwise.** The type follows the facts of the Age (`Sky.dimensionType`), so a
-     * writer with words enough to unseal a nether-shaped world gets a world the game agrees is open — and
-     * that is the case ours are still for. The test is whether the Age's own facts still describe the world
-     * it was written over, rather than whether any word was said.
+     * **Until the book says otherwise.** The type follows the facts of the Age ([Sky.dimensionType]), so a writer with
+     * words enough to light an End Age gets a world the game agrees is lit. And **a rock brings its height and nothing
+     * else**: one written over another world wears ours, in the band that rock needs ([AgeTemplate.ourTypeInItsBand]).
      */
-    private fun typeFor(composition: AgeComposition): Identifier {
+    private fun typeFor(composition: AgeComposition, writtenOver: AgeTemplate): Identifier {
         val ours = Sky.dimensionType(composition)
         // Only where the rock is vanilla's: a landform of ours generates into our own vertical band, and
-        // vanilla's nether is a hundred and twenty-eight blocks tall. **The rock's world, not the
-        // template's**, since the band is the rock's to need.
+        // vanilla's nether is a hundred and twenty-eight blocks tall.
         val rocksWorld = composition.terrains.firstNotNullOfOrNull(AgeTemplate::ofRock) ?: return ours
-        val theirs = Sky.dimensionType(rocksWorld.world())
-        return if (ours == theirs) rocksWorld.dimensionType.identifier() else ours
+        if (ours != Sky.dimensionType(rocksWorld.world())) return ours
+        return if (rocksWorld == writtenOver) rocksWorld.dimensionType.identifier() else rocksWorld.ourTypeInItsBand
     }
 
     /**

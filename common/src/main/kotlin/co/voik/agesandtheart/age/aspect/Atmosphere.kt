@@ -46,6 +46,15 @@ object Atmosphere {
      */
     val SKY = colour("colour", "The colour of the sky itself.")
     val FOG = colour("colour", "The colour of the air and its fog.")
+
+    /**
+     * Whose air it is: how far the fog reaches, its colour and the colour of the light. `nether air`, or the template's
+     * own where the book said nothing of it. What a world does to who stands in it is not its air ([BorrowedAir.PLAYED]).
+     */
+    val WORLD = Realms.parameter("Whose air it is: the overworld's, the nether's or the End's.")
+
+    /** The world [parts] have the air of. */
+    fun worldOf(parts: AgeParts): AgeTemplate = AgeTemplate.ofRealm(parts.optionsFor(Aspect.AIR).of(WORLD))
     val CLOUD = colour("colour", "The colour of the clouds.")
 
     /**
@@ -337,7 +346,7 @@ object Atmosphere {
         if (world == null && saysNothing) return
         val system = EnvironmentAttributeSystem.builder().addDefaultLayers(level)
         // Under the Age's own, since it is what the world was like before the book said anything.
-        world?.let { BorrowedAir.played(system, it) }
+        world?.let { BorrowedAir.played(system, it, isLightless = Sky.isLightless(parts)) }
         if (everywhere.isNotEmpty()) {
             val air = EnvironmentAttributeMap.builder()
             everywhere.forEach { it.into(air) }
@@ -412,18 +421,37 @@ object Atmosphere {
      * **A floor, not a setting** — a writer who said `lightless` *and* named a fog colour gets the colour
      * they asked for, because [Look.over] keeps whatever was said.
      *
-     * **And a floor only where the world underneath has none.** The dark is two statements, and they are
+     * **And a floor only under the overworld's air.** The dark is two statements, and they are
      * not the same kind of thing. That nothing is overhead is a *fact*, true of any world shut or unlit,
      * and it takes the overcast away. That the air is nearly black is a *stand-in* for the blue one the
-     * overworld's biomes would otherwise paint — and a template already dark has real answers where this
+     * overworld's biomes would otherwise paint — and the nether's air and the End's have real answers where this
      * has one colour, so laying it over the nether flattened crimson, warped and soul-sand fog to a single
      * grey.
      */
-    fun unlitLook(parts: AgeParts, template: AgeTemplate): Look {
+    fun unlitLook(parts: AgeParts): Look {
         if (!Sky.isLightless(parts)) return Look.NOTHING
         val nothingIsUpThere = Look(cloud = NO_CLOUD)
-        if (Sky.isLightless(template.world())) return nothingIsUpThere
+        if (worldOf(parts) != AgeTemplate.OVERWORLD) return nothingIsUpThere
         return nothingIsUpThere.copy(sky = STARLESS, fog = STARLESS, tint = STARLESS)
+    }
+
+    /**
+     * What the worlds [parts] took their sky and their air from look like, under everything the book said of either —
+     * vanilla's own colours, which [colours] reads. Only what the type the Age wears and its biomes would not say for
+     * themselves: a sky that is not the overworld's, and the fog of an air that is not that of the world it was
+     * [writtenOver], or is one colour everywhere.
+     */
+    fun lookOfItsWorlds(parts: AgeParts, writtenOver: AgeTemplate, colours: WorldColours): Look {
+        val skysWorld = Sky.worldOf(parts)
+        val airsWorld = worldOf(parts)
+        val isAnothersSky = skysWorld != AgeTemplate.OVERWORLD
+        val cloudsAreUnsaid = parts.optionsFor(Aspect.CLOUD).chosen.isEmpty()
+        val biomesCarryTheFog = airsWorld == writtenOver && !airsWorld.airIsOneColour
+        return Look(
+            sky = if (isAnothersSky) colours.skyOf(skysWorld) else null,
+            fog = if (biomesCarryTheFog) null else colours.fogOf(airsWorld),
+            cloud = if (isAnothersSky && cloudsAreUnsaid) NO_CLOUD else null,
+        )
     }
 
     /** Not quite black: pure zero reads as a hole cut in the world rather than as a dark sky. */

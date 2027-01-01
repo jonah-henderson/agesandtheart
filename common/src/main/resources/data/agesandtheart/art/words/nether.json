@@ -1,7 +1,9 @@
 {
   "_comment": [
     "A world begun from the nether: its biomes, its roof, its air and, where no other land is named, its rock -- `nether",
-    "gentle` is the nether over gentle hills. `nether landmass` is the nether's own land in an Age that is otherwise its own."
+    "gentle` is the nether over gentle hills. `nether landmass` is the nether's own land in an Age that is otherwise its own.",
+    "[AI] `nether sky` is its empty sky, with no sun or moon the book does not name and no roof, and `nether air` its fog and its light.",
+    "[AI] Its rules, beds that explode among them, come with the whole Age and with no part of it (Jonah)."
   ],
   "speech": "adjective",
   "offers": [
@@ -15,6 +17,10 @@
       "value": "nether",
       "for": "landmass",
       "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "realm",
+      "value": "nether"
     }
   ]
 }

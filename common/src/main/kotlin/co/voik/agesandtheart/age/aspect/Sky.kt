@@ -1,10 +1,12 @@
 package co.voik.agesandtheart.age.aspect
 
+import co.voik.agesandtheart.age.AgeTemplate
 import co.voik.ephemeris.sky.Look
 import co.voik.ephemeris.sky.SkySpec
 import co.voik.ephemeris.sky.StarField
 import co.voik.agesandtheart.location
 import net.minecraft.resources.Identifier
+import net.minecraft.world.level.dimension.DimensionType.Skybox
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource
 
 /**
@@ -33,21 +35,18 @@ object Sky {
         // something a writer has to remember to say. Silencing the sun is not enough: a moon and a full
         // field of stars were still drawn through the ceiling of an infernal Age, because the cast falls
         // back to vanilla's one moon wherever no clause described a body and `orbiting` was never set.
-        if (isRoofed(parts)) return SkySpec.drawn(NONE, NONE, NONE, ORDINARY_SPREAD.toFloat(), seed)
+        if (isRoofed(parts)) return SkySpec.drawn(NONE, NONE, NONE, ORDINARY_SPREAD.toFloat(), seed).copy(skybox = skyboxOf(parts))
         // **Assembled from three aspects**, which is what the split made explicit: the suns, the moons and
         // the star field are each their own part of the world, and a spec is where they meet.
-        val sun = parts.optionsFor(Aspect.SUN)
         // **The cast is what the book described, or the template's where it described none.** A sun is
         // brought into being by a clause about it, so the number of bodies is the number of clauses —
         // there is no count to write and no second spelling for "two suns".
-        val suns = if (sun.isTrue(SkyBodies.ABSENT)) NONE
-            else parts.membersIn(Aspect.SUN).takeIf { it > NONE } ?: VANILLAS_ONE
-        val moons = if (parts.optionsFor(Aspect.MOON).isTrue(SkyBodies.ABSENT)) NONE
-            else parts.membersIn(Aspect.MOON).takeIf { it > NONE } ?: VANILLAS_ONE
+        val suns = if (hasNoSun(parts)) NONE else parts.membersIn(Aspect.SUN).coerceAtLeast(VANILLAS_ONE)
+        val moons = if (hasNoMoon(parts)) NONE else parts.membersIn(Aspect.MOON).coerceAtLeast(VANILLAS_ONE)
         val drawn = SkySpec.drawn(
             suns = suns,
             moons = moons,
-            starCount = SkyBodies.starsAt(parts.optionsFor(Aspect.STARS).steer(SkyBodies.STARS, seed)),
+            starCount = if (hasNoStars(parts)) NONE else SkyBodies.starsAt(parts.optionsFor(Aspect.STARS).steer(SkyBodies.STARS, seed)),
             starGlow = SkyBodies.starGlowAt(parts.optionsFor(Aspect.STARS).steer(SkyBodies.STARGLOW, seed)),
             spread = ORDINARY_SPREAD.toFloat(),
             seed = seed,
@@ -70,8 +69,40 @@ object Sky {
             cloudPace = Atmosphere.cloudPaceOf(parts.optionsFor(Aspect.CLOUD), seed),
             cloudPattern = CloudShape.patternIn(parts.optionsFor(Aspect.CLOUD), seed),
             planetaryRings = PlanetaryRingsAspect.ringsIn(parts, seed),
+            skybox = skyboxOf(parts),
         )
     }
+
+    /**
+     * What stands behind the bodies: the sky of the world it is taken from, or the overworld's dome wherever the book
+     * coloured it, since that is the only one of the three that has a colour. A shut world has no picture to see, so the
+     * End's is not hung over its roof.
+     */
+    private fun skyboxOf(parts: AgeParts): Skybox {
+        val isColoured = parts.optionsFor(Aspect.SKY).allOf(Atmosphere.SKY).isNotEmpty()
+        if (isColoured) return Skybox.OVERWORLD
+        return when (worldOf(parts)) {
+            AgeTemplate.OVERWORLD -> Skybox.OVERWORLD
+            AgeTemplate.INFERNAL -> Skybox.NONE
+            AgeTemplate.DARK_VOID -> if (isRoofed(parts)) Skybox.NONE else Skybox.END
+        }
+    }
+
+    /** Whether the sky is one with nothing crossing it, so a body is there only where the book named it. */
+    private fun isBareOfBodies(parts: AgeParts): Boolean = worldOf(parts) != AgeTemplate.OVERWORLD
+
+    /** Whether no sun crosses the sky, because the book took it away or because the world whose sky it is has none. */
+    fun hasNoSun(parts: AgeParts): Boolean = isMissing(parts, Aspect.SUN)
+
+    /** Whether no moon crosses it, on the same terms. */
+    fun hasNoMoon(parts: AgeParts): Boolean = isMissing(parts, Aspect.MOON)
+
+    private fun isMissing(parts: AgeParts, body: Aspect): Boolean {
+        val isNamed = parts.membersIn(body) > NONE
+        return parts.optionsFor(body).isTrue(SkyBodies.ABSENT) || (isBareOfBodies(parts) && !isNamed)
+    }
+
+    private fun hasNoStars(parts: AgeParts): Boolean = isBareOfBodies(parts) && parts.optionsFor(Aspect.STARS).chosen.isEmpty()
 
     /** [stars] as bright by day as at midnight, where the book said they never fade — `unfading stars`. */
     private fun starsKeptByDay(stars: StarField, said: Options): StarField =
@@ -100,6 +131,15 @@ object Sky {
      */
     val SEALED = Parameter.flag("sealed", help = "Whether the world is roofed over, like the nether.")
 
+    /**
+     * Whose sky it is: the overworld's with its sun, moon and stars, the nether's, which is nothing at all, or the
+     * End's. `end sky`, or the template's own where the book said nothing of it.
+     */
+    val WORLD = Realms.parameter("Whose sky it is: the overworld's, the nether's or the End's.")
+
+    /** The world [parts] have the sky of. */
+    fun worldOf(parts: AgeParts): AgeTemplate = AgeTemplate.ofRealm(parts.optionsFor(Aspect.SKY).of(WORLD))
+
     /** Whether rifts hang torn in the sky — as many as instability ever tears. `torn sky`. */
     val TORN = Parameter.flag("torn", help = "Whether rifts hang torn in the sky.")
 
@@ -121,8 +161,7 @@ object Sky {
      * world the game is holding pitch dark, which is the walked bug of 2026-08-05 arriving a second
      * time by a second route.
      */
-    fun isLightless(parts: AgeParts): Boolean =
-        isRoofed(parts) || parts.optionsFor(Aspect.SUN).isTrue(SkyBodies.ABSENT)
+    fun isLightless(parts: AgeParts): Boolean = isRoofed(parts) || hasNoSun(parts)
 
     /**
      * The pre-authored type an Age wearing these facts needs — **derived, never written** (Jonah,
@@ -133,10 +172,10 @@ object Sky {
      * goes round nothing has no skylight. So a writer with enough words can open a nether-shaped world
      * to the sky, and the rules follow them there rather than having to be argued with separately.
      *
-     * **Four files, and that is the whole reason only two switches are derived.** A composed
+     * **A file for each, and that is the whole reason only two switches are derived.** A composed
      * `DimensionType` cannot be encoded in the join packet, so every combination has to be a JSON we
      * ship, and each further switch doubles them. The band of world is deliberately not among them: all
-     * four declare [co.voik.agesandtheart.worldgen.VerticalWindow.DEFAULT], so no sky moves an Age's
+     * three declare [co.voik.agesandtheart.worldgen.VerticalWindow.DEFAULT], so no sky moves an Age's
      * floor.
      */
     fun dimensionType(parts: AgeParts): Identifier =
@@ -154,7 +193,7 @@ object Sky {
      * A composed `DimensionType` cannot be encoded in the join packet, so every combination is a file
      * we ship, and each further switch would double them. All three declare
      * [co.voik.agesandtheart.worldgen.VerticalWindow.DEFAULT], which is the band a field tree builds
-     * into; an Age wearing a template's rock wears that world's own type instead, and its band with it.
+     * into; an Age on vanilla's rock wears that world's own type instead, or one of the two below.
      *
      * **They live with the aspect that decides them** rather than with the generation that reads them:
      * which type an Age wears is a fact about its sky, and the model asking the composition for it was
@@ -163,6 +202,14 @@ object Sky {
     val AGE_DIMENSION_TYPE: Identifier = "age".location()
     val AGE_LIGHTLESS_DIMENSION_TYPE: Identifier = "age_lightless".location()
     val AGE_LIGHTLESS_ROOFED_DIMENSION_TYPE: Identifier = "age_lightless_roofed".location()
+
+    /**
+     * The two dark ones again, as tall as the worlds whose rock is under them ([AgeTemplate.ourTypeInItsBand]): an Age
+     * on the nether's or the End's rock that was written over neither. The same height their own types gave such an Age
+     * before, so one already written keeps its chunks.
+     */
+    val AGE_LIGHTLESS_END_BAND_DIMENSION_TYPE: Identifier = "age_lightless_end_band".location()
+    val AGE_LIGHTLESS_ROOFED_NETHER_BAND_DIMENSION_TYPE: Identifier = "age_lightless_roofed_nether_band".location()
 
     private const val NONE = 0
 

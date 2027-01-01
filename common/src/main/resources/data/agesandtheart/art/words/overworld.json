@@ -1,0 +1,25 @@
+{
+  "_comment": [
+    "[AI] A world begun from the overworld, which is where an Age begins anyway: said of the Age, it stands on the overworld's own",
+    "rock where no other land is named. Said of a part it is the overworld's in an Age that is otherwise its own: `overworld",
+    "landmass` its land alone, `overworld sky` its sky with a sun and a moon, `overworld air` its air."
+  ],
+  "speech": "adjective",
+  "offers": [
+    {
+      "concept": "template",
+      "value": "overworld",
+      "for": "age"
+    },
+    {
+      "concept": "member",
+      "value": "overworld",
+      "for": "landmass",
+      "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "realm",
+      "value": "overworld"
+    }
+  ]
+}

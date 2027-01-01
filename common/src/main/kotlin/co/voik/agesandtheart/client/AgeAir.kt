@@ -44,9 +44,9 @@ object AgeAir {
         val decks = told.sky.decks
         val world = told.airFrom?.let { worldNamed(level, it) }
         if (world == null && told.air.saysNothing && told.corners.isEmpty() && decks.isEmpty()) return layers
-        // **First, so everything the book said sits over it.** This is the air of the world the Age was
-        // written over, which the client resolves from a registry it already has — see [BorrowedAir].
-        world?.let { BorrowedAir.seen(layers, it) }
+        // **First, so everything the book said sits over it.** This is the air of the world the Age has it
+        // from, which the client resolves from a registry it already has — see [BorrowedAir].
+        world?.let { BorrowedAir.seen(layers, it, wearing = level.dimensionType().attributes()) }
         val daylight = Daylight(level, fades = told.air.fadesAtNight != false)
         for (painted in painting(told.air)) painted.everywhere(layers, daylight)
         for ((biome, look) in told.corners) {

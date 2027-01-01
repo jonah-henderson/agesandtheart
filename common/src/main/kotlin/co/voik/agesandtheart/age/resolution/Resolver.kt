@@ -46,7 +46,7 @@ object Resolver {
         // A word that only rules something out asks for nothing, so the template's own stays unless it is what was ruled out.
         val askedOf = resolving.said.filterNot { it.rulesOutWhatItDescribes }.map { it.aspect }
         val ruledOutOfTheTemplate = template.world().presets.filter(resolving::isRuledOut).map { it.aspect }
-        val mixedUnasked = listOfNotNull(Aspect.TERRAIN.takeIf { resolving.mixesUnaskedLand(template, resolved, ofTheWholeAge) })
+        val mixedUnasked = listOfNotNull(Aspect.TERRAIN.takeIf { resolving.mixesUnaskedLand(book, template, resolved, ofTheWholeAge) })
         val spokenTo = (askedOf + ruledOutOfTheTemplate + mixedUnasked).toSet()
         val linkIn = ofTheWholeAge.firstNotNullOfOrNull { it.linksIn }
         val described = with(resolving) { reconciled(countedMembers(counted(mintedFeatures(resolved)))) }.laidOver(template.world(), spokenTo)
@@ -111,11 +111,12 @@ object Resolver {
 
     /**
      * Whether an Age whose book said nothing of its land stands on a mixture of the ordinary country ([fill] drew it)
-     * rather than its world's own rock. Only over the overworld's, half the time, or always where the book said how many or
+     * rather than its world's own rock. Only over the overworld's, half the time where no page named that world
+     * (`overworld age` is the overworld, its rock included, as `nether age` is the nether), or always where the book said how many or
      * how big its caves are, since that rock's own are as they are, or its `arrival` names a landform, which that rock takes
      * none beside; the nether and the End keep theirs.
      */
-    private fun Resolving.mixesUnaskedLand(template: AgeTemplate, resolved: AgeComposition, ofTheWholeAge: List<Landing>): Boolean {
+    private fun Resolving.mixesUnaskedLand(book: Book, template: AgeTemplate, resolved: AgeComposition, ofTheWholeAge: List<Landing>): Boolean {
         val saidNothingOfTheLand = speakingTo(Aspect.TERRAIN).all { it.rulesOutWhatItDescribes }
         val standsOnTheOverworld = template.ownRock == Terrain.OVERWORLD
         if (!saidNothingOfTheLand || !standsOnTheOverworld) return false
@@ -123,6 +124,7 @@ object Resolver {
         val ofTheCaves = resolved.optionsFor(Aspect.UNDERGROUND, 0).chosen
         val turnsItsCaves = Underground.DENSITY.name in ofTheCaves || Terrain.SIZE.name in ofTheCaves
         if (turnsItsCaves && resolved.underground == Underground.NOISE_CAVES) return true
+        if (book.template != null) return false
         return XoroshiroRandomSource(draw xor Resolving.UNASKED_LAND_SALT xor MIXTURE_SALT).nextDouble() < UNASKED_LAND_MIXED
     }
 

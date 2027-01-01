@@ -2,6 +2,7 @@ package co.voik.agesandtheart.age.phenomena
 
 import co.voik.agesandtheart.age.AgeComposition
 import co.voik.agesandtheart.age.aspect.Aspect
+import co.voik.agesandtheart.age.aspect.Sky
 import co.voik.agesandtheart.age.aspect.SkyBodies
 import co.voik.agesandtheart.generation.AgeChunkGenerator
 import co.voik.ephemeris.sky.LevelLooks
@@ -98,7 +99,7 @@ object Tide {
      * them. Empty where the Age has no moon, and nought for a moon nothing gave a pull.
      */
     fun pullsIn(composition: AgeComposition, seed: Long): List<Double> {
-        if (composition.optionsFor(Aspect.MOON).isTrue(SkyBodies.ABSENT)) return emptyList()
+        if (Sky.hasNoMoon(composition)) return emptyList()
         return (0..<composition.membersIn(Aspect.MOON)).map { moon ->
             SkyBodies.pullOf(composition.optionsFor(Aspect.MOON, moon), seed)
         }

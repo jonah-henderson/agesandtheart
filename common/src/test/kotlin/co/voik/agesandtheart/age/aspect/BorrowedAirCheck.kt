@@ -7,6 +7,8 @@ import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 import net.minecraft.core.registries.Registries
 import net.minecraft.world.attribute.EnvironmentAttribute
+import net.minecraft.world.attribute.EnvironmentAttributeSystem
+import net.minecraft.world.attribute.EnvironmentAttributes
 import net.minecraft.world.level.biome.Biome
 import kotlin.jvm.optionals.getOrNull
 import kotlin.streams.asSequence
@@ -31,7 +33,8 @@ class BorrowedAirCheck : FunSpec({
             .toSet()
 
     test("nothing borrowed from a world is something a biome answers for") {
-        val places = answeredByAPlace()
+        // A snow golem melts in the desert and melts in the nether: one answer laid over the same one flattens nothing.
+        val places = answeredByAPlace() - EnvironmentAttributes.SNOW_GOLEM_MELTS
         val clashing = (BorrowedAir.SEEN + BorrowedAir.PLAYED).filter { it in places }
         check(clashing.isEmpty()) {
             "$clashing would be laid over the biomes that set them, flattening every one to a single answer"
@@ -61,7 +64,27 @@ class BorrowedAirCheck : FunSpec({
             "the nether lends only $lent, so an infernal Age keeps the overworld's reach for the rest"
         }
     }
+
+    /** Beds explode where the book was written over the nether or the End, and sleep where it was not (Jonah). */
+    test("a template lends its rules, and a light of its own only to an Age that is dark") {
+        fun playedOver(world: AgeTemplate, isLightless: Boolean): EnvironmentAttributeSystem {
+            val attributes = MinecraftRegistries.worldgen.lookupOrThrow(Registries.DIMENSION_TYPE)
+                .getOrThrow(world.dimensionType).value().attributes()
+            return EnvironmentAttributeSystem.builder().also { BorrowedAir.played(it, attributes, isLightless) }.build()
+        }
+        for (world in AgeTemplate.entries) {
+            val bedsExplode = playedOver(world, isLightless = true).getDimensionValue(EnvironmentAttributes.BED_RULE).destroyOnUse()
+            check(bedsExplode == (world != AgeTemplate.OVERWORLD)) { "over ${world.key}, a bed exploding was $bedsExplode" }
+        }
+        val dark = playedOver(AgeTemplate.INFERNAL, isLightless = true)
+        check(dark.getDimensionValue(EnvironmentAttributes.RESPAWN_ANCHOR_WORKS)) { "an anchor does not work over the nether" }
+        check(dark.getDimensionValue(EnvironmentAttributes.SKY_LIGHT_LEVEL) == THE_NETHERS_LIGHT) { "the nether lent no light of its own" }
+        val lit = playedOver(AgeTemplate.INFERNAL, isLightless = false).getDimensionValue(EnvironmentAttributes.SKY_LIGHT_LEVEL)
+        check(lit == EnvironmentAttributes.SKY_LIGHT_LEVEL.defaultValue()) { "an open sky over the nether was held at $lit" }
+    }
 })
 
 /** Its fog's two distances and the colour of its light, at the very least — the walked complaint. */
 private const val EXPECTED_AT_LEAST = 3
+
+private const val THE_NETHERS_LIGHT = 4.0f

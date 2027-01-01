@@ -1,7 +1,9 @@
 {
   "_comment": [
     "A world begun from the end: its biomes, its void and its air, and where no other land is named, its rock. `end",
-    "landmass` is the end's own land in an Age that is otherwise its own."
+    "landmass` is the end's own land in an Age that is otherwise its own.",
+    "[AI] `end sky` is its sky, with no sun or moon the book does not name, and `end air` its fog and its light.",
+    "[AI] Its rules, beds that explode among them, come with the whole Age and with no part of it (Jonah)."
   ],
   "speech": "adjective",
   "offers": [
@@ -15,6 +17,10 @@
       "value": "end",
       "for": "landmass",
       "chance_from_whole_age": 0.0
+    },
+    {
+      "concept": "realm",
+      "value": "end"
     }
   ]
 }

@@ -323,7 +323,7 @@ enum class Aspect(
                 Features.ARRANGEMENT, Features.SPACING, Features.COLOUR,
             )
             AIR -> listOf(
-                Atmosphere.FOG, Atmosphere.TINT, Atmosphere.MOTES, Atmosphere.HAZE, Atmosphere.DRAINED, Atmosphere.WIND, Atmosphere.FROM, Atmosphere.FORMER_UNCUT_SNOW,
+                Atmosphere.WORLD, Atmosphere.FOG, Atmosphere.TINT, Atmosphere.MOTES, Atmosphere.HAZE, Atmosphere.DRAINED, Atmosphere.WIND, Atmosphere.FROM, Atmosphere.FORMER_UNCUT_SNOW,
                 Prism.COLOURS_CYCLING, Prism.LIGHT_COLOUR_CYCLING, Prism.COLOUR_CYCLE_PACE,
             )
             WATERS -> listOf(Atmosphere.MURK, Atmosphere.WATERCOLOUR, Fishing.TREASURE, Prism.COLOURS_CYCLING, Prism.COLOUR_CYCLE_PACE)
@@ -365,6 +365,7 @@ enum class Aspect(
             SKY -> listOf(
                 Atmosphere.SKY,
                 Atmosphere.FADES,
+                Sky.WORLD,
                 Sky.SEALED,
                 Sky.TORN,
                 Drift.SHIFTING,

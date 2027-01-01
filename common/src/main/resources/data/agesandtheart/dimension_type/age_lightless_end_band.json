@@ -1,0 +1,35 @@
+{
+  "_comment": "[AI] `age_lightless`, as tall as the End's own type and no taller: what an Age on the End's rock wears when it was written over another world. Only the height is that world's. Its sky, its air and its rules are not, which is what keeps `end landmass` the shape of the land alone. Everything else here is `age_lightless`'s, and its comment says why each is stated.",
+  "ambient_light": 0.0,
+  "attributes": {
+    "minecraft:gameplay/bed_rule": {
+      "can_set_spawn": "always",
+      "can_sleep": "when_dark",
+      "error_message": {
+        "translate": "block.minecraft.bed.no_sleep"
+      }
+    },
+    "minecraft:gameplay/respawn_anchor_works": false,
+    "minecraft:visual/ambient_light_color": "#3F473F",
+    "minecraft:visual/cloud_color": "#00000000",
+    "minecraft:visual/cloud_height": 192.33,
+    "minecraft:visual/fog_color": "#181318",
+    "minecraft:visual/sky_color": "#000000"
+  },
+  "coordinate_scale": 1.0,
+  "default_clock": "minecraft:overworld",
+  "has_ceiling": false,
+  "has_ender_dragon_fight": false,
+  "has_skylight": false,
+  "height": 256,
+  "infiniburn": "#minecraft:infiniburn_overworld",
+  "logical_height": 256,
+  "min_y": 0,
+  "monster_spawn_block_light_limit": 0,
+  "monster_spawn_light_level": {
+    "max_inclusive": 7,
+    "min_inclusive": 0,
+    "type": "minecraft:uniform"
+  },
+  "timelines": "#minecraft:in_overworld"
+}

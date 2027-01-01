@@ -11,6 +11,7 @@ import co.voik.agesandtheart.age.aspect.Atmosphere
 import co.voik.agesandtheart.age.aspect.Prism
 import co.voik.agesandtheart.age.aspect.Spawns
 import co.voik.agesandtheart.age.aspect.SunLight
+import co.voik.agesandtheart.age.aspect.WorldColours
 import co.voik.ephemeris.RuntimeLevelEvents
 import co.voik.ephemeris.sky.PatchedColours
 import co.voik.ephemeris.sky.LevelAppearance
@@ -56,7 +57,7 @@ object Skies {
             ?.let { placedFeatures.get(ResourceKey.create(Registries.PLACED_FEATURE, it)).orElse(null) }
             ?.let(TreeKinds::leavesOf)
             .orEmpty()
-        LevelAppearance.give(level, lookOf(recipe, Spending.of(level.server, recipe), ::leavesOf))
+        LevelAppearance.give(level, lookOf(recipe, WorldColours(level.registryAccess()), Spending.of(level.server, recipe), ::leavesOf))
     }
 
     /**
@@ -68,6 +69,7 @@ object Skies {
      */
     fun lookOf(
         recipe: AgeRecipe,
+        colours: WorldColours,
         spending: Spending = Spending.NOTHING,
         leavesOf: (String) -> Set<Block> = { emptySet() },
     ): LevelLook {
@@ -79,8 +81,10 @@ object Skies {
         // whatever the Age's own switches insist on — a lightless Age is dark to look at as well as to stand in.
         // And under everything, what the Age's sun does to the light where nobody said what the light is.
         val sky = StrangeSky.starsOn(AgeGeneration.skySpec(recipe), spending)
+        // And under that, the colours of whichever worlds its sky and its air are taken from.
         val painted = AgeGeneration.lookUnderTheSentence(recipe)
-            .over(Atmosphere.unlitLook(parts, recipe.template))
+            .over(Atmosphere.unlitLook(parts))
+            .over(Atmosphere.lookOfItsWorlds(parts, recipe.template, colours))
             .over(SunLight.lookUnder(sky))
         // What instability did to the sky goes over everything the words said.
         val strange = StrangeSky.lookFor(spending, recipe.seed)
@@ -91,9 +95,9 @@ object Skies {
                 strange.over(Atmosphere.lookIn(parts, recipe.seed, it).over(painted))
             },
             // **Named, not copied.** The client holds every dimension type already; what it cannot know is
-            // which world this Age was written over, its own being one our roofed and lightless Ages all
+            // which world this Age's air is from, its own type being one our roofed and lightless Ages all
             // share. One key crosses and every number stays vanilla's. See [BorrowedAir].
-            airFrom = recipe.template.dimensionType.takeIf {
+            airFrom = Atmosphere.worldOf(parts).dimensionType.takeIf {
                 it.identifier() != AgeGeneration.dimensionType(recipe)
             },
             filters = (Atmosphere.filtersIn(parts) + StrangeSky.filtersFor(spending)).distinct(),

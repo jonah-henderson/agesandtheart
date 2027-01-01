@@ -1,6 +1,7 @@
 package co.voik.agesandtheart.command
 
 import co.voik.agesandtheart.age.AgeComposition
+import co.voik.agesandtheart.generation.AgeGeneration
 import co.voik.agesandtheart.generation.Ages
 import co.voik.agesandtheart.age.Report
 import co.voik.agesandtheart.age.ReportFor
@@ -19,7 +20,6 @@ import co.voik.ephemeris.sky.Eclipse
 import co.voik.ephemeris.sky.EclipsePassage
 import co.voik.ephemeris.sky.LevelDaylight
 import co.voik.ephemeris.debug.LevelLookPreview
-import co.voik.agesandtheart.generation.Skies
 import net.minecraft.core.Direction
 import co.voik.ephemeris.sky.LevelAppearance
 import co.voik.ephemeris.sky.LevelClock
@@ -620,7 +620,7 @@ internal object SkyInstruments {
 
     /** The curtain this level wears, or null where it wears none. */
     private fun auroraOf(level: ServerLevel): Aurora? =
-        Ages.recipeOf(level)?.let(Skies::lookOf)?.sky?.aurora
+        Ages.recipeOf(level)?.let(AgeGeneration::skySpec)?.aurora
 
     /**
      * How dark the sky has gone, as the client will read it — the level's own suns where it has any of its

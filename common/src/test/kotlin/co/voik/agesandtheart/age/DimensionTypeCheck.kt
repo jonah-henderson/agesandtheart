@@ -263,6 +263,25 @@ class DimensionTypeCheck : FunSpec({
     }
 
     /**
+     * An Age on the nether's or the End's rock that was written over another world has that rock's height and nothing
+     * else of its world: everything but the height is what the type of ours for its light says.
+     */
+    test("the two types for vanilla's rock are as tall as its world, and otherwise ours") {
+        fun written(id: Identifier) = JsonParser.parseString(File(shipped, "${id.path}.json").readText()).asJsonObject
+        val vanillas = MinecraftRegistries.worldgen.lookupOrThrow(Registries.DIMENSION_TYPE)
+        val itsHeight = setOf("_comment", "min_y", "height", "logical_height")
+        for (template in AgeTemplate.entries) {
+            val band = written(template.ourTypeInItsBand)
+            val theirs = vanillas.getOrThrow(template.dimensionType).value()
+            val heights = Triple(band.get("min_y").asInt, band.get("height").asInt, band.get("logical_height").asInt)
+            check(heights == Triple(theirs.minY(), theirs.height(), theirs.logicalHeight())) { "${template.ourTypeInItsBand} is $heights tall" }
+            val ours = written(ourEquivalent.getValue(template.dimensionType))
+            val differing = ours.keySet().filter { it !in itsHeight && ours.get(it) != band.get(it) }
+            check(differing.isEmpty() && ours.keySet() == band.keySet()) { "${template.ourTypeInItsBand} differs from ours in $differing" }
+        }
+    }
+
+    /**
      * The band is the one thing that must **not** vary, because terrain is generated against it: a type
      * with a different **floor** would put an Age's landform in the wrong place for the same recipe.
      */

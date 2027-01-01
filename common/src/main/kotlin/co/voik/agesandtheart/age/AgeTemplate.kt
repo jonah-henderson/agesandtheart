@@ -6,7 +6,6 @@ import co.voik.agesandtheart.age.aspect.Carvers
 import co.voik.agesandtheart.age.aspect.Sea
 import co.voik.agesandtheart.age.aspect.Parameter
 import co.voik.agesandtheart.age.aspect.Sky
-import co.voik.agesandtheart.age.aspect.SkyBodies
 import co.voik.agesandtheart.age.aspect.Terrain
 import co.voik.agesandtheart.age.aspect.Underground
 import co.voik.agesandtheart.age.aspect.Structures
@@ -75,6 +74,8 @@ enum class AgeTemplate(
         override val biomeList = MultiNoiseBiomeSourceParameterLists.OVERWORLD
         override val standingStructures = Structures.OVERWORLD_STRUCTURE_SETS
         override val dimensionType get() = BuiltinDimensionTypes.OVERWORLD
+        override val ourTypeInItsBand get() = Sky.AGE_DIMENSION_TYPE
+        override val plainBiome get() = Biomes.PLAINS
         // Vanilla's surface and underground trees and not its whole overworld rule, which since 26.3 also
         // carries the copper and iron veins: those were off on our rock before the port, and `veins` is how a
         // book asks for them now.
@@ -107,6 +108,8 @@ enum class AgeTemplate(
         override val ownRock = Terrain.NETHER
         override val biomeList = MultiNoiseBiomeSourceParameterLists.NETHER
         override val dimensionType get() = BuiltinDimensionTypes.NETHER
+        override val ourTypeInItsBand get() = Sky.AGE_LIGHTLESS_ROOFED_NETHER_BAND_DIMENSION_TYPE
+        override val plainBiome get() = Biomes.NETHER_WASTES
         override fun skin(rules: HolderGetter<MaterialRule>) =
             MaterialRules.getRule(rules, NetherMaterialRules.NETHER)
         override val standingStructures = listOf(
@@ -123,12 +126,10 @@ enum class AgeTemplate(
             underground = Underground.NONE,
         )
             .withOptions(Aspect.SKY, Sky.SEALED.name, listOf(Parameter.TRUE))
-            .withOptions(Aspect.SUN, SkyBodies.ABSENT.name, listOf(Parameter.TRUE))
-        // **And it paints no fog, which it also used to.** `air.fog=red` was one colour for a whole world,
-        // written while an infernal Age grew overworld biomes and had nothing else to make it look like
-        // the nether. Its own biomes carry their fog now — crimson red, warped teal, soul-sand brown — and
-        // a colour named here would flatten all of them to one. (It was inert besides: nothing reads
-        // `Look.fog` yet, the visual half of `Atmosphere` being unbuilt.)
+            .withOptions(Aspect.SKY, Sky.WORLD.name, listOf(ownRock.key))
+            .withOptions(Aspect.AIR, Atmosphere.WORLD.name, listOf(ownRock.key))
+        // **And it paints no fog.** Its own biomes carry their fog — crimson red, warped teal, soul-sand brown — and
+        // a colour named here would flatten all of them to one.
         // **It bends no climate, and used to.** `temperature=0.7..1.0` was here to drag the *overworld's*
         // table toward its hot end, which is what an infernal Age had to do while it grew overworld
         // biomes. Against the nether's own table it only narrows: with the bend this world was 100%
@@ -148,6 +149,9 @@ enum class AgeTemplate(
         override val biomeList: ResourceKey<MultiNoiseBiomeSourceParameterList>? = null
         override val standingStructures = listOf(BuiltinStructureSets.END_CITIES)
         override val dimensionType get() = BuiltinDimensionTypes.END
+        override val ourTypeInItsBand get() = Sky.AGE_LIGHTLESS_END_BAND_DIMENSION_TYPE
+        override val plainBiome get() = Biomes.THE_END
+        override val airIsOneColour = true
         override fun skin(rules: HolderGetter<MaterialRule>) =
             MaterialRules.getRule(rules, EndMaterialRules.END)
 
@@ -157,13 +161,10 @@ enum class AgeTemplate(
             carvers = listOf(Carvers.SOLID),
             underground = Underground.NONE,
         )
-            .withOptions(Aspect.SUN, SkyBodies.ABSENT.name, listOf(Parameter.TRUE))
-            // **And nothing circles it either.** Silencing the sun alone left a full moon over the void,
-            // because a cast nobody described falls back to vanilla's one. The nether needs no such line —
-            // it is sealed, and a world shut overhead has nothing overhead whatever its cast says.
-            .withOptions(Aspect.MOON, SkyBodies.ABSENT.name, listOf(Parameter.TRUE))
-            .withOptions(Aspect.SKY, Atmosphere.SKY.name, listOf("black"))
-            .withOptions(Aspect.AIR, Atmosphere.FOG.name, listOf("purple"))
+            // **Named and not described**: no sun, no moon, no stars and no cloud all follow from whose sky it is
+            // ([Sky.worldOf]), and its colours are vanilla's own, read where they are wanted.
+            .withOptions(Aspect.SKY, Sky.WORLD.name, listOf(ownRock.key))
+            .withOptions(Aspect.AIR, Atmosphere.WORLD.name, listOf(ownRock.key))
     },
     ;
 
@@ -197,10 +198,11 @@ enum class AgeTemplate(
     /**
      * **This world's own dimension type** — vanilla's, not a copy of it.
      *
-     * An Age wearing this world's rock wears its type too, and that is the whole of how it gets the
-     * nether's fog distances, its ambient light and its ceiling without anybody writing a number down. It
-     * also gets its *height*: the nether's rock generates 0..128, and putting it in the −64..320 world our
-     * own types declare left the roof at 127 with two hundred blocks of empty air over it.
+     * An Age written over this world and standing on its rock wears its type too, and that is the whole of how it
+     * gets the nether's fog distances, its ambient light, its ceiling and its rules without anybody writing a number
+     * down. It also gets its *height*: the nether's rock generates 0..128, and putting it in the −64..320 world our
+     * own types declare left the roof at 127 with two hundred blocks of empty air over it. An Age that only
+     * borrowed the rock takes the height alone ([ourTypeInItsBand]).
      *
      * A getter rather than a stored field: reading `BuiltinDimensionTypes` stands `DimensionType`'s codec
      * up, and an enum constant that did it at construction would drag the registries into every check that
@@ -210,6 +212,21 @@ enum class AgeTemplate(
      * is [co.voik.agesandtheart.worldgen.VerticalWindow.DEFAULT] rather than any of vanilla's.
      */
     abstract val dimensionType: ResourceKey<DimensionType>
+
+    /**
+     * The type of ours as tall as this world, for an Age standing on its rock but written over another: a landform is
+     * the shape of the land and brings no sky, no air and no rule with it (Jonah).
+     */
+    abstract val ourTypeInItsBand: Identifier
+
+    /**
+     * The biome whose colours stand for this world's wherever its dimension type states none — the nether's fog is its
+     * biomes' alone, and `nether air` over an overworld forest needs one of them.
+     */
+    abstract val plainBiome: ResourceKey<Biome>
+
+    /** Whether no biome of this world has a fog of its own, so one colour is the whole of its air. */
+    open val airIsOneColour: Boolean = false
 
     /**
      * **The dressing this world lays over ground of ours** — netherrack and soul soil over an infernal
@@ -312,6 +329,9 @@ enum class AgeTemplate(
 
         /** The world whose rock [terrain] is, or null where it is a shape of ours. */
         fun ofRock(terrain: Terrain): AgeTemplate? = entries.firstOrNull { it.ownRock == terrain }
+
+        /** The world a sky or an air said to be [realm]'s is ([Realms]), or the ordinary one where nothing was said. */
+        fun ofRealm(realm: String): AgeTemplate = entries.firstOrNull { it.ownRock.key == realm } ?: ORDINARY
 
         /** The template [key] names, or null where it names none. */
         fun named(key: String): AgeTemplate? = entries.firstOrNull { it.key == key }
