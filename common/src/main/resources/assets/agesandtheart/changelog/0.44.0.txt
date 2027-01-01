@@ -1,0 +1,2 @@
+[bugfix] fixed a crash that occurs when an Age based on the End appears in a linking panel
+[bugfix] fixed the 'overworld', 'end', and 'nether' words behaving inconsistently
