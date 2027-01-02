@@ -1,8 +1,8 @@
 name = "Ephemeris"
-filename = "ephemeris-fabric-26.3-0.12.1+26.3.jar"
+filename = "ephemeris-fabric-26.3-0.13.0+26.3.jar"
 side = "both"
 
 [download]
-url = "https://github.com/jonah-henderson/ephemeris/releases/download/v0.12.1-mc26.3/ephemeris-fabric-26.3-0.12.1-26.3.jar"
+url = "https://github.com/jonah-henderson/ephemeris/releases/download/v0.13.0-mc26.3/ephemeris-fabric-26.3-0.13.0-26.3.jar"
 hash-format = "sha512"
-hash = "86795507f359c05ab25fe3a66c4896b7387c89222119cb28546ab38bd3c6051fc1f4ddfe04593776735158ab64e760b60669aac6e7774d18da5e03d6b70f97e6"
+hash = "a3fb95179a3f3b79dcb9fc22ae31e7bebf079cdb977419393e22af7d8ee10ae1fa4ef4c5d7edb1796f91356dc6f63873d51b1caa3118128449336fc49364607e"
