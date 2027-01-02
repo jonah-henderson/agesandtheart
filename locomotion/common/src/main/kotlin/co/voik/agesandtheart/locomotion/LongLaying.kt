@@ -86,6 +86,7 @@ object LongLaying {
     private fun along(track: Track, from: BlockPos, to: BlockPos, network: TrackNetwork): List<InBetween> {
         val offsetLeaving = network.turnOf(from).offset
         val offsetArriving = network.turnOf(to).offset
+        val isRolled = track.rollAt(0.0) != 0.0 || track.rollAt(track.length) != 0.0
         fun anchorAt(distance: Double): InBetween {
             val holdsItOff = offsetLeaving.lerp(offsetArriving, distance / track.length)
             fun cellAt(along: Double) = BlockPos.containing(track.pointAt(along).subtract(holdsItOff))
@@ -93,7 +94,8 @@ object LongLaying {
             val near = (-MOVES_ALONG..MOVES_ALONG).sortedBy(::abs).map { distance + it / SIXTEENTHS }
             val nearest = near.minBy { (missesBy(it) * TOLD_APART).roundToInt() }
             val cell = cellAt(nearest)
-            val turn = AnchorTurn(roll = AnchorTurn.rollOf(track.rollAt(nearest))).movedTo(track.pointAt(nearest).subtract(Vec3.atCenterOf(cell)))
+            val roll = if (isRolled) AnchorTurn.rollOf(track.rollFromTheRightWayUpAt(nearest)) else null
+            val turn = AnchorTurn(roll = roll).movedTo(track.pointAt(nearest).subtract(Vec3.atCenterOf(cell)))
             return InBetween(cell, turn, track.towardAt(nearest))
         }
         fun splitInto(spans: Int) = (1..<spans).map { anchorAt(track.length * it / spans) }

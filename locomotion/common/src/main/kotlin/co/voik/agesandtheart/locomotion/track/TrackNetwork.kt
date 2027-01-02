@@ -1268,12 +1268,15 @@ class TrackNetwork(
         val endsAtAHoop = isAnUprightSpinnerPoint(run.anchors.last())
         val framedFrom = if (endsAtAHoop && !beginsAtAHoop) run.anchors.reversed() else run.anchors
         val framed = HashMap<Link, Track>()
-        framedFrom.zipWithNext().fold(null as Vec3?) { rightArriving, (here, next) ->
+        val rolls = pointsAlong(framedFrom, run.gauge).map(TrackPoint::roll)
+        framedFrom.zipWithNext().foldIndexed(null as Vec3?) { index, rightArriving, (here, next) ->
             val span = linksAt(here).first { it.touches(next) && it.gauge == run.gauge }
-            val onward = trackStartingRightAs(listOf(pointAt(here, outwardOf(span, here)), pointAt(next, outwardOf(span, next).reverse())), rightArriving)
+            val from = pointAt(here, outwardOf(span, here)).copy(roll = rolls[index])
+            val to = pointAt(next, outwardOf(span, next).reverse()).copy(roll = rolls[index + 1])
+            val onward = trackStartingRightAs(listOf(from, to), rightArriving)
             val rightAtNext = onward.rightAt(onward.length)
             val runsWithTheRun = span.from.anchor == here
-            framed[span] = if (runsWithTheRun) onward else trackStartingRightAs(pointsOf(span), rightAtNext.reverse())
+            framed[span] = if (runsWithTheRun) onward else trackStartingRightAs(listOf(to, from).map { it.copy(toward = it.toward.reverse(), roll = -it.roll) }, rightAtNext.reverse())
             rightAtNext
         }
         return framed
@@ -1285,15 +1288,31 @@ class TrackNetwork(
     /** How long the track of [link] is, worked out once for this network. */
     fun lengthOf(link: Link): Double = lengthsMade.computeIfAbsent(link) { Track(pointsOf(it)).length }
 
-    private fun trackLaidAlong(chain: Chain): Track {
-        val points = chain.anchors.mapIndexed { index, anchor ->
-            val isLast = index == chain.anchors.lastIndex
-            val neighbour = if (isLast) chain.anchors[index - 1] else chain.anchors[index + 1]
-            val link = linksAt(anchor).first { it.touches(neighbour) }
+    private fun trackLaidAlong(chain: Chain): Track = Track(pointsAlong(chain.anchors))
+
+    /** The points track runs through along [anchors], each the way up the whole run has it there. */
+    private fun pointsAlong(anchors: List<BlockPos>, gauge: Gauge? = null): List<TrackPoint> = WayUp.along(
+        anchors.mapIndexed { index, anchor ->
+            val isLast = index == anchors.lastIndex
+            val neighbour = if (isLast) anchors[index - 1] else anchors[index + 1]
+            val link = linksAt(anchor).first { it.touches(neighbour) && (gauge == null || it.gauge == gauge) }
             val toNeighbour = outwardOf(link, anchor)
-            pointAt(anchor, if (isLast) toNeighbour.reverse() else toNeighbour)
-        }
-        return Track(points)
+            val point = pointAt(anchor, if (isLast) toNeighbour.reverse() else toNeighbour)
+            WayUp.Turned(point, isRollSet = turnOf(anchor).roll != null, isWhereItBegins = isAnUprightSpinnerPoint(anchor))
+        },
+    )
+
+    /**
+     * How far [anchor] is rolled to the right of the way it is aimed, in radians, as it stands: as it was turned, or upside down
+     * or not as the track through it is, where it was not.
+     */
+    fun rollStandingAt(anchor: BlockPos): Double {
+        val turn = turnOf(anchor)
+        if (turn.roll != null || isATurntable(anchor)) return turn.rollRadians
+        val run = chainThrough(anchor) ?: return 0.0
+        val track = trackOf(run)
+        val isUpsideDown = track.frameAt(track.distanceToPoint(run.anchors.indexOf(anchor))).up.y < UPSIDE_DOWN_BELOW
+        return if (isUpsideDown) Math.PI else 0.0
     }
 
     /** How far along [track], laid along [chain], [anchor] is. */
@@ -1347,6 +1366,9 @@ class TrackNetwork(
         const val MAX_TRANSFER = MAX_SPAN
 
         private const val TOO_SHORT = 1.0e-6
+
+        /** How far down the way up of track is to point where it counts as upside down. */
+        private const val UPSIDE_DOWN_BELOW = -0.1
         private val UNAIMED = Vec3(0.0, 0.0, 1.0)
 
         /** How far, squared, the end of an anchor's aim moves before it counts as aimed otherwise. */

@@ -7,6 +7,7 @@ import co.voik.agesandtheart.locomotion.track.Leaving
 import co.voik.agesandtheart.locomotion.track.TrackNetwork
 import io.kotest.core.spec.style.FunSpec
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.roundToInt
@@ -35,17 +36,17 @@ class TurningWhatIsLaidCheck : FunSpec({
     fun yawOf(way: Vec3) = Math.toDegrees(atan2(-way.x, way.z)).roundToInt()
 
     for (rise in listOf(4, 0, -4)) {
-        test("track laid $rise blocks up pitches a step a press, through level and on to upright either way") {
+        test("track laid $rise blocks up pitches a step a press, over the top and all the way round, either way") {
             for (press in listOf(1, -1)) {
-                var turn = AnchorTurn.NONE
                 val to = BlockPos(0, 80 + rise, 12)
-                val pitches = (1..12).map {
-                    turn = turn.turnedInStrides(Axis.PITCH, press, 3, arriving(to, turn).second.aimOf(to))
-                    pitchOf(arriving(to, turn).first)
-                }
-                check(pitches.last() == 90 * press) { "$pitches" }
-                val stepped = pitches.filter { abs(it) < 90 }.zipWithNext { one, next -> next - one }
-                check(stepped.all { it == 15 * press }) { "$pitches" }
+                val turns = generateSequence(AnchorTurn.NONE) { it.turnedInStrides(Axis.PITCH, press, 3, arriving(to, it).second.aimOf(to)) }.drop(1).take(25).toList()
+                val ways = turns.map { arriving(to, it).first }
+                val pitches = ways.map(::pitchOf)
+                val stepped = ways.zipWithNext { one, next -> Math.toDegrees(acos(one.dot(next).coerceIn(-1.0, 1.0))).roundToInt() }
+                check(stepped.all { it == 15 }) { "$pitches stepped $stepped" }
+                check(90 in pitches && -90 in pitches && ways.first().distanceTo(ways.last()) < 1.0e-3) { "$pitches" }
+                val upsideDown = turns.map { abs(it.roll ?: 0) == Axis.ROLL.mostSteps }
+                check(upsideDown.count { it } in 11..13 && !upsideDown.last()) { "$upsideDown" }
             }
         }
     }

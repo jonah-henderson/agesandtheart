@@ -452,7 +452,7 @@ object TrackLayingView {
 
     private fun turn(level: Level, presses: Int) = turnTo(level) { turn ->
         val aim = aimOfTarget(level)
-        if (choosesTheCoursesEnd) turn.turnedAQuarter(aim) else turn.turnedInStrides(axis, presses, strideOn(axis), aim)
+        if (choosesTheCoursesEnd) turn.turnedAQuarter(aim) else turn.turnedInStrides(axis, presses, strideOn(axis), aim, rollOfTarget(level, turn))
     }
 
     /** Whether turning the anchor chooses which of the two ways a straight course may end, and no more. */
@@ -487,14 +487,25 @@ object TrackLayingView {
         null -> SOUTH
     }
 
+    /** How far the anchor being turned is rolled as it stands, in radians, turned as [turn]. */
+    private fun rollOfTarget(level: Level, turn: AnchorTurn): Double {
+        if (turn.roll != null) return turn.rollRadians
+        return when (val target = turning) {
+            is TurnTarget.Placed -> LinesSeen.networkIn(level).rollStandingAt(target.anchor)
+            is TurnTarget.Next -> nextAnchorNetwork?.rollStandingAt(target.anchor) ?: 0.0
+            null -> 0.0
+        }
+    }
+
     private fun markerOf(level: Level): TurningMarker? {
         val target = turning ?: return null
         val turn = turnOfTarget(level)
         val aim = aimOfTarget(level)
-        val steps = turn.standingOn(axis, aim)
+        val roll = rollOfTarget(level, turn)
+        val steps = turn.standingOn(axis, aim, roll)
         val movedLine = if (axis.isOffset) listOf(readingOf(turn, steps)) else emptyList()
         val lines = bearingLines(level, target, turn, aim) + movedLine + listOfNotNull(stepLine().takeUnless { choosesTheCoursesEnd })
-        return TurningMarker(target.anchor, pointOfTarget(level), aim, turn.rollRadians, axis, strideOn(axis), steps, lines)
+        return TurningMarker(target.anchor, pointOfTarget(level), aim, roll, axis, strideOn(axis), steps, lines)
     }
 
     /**
@@ -510,8 +521,8 @@ object TrackLayingView {
             val facesBack = travel != null && aim.dot(travel) < 0
             return if (facesBack) Bearing.of(aim.reverse(), -rollRadians) else Bearing.of(aim, rollRadians)
         }
-        val own = if (target is TurnTarget.Next) Bearing.of(aim, turn.rollRadians) else bearingTheWayItRuns(aim, turn.rollRadians)
-        val last = from?.let { bearingTheWayItRuns(network.aimOf(it), network.turnOf(it).rollRadians) }
+        val own = if (target is TurnTarget.Next) Bearing.of(aim, rollOfTarget(level, turn)) else bearingTheWayItRuns(aim, rollOfTarget(level, turn))
+        val last = from?.let { bearingTheWayItRuns(network.aimOf(it), network.rollStandingAt(it)) }
         return listOf(
             bearingLine(Axis.PITCH, own.pitch, last?.let { own.pitch - it.pitch }),
             bearingLine(Axis.ROLL, own.roll, last?.let { Math.toDegrees(Span.shorterWayRound(Math.toRadians(own.roll - it.roll))) }),

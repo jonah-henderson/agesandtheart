@@ -46,7 +46,8 @@ enum class Axis(private val key: String, val stepDegrees: Double, val mostSteps:
 /**
  * How a player has turned an anchor, in whole steps of each axis: its [yaw] round from south, its [pitch] up from level and
  * its [roll] to the right; and how far its track is moved off it toward the [east], [up] and [south], in sixteenths. An
- * axis never turned is null, and left to the anchor: aimed along its spans, flat, and its track through its middle.
+ * axis never turned is null, and left to the anchor: aimed along its spans, flat and the way up the track comes to it, and its
+ * track through its middle. A roll that was set is from the right way up.
  */
 data class AnchorTurn(
     val yaw: Int? = null,
@@ -73,15 +74,40 @@ data class AnchorTurn(
 
     /**
      * Turned on [axis] by [presses] strides of [stride] steps, each to the next whole stride the way it turns, so that it
-     * lands on them; an axis left to the anchor starting from where [aim] puts it.
+     * lands on them; an axis left to the anchor starting from where [aim] puts it, and its roll from [rollStanding], in
+     * radians, the way it stands. Pitched on past upright it goes over the top, and round.
      */
-    fun turnedInStrides(axis: Axis, presses: Int, stride: Int, aim: Vec3): AnchorTurn {
-        val from = stepsOn(axis) ?: stepsOf(axis, aim)
-        val isOnward = presses > 0
-        fun nextStride(at: Int): Int = if (isOnward) (Math.floorDiv(at, stride) + 1) * stride else -(Math.floorDiv(-at, stride) + 1) * stride
+    fun turnedInStrides(axis: Axis, presses: Int, stride: Int, aim: Vec3, rollStanding: Double = rollRadians): AnchorTurn {
+        if (axis == Axis.PITCH) {
+            return (1..abs(presses)).fold(this) { turn, _ -> turn.pitchedAStride(presses > 0, stride, aim, rollStanding) }
+        }
+        val from = standingOn(axis, aim, rollStanding)
+        fun nextStride(at: Int): Int = nextStride(at, stride, isOnward = presses > 0)
         fun kept(at: Int): Int = if (axis == Axis.ROLL) wrappedRoll(at) else at.coerceIn(-axis.mostSteps, axis.mostSteps)
         val turnedTo = (1..abs(presses)).fold(from) { at, _ -> kept(nextStride(at)) }
         return with(axis, turnedTo)
+    }
+
+    /**
+     * Pitched a stride [isOnward], up while it is the right way up and down while it is upside down, so that it goes on turning
+     * the same way: past upright it heads back the other way, rolled over.
+     */
+    private fun pitchedAStride(isOnward: Boolean, stride: Int, aim: Vec3, rollStanding: Double): AnchorTurn {
+        val rollSteps = roll ?: rollOf(rollStanding)
+        val isUpsideDown = abs(rollSteps) > Axis.ROLL.mostSteps / 2
+        val upright = Axis.PITCH.mostSteps
+        val from = pitch ?: stepsOf(Axis.PITCH, aim)
+        val pitched = nextStride(from, stride, isOnward = isOnward != isUpsideDown)
+        val heading = yaw ?: stepsOf(Axis.YAW, aim)
+        return when {
+            abs(pitched) < upright -> copy(pitch = pitched)
+            abs(pitched) == upright -> copy(pitch = pitched, yaw = heading)
+            else -> copy(
+                pitch = (if (pitched > 0) 2 * upright else -2 * upright) - pitched,
+                yaw = wrappedYaw(heading + STEPS_ROUND / 2),
+                roll = wrappedRoll(rollSteps + Axis.ROLL.mostSteps),
+            )
+        }
     }
 
     /** With its yaw a quarter turn on from [aim], the way the anchor aims now. */
@@ -138,11 +164,14 @@ data class AnchorTurn(
         return Vec3(-sin(yawRadians) * cos(pitchRadians), sin(pitchRadians), cos(yawRadians) * cos(pitchRadians))
     }
 
-    /** How far it is rolled to the right, in radians: none where it was never rolled. */
+    /** How far its roll was set to the right, in radians: none where it never was. */
     val rollRadians: Double get() = (roll ?: 0) * Axis.ROLL.stepDegrees * RADIANS
 
-    /** Where [axis] stands, in its own steps, as [aim] puts it where it was never turned. */
-    fun standingOn(axis: Axis, aim: Vec3): Int = stepsOn(axis) ?: stepsOf(axis, aim)
+    /** Where [axis] stands, in its own steps, as [aim] and [rollStanding], in radians, put it where it was never turned. */
+    fun standingOn(axis: Axis, aim: Vec3, rollStanding: Double = rollRadians): Int = when {
+        axis == Axis.ROLL -> roll ?: rollOf(rollStanding)
+        else -> stepsOn(axis) ?: stepsOf(axis, aim)
+    }
 
     companion object {
         val NONE = AnchorTurn()
@@ -161,6 +190,10 @@ data class AnchorTurn(
             Axis.ROLL, Axis.EAST, Axis.UP, Axis.SOUTH -> 0
         }
 
+        /** The next whole [stride] from [at], up where it [isOnward] and down where it is not. */
+        private fun nextStride(at: Int, stride: Int, isOnward: Boolean): Int =
+            if (isOnward) (Math.floorDiv(at, stride) + 1) * stride else -(Math.floorDiv(-at, stride) + 1) * stride
+
         private fun wrappedYaw(steps: Int): Int = Mth.positiveModulo(steps, STEPS_ROUND)
 
         /** Upside down is kept as reached, half a turn to the right or to the left, since track twists that way to get there. */
@@ -170,8 +203,8 @@ data class AnchorTurn(
             else -> steps
         }
 
-        /** The steps of roll nearest [radians]; null where that is none. */
-        fun rollOf(radians: Double): Int? = wrappedRoll((radians / RADIANS / Axis.ROLL.stepDegrees).roundToInt()).takeIf { it != 0 }
+        /** The steps of roll nearest [radians]. */
+        fun rollOf(radians: Double): Int = wrappedRoll((radians / RADIANS / Axis.ROLL.stepDegrees).roundToInt())
 
         val CODEC: Codec<AnchorTurn> = RecordCodecBuilder.create { instance ->
             instance.group(

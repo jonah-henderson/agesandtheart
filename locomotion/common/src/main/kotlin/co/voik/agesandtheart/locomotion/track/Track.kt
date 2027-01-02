@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.world.phys.Vec3
 import java.util.Optional
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -119,11 +120,15 @@ class Track(val points: List<TrackPoint>) {
         )
     }
 
+    /** How far it is rolled at [distance] from the right way up, in radians, or from the way up it is carried where it runs upright. */
+    fun rollFromTheRightWayUpAt(distance: Double): Double {
+        val isCarriedUpsideDown = rightAt(distance).dot(towardAt(distance).cross(UPRIGHT)) < -LEVEL_BEGINS
+        return rollAt(distance) + if (isCarriedUpsideDown) PI else 0.0
+    }
+
     private val rights: List<Vec3> by lazy {
         val count = ceil(length / RIGHT_SAMPLED_EVERY).toInt().coerceAtLeast(1)
-        val first = points.first()
-        val seed = first.rightWhereUpright ?: first.toward.cross(UPRIGHT).takeIf { it.lengthSqr() > NONE }?.normalize() ?: EAST
-        (0..count).runningFold(levelOrCarried(towardAt(0.0), seed)) { before, sample ->
+        (0..count).runningFold(startingRight(points.first())) { before, sample ->
             levelOrCarried(towardAt(length * sample / count), before)
         }.drop(1)
     }
@@ -155,6 +160,12 @@ class Track(val points: List<TrackPoint>) {
 
         private val UPRIGHT = Vec3(0.0, 1.0, 0.0)
         private val EAST = Vec3(1.0, 0.0, 0.0)
+
+        /** Which way is right where track begins at [first], before any roll. */
+        fun startingRight(first: TrackPoint): Vec3 {
+            val seed = first.rightWhereUpright ?: first.toward.cross(UPRIGHT).takeIf { it.lengthSqr() > NONE }?.normalize() ?: EAST
+            return levelOrCarried(first.toward, seed)
+        }
 
         /** Right of [toward]: level, the side nearer [before], where it can be; [before] carried on where it cannot; between, near upright. */
         fun levelOrCarried(toward: Vec3, before: Vec3): Vec3 {
